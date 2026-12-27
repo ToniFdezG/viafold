@@ -1,0 +1,152 @@
+//! Public network and timetable diagnostics, without cloning the underlying graph.
+use crate::{Engine, Interpolation, model::EventEvidence};
+use serde::{Deserialize, Serialize};
+
+/// Inventory of one graph. Counts include inactive services.
+#[derive(Debug, Serialize)]
+pub struct Inventory<'a> {
+    pub version: &'static str,
+    pub graph_format: u32,
+    pub vertices: usize,
+    pub directed_edges: usize,
+    pub restrictions: usize,
+    pub feeds: &'a [String],
+    pub stops: usize,
+    pub linked_stops: usize,
+    pub patterns: usize,
+    pub services: usize,
+    pub frequencies: bool,
+}
+
+/// Inspect one vehicle's dated schedule in the original order of its stops.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TimetableRequest {
+    pub date: u32,
+    pub feed: String,
+    pub trip: String,
+    #[serde(default)]
+    pub interpolation: Interpolation,
+}
+
+/// Half-open GTFS frequency period. Seconds are relative to service midnight.
+#[derive(Debug, Serialize)]
+pub struct Period {
+    pub start_s: i32,
+    pub end_s: i32,
+    pub headway_s: i32,
+    pub exact: bool,
+}
+
+/// One stop in pattern order. A stop may recur.
+#[derive(Debug, Serialize)]
+pub struct Call<'a> {
+    pub stop: &'a str,
+    pub name: Option<&'a str>,
+    pub arrival_s: i32,
+    pub departure_s: i32,
+    pub pickup: bool,
+    pub drop_off: bool,
+    pub board: EventEvidence,
+    pub alight: EventEvidence,
+}
+
+/// A vehicle's scheduled calls. When periods exist the call clocks are
+/// offsets from the first arrival in the template.
+#[derive(Debug, Serialize)]
+pub struct Timetable<'a> {
+    pub route: &'a str,
+    pub service: &'a str,
+    pub headsign: Option<&'a str>,
+    pub clock: &'static str,
+    pub periods: Vec<Period>,
+    pub calls: Vec<Call<'a>>,
+}
+
+impl EventEvidence {
+    pub(crate) fn from_source(
+        s: viafold_kernel::EventSource,
+        interpolation: Interpolation,
+    ) -> Self {
+        Self {
+            missing: s.missing,
+            interpolation: s.interpolated.then_some(interpolation),
+            approximate: s.approximate,
+            conditional: s.conditional,
+            scenario: s.scenario,
+        }
+    }
+}
+
+impl Engine {
+    /// Read the graph counts without allocating a second network.
+    pub fn info(&self) -> Inventory<'_> {
+        let street = self.network.street();
+        let layer = self.network.transit();
+        Inventory {
+            version: env!("CARGO_PKG_VERSION"),
+            graph_format: viafold_kernel::GRAPH_FORMAT,
+            vertices: street.n_vertices(),
+            directed_edges: street.n_edges(),
+            restrictions: street.n_restrictions(),
+            feeds: layer.map_or(&[][..], |l| l.feed_ids()),
+            stops: layer.map_or(0, |l| l.n_stops()),
+            linked_stops: layer.map_or(0, |l| l.n_linked_stops()),
+            patterns: layer.map_or(0, |l| l.n_patterns()),
+            services: layer.map_or(0, |l| l.n_services()),
+            frequencies: layer.is_some_and(|l| l.has_frequencies()),
+        }
+    }
+
+    /// Return None for a valid feed where this trip does not run that day.
+    /// Trips are looked up by their raw GTFS ID within a named feed.
+    pub fn timetable(&self, q: &TimetableRequest) -> Result<Option<Timetable<'_>>, String> {
+        let layer = self.network.transit().ok_or("missing transit layer")?;
+        if q.trip.trim().is_empty() || !layer.feed_ids().contains(&q.feed) {
+            return Err("expected a known feed and nonempty trip ID".into());
+        }
+        let Some(v) = layer
+            .vehicle(&q.feed, &q.trip, q.date)
+            .map_err(|e| e.to_string())?
+        else {
+            return Ok(None);
+        };
+        let periods: Vec<_> = v
+            .frequencies()
+            .map(|(start_s, end_s, headway_s, exact)| Period {
+                start_s,
+                end_s,
+                headway_s,
+                exact,
+            })
+            .collect();
+        let calls = v
+            .calls(q.interpolation == Interpolation::EqualStops)
+            .map(|c| {
+                let (_, stop) = c.stop.split_once(':').ok_or("missing stop scope")?;
+                Ok::<_, String>(Call {
+                    stop,
+                    name: c.name,
+                    arrival_s: c.arrival_s,
+                    departure_s: c.departure_s,
+                    pickup: c.pickup,
+                    drop_off: c.drop_off,
+                    board: EventEvidence::from_source(c.board, q.interpolation),
+                    alight: EventEvidence::from_source(c.alight, q.interpolation),
+                })
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(Some(Timetable {
+            route: v.route(),
+            service: v.service(),
+            headsign: v.headsign(),
+            clock: if periods.is_empty() {
+                "service_day"
+            } else {
+                "template_offset"
+            },
+            periods,
+            calls,
+        }))
+    }
+}

@@ -52,13 +52,7 @@ pub(crate) fn convert(
     layer: Option<&viafold_kernel::TransitLayer>,
     interpolation: crate::Interpolation,
 ) -> Result<Journey, String> {
-    let evidence = |s: viafold_kernel::EventSource| crate::model::EventEvidence {
-        missing: s.missing,
-        interpolation: s.interpolated.then_some(interpolation),
-        approximate: s.approximate,
-        conditional: s.conditional,
-        scenario: s.scenario,
-    };
+    let evidence = |s| crate::model::EventEvidence::from_source(s, interpolation);
     validate_date(date).map_err(|e| e.to_string())?;
     if it.legs.is_empty() || it.departure_s < 0 || it.total_duration_s < 0 {
         return Err("missing legs or invalid journey times".into());

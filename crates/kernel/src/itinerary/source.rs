@@ -95,3 +95,107 @@ impl ItineraryLeg {
         })
     }
 }
+
+/// A read-only view over a vehicle and its original pattern.
+pub struct Vehicle<'a> {
+    layer: &'a TransitLayer,
+    pattern: &'a crate::transit::layer::Pattern,
+    trip: &'a TripSchedule,
+}
+
+/// One scheduled stop or frequency-template offset. Stop IDs include
+/// the feed before the first colon. Preserve the order, including loops.
+pub struct Call<'a> {
+    /// Feed and stop key.
+    pub stop: &'a str,
+    /// Optional GTFS name.
+    pub name: Option<&'a str>,
+    /// Seconds since midnight or relative to the template's first arrival.
+    pub arrival_s: i32,
+    /// Same clock as arrival.
+    pub departure_s: i32,
+    /// Passenger pickup is not prohibited.
+    pub pickup: bool,
+    /// Passenger drop-off is not prohibited.
+    pub drop_off: bool,
+    /// Arrival evidence.
+    pub alight: EventSource,
+    /// Departure evidence.
+    pub board: EventSource,
+}
+
+impl TransitLayer {
+    /// Look up a running trip on a service day. No additional city-sized
+    /// string index is kept for occasional diagnostic lookups.
+    pub fn vehicle(
+        &self,
+        feed: &str,
+        id: &str,
+        date: u32,
+    ) -> Result<Option<Vehicle<'_>>, crate::RouteError> {
+        crate::validate_date(date)?;
+        let wd = crate::transit::matrix::weekday(date);
+        for pattern in &self.patterns {
+            let Some(&stop) = pattern.stops.first() else {
+                continue;
+            };
+            if self.stop_ids[stop as usize].split_once(':').map(|x| x.0) != Some(feed) {
+                continue;
+            }
+            if let Some(trip) = pattern
+                .trips
+                .iter()
+                .find(|t| t.trip_id == id && self.services[t.service as usize].active_on(date, wd))
+            {
+                return Ok(Some(Vehicle {
+                    layer: self,
+                    pattern,
+                    trip,
+                }));
+            }
+        }
+        Ok(None)
+    }
+}
+
+impl<'a> Vehicle<'a> {
+    /// GTFS route key in the trip's feed.
+    pub fn route(&self) -> &'a str {
+        &self.pattern.route_id
+    }
+    /// Service calendar key in the trip's feed.
+    pub fn service(&self) -> &'a str {
+        &self.layer.service_ids[self.trip.service as usize]
+    }
+    /// Published passenger destination.
+    pub fn headsign(&self) -> Option<&'a str> {
+        self.trip.headsign.as_deref()
+    }
+
+    /// Periods as (start, end, headway, exact) in seconds. Empty for
+    /// scheduled service. No random departure is invented.
+    pub fn frequencies(&self) -> impl Iterator<Item = (i32, i32, i32, bool)> + '_ {
+        self.trip
+            .frequencies
+            .iter()
+            .map(|f| (f.start, f.end, f.headway, f.exact))
+    }
+
+    /// The two interpolation models use identical evidence flags.
+    pub fn calls(&self, equal_stops: bool) -> impl Iterator<Item = Call<'a>> + '_ {
+        self.pattern
+            .stops
+            .iter()
+            .enumerate()
+            .map(move |(i, &s)| Call {
+                stop: &self.layer.stop_ids[s as usize],
+                name: self.layer.stop_names[s as usize].as_deref(),
+                arrival_s: self.trip.clock(i, false, equal_stops),
+                departure_s: self.trip.clock(i, true, equal_stops),
+                pickup: self.pattern.pickups[i],
+                drop_off: self.pattern.dropoffs[i],
+                alight: EventSource::new(self.trip, i, false),
+                board: EventSource::new(self.trip, i, true),
+            })
+    }
+}

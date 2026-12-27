@@ -4,6 +4,9 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+/// Snapshot version accepted by this build.
+pub const GRAPH_FORMAT: u32 = saved::FORMAT;
+
 mod cancel;
 mod elevation;
 mod error;
@@ -42,8 +45,8 @@ pub use isochrone::{
     IsochronePolygon, Polygon, StreetEdges, TravelTimeSurface, WebMercatorGrid,
 };
 pub use itinerary::{
-    write_itineraries_csv, write_itineraries_csv_with, EventSource, Itinerary, ItineraryColumns,
-    ItineraryLeg, ItineraryNotes, ItineraryParams, RideSource,
+    write_itineraries_csv, write_itineraries_csv_with, Call, EventSource, Itinerary,
+    ItineraryColumns, ItineraryLeg, ItineraryNotes, ItineraryParams, RideSource, Vehicle,
 };
 pub use network::{
     apply_transit_scenario, arrival_travel_time_matrix, build_from_bytes,

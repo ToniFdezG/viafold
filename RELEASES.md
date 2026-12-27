@@ -8,6 +8,9 @@ passenger names and service IDs. Use the optional [timing
 policy](docs/protocol.md#detailed-route) to control interpolation, boarding,
 transfers and metro access. Matrix clocks retain the original sampling rules.
 
+Use `info` to check graph coverage and `timetable` to audit a single
+vehicle against GTFS in stop order.
+
 Set `policy.walk_intersections` to account for pedestrian turns, signals
 and the routed time of walking transfers in detailed searches.
 
