@@ -1,7 +1,7 @@
 //! Link an access walk to the same street projection used for routing.
 //! A connector has no evidence of a walkable path and stays separate.
+use crate::Projection;
 use crate::model::{Coordinate, EndpointConnector, Journey, Leg, StreetLeg};
-use viafold_kernel::{Mode, Network, find_snap};
 // Adapted from VIGO 1.1.0 geo.rs, Copyright 2026 VIGO contributors.
 // Apache-2.0. Keep distances in meters and constrain rounding near antipodes.
 const EARTH_RADIUS_M: f64 = 6_371_008.8;
@@ -59,71 +59,80 @@ fn trim_access(line: &mut Vec<Coordinate>, snap: Coordinate) -> bool {
     line.len() >= 2
 }
 
-fn align_access(net: &Network, walk: &mut StreetLeg, origin: Coordinate) -> Result<bool, String> {
-    let Some(shape) = walk.geometry.as_mut() else {
-        return Ok(false);
+fn clip(leg: &mut StreetLeg, snap: Coordinate, reverse: bool) -> bool {
+    let Some(shape) = &mut leg.geometry else {
+        return false;
     };
-    // Peabiru's street_path_line includes the full first edge, even if
-    // the trip started partway along it. Repeat its 300 m / 1600 m snap.
-    let point = (origin.latitude(), origin.longitude());
-    let Some(s) = find_snap(net, &[point], 1600.0, Mode::Walk).map_err(|e| e.to_string())?[0]
-    else {
-        return Ok(false);
+    if reverse {
+        shape.coordinates.reverse();
+    }
+    let ok = if shape
+        .coordinates
+        .first()
+        .is_some_and(|&p| distance(p, snap) <= 0.1)
+    {
+        true
+    } else {
+        leg.distance_meters = None;
+        trim_access(&mut shape.coordinates, snap)
     };
-    let snap = Coordinate::new(s.lon, s.lat);
-    if !trim_access(&mut shape.coordinates, snap) {
-        return Ok(false);
+    if reverse {
+        shape.coordinates.reverse();
     }
-    let gap = distance(origin, snap);
-    if gap > 0.1 {
-        walk.endpoint_connector = Some(EndpointConnector {
-            source: "coordinate-snap".into(),
-            street_path_verified: false,
-            coordinates: Some([origin, snap]),
-            distance_km: gap / 1000.,
-        });
-    }
-    // Length of the original unclipped line would now be misleading.
-    walk.distance_meters = None;
-    Ok(true)
+    ok
 }
 
+/// Only trim at the actual street projections. Keep off-street connectors
+/// out of the street geometry. Both gaps remain in the candidate even if
+/// an unusable shape must be suppressed.
 pub(crate) fn check_endpoints(
-    net: &Network,
     journey: &mut Journey,
     origin: Coordinate,
     destination: Coordinate,
-) -> Result<Vec<usize>, String> {
+    snaps: [Projection; 2],
+) -> Vec<usize> {
     let mut omitted = Vec::new();
     let count = journey.legs.len();
     for (index, leg) in journey.legs.iter_mut().enumerate() {
-        let Leg::Walk(walk) = leg else { continue };
+        let is_walk = matches!(leg, Leg::Walk(_));
+        let (Leg::Walk(walk) | Leg::Bike(walk) | Leg::Drive(walk)) = leg else {
+            continue;
+        };
         let mut valid = walk.geometry.is_some();
         if index == 0 {
-            if walk
-                .from
-                .coordinate
-                .is_none_or(|p| distance(origin, p) > 0.1)
-            {
-                valid = align_access(net, walk, origin)?;
+            valid &= clip(walk, snaps[0].street, false);
+            if snaps[0].gap_m > 0.1 {
+                walk.endpoint_connector = Some(EndpointConnector {
+                    source: "coordinate-snap".into(),
+                    street_path_verified: false,
+                    coordinates: Some([origin, snaps[0].street]),
+                    distance_km: snaps[0].gap_m / 1000.,
+                });
             }
             walk.from.coordinate = Some(origin);
         }
         if index + 1 == count {
-            valid &= walk
-                .to
-                .coordinate
-                .is_some_and(|p| distance(destination, p) <= 0.1);
+            valid &= clip(walk, snaps[1].street, true);
+            if snaps[1].gap_m > 0.1 && walk.endpoint_connector.is_none() {
+                walk.endpoint_connector = Some(EndpointConnector {
+                    source: "coordinate-snap".into(),
+                    street_path_verified: false,
+                    coordinates: Some([snaps[1].street, destination]),
+                    distance_km: snaps[1].gap_m / 1000.,
+                });
+            }
             walk.to.coordinate = Some(destination);
         }
         if !valid {
             walk.geometry = None;
             walk.distance_meters = None;
             walk.endpoint_connector = None;
-            omitted.push(index);
+            if is_walk {
+                omitted.push(index);
+            }
         }
     }
-    Ok(omitted)
+    omitted
 }
 
 #[cfg(test)]

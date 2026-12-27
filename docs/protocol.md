@@ -22,6 +22,10 @@ Unexpected fields, misspelled modes and invalid ranges fail the request.
 | `trip_minutes` | 120 | Integer 1 to 240. Total journey horizon, including waits. |
 | `rides` | 3 | Integer 1 to 8. Boarding a second vehicle counts as the second ride. |
 | `walk_kmh` | 3.6 | Walking speed from 0.1 to 12 km/h. |
+| `bike_kmh` | 12 | 0.1 to 80 km/h on rideable edges. |
+| `bike_max_lts` | 2 | Highest level of traffic stress to ride, 1 to 4. |
+| `max_snap_m` | unset | Reject an endpoint beyond this straight street gap, 0 to 1,600 m. |
+| `transit_modes` | all | Nonempty list of unique names. See [supported modes](../crates/kernel/src/transit/raptor.rs). |
 | `seed` | 1729 | Integer 0 to 2,147,483,647 for frequency draws in transit matrices. |
 | `threads` | 1 | Upper bound from 1 to 8. Single-pair queries always use one worker. |
 
@@ -32,7 +36,7 @@ Unexpected fields, misspelled modes and invalid ranges fail the request.
 ```
 
 The optional `mode` is `transit` by default, including walking. For a
-static `walk` matrix send exactly one timestamp. Provide 1–4,096 points
+static `walk`, `bike` or `drive` matrix send exactly one timestamp. Provide 1–4,096 points
 per axis, 1–1,440 departures and at most 16 million cells in total.
 `cell_budget` defaults to 65,536. It must fit one row and cannot exceed
 262,144. The budget limits the logical output chunk. Resident network,
@@ -67,12 +71,26 @@ midnight and can exceed 86,399. For `template_offset` the times are
 offsets from the template's first arrival. Read `periods` before using
 a template. A non-exact period describes headways only.
 
+### Check projections
+
+```json
+{"op":"snap","mode":"walk","points":[[-77.05,38.9],[0,0]]}
+```
+
+`projections` contains the street point and `gap_m` or null for each input.
+Transit projects on foot. Each route also returns both `snaps` even
+if the line cannot be drawn. A connector does not prove that the gap is
+walkable. `max_snap_m` can exclude a whole matrix row or column.
+
 ### Detailed route
 
 ```json
 {"op":"route","date":20260715,"at_s":30601,"arrive_by":true,"origin":[-77.05,38.9],"destination":[-77.03,38.91],"limits":{"walk_minutes":5,"trip_minutes":60,"rides":2}}
 ```
 
+Use `mode` equal to `transit` (default), `walk`, `bike` or `drive`.
+A street-only graph works for all three street modes. Bike and car
+trips use the trip budget. Bicycle leg times include any dismounts.
 `arrive_by` defaults to false. A successful response has `type` equal to
 `route`. A null `candidate` means the search found no journey. Otherwise
 the object contains
@@ -134,6 +152,19 @@ its semicolon-separated `ref` must match the GTFS stop code or stop
 ID. Conflicting matches preserve the access allowance. Inspect
 `metro_node` in a timetable call. The street connector remains in the
 route. A matching identifier does not establish a physical passage.
+
+### Compare alternatives
+
+```json
+{"op":"plan","max_options":5,"query":{"date":20260715,"at_s":28500,"origin":[-77.05,38.9],"destination":[-77.03,38.91],"limits":{"walk_minutes":60,"trip_minutes":60}}}
+```
+
+`query` accepts the route fields without `op`. Choose 1–16 options.
+One returns the fastest. Larger requests compare time, transfers and
+walking at one-second resolution, then truncate in duration order.
+The response contains `candidates`, possibly empty. For a deadline,
+choices all leave at the latest feasible instant. An earlier departure
+may yield other tradeoffs.
 
 ### Errors
 

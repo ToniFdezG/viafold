@@ -61,6 +61,8 @@ pub struct Journey {
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum Leg {
     Walk(Box<StreetLeg>),
+    Bike(Box<StreetLeg>),
+    Drive(Box<StreetLeg>),
     Transit(Box<TransitLeg>),
 }
 

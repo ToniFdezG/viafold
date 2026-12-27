@@ -5,6 +5,12 @@ mod inspect;
 pub use inspect::{Call, Inventory, Period, Timetable, TimetableRequest};
 mod journey;
 mod matrix;
+mod modes;
+pub use modes::{Projection, SnapRequest, TravelMode};
+/// Backwards-compatible name for the shared mode type.
+pub type MatrixMode = TravelMode;
+/// Advanced Rust operations on the same network.
+pub use viafold_kernel as kernel;
 mod policy;
 pub use policy::{Interpolation, RoutePolicy};
 mod search;
@@ -29,6 +35,14 @@ pub struct Limits {
     pub rides: u32,
     /// Walking speed in km/h.
     pub walk_kmh: f64,
+    /// Bicycle speed in km/h on rideable edges.
+    pub bike_kmh: f64,
+    /// Maximum bicycle level of traffic stress, from 1 to 4.
+    pub bike_max_lts: u8,
+    /// Maximum tolerated straight endpoint connector in metres.
+    pub max_snap_m: Option<f64>,
+    /// Only these transit mode names. None allows all supported modes.
+    pub transit_modes: Option<Vec<String>>,
     /// Seed for frequency service, in 0..=i32::MAX.
     pub seed: u64,
     /// Maximum per-call parallelism. Zero would select all cores and is rejected.
@@ -42,6 +56,10 @@ impl Default for Limits {
             trip_minutes: 120,
             rides: 3,
             walk_kmh: 3.6,
+            bike_kmh: 12.,
+            bike_max_lts: 2,
+            max_snap_m: None,
+            transit_modes: None,
             seed: 1729,
             threads: 1,
         }
@@ -58,6 +76,18 @@ impl Limits {
         if !(1..=8).contains(&self.rides) || !(0.1..=12.0).contains(&self.walk_kmh) {
             return Err("expected 1..8 rides and walk_kmh in 0.1..12".into());
         }
+        if !(1..=4).contains(&self.bike_max_lts) || !(0.1..=80.).contains(&self.bike_kmh) {
+            return Err("expected bike_kmh in 0.1..80 and bike_max_lts in 1..4".into());
+        }
+        if self
+            .max_snap_m
+            .is_some_and(|m| !(0.0..=1600.0).contains(&m))
+        {
+            return Err("expected max_snap_m in 0..1600".into());
+        }
+        if self.transit_modes.is_some() {
+            self.services()?;
+        }
         if !(1..=8).contains(&self.threads) || self.seed > i32::MAX as u64 {
             return Err("expected 1..8 threads and a nonnegative 31-bit seed".into());
         }
@@ -69,6 +99,9 @@ impl Limits {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RouteRequest {
+    /// Transit or a single street mode.
+    #[serde(default)]
+    pub mode: TravelMode,
     /// Calendar date YYYYMMDD.
     pub date: u32,
     /// Query clock in seconds since local midnight.
@@ -98,6 +131,8 @@ pub struct Candidate {
     pub estimated: bool,
     /// Zero-based walk legs whose returned shapes fail the endpoint checks.
     pub omitted_walk_shapes: Vec<usize>,
+    /// Street projections in origin and destination order.
+    pub snaps: [Projection; 2],
     /// Original Peabiru mode for each leg, in order, including walking.
     pub modes: Vec<String>,
     /// A typed, second-resolution journey with scoped IDs and geometry provenance.
@@ -119,7 +154,12 @@ fn location(point: &Coordinate) -> Result<(f64, f64), String> {
 }
 
 impl Engine {
-    /// Build a network from one PBF and one or more GTFS ZIPs. Uses one PBF reader.
+    /// Read-only access for advanced kernel APIs, including scenarios and fares.
+    pub fn network(&self) -> &Network {
+        &self.network
+    }
+
+    /// Build from a PBF and optional GTFS ZIPs. Uses one PBF reader.
     pub fn build(dir: impl AsRef<Path>) -> Result<Self, String> {
         let mut opts = BuildOptions::default();
         opts.n_threads = 1;
@@ -129,7 +169,9 @@ impl Engine {
 
     /// Take ownership of an existing network without serializing or cloning it.
     pub fn new(network: Network) -> Result<Self, String> {
-        let layer = network.transit().ok_or("a transit feed is required")?;
+        let Some(layer) = network.transit() else {
+            return Ok(Self { network });
+        };
         if layer.n_linked_stops() == 0 || layer.n_patterns() == 0 {
             return Err("no transit patterns or no stops linked to streets".into());
         }
@@ -174,22 +216,62 @@ impl Engine {
     /// Return a candidate or None if no feasible path was found.
     /// Invalid inputs, unsupported clocks and estimates without opt-in are errors.
     pub fn route(&self, q: &RouteRequest) -> Result<Option<Candidate>, String> {
-        q.limits.validate()?;
-        if q.at_s >= 86400 {
-            return Err("at_s must be within the service day".into());
+        Ok(self.plan(q, 1)?.pop())
+    }
+
+    /// Return up to 16 nondominated options at a single departure
+    /// second. On a deadline, use the latest feasible departure for all
+    /// options. One option keeps the time-only search.
+    pub fn plan(&self, q: &RouteRequest, max_options: usize) -> Result<Vec<Candidate>, String> {
+        if !(1..=16).contains(&max_options) {
+            return Err("max_options must be 1..16".into());
         }
-        self.check_service(q.date)?;
+        q.mode.check(&q.limits)?;
+        if q.mode == TravelMode::Transit {
+            self.check_service(q.date)?;
+        } else {
+            viafold_kernel::validate_date(q.date).map_err(|e| e.to_string())?;
+        }
+        search::window(q.at_s, q.arrive_by, q.limits.trip_minutes)?;
         let origin = location(&q.origin)?;
         let destination = location(&q.destination)?;
-        let plan = |allow| search::search(&self.network, origin, destination, q, allow);
-        let Some(it) = plan(q.allow_estimates)? else {
-            // Distinguish no service from an estimate-only result without
-            // letting the latter hide a slower published alternative.
-            if !q.allow_estimates && plan(true)?.is_some() {
-                return Err("only estimated or conditional journeys found".into());
-            }
-            return Ok(None);
+        let projection = self.projections(&[origin, destination], q.mode)?;
+        let [Some(a), Some(b)] = projection.as_slice() else {
+            return Ok(Vec::new());
         };
+        if q.limits
+            .max_snap_m
+            .is_some_and(|max| a.gap_m > max || b.gap_m > max)
+        {
+            return Ok(Vec::new());
+        }
+        let options = search::search(
+            &self.network,
+            origin,
+            destination,
+            q,
+            q.allow_estimates,
+            max_options,
+        )?;
+        if options.is_empty()
+            && q.mode == TravelMode::Transit
+            && !q.allow_estimates
+            && !search::search(&self.network, origin, destination, q, true, 1)?.is_empty()
+        {
+            return Err("only estimated or conditional journeys found".into());
+        }
+        options
+            .into_iter()
+            .map(|it| self.candidate(q, it, [*a, *b]))
+            .collect()
+    }
+
+    fn candidate(
+        &self,
+        q: &RouteRequest,
+        it: viafold_kernel::Itinerary,
+        snaps: [Projection; 2],
+    ) -> Result<Candidate, String> {
         let modes = it.legs.iter().map(|l| l.mode.clone()).collect();
         let mut journey =
             journey::convert(it, q.date, self.network.transit(), q.policy.interpolation)?;
@@ -198,14 +280,15 @@ impl Engine {
             return Err("strict search returned an estimated journey".into());
         }
         let omitted_walk_shapes =
-            shapes::check_endpoints(&self.network, &mut journey, q.origin, q.destination)?;
-        Ok(Some(Candidate {
+            shapes::check_endpoints(&mut journey, q.origin, q.destination, snaps);
+        Ok(Candidate {
+            snaps,
             estimated,
             omitted_walk_shapes,
             modes,
             journey,
-        }))
+        })
     }
 }
 
-pub use matrix::{MatrixMode, MatrixRequest, MatrixRow};
+pub use matrix::{MatrixRequest, MatrixRow};

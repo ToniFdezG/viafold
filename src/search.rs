@@ -4,9 +4,9 @@
 //! boarding margin. Headway-based rides without a timetable use expected waits,
 //! never a seeded sample from the percentile matrix.
 
-use crate::RouteRequest;
+use crate::{RouteRequest, TravelMode};
 use viafold_kernel::{
-    Criterion, Itinerary, Network, TransitMode, TripOptionsParams, trip_options, validate_date,
+    Criterion, Itinerary, Network, TripOptionsParams, trip_options, validate_date,
 };
 
 /// Route one ordered pair of (latitude, longitude) points. All clocks are
@@ -18,12 +18,18 @@ pub(crate) fn search(
     destination: (f64, f64),
     q: &RouteRequest,
     allow_estimates: bool,
-) -> Result<Option<Itinerary>, String> {
+    max_options: usize,
+) -> Result<Vec<Itinerary>, String> {
     let (date, at, arrive_by, limits) = (q.date, q.at_s, q.arrive_by, &q.limits);
     validate_date(date).map_err(|e| e.to_string())?;
     let (start, deadline) = window(at, arrive_by, limits.trip_minutes)?;
     let mut p = TripOptionsParams::default();
     p.date = date;
+    p.mode = q.mode.street();
+    p.max_car_time = limits.trip_minutes as i32;
+    p.max_bike_time = limits.trip_minutes as i32;
+    p.bike_speed = limits.bike_kmh;
+    p.max_lts = limits.bike_max_lts.into();
     p.timing = q.policy.timing(allow_estimates);
     p.n_threads = 1; // One pair. More worker threads cannot help this query.
     p.max_walk_time = limits
@@ -36,61 +42,67 @@ pub(crate) fn search(
     // one minute so a zero-egress arrival at the inclusive deadline survives.
     // The checks below enforce the actual limit to the second.
     p.max_trip_duration = (deadline - start) / 60 + 1;
-    p.criteria = vec![Criterion::Time];
-    if net.transit().is_some() {
-        p.transit_modes = TransitMode::ALL.to_vec();
+    p.criteria = if max_options == 1 {
+        vec![Criterion::Time]
+    } else {
+        vec![Criterion::Time, Criterion::Transfers, Criterion::Walk]
+    };
+    p.time_resolution = 1;
+    p.walk_resolution = 1;
+    if q.mode == TravelMode::Transit {
+        p.transit_modes = limits.services()?;
     }
 
     p.departure_time = start;
     p.time_window = 1;
     p.arrive_by_s = arrive_by.then_some(deadline);
     p.itineraries = true;
-    p.max_options = 1;
-    let best = trip_options(net, &[origin], &[destination], &p)
+    p.max_options = max_options;
+    let choices = trip_options(net, &[origin], &[destination], &p)
         .map_err(|e| e.to_string())?
         .pop()
         .ok_or("missing result for requested pair")?
         .into_iter()
-        .filter(|o| o.arrival_s <= deadline)
-        .min_by_key(|o| o.arrival_s);
-    let Some(best) = best else {
-        return Ok(None);
-    };
-    let departure = best.departure_s;
-    if departure < start || (!arrive_by && departure != start) {
-        return Err("result departure outside the query window".into());
-    }
-    let trip = best
-        .itinerary
-        .ok_or("could not reconstruct the fastest journey")?;
-    let mut elapsed = 0_i64;
-    let mut rides = 0;
-    for leg in &trip.legs {
-        if leg.wait_s < 0 || leg.duration_s < 0 {
-            return Err("negative wait or leg duration".into());
+        .filter(|o| o.arrival_s <= deadline);
+    let mut list = Vec::new();
+    for best in choices {
+        let departure = best.departure_s;
+        if departure < start || (!arrive_by && departure != start) {
+            return Err("result departure outside the query window".into());
         }
-        if leg.mode == "WALK" {
-            // The final off-street connector can add time after street routing.
-            if i64::from(leg.duration_s) > i64::from(limits.walk_minutes) * 60 {
-                return Err("reconstructed walk exceeds the requested limit".into());
+        let trip = best
+            .itinerary
+            .ok_or("could not reconstruct the fastest journey")?;
+        let mut elapsed = 0_i64;
+        let mut rides = 0;
+        for leg in &trip.legs {
+            if leg.wait_s < 0 || leg.duration_s < 0 {
+                return Err("negative wait or leg duration".into());
             }
-        } else {
-            rides += 1;
+            if leg.mode == "WALK" {
+                // The final off-street connector can add time after street routing.
+                if i64::from(leg.duration_s) > i64::from(limits.walk_minutes) * 60 {
+                    return Err("reconstructed walk exceeds the requested limit".into());
+                }
+            } else if leg.pattern.is_some() {
+                rides += 1;
+            }
+            elapsed += i64::from(leg.wait_s) + i64::from(leg.duration_s);
         }
-        elapsed += i64::from(leg.wait_s) + i64::from(leg.duration_s);
+        if trip.legs.is_empty()
+            || rides > limits.rides
+            || trip.departure_s != departure
+            || elapsed != i64::from(trip.total_duration_s)
+            || elapsed + i64::from(departure) != i64::from(best.arrival_s)
+        {
+            return Err("inconsistent journey reconstruction".into());
+        }
+        list.push(trip);
     }
-    if trip.legs.is_empty()
-        || rides > limits.rides
-        || trip.departure_s != departure
-        || elapsed != i64::from(trip.total_duration_s)
-        || elapsed + i64::from(departure) != i64::from(best.arrival_s)
-    {
-        return Err("inconsistent journey reconstruction".into());
-    }
-    Ok(Some(trip))
+    Ok(list)
 }
 
-fn window(at: u32, arrive_by: bool, minutes: u32) -> Result<(i32, i32), String> {
+pub(crate) fn window(at: u32, arrive_by: bool, minutes: u32) -> Result<(i32, i32), String> {
     if at >= 86_400 || !(1..=240).contains(&minutes) {
         return Err("invalid service-day clock or journey horizon".into());
     }

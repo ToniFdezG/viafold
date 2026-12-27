@@ -197,6 +197,8 @@ pub struct TripOptionsParams {
     /// those terms the one with the least exact total time, then transfers,
     /// walking and fare is kept. The values returned are exact.
     pub walk_resolution: i32,
+    /// Seconds per comparison bucket for the total, one for exact ranking.
+    pub time_resolution: i32,
     /// Build each option's legs ([`TripOption::itinerary`], default true).
     pub itineraries: bool,
     /// Fill in the street edges and OpenStreetMap ids of the street legs,
@@ -236,6 +238,7 @@ impl Default for TripOptionsParams {
             max_fare: f64::INFINITY,
             max_options: 0,
             walk_resolution: 60,
+            time_resolution: TIME_RESOLUTION_S,
             itineraries: true,
             osm_link_ids: false,
             scenario: crate::Scenario::default(),

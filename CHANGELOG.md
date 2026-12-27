@@ -2,6 +2,14 @@
 
 ## 2026-12-27
 
+### Street modes and alternatives
+
+Added bike, car and walk queries on street-only graphs, transit mode
+filters, explicit projection gaps and a maximum connector limit. Compare
+journeys on time, transfers and walking at one-second resolution. Verify
+calendar independence, reverse replay, strict validation, omitted points,
+rejected matrix rows and columns, and the Pareto frontier on the grid.
+
 ### Distinguish pedestrian signals and station evidence
 
 A two-signal fixture exposed two errors. The search charged a vehicle

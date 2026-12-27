@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+Use `plan` for multiple journey choices and `snap` to inspect street
+projections. Route and matrix requests accept four modes and an optional
+connector limit. Street-only builds need no timetable.
+
 Rebuild graphs for format 3. Walks now distinguish crossing signals
 from car signals. Experimental metro boarding links require an explicit
 opt-in. A matching OSM identifier remains an assumption.

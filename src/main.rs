@@ -12,8 +12,10 @@ const MAX_LINE: u64 = 1 << 20;
 #[serde(tag = "op", rename_all = "snake_case")]
 enum Request {
     Info(Empty),
+    Snap(viafold::SnapRequest),
     Timetable(viafold::TimetableRequest),
     Route(RouteRequest),
+    Plan(Plan),
     Matrix(MatrixRequest),
 }
 
@@ -21,10 +23,23 @@ enum Request {
 #[serde(deny_unknown_fields)]
 struct Empty {}
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Plan {
+    query: RouteRequest,
+    max_options: usize,
+}
+
 #[derive(Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 enum Response<'a> {
     Info(viafold::Inventory<'a>),
+    Plan {
+        candidates: Vec<Candidate>,
+    },
+    Snap {
+        projections: Vec<Option<viafold::Projection>>,
+    },
     Timetable {
         schedule: Option<viafold::Timetable<'a>>,
     },
@@ -54,9 +69,17 @@ fn request(engine: &Engine, input: &[u8], out: &mut impl Write) -> io::Result<()
                 message: "invalid request or unknown field",
             },
         ),
+        Ok(Request::Snap(q)) => match engine.snap(&q) {
+            Ok(projections) => write(out, Response::Snap { projections }),
+            Err(message) => write(out, Response::Error { message: &message }),
+        },
         Ok(Request::Info(_)) => write(out, Response::Info(engine.info())),
         Ok(Request::Timetable(q)) => match engine.timetable(&q) {
             Ok(schedule) => write(out, Response::Timetable { schedule }),
+            Err(message) => write(out, Response::Error { message: &message }),
+        },
+        Ok(Request::Plan(q)) => match engine.plan(&q.query, q.max_options) {
+            Ok(candidates) => write(out, Response::Plan { candidates }),
             Err(message) => write(out, Response::Error { message: &message }),
         },
         Ok(Request::Route(q)) => match engine.route(&q) {

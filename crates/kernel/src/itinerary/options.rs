@@ -236,6 +236,11 @@ pub(crate) fn trip_options_impl(
     let ip = itinerary_params(p);
     ip.check().map_err(RouteError::Invalid)?;
     let criteria = Criteria::of(&p.resolved_criteria()?);
+    if p.time_resolution < 1 {
+        return Err(RouteError::Invalid(
+            "time_resolution must be positive".into(),
+        ));
+    }
     if p.walk_resolution < 1 {
         return Err(RouteError::Invalid(format!(
             "walk_resolution must be at least 1 second, got {}",
@@ -707,11 +712,7 @@ fn plan_pair(
                 let dep = first + k * 60;
                 let arrivals =
                     resolve_transfers(planner, search, sn, dep, &ss, direct_values, &bounds)?;
-                let arrivals = sn.coarse_frontier(
-                    &arrivals,
-                    p.walk_resolution,
-                    crate::options::TIME_RESOLUTION_S,
-                );
+                let arrivals = sn.coarse_frontier(&arrivals, p.walk_resolution, p.time_resolution);
                 for a in arrivals {
                     if p.arrive_by_s.is_some_and(|t| dep + a.total > t) {
                         continue;
