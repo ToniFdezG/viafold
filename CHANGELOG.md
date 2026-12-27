@@ -2,6 +2,15 @@
 
 ## 2026-12-27
 
+### Routing engine comparison
+
+- Compared journey planning, network analysis and interfaces across
+  [seven engines](README.md#how-viafold-compares). Checked project
+  documentation, including the OTP 2 analysis guidance, the MOTIS API
+  and Valhalla bindings. Removed packaging and file-format details
+  from the table. Checked local links and executable protocol examples.
+  The comparison makes no performance or interoperability claim.
+
 ### Atomic GTFS Realtime schedules
 
 - Applied dated changes to a shared network. Original stop sequences

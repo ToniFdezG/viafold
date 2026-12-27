@@ -76,26 +76,20 @@ and per-departure breakdowns.
 
 ## How Viafold compares
 
-These are documented use cases and integration choices as reviewed on
-2026-12-27. The project links lead to the primary documentation. This
-table is a feature guide. Performance measurements require the same
-inputs, hardware, policies and answer checks.
-
-| Engine | Typical workload | Analysis and journey features | Integration |
+| Engine | Journey planning | Network analysis | Interfaces |
 | --- | --- | --- | --- |
-| **Viafold** | Local analysis followed by second-level trip checks | Percentile matrices, accessibility, contours, transfer evidence, deadlines, ordered visits and GTFS Realtime snapshots | Rust, Python wheel, CLI, local HTTP, Parquet and CSV |
-| [r5r](https://github.com/ipea/r5r) and [R5](https://github.com/conveyal/r5) | Reproducible transport studies in R | Departure and arrival matrices, expanded times, accessibility and detailed itineraries | R package and JVM |
-| [OpenTripPlanner](https://docs.opentripplanner.org/en/latest/) | Passenger information and transit planning | Multimodal journeys, live updates, service alerts and mobility services | JVM server and [GraphQL](https://docs.opentripplanner.org/en/latest/apis/GTFS-GraphQL-API/) |
-| [Peabiru](https://github.com/StrategicProjects/peabiru-routing) | Multimodal research and planning | Matrices, fares, isochrones, facility location and network scenarios | Rust, R, Python, JavaScript and CLI |
-| [VIGO](https://github.com/hytangs/vigo) | Local routing, studies and desktop exploration | Journeys, matrices, reach, station paths and optional real-time updates | Rust engine, CLI, HTTP, Python and Studio |
-| [MOTIS](https://github.com/motis-project/motis) | Multimodal journey planning with several data standards | GTFS, NeTEx, real-time feeds, geocoding and map tiles | Standalone service with REST and OpenAPI |
-| [Valhalla](https://github.com/valhalla/valhalla) | Street routing on tiled OpenStreetMap networks | Directions, time and distance matrices, isochrones and map matching | C++ libraries, command line and HTTP |
+| **Viafold** | Multimodal routes, arrival deadlines, ordered visits and real-time updates | Percentile travel-time matrices, isochrones and access to opportunities | Rust, Python, CLI, HTTP |
+| [OpenTripPlanner 2](https://docs.opentripplanner.org/en/latest/) | Multimodal routes, shared mobility, real-time updates and alerts | [Recommends R5 for travel-time analysis](https://docs.opentripplanner.org/en/latest/Analysis/) | [GraphQL](https://docs.opentripplanner.org/en/latest/apis/GTFS-GraphQL-API/) |
+| [r5r](https://github.com/ipea/r5r) ([R5](https://github.com/conveyal/r5)) | Detailed itineraries, transfers and fares | Departure and arrival matrices, travel-time breakdowns and access to opportunities | R |
+| [Peabiru](https://github.com/StrategicProjects/peabiru-routing) | Multimodal routes and fare constraints | Matrices, isochrones, facility location and network scenarios | Rust, R, Python, JavaScript, CLI |
+| [VIGO](https://github.com/hytangs/vigo) | Multimodal routes, station paths and real-time updates | Departure and arrival matrices, isochrones and scenarios | Python, CLI, HTTP, Studio |
+| [MOTIS](https://github.com/motis-project/motis) | Multimodal routes, real-time updates and shared mobility | [Reachable stops and one-to-many street routing](https://github.com/motis-project/motis/blob/master/openapi.yaml) | REST |
+| [Valhalla](https://valhalla.github.io/valhalla/) | Turn-by-turn directions and map matching | Time and distance matrices, isochrones | C++, [Python](https://github.com/valhalla/valhalla#via-python-bindings), CLI, HTTP |
 
-Viafold has its own [request model](docs/protocol.md). Existing r5r or
-OTP clients need an adapter. Use [the accuracy study](docs/accuracy.md)
-to understand disagreements over stop clocks and walks, and the
-[measurement guide](docs/measurements.md) to compare CPU, wall time,
-peak memory, disk use and results.
+Viafold runs journey planning and network analysis on one graph.
+Existing r5r and OpenTripPlanner clients need an adapter for the
+[Viafold API](docs/protocol.md). See [why journey times differ](docs/accuracy.md)
+and [how to measure CPU and memory use](docs/measurements.md).
 
 ## Limits that matter
 
