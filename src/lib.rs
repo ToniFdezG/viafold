@@ -6,6 +6,7 @@ pub use validate::{FeedCheck, FeedIssue, validate_gtfs};
 mod inspect;
 pub use inspect::{Call, Inventory, Period, Timetable, TimetableRequest};
 mod accessibility;
+mod calendar;
 mod journey;
 pub use accessibility::{AccessibilityRequest, Decay, Score};
 mod export;
@@ -65,6 +66,8 @@ pub struct Limits {
     /// Allow times through 47:59:59 on the specified GTFS service date.
     /// No second calendar is implicitly activated.
     pub extended_hours: bool,
+    /// Search across adjacent service dates on one elapsed time axis.
+    pub adjacent_days: bool,
 }
 
 impl Default for Limits {
@@ -81,6 +84,7 @@ impl Default for Limits {
             seed: 1729,
             threads: 1,
             extended_hours: false,
+            adjacent_days: false,
         }
     }
 }
@@ -88,7 +92,7 @@ impl Default for Limits {
 impl Limits {
     /// Exclusive bound for query clocks on the same GTFS schedule.
     pub(crate) fn clock_end(&self) -> u32 {
-        if self.extended_hours {
+        if self.extended_hours || self.adjacent_days {
             48 * 3600
         } else {
             24 * 3600
@@ -123,7 +127,7 @@ impl Limits {
     }
 }
 
-/// A point-to-point query on a single GTFS service day.
+/// A point-to-point query anchored to a GTFS service day.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RouteRequest {
@@ -132,7 +136,7 @@ pub struct RouteRequest {
     pub mode: TravelMode,
     /// Calendar date YYYYMMDD.
     pub date: u32,
-    /// Query clock in seconds since local midnight.
+    /// Query clock in GTFS service seconds from local noon minus 12 hours.
     pub at_s: u32,
     /// Search for the latest departure meeting the deadline.
     #[serde(default)]
@@ -175,6 +179,7 @@ pub struct Candidate {
 pub struct Engine {
     network: Network,
     snapshots: Vec<SnapshotInfo>,
+    calendar: calendar::Cache,
 }
 
 /// Convert from GeoJSON order once, at the edge of the routing core.
@@ -204,7 +209,11 @@ impl Engine {
     pub fn new(network: Network) -> Result<Self, String> {
         let snapshots = realtime::installed(&network)?;
         let Some(layer) = network.transit() else {
-            return Ok(Self { network, snapshots });
+            return Ok(Self {
+                network,
+                snapshots,
+                calendar: Default::default(),
+            });
         };
         if layer.n_linked_stops() == 0 || layer.n_patterns() == 0 {
             return Err("no transit patterns or no stops linked to streets".into());
@@ -217,7 +226,11 @@ impl Engine {
         {
             return Err("feed IDs must be unique, nonempty and free of colons".into());
         }
-        Ok(Self { network, snapshots })
+        Ok(Self {
+            network,
+            snapshots,
+            calendar: Default::default(),
+        })
     }
 
     /// Load a trusted Viafold network with format, bounds and checksum checks.
@@ -253,18 +266,6 @@ impl Engine {
         warnings
     }
 
-    fn check_service(&self, date: u32) -> Result<(), String> {
-        let layer = self.network.transit().ok_or("missing transit layer")?;
-        if layer
-            .n_services_active_on(date)
-            .map_err(|e| e.to_string())?
-            == 0
-        {
-            return Err("no active transit service on requested date".into());
-        }
-        Ok(())
-    }
-
     /// Return a candidate or None if no feasible path was found.
     /// Invalid inputs, unsupported clocks and estimates without opt-in are errors.
     pub fn route(&self, q: &RouteRequest) -> Result<Option<Candidate>, String> {
@@ -279,12 +280,8 @@ impl Engine {
             return Err("max_options must be 1..16".into());
         }
         q.mode.check(&q.limits)?;
-        if q.mode == TravelMode::Transit {
-            self.check_service(q.date)?;
-        } else {
-            viafold_kernel::validate_date(q.date).map_err(|e| e.to_string())?;
-        }
-        search::window(q.at_s, q.arrive_by, &q.limits)?;
+        let (_, through) = search::window(q.at_s, q.arrive_by, &q.limits)?;
+        let view = self.view(q.mode, q.date, &q.limits, through as u32)?;
         let origin = location(&q.origin)?;
         let destination = location(&q.destination)?;
         let projection = self.projections(&[origin, destination], q.mode)?;
@@ -298,7 +295,7 @@ impl Engine {
             return Ok(Vec::new());
         }
         let options = search::search(
-            &self.network,
+            &view,
             origin,
             destination,
             q,
@@ -308,13 +305,13 @@ impl Engine {
         if options.is_empty()
             && q.mode == TravelMode::Transit
             && !q.allow_estimates
-            && !search::search(&self.network, origin, destination, q, true, 1)?.is_empty()
+            && !search::search(&view, origin, destination, q, true, 1)?.is_empty()
         {
             return Err("only estimated or conditional journeys found".into());
         }
         options
             .into_iter()
-            .map(|it| self.candidate(q, it, [*a, *b]))
+            .map(|it| self.candidate(q, it, [*a, *b], &view))
             .collect()
     }
 
@@ -323,13 +320,13 @@ impl Engine {
         q: &RouteRequest,
         it: viafold_kernel::Itinerary,
         snaps: [Projection; 2],
+        view: &calendar::View<'_>,
     ) -> Result<Candidate, String> {
         let departure_s = u32::try_from(it.departure_s).map_err(|_| "invalid departure")?;
         let arrival_s = u32::try_from(i64::from(it.departure_s) + i64::from(it.total_duration_s))
             .map_err(|_| "invalid arrival")?;
         let modes = it.legs.iter().map(|l| l.mode.clone()).collect();
-        let mut journey =
-            journey::convert(it, q.date, self.network.transit(), q.policy.interpolation)?;
+        let mut journey = journey::convert(it, q.date, view, q.policy.interpolation)?;
         let estimated = journey.legs.iter().any(|l| matches!(l, Leg::Transit(t) if t.quality.schedule != model::ScheduleQuality::Timetable));
         if estimated && !q.allow_estimates {
             return Err("strict search returned an estimated journey".into());

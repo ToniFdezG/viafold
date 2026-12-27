@@ -207,6 +207,9 @@ pub struct TransitLayer {
     pub(crate) patterns_for_stop: Shared<Vec<Vec<u32>>>,
     pub(crate) has_frequencies: bool,
     pub(crate) has_schedules: bool,
+    /// Only present on an ephemeral query view. Preserve static template
+    /// draw order when the same trip operates on a neighbouring day.
+    pub(super) window_draws: Vec<super::window::DrawSource>,
     /// Trips of all feeds left out of the timetable, by reason.
     pub(crate) dropped_trips: DroppedTrips,
     /// What was found in each feed, in loading order (see

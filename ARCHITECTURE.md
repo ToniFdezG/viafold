@@ -174,8 +174,24 @@ Updates start from the original graph and a request pins its chosen view.
 The service locks only the reference swap. A reader can temporarily keep
 an older view alive. Budget for overlap during replacement.
 
-Unsupported areas include automatic feed downloads, simultaneous adjacent calendars,
-civil-clock transitions and multi-zone routing. There is no automatic routing
+[Adjacent dates](src/calendar.rs) use a single cached
+[calendar window](crates/kernel/src/transit/window.rs) per graph revision.
+It shares the streets, walking distances and original timetable. It adds
+active trips from nearby dates on one elapsed axis, using the difference
+between GTFS day origins. Trip inspection always uses the source date.
+Each new date or longer window replaces that cache. Ordinary queries
+avoid it. The working set can grow for long extended windows and overlapping
+requests on different dates. Save the original graph and reconstruct
+the transient calendar view on demand.
+
+A frequency template that is inactive on the anchor date gives its draw
+slot to the first projected vehicle using that template. Further dates
+draw independently. Original slot order stays stable across horizons and
+workers. Tests use an independently written single-date equivalent for
+the same two-day service.
+
+Unsupported areas include automatic feed downloads, civil-time parsing
+and multi-zone routing. There is no automatic routing
 fallback. Compare complete days offline before switching an application.
 Key caches by the exact engine, graph revision, feed order, service clock
 and all query options. Switch an entire revision together and retain a

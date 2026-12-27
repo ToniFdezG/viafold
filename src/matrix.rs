@@ -75,7 +75,8 @@ impl Default for Sampling {
     }
 }
 
-pub(crate) struct Analysis {
+pub(crate) struct Analysis<'a> {
+    pub(crate) view: crate::calendar::View<'a>,
     pub(crate) transit: TransitParams,
     pub(crate) street: RouteParams,
     pub(crate) frequencies: bool,
@@ -90,15 +91,12 @@ impl Engine {
         limits: &Limits,
         sampling: &Sampling,
         workers: usize,
-    ) -> Result<Analysis, String> {
+    ) -> Result<Analysis<'_>, String> {
         mode.check(limits)?;
-        if mode == MatrixMode::Transit {
-            self.check_service(date)?;
-        } else {
-            viafold_kernel::validate_date(date).map_err(|e| e.to_string())?;
-            if departures.len() != 1 || *sampling != Sampling::default() {
-                return Err("static streets require one timestamp and default sampling".into());
-            }
+        if mode != MatrixMode::Transit
+            && (departures.len() != 1 || *sampling != Sampling::default())
+        {
+            return Err("static streets require one timestamp and default sampling".into());
         }
         if !(1..=180).contains(&sampling.window_minutes)
             || !(1..=60).contains(&sampling.draws_per_minute)
@@ -121,7 +119,10 @@ impl Engine {
         if p.percentiles.windows(2).any(|x| x[0] == x[1]) {
             return Err("percentiles must be unique".into());
         }
-        let layer = self.network.transit();
+        let through =
+            departures.iter().copied().max().unwrap_or_default() + last + limits.trip_minutes * 60;
+        let view = self.view(mode, date, limits, through)?;
+        let layer = view.transit();
         let frequencies = layer.is_some_and(|l| l.has_frequencies());
         p.date = date;
         if mode == MatrixMode::Transit {
@@ -166,6 +167,7 @@ impl Engine {
         // Avoid retaining a separate contraction hierarchy per walking speed.
         street.engine = StreetEngine::Search;
         Ok(Analysis {
+            view,
             transit: p,
             street,
             frequencies,
@@ -173,8 +175,8 @@ impl Engine {
     }
 }
 
-pub(crate) struct Prepared {
-    pub(crate) params: Analysis,
+pub(crate) struct Prepared<'a> {
+    pub(crate) params: Analysis<'a>,
     pub(crate) origins: Vec<(f64, f64)>,
     pub(crate) destinations: Vec<(f64, f64)>,
     pub(crate) allowed_from: Option<Vec<bool>>,
@@ -183,7 +185,11 @@ pub(crate) struct Prepared {
 }
 
 impl Engine {
-    pub(crate) fn prepare(&self, q: &MatrixRequest, columns: usize) -> Result<Prepared, String> {
+    pub(crate) fn prepare(
+        &self,
+        q: &MatrixRequest,
+        columns: usize,
+    ) -> Result<Prepared<'_>, String> {
         if q.origins.is_empty() || q.destinations.is_empty() {
             return Err("origins and destinations must be nonempty".into());
         }
@@ -255,12 +261,12 @@ impl Engine {
             for (chunk, points) in origins.chunks(rows_per_chunk).enumerate() {
                 let mut values = match q.mode {
                     MatrixMode::Transit => {
-                        transit_travel_time_matrix(&self.network, points, &destinations, p)
+                        transit_travel_time_matrix(&params.view, points, &destinations, p)
                             .map_err(|e| e.to_string())?
                             .into_vec()
                     }
                     street => street_travel_time_matrix(
-                        &self.network,
+                        &params.view,
                         points,
                         &destinations,
                         street.street(),

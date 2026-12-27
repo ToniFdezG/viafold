@@ -49,6 +49,7 @@ class Limits(TypedDict, total=False):
     seed: int
     threads: int
     extended_hours: bool
+    adjacent_days: bool
 
 
 class Policy(TypedDict, total=False):

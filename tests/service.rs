@@ -272,3 +272,239 @@ fn original_stop_sequences_resolve_repeated_stops_after_reload() {
         }
     }
 }
+
+fn crossing() -> Engine {
+    loaded(&build(&[("line.zip", include_bytes!("fixtures/cross_calendar.zip"))]).unwrap())
+}
+
+fn night_request(date: u32) -> RouteRequest {
+    let mut q = query();
+    q.date = date;
+    q.at_s = 23 * 3600 + 50 * 60;
+    q.limits.extended_hours = true;
+    q
+}
+
+#[test]
+fn a_transfer_spanning_two_service_dates_preserves_each_vehicle_identity() {
+    let net = crossing();
+    for (date, first, second) in [
+        (20260717, "2026-07-17", "2026-07-18"),
+        (20261231, "2026-12-31", "2027-01-01"),
+    ] {
+        let mut q = night_request(date);
+        assert!(net.route(&q).unwrap().is_none());
+        q.limits.adjacent_days = true;
+        let trip = net.route(&q).unwrap().unwrap();
+        assert_eq!(trip.arrival_s, 87601);
+        assert_eq!(trip.journey.clock_date, first);
+        assert_eq!(trip.journey.arrival_time, "24:20:01");
+        let dates: Vec<_> = trip
+            .journey
+            .legs
+            .iter()
+            .filter_map(|l| match l {
+                Leg::Transit(t) => t.service_date.as_deref(),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(dates, [first, second]);
+        q.arrive_by = true;
+        q.at_s = trip.arrival_s;
+        let latest = net.route(&q).unwrap().unwrap();
+        assert_eq!(latest.departure_s, 86400 + 120 - 62);
+        assert_eq!(identities(&latest), [("line", "A:2"), ("line", "B:1")]);
+        q.arrive_by = false;
+        q.at_s = latest.departure_s;
+        assert_eq!(net.route(&q).unwrap().unwrap().arrival_s, latest.arrival_s);
+        q.at_s += 1;
+        assert!(
+            net.route(&q)
+                .unwrap()
+                .is_none_or(|c| c.arrival_s > latest.arrival_s)
+        );
+    }
+}
+
+fn days(r: &viafold::Candidate) -> Vec<(&str, i32)> {
+    r.journey
+        .legs
+        .iter()
+        .filter_map(|l| match l {
+            Leg::Transit(t) => Some((
+                t.service_date.as_deref().unwrap(),
+                t.service_offset_s.unwrap_or_default(),
+            )),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn previous_day_carries_service_even_with_no_anchor_calendar() {
+    let net = crossing();
+    let mut q = query();
+    q.date = 20260722;
+    q.at_s = 0;
+    q.destination = viafold::Coordinate::new(-77.04, 38.905);
+    assert!(net.route(&q).is_err());
+    q.limits.adjacent_days = true;
+    let trip = net.route(&q).unwrap().unwrap();
+    assert_eq!(trip.arrival_s, 361);
+    assert_eq!(trip.journey.clock_date, "2026-07-22");
+    assert_eq!(days(&trip), [("2026-07-21", -86400)]);
+    assert_eq!(identities(&trip), [("line", "A:2")]);
+    q.date = 20260718;
+    q.destination = viafold::Coordinate::new(-77.03, 38.91);
+    let joined = net.route(&q).unwrap().unwrap();
+    assert_eq!(joined.arrival_s, 1201);
+    assert_eq!(days(&joined), [("2026-07-17", -86400), ("2026-07-18", 0)]);
+    q.limits.adjacent_days = false;
+    assert!(net.route(&q).unwrap().is_none());
+    q.limits.adjacent_days = true;
+    q.mode = viafold::TravelMode::Walk;
+    assert!(net.route(&q).is_err());
+}
+
+#[test]
+fn spring_and_fall_shift_the_calendar_not_the_duration_of_any_vehicle() {
+    let net = crossing();
+    let mut q = night_request(20260307);
+    q.limits.adjacent_days = true;
+    q.limits.extended_hours = false;
+    let spring = net.route(&q).unwrap().unwrap();
+    assert_eq!(spring.arrival_s, 87601);
+    assert_eq!(identities(&spring)[1].1, "B:2");
+    assert_eq!(days(&spring)[1], ("2026-03-08", 23 * 3600));
+    q.date = 20261031;
+    assert!(net.route(&q).unwrap().is_none());
+    q.limits.trip_minutes = 100;
+    let autumn = net.route(&q).unwrap().unwrap();
+    assert_eq!(autumn.arrival_s, 91201);
+    assert_eq!(identities(&autumn)[1].1, "B:1");
+    assert_eq!(days(&autumn)[1], ("2026-11-01", 25 * 3600));
+}
+
+fn window_matrix(date: u32, at_s: u32) -> viafold::MatrixRequest {
+    serde_json::from_value(serde_json::json!({
+        "date":date,"departures_s":[at_s],
+        "origins":[[-77.05,38.9]],"destinations":[[-77.03,38.91]],
+        "limits":{"walk_minutes":5,"trip_minutes":60,"rides":2,"adjacent_days":true}
+    }))
+    .unwrap()
+}
+
+fn run_matrix(net: &Engine, q: &viafold::MatrixRequest) -> Vec<Option<u32>> {
+    let mut times = Vec::new();
+    net.matrix(q, |r| {
+        times.extend_from_slice(r.minutes);
+        Ok(())
+    })
+    .unwrap();
+    times
+}
+
+#[test]
+fn matrices_and_accessibility_use_the_same_two_calendars_as_the_deadline() {
+    let net = crossing();
+    let mut start = window_matrix(20260717, 85800);
+    start.departures_s = vec![85800, 86400, 86460];
+    assert_eq!(run_matrix(&net, &start), [Some(30), Some(20), None]);
+    assert_eq!(run_matrix(&net, &window_matrix(20260718, 0)), [Some(20)]);
+    let scores = viafold::AccessibilityRequest {
+        query: start,
+        opportunities: vec![vec![2.]],
+        cutoffs: vec![25, 35],
+        decay: Default::default(),
+    };
+    let mut values = Vec::new();
+    net.accessibility(&scores, |r| {
+        values.push(r.values.unwrap().to_vec());
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(values, [[0., 2.], [2., 2.], [0., 0.]]);
+    // The following date is no longer active after the day-specific cancellation.
+    let cancelled = viafold::kernel::TripUpdate {
+        trip: "B:1".into(),
+        cancelled: true,
+        ..Default::default()
+    };
+    let revised = Engine::new(
+        viafold::kernel::apply_trip_updates(net.network(), "line", 20260718, &[cancelled]).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(run_matrix(&revised, &scores.query), [None, None, None]);
+    let mut q = night_request(20260717);
+    q.limits.adjacent_days = true;
+    assert!(revised.route(&q).unwrap().is_none());
+    assert_eq!(net.route(&q).unwrap().unwrap().arrival_s, 87601);
+}
+
+#[test]
+fn adjacent_dates_match_an_independently_rolled_gtfs_for_search_sampling_and_contours() {
+    for (multi, flat) in [
+        (
+            include_bytes!("fixtures/cross_calendar.zip").as_slice(),
+            include_bytes!("fixtures/rolled_calendar.zip").as_slice(),
+        ),
+        (
+            include_bytes!("fixtures/cross_frequency.zip"),
+            include_bytes!("fixtures/rolled_frequency.zip"),
+        ),
+    ] {
+        let projected = build(&[("line.zip", multi)]).unwrap();
+        let static_net = build(&[("line.zip", flat)]).unwrap();
+        let mut q = night_request(20260717);
+        q.allow_estimates = true;
+        for at in [
+            85800, 86037, 86038, 86039, 86400, 86457, 86458, 86459, 87000, 87599, 87600, 87601,
+            87602, 88201,
+        ] {
+            for deadline in [false, true] {
+                q.at_s = at;
+                q.arrive_by = deadline;
+                let clocks = |c: viafold::Candidate| (c.departure_s, c.arrival_s, c.estimated);
+                q.limits.adjacent_days = false;
+                let wanted = static_net.route(&q).unwrap().map(clocks);
+                q.limits.adjacent_days = true;
+                assert_eq!(
+                    projected.route(&q).unwrap().map(clocks),
+                    wanted,
+                    "{at} {deadline}"
+                );
+            }
+        }
+        let mut m = window_matrix(20260717, 85800);
+        m.departures_s = vec![85500, 85800, 86038, 86399, 86400, 86460];
+        m.origins.push(viafold::Coordinate::new(-77.04, 38.905));
+        m.destinations
+            .push(viafold::Coordinate::new(-77.04, 38.905));
+        m.limits.extended_hours = true;
+        m.sampling.window_minutes = 10;
+        m.sampling.draws_per_minute = 3;
+        m.sampling.percentiles = vec![5, 50, 95];
+        for seed in [11, 2718] {
+            m.limits.seed = seed;
+            m.limits.adjacent_days = false;
+            m.limits.threads = 1;
+            let times = run_matrix(&static_net, &m);
+            assert!(times.iter().any(Option::is_some));
+            m.limits.adjacent_days = true;
+            m.limits.threads = 2;
+            assert_eq!(run_matrix(&projected, &m), times);
+        }
+        let mut reach: viafold::ReachRequest = serde_json::from_value(serde_json::json!({
+          "origin":[-77.05,38.9],"date":20260717,"at_s":85800,
+          "limits":{"walk_minutes":5,"trip_minutes":60,"rides":2,"extended_hours":true},
+          "cutoffs":[5,20,40],"zoom":12
+        }))
+        .unwrap();
+        let expected = serde_json::to_value(static_net.reach(&reach).unwrap()).unwrap();
+        reach.limits.adjacent_days = true;
+        assert_eq!(
+            serde_json::to_value(projected.reach(&reach).unwrap()).unwrap(),
+            expected
+        );
+    }
+}

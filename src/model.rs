@@ -110,7 +110,12 @@ pub struct TransitLeg {
     pub route: TransitRoute,
     pub trip: Option<Identifier>,
     pub service: Option<Identifier>,
+    /// Date on which the selected vehicle began its GTFS service.
     pub service_date: Option<String>,
+    /// Seconds from the query day origin to the vehicle's service day origin.
+    /// Omitted for a vehicle on the anchor date.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub service_offset_s: Option<i32>,
     pub direction_id: Option<String>,
     pub headsign: Option<String>,
     pub trip_short_name: Option<String>,

@@ -153,9 +153,9 @@ impl Engine {
             p.departure_time = departure_s as i32;
             for (chunk, pts) in origins.chunks(rows_per_chunk).enumerate() {
                 let result = match m.mode {
-                    TravelMode::Transit => transit_accessibility(&self.network, pts, &dest, p, &a),
+                    TravelMode::Transit => transit_accessibility(&params.view, pts, &dest, p, &a),
                     street => street_accessibility(
-                        &self.network,
+                        &params.view,
                         pts,
                         &dest,
                         street.street(),

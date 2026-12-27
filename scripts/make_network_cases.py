@@ -58,6 +58,51 @@ def write(folder: Path, key: str, tables: dict[str, str]) -> None:
 def generate(folder: Path) -> None:
     base = network()
     write(folder, "weekday", base)
+    cross = {k: v for k, v in base.items() if not k.startswith("calendar")}
+    cross["trips"] = """route_id,service_id,trip_id,trip_headsign
+L:1,west,A:1,駅
+L:1,west,A:2,駅
+L:2,east,B:1,Musée
+L:2,east,B:2,Musée
+"""
+    cross["stop_times"] = """trip_id,arrival_time,departure_time,stop_id,stop_sequence
+A:1,23:55:00,23:55:00,A,1
+A:1,24:05:00,24:05:00,H:1,2
+A:2,24:02:00,24:02:00,A,1
+A:2,24:06:00,24:06:00,H:1,2
+B:1,00:10:00,00:10:00,H:1,1
+B:1,00:20:00,00:20:00,B,2
+B:2,01:10:00,01:10:00,H:1,1
+B:2,01:20:00,01:20:00,B,2
+"""
+    cross["calendar_dates"] = """service_id,date,exception_type
+west,20260717,1
+east,20260718,1
+west,20260307,1
+east,20260308,1
+west,20261031,1
+east,20261101,1
+west,20261231,1
+east,20270101,1
+west,20260721,1
+"""
+    write(folder, "cross_calendar", cross)
+    # Independent reference with both lines on one long Friday service.
+    rolled = cross | {
+        "trips": cross["trips"].replace(",east,", ",west,"),
+        "stop_times": cross["stop_times"].replace("00:10:00", "24:10:00")
+        .replace("00:20:00", "24:20:00").replace("01:10:00", "25:10:00")
+        .replace("01:20:00", "25:20:00"),
+        "calendar_dates": "service_id,date,exception_type\nwest,20260717,1\n",
+    }
+    write(folder, "rolled_calendar", rolled)
+    for name, tables, hour in [
+        ("cross_frequency", cross, "00"), ("rolled_frequency", rolled, "24")
+    ]:
+        write(folder, name, tables | {
+            "frequencies": "trip_id,start_time,end_time,headway_secs,exact_times\n"
+                           f"B:1,{hour}:10:00,{hour}:30:00,300,0\n",
+        })
     loop = base | {
         "trips": "route_id,service_id,trip_id,trip_headsign\nL:1,S,loop,Musée\n",
         "stop_times": """trip_id,arrival_time,departure_time,stop_id,stop_sequence

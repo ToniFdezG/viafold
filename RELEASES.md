@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Set [`limits.adjacent_days`](docs/protocol.md#overnight-trips) to
+  route and analyze across service dates. Each ride carries its own
+  `serviceDate` and an offset when needed. The default still evaluates
+  one service date.
+
 - Add [GTFS Realtime snapshots](docs/realtime.md) to Rust, Python,
   stream, file exports and local HTTP. Use dated delays, skipped stops,
   cancellations and multilingual alerts. Each refresh validates all

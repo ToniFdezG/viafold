@@ -96,8 +96,8 @@ and [how to measure CPU and memory use](docs/measurements.md).
 - Matrices and detailed journeys answer different questions. Verify tight
   deadlines with a detailed search. Strict queries exclude estimated
   events unless you opt in.
-- One network has one agency time zone. [Extended clocks](docs/protocol.md#overnight-trips)
-  support scheduled service past 24:00 on a single service day.
+- One network has one agency time zone. For [overnight trips](docs/protocol.md#overnight-trips),
+  select extended service hours or combine adjacent service dates.
 - Street projections and contours can miss barriers. Inspect walking
   geometry and transfer evidence before relying on a journey.
 - The [HTTP service](docs/http.md) is for trusted local programs.
