@@ -158,10 +158,6 @@ pub struct StreetNetwork {
     /// Outgoing edges of each vertex: `out_edges[out_offsets[v]..out_offsets[v + 1]]`.
     pub(crate) out_offsets: Vec<u32>,
     pub(crate) out_edges: Vec<u32>,
-    /// Incoming edges of each vertex.
-    pub(crate) in_offsets: Vec<u32>,
-    pub(crate) in_edges: Vec<u32>,
-
     /// Spatial index over the forward edges, for linking.
     pub(crate) index: link::EdgeIndex,
 
@@ -286,9 +282,35 @@ impl StreetNetwork {
         &self.out_edges[self.out_offsets[v] as usize..self.out_offsets[v + 1] as usize]
     }
 
+    /// One sorted row suffices for both directions. Each segment has
+    /// both edge IDs even for one-way streets. A self-loop contributes
+    /// both adjacent IDs to this row, so preserve their original order.
+    /// Use the row itself: before a split is finalized, the builder can
+    /// still consult the adjacency from before the endpoint changed.
     #[inline]
-    pub(crate) fn in_edges(&self, v: usize) -> &[u32] {
-        &self.in_edges[self.in_offsets[v] as usize..self.in_offsets[v + 1] as usize]
+    pub(crate) fn edges(&self, v: usize, reverse: bool) -> impl ExactSizeIterator<Item = u32> + '_ {
+        let row = self.out_edges(v);
+        row.iter().enumerate().map(move |(i, &e)| {
+            if !reverse {
+                return e;
+            }
+            let mate = e ^ 1;
+            let other = if e.is_multiple_of(2) {
+                i + 1
+            } else {
+                i.wrapping_sub(1)
+            };
+            if row.get(other) == Some(&mate) {
+                e
+            } else {
+                mate
+            }
+        })
+    }
+
+    #[inline]
+    pub(crate) fn in_edges(&self, v: usize) -> impl ExactSizeIterator<Item = u32> + '_ {
+        self.edges(v, true)
     }
 
     /// All points of a pair's forward geometry, vertices included, as

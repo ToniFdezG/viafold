@@ -70,12 +70,7 @@ fn search(net: &StreetNetwork, secs: &[u32], source: usize, forward: bool) -> Ve
         if d > dist[v] {
             continue;
         }
-        let edges = if forward {
-            net.out_edges(v)
-        } else {
-            net.in_edges(v)
-        };
-        for &e in edges {
+        for e in net.edges(v, !forward) {
             let e = e as usize;
             if net.edge_flags[e] & ALLOWS_CAR == 0 {
                 continue;
@@ -111,8 +106,9 @@ impl Landmarks {
         let on_car = |v: usize| {
             net.out_edges(v)
                 .iter()
+                .copied()
                 .chain(net.in_edges(v))
-                .any(|&e| net.edge_flags[e as usize] & ALLOWS_CAR != 0)
+                .any(|e| net.edge_flags[e as usize] & ALLOWS_CAR != 0)
         };
         let car_vertices: Vec<usize> = (0..n).filter(|&v| on_car(v)).collect();
         if car_vertices.is_empty() {

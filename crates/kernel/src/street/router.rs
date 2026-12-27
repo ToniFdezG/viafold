@@ -1171,7 +1171,7 @@ pub(crate) fn car_time_at_split(net: &StreetNetwork, dest: &Split, s: &Search) -
         }
         let part = i64::from(d / on);
         let inn = net.in_angle(edge);
-        for &inc in net.in_edges(v as usize) {
+        for inc in net.in_edges(v as usize) {
             let inc = inc as usize;
             let t = s.edge_time[inc];
             if t != i32::MAX {

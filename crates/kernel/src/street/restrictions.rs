@@ -100,9 +100,13 @@ fn remap(net: &StreetNetwork, r: &TurnRestriction) -> Vec<TurnRestriction> {
 
 /// The unique edge among `edges` whose OSM way is `way`; `Err` if there are
 /// two (R5 treats that as ambiguous), `Ok(None)` if there is none.
-fn unique_edge_of_way(net: &StreetNetwork, edges: &[u32], way: i64) -> Result<Option<u32>, ()> {
+fn unique_edge_of_way(
+    net: &StreetNetwork,
+    edges: impl Iterator<Item = u32>,
+    way: i64,
+) -> Result<Option<u32>, ()> {
     let mut found = None;
-    for &e in edges {
+    for e in edges {
         if net.pair_way[e as usize / 2] == way {
             if found.is_some() {
                 return Err(());
@@ -174,7 +178,7 @@ fn restriction_from_relation(
     if via_nodes {
         let v = vertex_of(via[0].id)? as usize;
         let from_edge = unique_edge_of_way(net, net.in_edges(v), from.id).ok()?;
-        let to_edge = unique_edge_of_way(net, net.out_edges(v), to.id).ok()?;
+        let to_edge = unique_edge_of_way(net, net.out_edges(v).iter().copied(), to.id).ok()?;
         return Some(TurnRestriction {
             relation: rel.id,
             only,
@@ -260,7 +264,7 @@ fn restriction_from_relation(
     let from_vertex = vertex_of(path_nodes[0])? as usize;
     let from_edge = unique_edge_of_way(net, net.in_edges(from_vertex), from.id).ok()?;
     let to_vertex = vertex_of(*path_nodes.last()?)? as usize;
-    let to_edge = unique_edge_of_way(net, net.out_edges(to_vertex), to.id).ok()?;
+    let to_edge = unique_edge_of_way(net, net.out_edges(to_vertex).iter().copied(), to.id).ok()?;
     let (from_edge, to_edge) = (from_edge?, to_edge?);
     let mut via_edges = Vec::new();
     for nidx in (1..path_nodes.len()).rev() {
