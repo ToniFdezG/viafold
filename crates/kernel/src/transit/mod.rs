@@ -13,6 +13,7 @@ pub(crate) mod mcraptor;
 
 pub(crate) mod pareto;
 pub(crate) mod raptor;
+pub(crate) mod rules;
 pub(crate) mod saved;
 pub(crate) mod walk;
 

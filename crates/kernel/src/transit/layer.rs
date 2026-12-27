@@ -183,6 +183,8 @@ pub(crate) enum FeedCheck {
 #[derive(Debug, Clone, Default)]
 pub struct TransitLayer {
     pub(crate) feed_ids: Vec<String>,
+    pub(crate) zone: String,
+    pub(crate) changes: Shared<super::rules::Rules>,
     /// `feed_id:stop_id`, in stop index order.
     pub(crate) stop_ids: Shared<Vec<String>>,
     pub(crate) stop_lat: Shared<Vec<f64>>,
@@ -588,6 +590,20 @@ fn route_info(route: &crate::gtfs::feed::Route, agencies: &BTreeMap<&str, &str>)
 }
 
 impl TransitLayer {
+    /// All agencies in this network must declare the same service clock.
+    /// The caller resolves civil timestamps to local GTFS seconds.
+    pub fn agency_timezone(&self) -> &str {
+        &self.zone
+    }
+    /// Stop, route and trip transfer rows used by detailed searches.
+    pub fn n_transfer_rules(&self) -> usize {
+        self.changes.len()
+    }
+    /// In-seat and forced reboarding declarations not simulated by the router.
+    pub fn unsupported_trip_links(&self) -> u64 {
+        self.changes.linked
+    }
+
     /// The id of each feed, in loading order: the `feed_id` of its
     /// `feed_info.txt`, or else the file name without `.zip`. Empty when the network has no public transport.
     pub fn feed_ids(&self) -> &[String] {
@@ -762,6 +778,7 @@ impl TransitLayer {
         if !refused.is_empty() {
             return Err(GtfsError::HighPriority(refused));
         }
+        layer.changes.finish().map_err(GtfsError::R5Fails)?;
         layer.patterns_for_stop = vec![Vec::new(); layer.stop_ids.len()].into();
         for (pi, p) in layer.patterns.iter().enumerate() {
             for &s in p.stops.iter() {
@@ -794,6 +811,18 @@ impl TransitLayer {
         feed_id: &str,
         stations: &crate::street::stations::Stations,
     ) -> Result<DroppedTrips, GtfsError> {
+        let invalid = |msg: &str| GtfsError::R5Fails(msg.into());
+        if feed.clocks.is_empty() || feed.clocks.iter().any(|z| !super::rules::valid_zone(z)) {
+            return Err(invalid("every agency requires a nonempty agency_timezone"));
+        }
+        if self.zone.is_empty() {
+            self.zone = feed.clocks[0].clone();
+        }
+        if feed.clocks.iter().any(|z| z != &self.zone) {
+            return Err(invalid(
+                "different agency_timezone values require separate service clocks",
+            ));
+        }
         // Stops: every row, in stop_id order (gtfs-lib keeps tables in maps).
         let stops: BTreeMap<&str, &crate::gtfs::feed::Stop> =
             feed.stops.iter().map(|s| (s.stop_id.as_str(), s)).collect();
@@ -811,6 +840,9 @@ impl TransitLayer {
                 .push((!s.stop_name.is_empty()).then(|| s.stop_name.clone()));
         }
 
+        self.changes
+            .add(feed, &stop_index)
+            .map_err(GtfsError::R5Fails)?;
         // Services: calendar and calendar_dates ids, in service_id order.
         let mut services: BTreeMap<&str, Service> = BTreeMap::new();
         for c in &feed.calendars {

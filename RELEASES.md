@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+**Rebuild networks for file format 4.** Each transit graph has a single
+declared agency clock. Detailed searches apply stop, platform, route
+and trip minimums and prohibitions. See [the scope of transfer
+rules](docs/protocol.md#calendars-and-transfer-rules) for unsupported
+through service and analysis differences.
+
 Local verification includes protocol examples and manual links. Use
 uv with Python 3.13 for the documentation check.
 
@@ -31,7 +37,7 @@ Use `plan` for multiple journey choices and `snap` to inspect street
 projections. Route and matrix requests accept four modes and an optional
 connector limit. Street-only builds need no timetable.
 
-Rebuild graphs for format 3. Walks now distinguish crossing signals
+Walks now distinguish crossing signals
 from car signals. Experimental metro boarding links require an explicit
 opt-in. A matching OSM identifier remains an assumption.
 

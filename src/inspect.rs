@@ -16,6 +16,12 @@ pub struct Inventory<'a> {
     pub patterns: usize,
     pub services: usize,
     pub frequencies: bool,
+    /// Common agency time zone as declared, without civil clock conversion.
+    pub agency_timezone: Option<&'a str>,
+    /// Stop or vehicle restrictions consulted in detailed routing.
+    pub transfer_rules: usize,
+    /// Linked trips require block-aware semantics and are not simulated.
+    pub unsupported_trip_links: u64,
 }
 
 /// Inspect one vehicle's dated schedule in the original order of its stops.
@@ -96,6 +102,9 @@ impl Engine {
             patterns: layer.map_or(0, |l| l.n_patterns()),
             services: layer.map_or(0, |l| l.n_services()),
             frequencies: layer.is_some_and(|l| l.has_frequencies()),
+            agency_timezone: layer.map(|l| l.agency_timezone()),
+            transfer_rules: layer.map_or(0, |l| l.n_transfer_rules()),
+            unsupported_trip_links: layer.map_or(0, |l| l.unsupported_trip_links()),
         }
     }
 

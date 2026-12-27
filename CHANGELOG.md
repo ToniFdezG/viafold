@@ -2,6 +2,16 @@
 
 ## 2026-12-27
 
+### Check operator clocks and transfer eligibility
+
+New independent networks reproduced an invalid mixed clock, an illegal
+trip-to-trip change and a missed minimum of one second. Preserve a later
+incoming trip when change permissions differ. Handle platform ancestry,
+scoped IDs, calendar additions and removals, service with only exceptions,
+exact headway ends and Unicode labels, including save and reload. Strip
+local directories from saved feed names. Workspace checks, manual examples
+and demo passed. Analysis still uses reference transfer semantics.
+
 ### Make the engineering contract executable
 
 Expanded AGENTS.md with area-specific checks and change, evidence and

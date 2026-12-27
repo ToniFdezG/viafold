@@ -29,6 +29,35 @@ Unexpected fields, misspelled modes and invalid ranges fail the request.
 | `seed` | 1729 | Integer 0 to 2,147,483,647 for frequency draws in transit matrices. |
 | `threads` | 1 | Upper bound from 1 to 8. Single-pair queries always use one worker. |
 
+### Calendars and transfer rules
+
+Use one `agency_timezone` across agencies and feeds. The builder checks
+its syntax and equality, without resolving aliases or daylight-saving
+transitions. `info` reports the shared name or null on street-only graphs.
+Feed names scope stop, service, route and trip IDs. The first colon
+separates the feed from a stop ID in the kernel. A colon inside a raw ID
+is preserved. A calendar exception adds or removes service on its date.
+
+Detailed routing uses directed [GTFS transfers](https://gtfs.org/documentation/schedule/reference/#transferstxt)
+at the alighting and boarding stops, including rules on parent stations.
+A type 2 minimum is the time between alighting and boarding. The walking
+time and boarding slack must fit in that gap. The minimum does not add
+a second walk. A type 3 rule forbids the change. More specific trip or
+route selectors take precedence. Equally specific conflicting matches
+use the stricter minimum. Duplicate selectors fail compilation.
+
+Types 0 and 1 still require a physically reachable transfer. There is
+no prediction of a held vehicle. Types 4 and 5 are counted in
+`info.unsupported_trip_links` and do not implement through service.
+The transfer table restricts possible changes on the graph. It does
+not add missing pathways. A direct walk, first boarding or final exit
+is independent of a change restriction.
+
+**Analysis queries** (matrix, reach and accessibility) retain the
+reference engine's physical transfer model. Check `info.transfer_rules`
+and use detailed searches for passenger feasibility when these rows
+exist. A graph build warns if the two models can differ.
+
 ### Matrix
 
 ```json
