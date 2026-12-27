@@ -15,8 +15,7 @@
 //! gets 0).
 
 use super::search::{Network, StopLeg};
-use std::cmp::Reverse;
-use std::collections::BinaryHeap;
+use crate::street::router::RadixHeap;
 
 /// Unreachable.
 pub(crate) const INF: i32 = i32::MAX;
@@ -52,11 +51,19 @@ impl Bounds {
                 pair[2] = 0;
             }
         }
+        // The same monotonically increasing integer queue serves all
+        // objectives. Retain its buckets only for the life of this pair.
+        let mut heap = RadixHeap::default();
+        let mut dist = vec![INF; g.n_nodes];
         for k in 0..dimensions {
-            let (o, b) = dijkstra(net, g, egress, k);
+            if k != 0 {
+                heap.clear();
+                dist.fill(INF);
+            }
+            dijkstra(net, g, egress, k, &mut dist, &mut heap);
             for s in 0..n {
-                off[s][k] = o[s];
-                on[s][k] = b[s];
+                off[s][k] = dist[s];
+                on[s][k] = dist[n + s];
             }
         }
         Bounds { off, on }
@@ -165,16 +172,28 @@ impl Graph {
 
 /// Backward Dijkstra for criterion `k` (0 time, 1 rides, 2 walk): the
 /// bounds off a vehicle and about to board, per stop.
-fn dijkstra(net: &Network, g: &Graph, egress: &[StopLeg], k: usize) -> (Vec<i32>, Vec<i32>) {
+fn dijkstra(
+    net: &Network,
+    g: &Graph,
+    egress: &[StopLeg],
+    k: usize,
+    dist: &mut [i32],
+    heap: &mut RadixHeap,
+) {
     let layer = net.layer;
     let n = layer.stop_ids.len();
-    let mut dist = vec![INF; g.n_nodes];
-    let mut heap: BinaryHeap<Reverse<(i64, u32)>> = BinaryHeap::new();
-    let push = |dist: &mut Vec<i32>, heap: &mut BinaryHeap<_>, node: usize, d: i64| {
+    // Every edge has nonnegative cost. A bound beyond the entire
+    // request budget cannot be part of any feasible continuation.
+    let cap = match k {
+        0 => i64::from(net.cfg.max_t),
+        1 => net.cfg.max_rides as i64,
+        _ => i64::MAX,
+    };
+    let push = |dist: &mut [i32], heap: &mut RadixHeap, node: usize, d: i64| {
         let d = d.min(i64::from(INF - 1));
-        if d < i64::from(dist[node]) {
+        if d <= cap && d < i64::from(dist[node]) {
             dist[node] = d as i32;
-            heap.push(Reverse((d, node as u32)));
+            heap.push(d as i32, node as u32);
         }
     };
     for e in egress {
@@ -183,9 +202,10 @@ fn dijkstra(net: &Network, g: &Graph, egress: &[StopLeg], k: usize) -> (Vec<i32>
             1 => 0,
             _ => e.walk,
         };
-        push(&mut dist, &mut heap, e.stop as usize, i64::from(w));
+        push(dist, heap, e.stop as usize, i64::from(w));
     }
-    while let Some(Reverse((d, node))) = heap.pop() {
+    while let Some((cost, node)) = heap.pop() {
+        let d = i64::from(cost);
         let node = node as usize;
         if d > i64::from(dist[node]) {
             continue;
@@ -195,17 +215,17 @@ fn dijkstra(net: &Network, g: &Graph, egress: &[StopLeg], k: usize) -> (Vec<i32>
             for &(p, j) in &g.pos_of_stop[node] {
                 if layer.patterns[p as usize].dropoffs[j as usize] {
                     let v = g.base[p as usize] as usize + j as usize;
-                    push(&mut dist, &mut heap, v, d);
+                    push(dist, heap, v, d);
                 }
             }
         } else if node < 2 * n {
             // about to board at stop `s`: reached off a vehicle there, or by
             // walking from another stop
             let s = node - n;
-            push(&mut dist, &mut heap, s, d);
+            push(dist, heap, s, d);
             for &(from, secs) in &g.rev_transfers[s] {
                 let w = if k == 1 { 0 } else { i64::from(secs) };
-                push(&mut dist, &mut heap, from as usize, d + w);
+                push(dist, heap, from as usize, d + w);
             }
         } else {
             // on a vehicle of pattern p having reached position j
@@ -218,9 +238,9 @@ fn dijkstra(net: &Network, g: &Graph, egress: &[StopLeg], k: usize) -> (Vec<i32>
             let (h, w) = (i64::from(g.hop[p][j - 1]), i64::from(g.dwell[p][j - 1]));
             let prev = node - 1;
             if k == 0 {
-                push(&mut dist, &mut heap, prev, d + w + h);
+                push(dist, heap, prev, d + w + h);
             } else {
-                push(&mut dist, &mut heap, prev, d);
+                push(dist, heap, prev, d);
             }
             // A through rider can enter the second pattern without a
             // boarding, even when neither terminal permits street access.
@@ -229,7 +249,7 @@ fn dijkstra(net: &Network, g: &Graph, egress: &[StopLeg], k: usize) -> (Vec<i32>
                 for prior in net.links.previous(p as u32) {
                     let i = prior as usize;
                     let v = g.base[i] as usize + layer.patterns[i].stops.len() - 1;
-                    push(&mut dist, &mut heap, v, if k == 0 { d + h } else { d });
+                    push(dist, heap, v, if k == 0 { d + h } else { d });
                 }
             }
             if pat.pickups[j - 1] {
@@ -247,9 +267,101 @@ fn dijkstra(net: &Network, g: &Graph, egress: &[StopLeg], k: usize) -> (Vec<i32>
                     1 => 1,
                     _ => 0,
                 };
-                push(&mut dist, &mut heap, n + s, d + wt);
+                push(dist, heap, n + s, d + wt);
             }
         }
     }
-    (dist[..n].to_vec(), dist[n..2 * n].to_vec())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::options::{
+        search::{Cache, Config, Search},
+        Criteria,
+    };
+    use crate::{build_from_bytes, BuildOptions, CancelToken, TimingPolicy};
+    #[test]
+    fn bounded_and_unpruned_search_agree_at_every_stop() {
+        let cancel = CancelToken::default();
+        for feed in [
+            include_bytes!("../../../../tests/fixtures/weekday.zip").as_slice(),
+            include_bytes!("../../../../tests/fixtures/dense.zip"),
+            include_bytes!("../../../../tests/fixtures/split.zip"),
+        ] {
+            let net = build_from_bytes(
+                include_bytes!("../../../../tests/fixtures/grid.osm.pbf"),
+                &[("line.zip", feed)],
+                &BuildOptions::default(),
+            )
+            .unwrap();
+            let (layer, data) = net.transit_parts().unwrap();
+            let n = layer.n_stops();
+            let unpruned = Bounds::none(n);
+            let mut search = Search::default();
+            let leg = |s| StopLeg {
+                stop: s as u32,
+                secs: 1,
+                walk: 1,
+            };
+            let cache = Cache::default();
+            for (rides, seconds) in [(1, 1800), (1, 1801), (2, 2100), (2, 2101), (3, 3600)] {
+                for walk in [true, false] {
+                    let config = Config {
+                        timing: TimingPolicy::default(),
+                        max_rides: rides,
+                        max_t: seconds,
+                        walk_mms: 1000,
+                        max_transfer_mm: 300_000,
+                        criteria: Criteria {
+                            time: true,
+                            transfers: walk,
+                            walk,
+                            fare: false,
+                        },
+                        max_fare: i32::MAX,
+                    };
+                    let sn = Network::new(
+                        layer,
+                        &data.transfers,
+                        &vec![true; layer.n_patterns()],
+                        &vec![true; layer.n_services()],
+                        None,
+                        config,
+                        &cache,
+                    )
+                    .unwrap();
+                    for d in 0..n {
+                        let b = Bounds::new(&sn, &[leg(d)]);
+                        for o in 0..n {
+                            for departure in [28499, 28500, 28738, 28739, 28858, 28859] {
+                                let mut solve = |bounds: &Bounds| {
+                                    let mut v = search
+                                        .run(
+                                            &sn,
+                                            departure,
+                                            &[leg(o)],
+                                            &[leg(d)],
+                                            None,
+                                            bounds,
+                                            &cancel,
+                                        )
+                                        .iter()
+                                        .map(|a| (a.total, a.rides, a.walk))
+                                        .collect::<Vec<_>>();
+                                    v.sort_unstable();
+                                    v
+                                };
+                                assert_eq!(
+                                    solve(&b),
+                                    solve(&unpruned),
+                                    "{o} -> {d} at {departure}, {rides} rides, {seconds} s"
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

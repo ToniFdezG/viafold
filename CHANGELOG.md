@@ -2,6 +2,22 @@
 
 ## 2026-12-27
 
+### Bound reverse searches with the passenger budget
+
+Reused the kernel's monotone radix queue and one distance buffer
+across the duration, boarding and walking bounds of each journey.
+Only nonnegative lower bounds above the full time or boarding budget
+can be discarded early. Compared the resulting frontiers with pruning
+disabled for all stops on three synthetic networks, including deadlines,
+through trips and frequencies.
+
+Alternated three release runs each against 00856ff with a shared
+format 7 graph and one worker on macOS arm64. Each process loaded
+the graph and answered 216 route requests. All output bytes matched.
+Median CPU was 8.04 s before and 7.66 s after. Elapsed time was 8.57 s
+and 7.99 s. Peak RSS stayed near 178 MiB. This local result includes
+graph loading and depends on the network and query distribution.
+
 ### One boarding across scheduled GTFS trips
 
 Added a feed-scoped index for explicit type 4 and type 5 connections.

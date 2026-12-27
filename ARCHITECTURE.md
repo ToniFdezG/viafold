@@ -152,6 +152,10 @@ and directed paths.
   the hint and its successor, bisects any unresolved interval and replays
   the latest feasible second with full detail. Only the timetable labels
   change between probes. It never shifts a reconstructed itinerary.
+  The [reverse bounds](crates/kernel/src/options/bounds.rs) use a
+  monotone integer queue. Time and boarding costs are nonnegative,
+  so a path over the entire request budget can be discarded. The
+  queue and distances are reused across criteria and freed per pair.
 - [The stream](src/bin/viafold/wire.rs) reads one bounded line at a time, writes
   borrowed rows to a buffered sink and flushes at request boundaries.
   Backpressure limits output accumulation. Callers must bound the number
