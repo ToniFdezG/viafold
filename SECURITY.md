@@ -18,6 +18,10 @@ request logs.
   calls when other users on the machine cannot be trusted.
 - Only use trusted OSM, GTFS and saved graph files. Verify input provenance
   independently. A file checksum alone does not authenticate its sender.
+- In-memory walking rows can identify projected positions by street
+  endpoints and along-edge offsets. They are never saved in a graph.
+  Treat live processes and memory dumps as sensitive. Keep independent
+  processes for separate trust domains and stop them after use.
 - Treat journey output as sensitive. The stream can include precise
   coordinates, stops and travel times. Never capture live payloads in
   routine logs or issue reports. Avoid shell histories containing trips.

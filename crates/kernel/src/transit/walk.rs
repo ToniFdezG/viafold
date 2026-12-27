@@ -43,12 +43,29 @@ impl WalkScratch {
         vertex: u32,
         radius: i32,
     ) {
+        self.search_seeds::<REVERSE>(net, &[(vertex, 0)], radius);
+    }
+
+    /// Relax all virtual roots before popping a bucket. This is equivalent
+    /// to a virtual source with one nonnegative incoming cost per endpoint.
+    /// Each first expansion starts off-link. A root itself is not a result.
+    pub(super) fn search_seeds<const REVERSE: bool>(
+        &mut self,
+        net: &StreetNetwork,
+        seeds: &[(u32, i32)],
+        radius: i32,
+    ) {
         for v in self.touched.drain(..) {
             self.best[v as usize] = [i32::MAX; 2];
         }
         // The reference collects distances from traversed edges. Do not
         // seed the root as its own zero-distance stop. A cycle can reach it.
-        let mut state = Some((vertex as usize, 0_i32, false));
+        let mut pending = seeds
+            .iter()
+            .copied()
+            .filter(|&(_, d)| d < radius)
+            .map(|(vertex, d)| (vertex as usize, d, false));
+        let mut state = pending.next();
         while let Some((v, d, link)) = state.take() {
             for &edge in if REVERSE {
                 net.in_edges(v)
@@ -79,6 +96,10 @@ impl WalkScratch {
                 }
                 best[is_link as usize] = dist;
                 self.heap.push(dist, edge);
+            }
+            if let Some(seed) = pending.next() {
+                state = Some(seed);
+                continue;
             }
             while let Some((dist, edge)) = self.heap.pop() {
                 let e = edge as usize;

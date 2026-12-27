@@ -2,6 +2,18 @@
 
 ## 2026-12-27
 
+### Combined walking egress searches
+
+Seeded one reverse search with the exact along-edge costs of both
+projections when the total walking budget cannot exceed the independent
+2 km cutoff. Larger budgets retain two separate searches. Compared
+directed and zero-cost fixtures against independent edge relaxation
+at different offsets and radii, including 2 km plus one millimeter.
+Workspace checks, demo and two alternating release pairs on each of
+two local networks passed without matrix or normalized trip changes.
+Projected offsets can identify a street position in memory. See
+[the cache design](ARCHITECTURE.md) and [operating limits](SECURITY.md).
+
 ### Advanced Rust analysis
 
 [Public Rust scenarios](tests/native.rs) exercise isolated service changes,
