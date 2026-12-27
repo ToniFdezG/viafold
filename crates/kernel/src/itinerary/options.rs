@@ -6,6 +6,7 @@
 //! minutes into options, and their legs built as `detailed_itineraries()`
 //! builds them (`Planner::augment`).
 
+mod clocks;
 use super::geom::minutes_1dp;
 use super::mc::{RawLeg, RawTrip};
 use super::transit::{egress_line, Planner};
@@ -21,6 +22,7 @@ use crate::street::{Mode, StreetNetwork};
 use crate::transit::matrix::TransitData;
 use crate::transit::raptor::route_type_mode;
 use crate::{RouteError, TransitLayer};
+pub use clocks::{journey_times, JourneyTime, JourneyWindow};
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -227,6 +229,21 @@ pub(crate) fn trip_options_impl(
     p: &TripOptionsParams,
     cache: &search::Cache,
 ) -> Result<Vec<Vec<TripOption>>, RouteError> {
+    dispatch(net, transit, origins, destinations, p, cache, plan_pair)
+}
+
+type Point = (f64, f64);
+
+fn dispatch<R: Send>(
+    net: &StreetNetwork,
+    transit: Option<(&TransitLayer, &TransitData)>,
+    origins: &[Point],
+    destinations: &[Point],
+    p: &TripOptionsParams,
+    cache: &search::Cache,
+    compute: impl Fn(&Shared, usize, Point, Point, &mut Vec<u32>, &mut Search) -> Result<R, RouteError>
+        + Sync,
+) -> Result<Vec<R>, RouteError> {
     if let Some(end) = p.arrive_by_s {
         if p.time_window != 1
             || end < p.departure_time
@@ -326,8 +343,8 @@ pub(crate) fn trip_options_impl(
     let threads = crate::street::router::worker_threads(p.n_threads, n);
     let cancel = &p.cancel;
     let shared = &shared;
-    type Chunk = Result<Vec<(usize, Vec<TripOption>)>, RouteError>;
-    let chunks: Vec<Chunk> = crate::sys::scoped(0..threads, |_| {
+    type Chunk<R> = Result<Vec<(usize, R)>, RouteError>;
+    let chunks: Vec<Chunk<R>> = crate::sys::scoped(0..threads, |_| {
         let mut out = Vec::new();
         let mut scratch = Vec::new();
         let mut search = Search::default();
@@ -336,7 +353,7 @@ pub(crate) fn trip_options_impl(
             if i >= n {
                 break;
             }
-            let v = plan_pair(
+            let v = compute(
                 shared,
                 i,
                 origins[i],
@@ -349,7 +366,7 @@ pub(crate) fn trip_options_impl(
         Ok(out)
     });
     cancel.check()?;
-    let mut slots: Vec<Option<Vec<TripOption>>> = (0..n).map(|_| None).collect();
+    let mut slots: Vec<Option<R>> = (0..n).map(|_| None).collect();
     for chunk in chunks {
         for (i, v) in chunk? {
             slots[i] = Some(v);
@@ -605,6 +622,76 @@ fn stop_searches<'a>(
     })
 }
 
+fn connected_stops<'a>(
+    planner: &'a Planner<'a>,
+    sn: &search::Network,
+    o: Point,
+    d: Point,
+    scratch: &mut Vec<u32>,
+    via: &mut ViaOrders,
+) -> Result<StopSearches<'a>, RouteError> {
+    let p = planner.p;
+    let mut ss = stop_searches(planner, o, d, scratch, via)?;
+    if !sn.station.is_empty() {
+        for (legs, mode) in [
+            (&mut ss.access_legs, p.mode),
+            (&mut ss.egress_legs, p.egress_mode),
+        ] {
+            legs.retain_mut(|leg| {
+                if mode == Mode::Walk {
+                    leg.secs = leg.secs.saturating_add(sn.connection(leg.stop));
+                    leg.walk = leg.secs;
+                }
+                leg.secs <= p.max_time_s(mode)
+            });
+        }
+    }
+    Ok(ss)
+}
+
+/// Street access, transfer replay and destination bounds for one pair.
+/// The same state is valid for each departure or deadline on this view.
+struct JourneyScan<'a> {
+    planner: &'a Planner<'a>,
+    sn: &'a search::Network<'a>,
+    ss: &'a StopSearches<'a>,
+    direct: Option<(i32, i32)>,
+    bounds: &'a crate::options::bounds::Bounds,
+}
+impl JourneyScan<'_> {
+    fn arrivals(&self, search: &mut Search, dep: i32) -> Result<Vec<Arrival>, RouteError> {
+        resolve_transfers(
+            self.planner,
+            search,
+            self.sn,
+            dep,
+            self.ss,
+            self.direct,
+            self.bounds,
+        )
+    }
+
+    fn latest(
+        &self,
+        search: &mut Search,
+        start: i32,
+        deadline: i32,
+    ) -> Result<Option<JourneyTime>, RouteError> {
+        let mut probe = |dep: i32| self.fastest(search, dep, deadline);
+        let Some(first) = probe(start)? else {
+            return Ok(None);
+        };
+        let (_, best) = crate::options::deadline::refine(
+            start,
+            deadline,
+            first,
+            deadline - first.arrival_s,
+            &mut probe,
+        )?;
+        Ok(Some(best))
+    }
+}
+
 /// The options of one pair.
 fn plan_pair(
     sh: &Shared,
@@ -670,53 +757,28 @@ fn plan_pair(
     let mut searches = None;
     match (&sh.planner, &sh.search_net) {
         (Some(planner), Some(sn)) => {
-            let mut ss = stop_searches(planner, o, d, scratch, &mut via)?;
-            if !sn.station.is_empty() {
-                for (legs, mode) in [
-                    (&mut ss.access_legs, p.mode),
-                    (&mut ss.egress_legs, p.egress_mode),
-                ] {
-                    legs.retain_mut(|leg| {
-                        if mode == Mode::Walk {
-                            leg.secs = leg.secs.saturating_add(sn.connection(leg.stop));
-                            leg.walk = leg.secs;
-                        }
-                        leg.secs <= sh.ip.max_time_s(mode)
-                    });
-                }
-            }
+            let ss = connected_stops(planner, sn, o, d, scratch, &mut via)?;
             let bounds = crate::options::bounds::Bounds::new(sn, &ss.egress_legs);
             search.transfer_times.clear();
-            // The costly street searches and lower bounds remain valid
-            // for every probe of this pair. Only timetable labels change.
-            let mut probe = |dep: i32| -> Result<Option<i32>, RouteError> {
-                p.cancel.check()?;
-                let arrivals =
-                    resolve_transfers(planner, search, sn, dep, &ss, direct_values, &bounds)?;
-                p.cancel.check()?;
-                let earliest = arrivals.iter().map(|a| dep + a.total).min();
-                Ok(earliest.filter(|&t| t <= p.arrive_by_s.expect("deadline probe")))
+            let scan = JourneyScan {
+                planner,
+                sn,
+                ss: &ss,
+                direct: direct_values,
+                bounds: &bounds,
             };
             let first = if let Some(deadline) = p.arrive_by_s {
-                let Some(arrival) = probe(p.departure_time)? else {
+                let Some(dep) = scan.latest(search, p.departure_time, deadline)? else {
                     return Ok(Vec::new());
                 };
-                let (depart, _) = crate::options::deadline::refine(
-                    p.departure_time,
-                    deadline,
-                    arrival,
-                    deadline - arrival,
-                    &mut probe,
-                )?;
-                depart
+                dep.departure_s
             } else {
                 p.departure_time
             };
             for k in 0..p.time_window {
                 p.cancel.check()?;
                 let dep = first + k * 60;
-                let arrivals =
-                    resolve_transfers(planner, search, sn, dep, &ss, direct_values, &bounds)?;
+                let arrivals = scan.arrivals(search, dep)?;
                 let arrivals = sn.coarse_frontier(&arrivals, p.walk_resolution, p.time_resolution);
                 for a in arrivals {
                     if p.arrive_by_s.is_some_and(|t| dep + a.total > t) {

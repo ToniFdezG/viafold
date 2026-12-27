@@ -49,7 +49,9 @@ def inputs(axis: int) -> dict[str, dict]:
         "opportunities": [[3.125, 7.5], [0.0, 0.0]],
         "cutoffs": [16, 36],
     }
-    return {"matrix": matrix, "scores": scores}
+    deadlines = {k: v for k, v in small.items() if k != "departures_s"}
+    deadlines.update(op="journey_matrix", at_s=[30600, 30601, 30600], arrive_by=True)
+    return {"matrix": matrix, "scores": scores, "deadlines": deadlines}
 
 
 def run(binary: Path, graph: Path, request: Path, table: Path) -> dict:

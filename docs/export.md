@@ -9,8 +9,8 @@ row immediately. No file conversion or database server is required.
 ## Write a file
 
 From the checkout use the graph from [your first network](installation.md#your-first-network).
-The file extension selects the writer. Supply a single matrix or
-accessibility request on standard input.
+The file extension selects the writer. Supply one `matrix`,
+`journey_matrix` or `accessibility` request on standard input.
 
 ```sh
 head -n 1 examples/transfer.ndjson | viafold export "$D/demo.viafold" "$D/times.parquet"
@@ -63,6 +63,8 @@ times. Save the original ordered axes, request and network revision
 alongside your study so later joins are unambiguous. There are no
 coordinates, feed identifiers or file paths in the table.
 
+### Sampled times and accessibility
+
 | Column | Type | Meaning |
 | --- | --- | --- |
 | `date` | INT32 | GTFS service date YYYYMMDD |
@@ -78,8 +80,8 @@ coordinates, feed identifiers or file paths in the table.
 | `value` | nullable DOUBLE | Scores only, unrounded weighted total |
 
 An unreachable cell or rejected projection stays null. Zero remains
-zero. CSV uses a header, comma separators, UTF-8, LF and an empty final
-field for a null. Numeric cells and booleans are locale independent.
+zero. CSV uses a header, comma separators, UTF-8, LF and empty fields
+for nulls. Numeric cells and booleans are locale independent.
 Store each query in a new file. File names become visible only after a
 successful write and sync. This requires hard links on the output
 filesystem. An interrupted process can leave a sibling `.part` file.
@@ -98,6 +100,29 @@ The [request limits](protocol.md#matrix) still apply. The Parquet writer
 holds at most 16,384 records per group plus a column, compression buffers
 and footer metadata. CSV uses a 64 KiB output buffer. This is separate
 from routing scratch, request memory and the resident network.
+
+### Journey times
+
+A [journey matrix](protocol.md#journey-matrix) uses its own columns, in
+the order below. An arrival deadline can be later than the arrival of
+the chosen trip. Keep `at_s` alongside the returned clocks when joining
+results. Every origin, sample and destination has a row.
+
+| Column | Type | Meaning |
+| --- | --- | --- |
+| `date` | INT32 | GTFS service date YYYYMMDD |
+| `origin`, `sample` | INT32 | Zero-based origin and clock indices |
+| `at_s` | INT32 | Requested departure or deadline in service seconds |
+| `destination` | INT32 | Zero-based destination index |
+| `arrive_by` | BOOLEAN | True for deadlines |
+| `status` | STRING | `found`, `unreachable` or `estimates_required` |
+| `departure_s`, `arrival_s` | nullable INT32 | Door-to-door service clocks |
+| `duration_s`, `walking_s` | nullable INT32 | Travel time including waits and time on foot, in seconds |
+| `boardings` | nullable INT32 | Vehicles boarded |
+| `estimated` | nullable BOOLEAN | The trip relies on an estimate |
+
+Only `found` supplies the last six fields. Both other statuses contribute
+to the export summary's `nulls` count.
 
 ## Reproduce the comparison
 

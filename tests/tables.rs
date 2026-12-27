@@ -269,3 +269,90 @@ fn stream_export_requires_an_explicit_directory_and_recovers_after_rejections() 
     assert_eq!(allowed[5]["type"], "info");
     assert_eq!(fs::read_dir(&c.dir).unwrap().count(), 2);
 }
+
+fn journey_query() -> TableRequest {
+    let mut m = matrix();
+    m.as_object_mut().unwrap().remove("departures_s");
+    m["op"] = json!("journey_matrix");
+    m["at_s"] = json!([30600, 30601, 30600]);
+    m["arrive_by"] = json!(true);
+    query(m)
+}
+
+#[test]
+fn journey_csv_uses_query_seconds_and_keeps_the_reason_for_an_empty_cell() {
+    let c = Context::new("clock-csv");
+    let path = c.dir.join("deadlines.csv");
+    let summary = c.engine.export(&journey_query(), &path).unwrap();
+    assert_eq!((summary.rows, summary.nulls), (6, 2));
+    let text = fs::read_to_string(path).unwrap();
+    let rows: Vec<_> = text.lines().collect();
+    assert_eq!(
+        rows[0],
+        "date,origin,sample,at_s,destination,arrive_by,status,departure_s,arrival_s,duration_s,walking_s,boardings,estimated"
+    );
+    assert_eq!(rows[2], "20260715,0,0,30600,1,true,unreachable,,,,,,");
+    assert_eq!(
+        rows[4],
+        "20260715,0,1,30601,1,true,found,28738,30601,1863,2,2,false"
+    );
+    assert_eq!(rows[6], "20260715,0,2,30600,1,true,unreachable,,,,,,");
+    let changed = kernel::apply_trip_updates(
+        c.engine.network(),
+        "fixture",
+        20260715,
+        &[kernel::TripUpdate {
+            trip: "T2".into(),
+            delay_s: Some(0),
+            ..Default::default()
+        }],
+    )
+    .unwrap();
+    let updated = Engine::new(changed).unwrap();
+    let path = c.dir.join("estimated.csv");
+    let mut request = matrix();
+    request.as_object_mut().unwrap().remove("departures_s");
+    request["op"] = json!("journey_matrix");
+    request["at_s"] = json!([28500]);
+    updated.export(&query(request), &path).unwrap();
+    assert!(
+        fs::read_to_string(path)
+            .unwrap()
+            .contains(",estimates_required,,,,,,")
+    );
+}
+
+#[cfg(feature = "parquet")]
+#[test]
+fn journey_parquet_preserves_status_and_nullable_seconds() {
+    use parquet::file::reader::{FileReader, SerializedFileReader};
+    use parquet::record::{Field, RowAccessor};
+    let c = Context::new("clock-parquet");
+    let path = c.dir.join("clocks.parquet");
+    let summary = c.engine.export(&journey_query(), &path).unwrap();
+    assert_eq!((summary.rows, summary.nulls), (6, 2));
+    let reader = SerializedFileReader::new(fs::File::open(path).unwrap()).unwrap();
+    let records = reader
+        .get_row_iter(None)
+        .unwrap()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+    for index in [1, 5] {
+        let r = &records[index];
+        assert_eq!(r.get_string(6).unwrap(), "unreachable");
+        assert_eq!(r.get_column_iter().count(), 13);
+        assert!(
+            r.get_column_iter()
+                .skip(7)
+                .all(|(_, v)| matches!(v, Field::Null))
+        );
+    }
+    let r = &records[3];
+    assert!(r.get_bool(5).unwrap());
+    assert_eq!(r.get_string(6).unwrap(), "found");
+    assert_eq!(
+        [7, 8, 9, 10, 11].map(|i| r.get_int(i).unwrap()),
+        [28738, 30601, 1863, 2, 2]
+    );
+    assert!(!r.get_bool(12).unwrap());
+}

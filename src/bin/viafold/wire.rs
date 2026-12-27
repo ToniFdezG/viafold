@@ -17,6 +17,7 @@ enum Request {
     Plan(Plan),
     Via(viafold::ViaRequest),
     Matrix(MatrixRequest),
+    JourneyMatrix(viafold::JourneyMatrixRequest),
     Reach(viafold::ReachRequest),
     Accessibility(viafold::AccessibilityRequest),
 }
@@ -60,6 +61,7 @@ enum Response<'a> {
     },
     Export(viafold::ExportSummary),
     Row(MatrixRow<'a>),
+    JourneyRow(viafold::JourneyRow<'a>),
     Score(viafold::Score<'a>),
     End {
         rows: usize,
@@ -140,6 +142,9 @@ pub(super) fn dispatch(
             Err(message) => write(out, Response::Error { message: &message }),
         },
         Request::Matrix(q) => rows(out, |emit| engine.matrix(&q, |r| emit(Response::Row(r)))),
+        Request::JourneyMatrix(q) => rows(out, |emit| {
+            engine.journey_matrix(&q, |r| emit(Response::JourneyRow(r)))
+        }),
         Request::Accessibility(q) => rows(out, |emit| {
             engine.accessibility(&q, |r| emit(Response::Score(r)))
         }),

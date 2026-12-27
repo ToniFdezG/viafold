@@ -9,17 +9,13 @@ use viafold_kernel::{
     Criterion, Itinerary, Network, TripOptionsParams, trip_options, validate_date,
 };
 
-/// Route one ordered pair of (latitude, longitude) points. All clocks are
-/// integer seconds on the query clock. Project adjacent service dates
-/// onto that axis before entering the search.
-pub(crate) fn search(
-    net: &Network,
-    origin: (f64, f64),
-    destination: (f64, f64),
+/// Keep paired clocks and detailed searches on the same boarding,
+/// walking, mode and horizon policy.
+pub(crate) fn parameters(
     q: &RouteRequest,
     allow_estimates: bool,
     max_options: usize,
-) -> Result<Vec<Itinerary>, String> {
+) -> Result<(TripOptionsParams, i32), String> {
     let (date, at, arrive_by, limits) = (q.date, q.at_s, q.arrive_by, &q.limits);
     validate_date(date).map_err(|e| e.to_string())?;
     let (start, deadline) = window(at, arrive_by, limits)?;
@@ -31,7 +27,7 @@ pub(crate) fn search(
     p.bike_speed = limits.bike_kmh;
     p.max_lts = limits.bike_max_lts.into();
     p.timing = q.policy.timing(allow_estimates);
-    p.n_threads = 1; // One pair. More worker threads cannot help this query.
+    p.n_threads = 1;
     p.max_walk_time = limits
         .walk_minutes
         .try_into()
@@ -58,6 +54,23 @@ pub(crate) fn search(
     p.arrive_by_s = arrive_by.then_some(deadline);
     p.itineraries = true;
     p.max_options = max_options;
+    Ok((p, deadline))
+}
+
+/// Route one ordered pair of (latitude, longitude) points. All clocks are
+/// integer seconds on the query clock. Project adjacent service dates
+/// onto that axis before entering the search.
+pub(crate) fn search(
+    net: &Network,
+    origin: (f64, f64),
+    destination: (f64, f64),
+    q: &RouteRequest,
+    allow_estimates: bool,
+    max_options: usize,
+) -> Result<Vec<Itinerary>, String> {
+    let (p, deadline) = parameters(q, allow_estimates, max_options)?;
+    let start = p.departure_time;
+    let (arrive_by, limits) = (q.arrive_by, &q.limits);
     let choices = trip_options(net, &[origin], &[destination], &p)
         .map_err(|e| e.to_string())?
         .pop()

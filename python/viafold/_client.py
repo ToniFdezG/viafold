@@ -17,6 +17,8 @@ from ._types import (
     ExportSummary,
     FeedCheck,
     Interpolation,
+    JourneyMatrixQuery,
+    JourneyRow,
     MatrixQuery,
     MatrixRow,
     Mode,
@@ -43,7 +45,7 @@ _SINGLE = {
     "via",
     "reach",
 }
-_STREAMED = {"matrix": "row", "accessibility": "score"}
+_STREAMED = {"journey_matrix": "journey_row", "matrix": "row", "accessibility": "score"}
 _MAX_LINE = 1 << 20
 
 
@@ -345,6 +347,21 @@ class Network:
                 }
             )["trip"],
         )
+
+    def journey_matrix(
+        self, **query: Unpack[JourneyMatrixQuery]
+    ) -> Generator[JourneyRow, None, None]:
+        """Stream origin-major route clocks, one row per requested second."""
+        return cast(
+            Generator[JourneyRow, None, None],
+            self.records({**query, "op": "journey_matrix"}),
+        )
+
+    def export_journey_matrix(
+        self, file: str, **query: Unpack[JourneyMatrixQuery]
+    ) -> ExportSummary:
+        """Write journey clocks and status to Parquet or CSV in the configured output directory."""
+        return self._export(file, {**query, "op": "journey_matrix"})
 
     def matrix(self, **query: Unpack[MatrixQuery]) -> Generator[MatrixRow, None, None]:
         """Yield one row of minutes at a time. Unreachable cells are None."""

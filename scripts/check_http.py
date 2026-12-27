@@ -72,7 +72,11 @@ def verify(binary: Path, graph: Path, port: int, updates: Path | None) -> None:
         route = (ROOT / "examples/transfer.ndjson").read_bytes().splitlines()[1]
         assert json.loads(request("POST", url, route, **content))["candidate"] is None
         return
-    for line in (ROOT / "examples/transfer.ndjson").read_bytes().splitlines():
+    examples = (ROOT / "examples/transfer.ndjson").read_bytes().splitlines()
+    clocks = json.loads(examples[0])
+    del clocks["departures_s"]
+    clocks.update(op="journey_matrix", at_s=[30600, 30601], arrive_by=True)
+    for line in [*examples, json.dumps(clocks).encode()]:
         fixed = subprocess.check_output(
             [binary, "stream", graph], input=line + b"\n", timeout=15
         )

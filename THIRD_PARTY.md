@@ -33,6 +33,12 @@ and adapts [journey search](crates/kernel/src/options/search/linked.rs),
 one boarding through multiple trips. The [linked trip tests](tests/linked.rs)
 use independent GTFS cases.
 
+For [journey matrices](tests/journey_matrix.rs), Viafold shares the
+direct street path and [timetable search](crates/kernel/src/itinerary/options.rs)
+with the adapted itinerary code. A new [clock evaluator](crates/kernel/src/itinerary/options/clocks.rs)
+reports individual results without materializing every trip. Tests
+compare those results with reconstructed journeys on the same graph.
+
 The GTFS stop validator uses the compressed quarter-degree population
 mask from the upstream core. Attribution to CIESIN, Columbia University
 and the GPWv3 source is retained in

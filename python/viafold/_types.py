@@ -99,6 +99,18 @@ class RouteQuery(Query):
     allow_estimates: NotRequired[bool]
 
 
+class JourneyMatrixQuery(Query):
+    """Fixed departures or arrival deadlines on the same clock as route."""
+
+    at_s: Sequence[int]
+    origins: Sequence[Point]
+    destinations: Sequence[Point]
+    arrive_by: NotRequired[bool]
+    policy: NotRequired[Policy]
+    allow_estimates: NotRequired[bool]
+    cell_budget: NotRequired[int]
+
+
 class MatrixQuery(Query):
     departures_s: Sequence[int]
     origins: Sequence[Point]
@@ -143,6 +155,32 @@ class Chain(TypedDict):
     estimated: bool
     segments: list[Candidate]
     visits: list[VisitTimes]
+
+
+class JourneyTime(TypedDict):
+    status: Literal["found"]
+    departure_s: int
+    arrival_s: int
+    duration_s: int
+    walking_s: int
+    boardings: int
+    estimated: bool
+
+
+class MissingJourney(TypedDict):
+    status: Literal["unreachable", "estimates_required"]
+
+
+JourneyCell = JourneyTime | MissingJourney
+
+
+class JourneyRow(TypedDict):
+    type: Literal["journey_row"]
+    origin: int
+    sample: int
+    at_s: int
+    arrive_by: bool
+    cells: list[JourneyCell]
 
 
 class MatrixRow(TypedDict):

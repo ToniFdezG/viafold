@@ -245,6 +245,42 @@ class Wheel(unittest.TestCase):
                 self.assertEqual(trip["journey"]["clockDate"], "2026-07-17")
                 self.assertEqual(trip["journey"]["arrivalTime"], "24:30:01")
 
+    def test_journey_clocks_preserve_deadlines_and_estimated_only_cells(self) -> None:
+        query = {k: v for k, v in MATRIX.items() if k != "departures_s"}
+        query.update(at_s=[30600, 30601, 30600], arrive_by=True)
+        with tempfile.TemporaryDirectory() as tmp:
+            with viafold.Network(self.graph, output_dir=tmp) as net:
+                rows = list(net.journey_matrix(**query))
+                self.assertEqual(len(rows), 3)
+                self.assertEqual(rows[0]["cells"][1], {"status": "unreachable"})
+                self.assertEqual(rows[2]["cells"], rows[0]["cells"])
+                cell = rows[1]["cells"][1]
+                self.assertEqual(cell["status"], "found")
+                self.assertEqual(cell["departure_s"], 28738)
+                self.assertEqual(cell["arrival_s"], 30601)
+                self.assertEqual(cell["walking_s"], 2)
+                self.assertEqual(cell["boardings"], 2)
+                self.assertFalse(cell["estimated"])
+                summary = net.export_journey_matrix("clocks.parquet", **query)
+                self.assertEqual(summary, {"format": "parquet", "rows": 6, "nulls": 2})
+                self.assertEqual(
+                    (Path(tmp) / "clocks.parquet").read_bytes()[:4], b"PAR1"
+                )
+                with self.assertRaises(viafold.QueryError):
+                    list(net.journey_matrix(**{**query, "cell_budget": 1}))
+                self.assertEqual(net.info()["feeds"], ["fixture"])
+            source = ROOT / "tests/fixtures/delayed.pb"
+            with viafold.Network(
+                self.graph, updates=[("fixture", 20260715, source)]
+            ) as live:
+                query.update(at_s=[28500], arrive_by=False)
+                first = list(live.journey_matrix(**query))[0]["cells"][1]
+                self.assertEqual(first, {"status": "estimates_required"})
+                permissive = list(live.journey_matrix(**query, allow_estimates=True))[
+                    0
+                ]["cells"][1]
+                self.assertTrue(permissive["estimated"])
+
     def test_keep_one_boarding_across_trip_ids(self) -> None:
         fixtures = ROOT / "tests/fixtures"
         with tempfile.TemporaryDirectory() as tmp:

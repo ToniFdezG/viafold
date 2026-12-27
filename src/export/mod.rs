@@ -1,6 +1,7 @@
 //! Rectangular file exports. The stream and files consume the same rows.
 #[cfg(feature = "parquet")]
 mod columnar;
+mod journeys;
 
 use crate::{AccessibilityRequest, Engine, MatrixRequest};
 use serde::{Deserialize, Serialize};
@@ -13,6 +14,8 @@ use std::path::Path;
 pub enum TableRequest {
     /// One record per destination, including unreachable cells.
     Matrix(MatrixRequest),
+    /// A time-only result per pair and service clock.
+    JourneyMatrix(crate::JourneyMatrixRequest),
     /// One record per cutoff and opportunity column.
     Accessibility(AccessibilityRequest),
 }
@@ -34,7 +37,7 @@ pub struct ExportSummary {
     pub format: TableFormat,
     /// Total number of records, including null values.
     pub rows: u64,
-    /// Unreachable cells or scores without a valid projection.
+    /// Missing results, including strict cells requiring estimates.
     pub nulls: u64,
 }
 
@@ -88,6 +91,12 @@ impl Engine {
             return Err("output already exists".into());
         }
         let m = match query {
+            TableRequest::JourneyMatrix(q) => {
+                return viafold_kernel::write_new(path, |file| {
+                    journeys::write(self, q, file, format)
+                })
+                .map_err(|e| e.to_string());
+            }
             TableRequest::Matrix(m) => m,
             TableRequest::Accessibility(a) => &a.query,
         };
@@ -135,6 +144,7 @@ impl Engine {
         // Analysis validates all clocks, window counts, opportunity counts and
         // percentile ranges. All input axes fit i32 after validation.
         match query {
+            TableRequest::JourneyMatrix(_) => Err("expected a sampled analysis".into()),
             TableRequest::Matrix(m) => self.matrix(m, |r| {
                 for (j, &minutes) in r.minutes.iter().enumerate() {
                     emit(Row {
@@ -169,7 +179,7 @@ impl Engine {
     }
 }
 
-type Sink<'a> = dyn FnMut(Row) -> io::Result<()> + 'a;
+type Sink<'a, T = Row> = dyn FnMut(T) -> io::Result<()> + 'a;
 
 fn csv(
     file: &mut std::fs::File,

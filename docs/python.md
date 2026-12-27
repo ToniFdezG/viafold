@@ -68,6 +68,32 @@ with viafold.Network("example.viafold") as network:
 Review build warnings before using a graph. They can identify your input
 files. For detailed diagnostics on trusted inputs run the CLI locally.
 
+## Checking several arrival deadlines
+
+The transfer fixture needs one second to reach the destination from the
+last stop. Moving the deadline from 08:30:00 to 08:30:01 changes the answer.
+Use `journey_matrix` to check many such deadlines against the same network.
+
+```python
+import viafold
+
+with viafold.Network("demo.viafold") as net:
+    for row in net.journey_matrix(
+        date=20260715, at_s=[30600, 30601], arrive_by=True,
+        origins=[(-77.05, 38.9)], destinations=[(-77.03, 38.91)],
+        limits={"walk_minutes": 5, "trip_minutes": 60, "rides": 2},
+    ):
+        cell = row["cells"][0]
+        if cell["status"] == "found":
+            print(row["at_s"], cell["departure_s"], cell["arrival_s"])
+        else:
+            print(row["at_s"], cell["status"])
+```
+
+The first row reports `unreachable`. The second gives a departure of
+28,738 and an arrival of 30,601. `estimates_required` means a strict
+search returned no trip and an estimate would allow one.
+
 ## Methods
 
 All query parameters use the [protocol's units, defaults and limits](protocol.md).
@@ -86,6 +112,8 @@ as keyword arguments. Use `arrive_by=True` for an arrival deadline.
 | `network.route(**query)` | One candidate or `None` |
 | `network.plan(max_options=5, **query)` | List of alternatives |
 | `network.via(visits=stays, **query)` | Chain of journeys with visit times, or `None` |
+| `network.journey_matrix(**query)` | Iterator of [journey rows](protocol.md#journey-matrix) for fixed departures or arrival deadlines |
+| `network.export_journey_matrix(file, **query)` | [File summary](export.md#journey-times) for detailed times and status |
 | `network.export_matrix(file, **matrix)` | [File summary](export.md) for all OD cells |
 | `network.export_accessibility(file, **fields)` | [File summary](export.md) for scores by cutoff |
 | `network.matrix(**matrix)` | Iterator of rows with `minutes` and percentile |
@@ -118,6 +146,5 @@ exception during the calculation.
   compatible build. Paths are passed without invoking a shell.
 
 For many destinations, prefer one matrix query to many process launches.
-Choose accessibility when the required product is a score. Use a detailed
-query to check a tight deadline. Integer matrix minutes are rounded and
-cannot certify individual trips.
+Choose accessibility when the required product is a score. Use `journey_matrix`
+for deadlines and `route` for legs. Minutes in `matrix` are rounded.

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Use [journey matrices](docs/protocol.md#journey-matrix) to find the
+  latest departure for each deadline or the earliest arrival for each
+  departure. The new interface shares the detailed route policy and
+  preserves estimates and missing service in [exports](docs/export.md#journey-times).
+
 **Rebuild networks for file format 7.** Journeys and analyses support
 [staying on board](docs/protocol.md#staying-on-board) across scheduled
 GTFS trips. Count boardings from the journey summary. A transit leg
