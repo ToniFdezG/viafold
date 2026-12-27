@@ -738,7 +738,14 @@ pub(crate) fn detailed_itineraries_noted(
                 "public transport itineraries need the network's transit layer".into(),
             ));
         };
-        Some(transit::Planner::new(net, layer, data, p, calc.as_ref())?)
+        Some(transit::Planner::new(
+            net,
+            layer,
+            data,
+            p,
+            calc.as_ref(),
+            true,
+        )?)
     };
     let n = origins.len();
     let next = AtomicUsize::new(0);

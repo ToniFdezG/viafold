@@ -370,3 +370,55 @@ fn first_board_transfer_and_direct_walk_have_independent_limits() {
     q.policy.direct_walk_s = Some(112);
     assert!(net.route(&q).unwrap().is_some());
 }
+
+#[test]
+fn shared_preparation_does_not_mix_modes_calendars_or_policies() {
+    use viafold_kernel::{Network, TransitMode, TripOptionsParams, trip_options};
+    let fresh = || {
+        build_from_bytes(
+            include_bytes!("fixtures/grid.osm.pbf"),
+            &[("evidence.zip", include_bytes!("fixtures/evidence.zip"))],
+            &BuildOptions::default(),
+        )
+        .unwrap()
+    };
+    let shared = fresh();
+    let saved = shared.to_bytes();
+    let plan = |net: &Network, mask: usize| {
+        let mut p = TripOptionsParams::default();
+        p.date = if mask & 1 == 0 { DAY } else { 20260718 };
+        p.departure_time = START as i32;
+        p.time_window = 1;
+        p.max_walk_time = if mask & 2 == 0 { 1 } else { 3 };
+        p.walk_speed = if mask & 4 == 0 { 3.6 } else { 4.5 };
+        p.timing.equal_stops = mask & 8 != 0;
+        p.timing.allow_estimates = mask & 16 != 0;
+        p.timing.subway_access_s = if mask & 32 == 0 { 0 } else { 120 };
+        p.transit_modes = if mask & 64 == 0 {
+            TransitMode::ALL.to_vec()
+        } else {
+            vec![TransitMode::Bus]
+        };
+        trip_options(net, &[(W[1], W[0])], &[(X[1], X[0])], &p).unwrap()
+    };
+    let masks = [
+        0, 16, 24, 16, 24, 64, 28, 30, 31, 16, 56, 58, 18, 26, 10, 26, 0, 24, 88, 0,
+    ];
+    for mask in masks {
+        let cold = Network::from_bytes(&saved).unwrap();
+        assert_eq!(plan(&shared, mask), plan(&cold, mask), "mask {mask}");
+    }
+    assert_eq!(saved, shared.to_bytes());
+    std::thread::scope(|scope| {
+        for &mask in &masks[..6] {
+            let router = &shared;
+            let expected = plan(router, mask);
+            let plan = &plan;
+            scope.spawn(move || {
+                for _ in 0..4 {
+                    assert_eq!(plan(router, mask), expected);
+                }
+            });
+        }
+    });
+}

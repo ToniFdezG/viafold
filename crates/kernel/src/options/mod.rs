@@ -361,7 +361,14 @@ pub fn trip_options(
     p: &TripOptionsParams,
 ) -> Result<Vec<Vec<TripOption>>, RouteError> {
     let (net, transit) = (network.street(), network.transit_pair());
-    crate::itinerary::trip_options_impl(net, transit, origins, destinations, p)
+    crate::itinerary::trip_options_impl(
+        net,
+        transit,
+        origins,
+        destinations,
+        p,
+        &network.option_cache,
+    )
 }
 
 /// Write [`trip_options`]' result to `dir`, one file per pair with options,

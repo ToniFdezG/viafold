@@ -52,6 +52,7 @@ use super::Criteria;
 use crate::fares::incremental::{FareModel, FareState};
 use crate::transit::layer::{FrequencyEntry, TransitLayer};
 use crate::CancelToken;
+use std::sync::{Arc, Mutex};
 
 /// No label.
 pub(crate) const NONE: u32 = u32::MAX;
@@ -97,6 +98,47 @@ pub(crate) struct PatternRun {
     /// and arrivals in order at every stop), or a single frequency-based
     /// trip.
     fifo: bool,
+    /// All active trips permit the same published endpoints.
+    strict_fifo: bool,
+}
+
+/// Only pattern/trip indices and admissible lower-bound edges survive a
+/// query. The key compares exact masks, so dates with the same services
+/// may share work without storing a date or any passenger information.
+#[derive(Clone, Default)]
+pub(crate) struct Cache(Arc<Mutex<Option<Index>>>);
+
+struct Index {
+    allowed: Vec<bool>,
+    active: Vec<bool>,
+    equal_stops: bool,
+    walk_mms: i32,
+    max_transfer_mm: i32,
+    runs: Arc<[Option<PatternRun>]>,
+    graph: Option<Arc<super::bounds::Graph>>,
+}
+
+impl Index {
+    fn matches(&self, allowed: &[bool], active: &[bool], cfg: &Config) -> bool {
+        self.equal_stops == cfg.timing.equal_stops
+            && self.walk_mms == cfg.walk_mms
+            && self.max_transfer_mm == cfg.max_transfer_mm
+            && self.active == active
+            && self.allowed == allowed
+    }
+
+    fn payload(&self) -> usize {
+        std::mem::size_of_val(&*self.runs)
+            + self
+                .runs
+                .iter()
+                .flatten()
+                .map(|r| (r.sched.capacity() + r.freq.capacity()) * size_of::<u32>())
+                .sum::<usize>()
+            + self.allowed.capacity()
+            + self.active.capacity()
+            + self.graph.as_ref().map_or(0, |g| g.payload())
+    }
 }
 
 /// The network side of a search, built once per call.
@@ -104,12 +146,12 @@ pub(crate) struct Network<'a> {
     pub(crate) layer: &'a TransitLayer,
     pub(crate) transfers: &'a [Vec<(u32, i32)>],
     pub(crate) fare: Option<FareModel<'a>>,
-    pub(crate) runs: Vec<Option<PatternRun>>,
+    pub(crate) runs: Arc<[Option<PatternRun>]>,
     /// Indexed by stop only when the caller requests station times.
     pub(crate) station: Vec<i32>,
     pub(crate) cfg: Config,
     /// The graph of the lower bounds (`None`: no bounds).
-    pub(crate) graph: Option<super::bounds::Graph>,
+    pub(crate) graph: Option<Arc<super::bounds::Graph>>,
 }
 
 impl<'a> Network<'a> {
@@ -123,7 +165,42 @@ impl<'a> Network<'a> {
         active: &[bool],
         fare: Option<FareModel<'a>>,
         cfg: Config,
+        cache: &Cache,
     ) -> Result<Self, String> {
+        let station = if cfg.timing.subway_access_s == 0 {
+            Vec::new()
+        } else {
+            layer
+                .patterns_for_stop
+                .iter()
+                .map(|patterns| {
+                    if !patterns.is_empty()
+                        && patterns
+                            .iter()
+                            .all(|&p| layer.patterns[p as usize].route_type == 1)
+                    {
+                        i32::from(cfg.timing.subway_access_s)
+                    } else {
+                        0
+                    }
+                })
+                .collect()
+        };
+        // A miss computes outside the lock. Racing writers may replace
+        // the cached value, never an index in use by another search.
+        if let Ok(guard) = cache.0.lock() {
+            if let Some(hit) = guard.as_ref().filter(|x| x.matches(allowed, active, &cfg)) {
+                return Ok(Network {
+                    station,
+                    layer,
+                    transfers,
+                    fare,
+                    cfg,
+                    runs: Arc::clone(&hit.runs),
+                    graph: hit.graph.clone(),
+                });
+            }
+        }
         if let Some((trip, h)) = layer.non_positive_headway() {
             return Err(format!(
                 "trip '{trip}' runs by frequency with a headway_secs of {h}, which cannot be \
@@ -153,47 +230,41 @@ impl<'a> Network<'a> {
                 if sched.is_empty() && freq.is_empty() {
                     return None;
                 }
-                // Changing the clocks can break FIFO. When a boarding
-                // or alighting may be disallowed by its source, retaining
-                // just the first vehicle can lose a valid later one.
-                let restricted = sched.iter().chain(&freq).any(|&i| {
-                    let t = &p.trips[i as usize];
-                    (!t.evidence.is_empty()
-                        && (!cfg.timing.allow_estimates || cfg.timing.equal_stops))
-                        || (!cfg.timing.allow_estimates && t.frequencies.iter().any(|f| !f.exact))
-                });
-                let fifo = !restricted
-                    && if freq.is_empty() {
-                        sched.windows(2).all(|w| {
-                            let (a, b) = (&p.trips[w[0] as usize], &p.trips[w[1] as usize]);
+                // Recheck monotonicity on the selected clocks, including
+                // interpolated ones. Equal evidence across vehicles means
+                // strict routing can reject an entire call at a time.
+                let fifo = if freq.is_empty() {
+                    sched.windows(2).all(|w| {
+                        let (a, b) = (&p.trips[w[0] as usize], &p.trips[w[1] as usize]);
+                        if cfg.timing.equal_stops
+                            && (!a.evidence.is_empty() || !b.evidence.is_empty())
+                        {
+                            (0..p.stops.len()).all(|i| {
+                                a.clock(i, true, true) <= b.clock(i, true, true)
+                                    && a.clock(i, false, true) <= b.clock(i, false, true)
+                            })
+                        } else {
                             a.departures.iter().zip(&b.departures).all(|(x, y)| x <= y)
                                 && a.arrivals.iter().zip(&b.arrivals).all(|(x, y)| x <= y)
-                        })
-                    } else {
-                        sched.is_empty() && freq.len() == 1
-                    };
-                Some(PatternRun { sched, freq, fifo })
+                        }
+                    })
+                } else {
+                    sched.is_empty() && freq.len() == 1
+                };
+                let strict_fifo =
+                    fifo && sched.windows(2).all(|w| {
+                        p.trips[w[0] as usize].evidence == p.trips[w[1] as usize].evidence
+                    }) && freq
+                        .iter()
+                        .all(|&t| p.trips[t as usize].frequencies.iter().all(|f| f.exact));
+                Some(PatternRun {
+                    sched,
+                    freq,
+                    fifo,
+                    strict_fifo,
+                })
             })
             .collect();
-        let station = if cfg.timing.subway_access_s == 0 {
-            Vec::new()
-        } else {
-            layer
-                .patterns_for_stop
-                .iter()
-                .map(|patterns| {
-                    if !patterns.is_empty()
-                        && patterns
-                            .iter()
-                            .all(|&p| layer.patterns[p as usize].route_type == 1)
-                    {
-                        i32::from(cfg.timing.subway_access_s)
-                    } else {
-                        0
-                    }
-                })
-                .collect()
-        };
         let mut net = Network {
             station,
             layer,
@@ -203,7 +274,21 @@ impl<'a> Network<'a> {
             cfg,
             graph: None,
         };
-        net.graph = super::bounds::Graph::new(&net);
+        net.graph = super::bounds::Graph::new(&net).map(Arc::new);
+        let entry = Index {
+            allowed: allowed.to_vec(),
+            active: active.to_vec(),
+            equal_stops: net.cfg.timing.equal_stops,
+            walk_mms: net.cfg.walk_mms,
+            max_transfer_mm: net.cfg.max_transfer_mm,
+            runs: Arc::clone(&net.runs),
+            graph: net.graph.clone(),
+        };
+        if entry.payload() <= 16 * 1024 * 1024 {
+            if let Ok(mut guard) = cache.0.lock() {
+                *guard = Some(entry);
+            }
+        }
         Ok(net)
     }
 
@@ -654,7 +739,8 @@ impl Search {
         let net = ctx.net;
         let pattern = &net.layer.patterns[p as usize];
         let run = net.runs[p as usize].as_ref().expect("running pattern");
-        if !run.fifo {
+        let timing = net.cfg.timing;
+        if !run.fifo || (!timing.allow_estimates && !run.strict_fifo) {
             return self.scan_general(ctx, p, round, egress);
         }
         let mut riding = std::mem::take(&mut self.riding);
@@ -663,11 +749,11 @@ impl Search {
             if !riding.is_empty() && pattern.dropoffs[pos] {
                 for &r in &riding {
                     let trip = &pattern.trips[r.trip as usize];
-                    let time = if run.freq.is_empty() {
-                        trip.arrivals[pos]
-                    } else {
-                        r.vs.saturating_add(trip.arrivals[pos])
-                    };
+                    if !timing.allow_estimates && !trip.published(pos, false) {
+                        continue;
+                    }
+                    let time =
+                        r.vs.saturating_add(trip.clock(pos, false, timing.equal_stops));
                     let l = Label {
                         time,
                         walk: r.walk,
@@ -701,14 +787,19 @@ impl Search {
                 let (trip, board_time, vs, expected) = if run.freq.is_empty() {
                     // departures never decrease from trip to trip here
                     let k = run.sched.partition_point(|&t| {
-                        pattern.trips[t as usize].departures[pos] <= earliest
+                        pattern.trips[t as usize].clock(pos, true, timing.equal_stops) <= earliest
                     });
                     let Some(&t) = run.sched.get(k) else { continue };
-                    (t, pattern.trips[t as usize].departures[pos], 0, false)
+                    (
+                        t,
+                        pattern.trips[t as usize].clock(pos, true, timing.equal_stops),
+                        0,
+                        false,
+                    )
                 } else {
                     let t = run.freq[0];
                     let trip = &pattern.trips[t as usize];
-                    let tt = trip.departures[pos];
+                    let tt = trip.clock(pos, true, timing.equal_stops);
                     let Some((b, expected)) =
                         trip_board(&trip.frequencies, tt, earliest, from.time)
                     else {
@@ -716,6 +807,9 @@ impl Search {
                     };
                     (t, b, b.saturating_sub(tt), expected)
                 };
+                if !timing.allow_estimates && !pattern.trips[trip as usize].published(pos, true) {
+                    continue;
+                }
                 let fare = match &net.fare {
                     Some(m) => m.step(&from.fare, p as i32, board_time),
                     None => from.fare,
@@ -735,11 +829,11 @@ impl Search {
                 if ctx.out_of_bounds_fare(&fare, round) {
                     continue;
                 }
-                let now = if run.freq.is_empty() {
-                    pattern.trips[trip as usize].arrivals[pos]
-                } else {
-                    vs.saturating_add(pattern.trips[trip as usize].arrivals[pos])
-                };
+                let now = vs.saturating_add(pattern.trips[trip as usize].clock(
+                    pos,
+                    false,
+                    timing.equal_stops,
+                ));
                 if riding.iter().any(|o| ctx.riding_dominates(o, &r, now)) {
                     continue;
                 }
@@ -780,7 +874,7 @@ impl Search {
                         continue;
                     }
                     let d = trip.clock(pos, true, net.cfg.timing.equal_stops);
-                    if d > earliest {
+                    if d > earliest && d < ctx.horizon {
                         cands.push((d, t, 0, false, false));
                     }
                 }
@@ -817,6 +911,12 @@ impl Search {
                     // (arrival, board time, at an expected time)
                     let mut best: Option<(i32, i32, bool, u32)> = None;
                     for &(b, t, vs, freq, expected) in &cands {
+                        // Timetable validation rules out negative ride
+                        // times. The candidates are ordered by boarding.
+                        // Wrapped frequency offsets need the full scan.
+                        if run.freq.is_empty() && best.is_some_and(|(ba, ..)| b >= ba) {
+                            break;
+                        }
                         let trip = &pattern.trips[t as usize];
                         if !net.cfg.timing.allow_estimates && !trip.published(j, false) {
                             continue;
