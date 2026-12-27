@@ -200,7 +200,9 @@ can miss a narrow corridor. Use a point query for an individual address.
 `info` returns counts, the file format and the exact feed keys. Lookup
 uses the raw trip ID within a feed. `schedule` is null when that vehicle
 does not run on the chosen date. Calls remain in stop order, including
-repeat visits. For `service_day` the integer clocks are seconds from
+repeat visits. The original GTFS `stop_sequence` identifies the call,
+including nonconsecutive values and zero. Synthetic lines are numbered
+from one in travel order. For `service_day` the integer clocks are seconds from
 midnight and can exceed 86,399. For `template_offset` the times are
 offsets from the template's first arrival. Read `periods` before using
 a template. A non-exact period describes headways only.

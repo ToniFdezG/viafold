@@ -57,6 +57,9 @@ pub struct TripSchedule {
     /// Compact source facts. Absent for trips with all times published
     /// and no conditional stops, otherwise one byte per call.
     pub(crate) evidence: Box<[u8]>,
+    // Zero for ordinary 1..n calls. Otherwise a 1-based reference to
+    // an interned sequence, shared by trips with identical numbering.
+    pub(crate) sequence: u32,
     pub service: u32,
     pub arrivals: Vec<i32>,
     pub departures: Vec<i32>,
@@ -197,6 +200,7 @@ pub struct TransitLayer {
     /// In one block of memory, as the searches read them; what each
     /// holds apart (its stops, its trips) is held by reference count
     /// (see [`Pattern`]).
+    pub(crate) sequences: Shared<Vec<Box<[u32]>>>,
     pub(crate) patterns: Vec<Pattern>,
     pub(crate) patterns_for_stop: Shared<Vec<Vec<u32>>>,
     pub(crate) has_frequencies: bool,
@@ -590,6 +594,14 @@ fn route_info(route: &crate::gtfs::feed::Route, agencies: &BTreeMap<&str, &str>)
 }
 
 impl TransitLayer {
+    pub(crate) fn sequence_at(&self, trip: &TripSchedule, pos: usize) -> u32 {
+        if trip.sequence == 0 {
+            pos as u32 + 1
+        } else {
+            self.sequences[trip.sequence as usize - 1][pos]
+        }
+    }
+
     /// All agencies in this network must declare the same service clock.
     /// The caller resolves civil timestamps to local GTFS seconds.
     pub fn agency_timezone(&self) -> &str {
@@ -921,6 +933,7 @@ impl TransitLayer {
         // gtfs-lib pattern key -> R5 pattern index
         let mut pattern_of: HashMap<PatternKey, usize> = HashMap::new();
         let first_pattern = self.patterns.len();
+        let mut sequence_index = HashMap::<Vec<u32>, u32>::new();
         let mut dropped = DroppedTrips::default();
         for (trip_id, trip) in trips {
             // on-demand (GTFS-Flex) trips are not routed (R5 is never asked
@@ -1156,6 +1169,28 @@ impl TransitLayer {
             }
             p.trips.push(TripSchedule {
                 trip_id: trip_id.to_string(),
+                sequence: if rows
+                    .iter()
+                    .enumerate()
+                    .all(|(i, r)| r.stop_sequence as usize == i + 1)
+                {
+                    0
+                } else {
+                    let numbers = rows
+                        .iter()
+                        .map(|r| u32::try_from(r.stop_sequence))
+                        .collect::<Result<Vec<_>, _>>()
+                        .map_err(|_| invalid("negative GTFS stop_sequence"))?;
+                    if let Some(&known) = sequence_index.get(&numbers) {
+                        known
+                    } else {
+                        self.sequences.push(numbers.clone().into_boxed_slice());
+                        let id = u32::try_from(self.sequences.len())
+                            .map_err(|_| invalid("too many stop sequences"))?;
+                        sequence_index.insert(numbers, id);
+                        id
+                    }
+                },
                 direction_id: trip.direction_id,
                 block_id: trip.block_id.clone(),
                 headsign: trip.headsign.clone(),

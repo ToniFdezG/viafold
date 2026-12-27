@@ -172,6 +172,11 @@ pub(crate) fn save_patterns(layer: &TransitLayer, to: &mut Sink) {
     to.column(n, trips().map(|t| t.direction_id.map_or(-1i32, i32::from)));
     to.opt_strings(n, trips().map(|t| t.block_id.as_deref()));
     to.opt_strings(n, trips().map(|t| t.headsign.as_deref()));
+    let runs = &layer.sequences;
+    to.offsets(runs.len(), runs.iter().map(|r| r.len()));
+    let ids = runs.iter().flat_map(|r| r.iter().copied());
+    to.column(ids.clone().count(), ids);
+    to.column(n, trips().map(|t| t.sequence));
     to.offsets(n, trips().map(|t| t.evidence.len()));
     let evidence = trips().flat_map(|t| t.evidence.iter().copied());
     to.column(evidence.clone().count(), evidence);
@@ -369,6 +374,7 @@ pub(crate) fn load_services(from: &mut Source) -> Read<Services> {
 
 /// The routes and patterns section as read.
 pub(crate) struct Patterns {
+    sequences: Vec<Box<[u32]>>,
     routes: Vec<RouteInfo>,
     patterns: Vec<Pattern>,
     pattern_route: Vec<u32>,
@@ -443,6 +449,17 @@ pub(crate) fn load_patterns(
     }
     let mut trip_blocks = from.opt_strings(n_trips, "trip blocks")?.into_iter();
     let mut headsigns = from.opt_strings(n_trips, "trip headsigns")?.into_iter();
+    let offsets = from.offsets_any("stop sequences")?;
+    let numbers = from.column::<u32>(offsets.total(), "stop sequences")?;
+    let mut sequences = Vec::with_capacity(offsets.n());
+    for i in 0..offsets.n() {
+        let run: Box<[u32]> = numbers.slice(offsets.range(i)).collect();
+        if run.is_empty() || run.windows(2).any(|p| p[0] >= p[1]) {
+            return Err("GTFS stop sequences must increase".into());
+        }
+        sequences.push(run);
+    }
+    let references: Vec<u32> = from.vec_of(n_trips, "stop sequence references")?;
     let evidence_off = from.offsets(n_trips, "event evidence")?;
     let flags = from.column::<u8>(evidence_off.total(), "event evidence")?;
     // The section is already resident. Decode each pair of slices directly
@@ -486,6 +503,13 @@ pub(crate) fn load_patterns(
             trips.push(TripSchedule {
                 trip_id: trip_ids.next().ok_or("trips: an id missing")?,
                 service: trip_service[t],
+                sequence: {
+                    let id = references[t] as usize;
+                    if id != 0 && sequences.get(id - 1).is_none_or(|v| v.len() != n_calls) {
+                        return Err("invalid trip stop sequence reference".into());
+                    }
+                    references[t]
+                },
                 direction_id: u8::try_from(trip_direction[t]).ok(),
                 block_id: trip_blocks.next().ok_or("trips: a block missing")?,
                 headsign: headsigns.next().ok_or("trips: a headsign missing")?,
@@ -548,6 +572,7 @@ pub(crate) fn load_patterns(
         return Err("patterns: a summary that is not that of the trips".to_string());
     }
     Ok(Patterns {
+        sequences,
         routes,
         patterns,
         pattern_route,
@@ -636,6 +661,7 @@ pub(crate) fn load_layer(
         stop_lon: stops.stop_lon.into(),
         stop_vertex: stops.stop_vertex.into(),
         services: services.services.into(),
+        sequences: patterns.sequences.into(),
         patterns: patterns.patterns,
         patterns_for_stop: patterns_for_stop.into(),
         has_frequencies: patterns.has_frequencies,

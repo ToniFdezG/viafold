@@ -232,3 +232,43 @@ fn overnight_deadline_and_samples_use_the_original_service_date() {
     q.at_s = 48 * 3600;
     assert!(net.route(&q).is_err());
 }
+
+#[test]
+fn original_stop_sequences_resolve_repeated_stops_after_reload() {
+    let source = build(&[
+        ("local.zip", include_bytes!("fixtures/loop.zip")),
+        ("other.zip", WEEK),
+    ])
+    .unwrap();
+    let restored = loaded(&source);
+    for engine in [&source, &restored] {
+        for (feed, trip, expected) in [
+            (
+                "local",
+                "loop",
+                vec![("A", 0), ("H:1", 15), ("A", 42), ("B", 100)],
+            ),
+            ("other", "A:1", vec![("A", 1), ("H:1", 2)]),
+        ] {
+            let req = viafold::TimetableRequest {
+                date: 20260715,
+                feed: feed.into(),
+                trip: trip.into(),
+                interpolation: Default::default(),
+            };
+            let schedule = serde_json::to_value(engine.timetable(&req).unwrap().unwrap()).unwrap();
+            let calls = schedule["calls"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|c| {
+                    (
+                        c["stop"].as_str().unwrap(),
+                        c["stop_sequence"].as_i64().unwrap_or(-1),
+                    )
+                })
+                .collect::<Vec<_>>();
+            assert_eq!(calls, expected);
+        }
+    }
+}

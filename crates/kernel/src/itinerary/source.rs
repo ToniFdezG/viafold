@@ -106,6 +106,8 @@ pub struct Vehicle<'a> {
 /// One scheduled stop or frequency-template offset. Stop IDs include
 /// the feed before the first colon. Preserve the order, including loops.
 pub struct Call<'a> {
+    /// Original stop_sequence, or one-based position for synthetic lines.
+    pub stop_sequence: u32,
     /// Feed and stop key.
     pub stop: &'a str,
     /// Matching OSM metro node, where unambiguous. No path is implied.
@@ -190,6 +192,7 @@ impl<'a> Vehicle<'a> {
             .iter()
             .enumerate()
             .map(move |(i, &s)| Call {
+                stop_sequence: self.layer.sequence_at(self.trip, i),
                 stop: &self.layer.stop_ids[s as usize],
                 metro_node: (self.layer.metro_ref[s as usize] != 0)
                     .then_some(self.layer.metro_ref[s as usize]),

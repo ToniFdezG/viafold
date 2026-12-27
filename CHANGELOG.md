@@ -2,6 +2,14 @@
 
 ## 2026-12-27
 
+### Repeated stops and original GTFS sequences
+
+Reproduced missing stop sequence data on an out-of-order loop that
+calls twice at the same stop. Store ordinary 1-based runs implicitly and
+intern other sequences per feed. Saved format 5 checks monotonicity,
+length and references. Verified the loop, two feeds, reload, scenario
+round trips, the full workspace checks and demo.
+
 ### Engine comparison and journey evidence
 
 Updated the README with the approved logo and a comparison against the
