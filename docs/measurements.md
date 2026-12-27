@@ -40,6 +40,38 @@ The tool keeps one digest per row without printing inputs or paths.
 Each method handles different response volumes. Compare times on the
 same host and check coverage before drawing conclusions.
 
+## Compare one client with four
+
+The [HTTP workload tool](../scripts/measure_http.py) starts its own
+loopback server with one worker per client. Keep the graph, inputs
+and total number of requests fixed. Use the same `D` as above.
+
+```sh
+cat examples/transfer.ndjson examples/deadlines.ndjson > "$D/mixed.ndjson"
+uv run --no-project --python 3.13 python -IB scripts/measure_http.py \
+  "$D/transfer.viafold" "$D/mixed.ndjson" --clients 1 > "$D/serial.json"
+uv run --no-project --python 3.13 python -IB scripts/measure_http.py \
+  "$D/transfer.viafold" "$D/mixed.ndjson" --clients 4 --reference "$D/serial.json"
+```
+
+The example sends five requests in a serial reference pass. Eight
+warm passes add 40 requests split evenly across clients. A different
+workload, changed response, incomplete stream, HTTP failure or query
+error stops the comparison. A null result is valid and must stay null.
+The two fingerprints cover request lines and ordered response bytes.
+Use non-sensitive inputs and keep the reports private.
+
+Use `--passes` to change the total number of warm passes. Choose a
+positive multiple of the client count. Each client rotates through
+the same lines, reusing its HTTP connection. End-to-end times include
+connection setup, reading and decoding on the client. The p50 and
+p95 are nearest-rank percentiles across warm requests. CPU, page
+faults and peak RSS cover the server's whole lifetime, including
+graph loading and the serial reference. Measure steady-state memory
+separately. Repeat with the order reversed before comparing timings.
+The small fixture tests correctness and has too little work to measure
+city-scale throughput.
+
 ## Historical measurements from 7c66584
 
 The initial import included a São Paulo sample. Current tests use
