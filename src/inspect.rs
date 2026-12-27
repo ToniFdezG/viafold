@@ -42,6 +42,7 @@ pub struct Period {
 #[derive(Debug, Serialize)]
 pub struct Call<'a> {
     pub stop: &'a str,
+    pub metro_node: Option<i64>,
     pub name: Option<&'a str>,
     pub arrival_s: i32,
     pub departure_s: i32,
@@ -127,6 +128,7 @@ impl Engine {
                 Ok::<_, String>(Call {
                     stop,
                     name: c.name,
+                    metro_node: c.metro_node,
                     arrival_s: c.arrival_s,
                     departure_s: c.departure_s,
                     pickup: c.pickup,

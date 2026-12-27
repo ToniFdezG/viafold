@@ -449,6 +449,24 @@ fn a_signal_or_a_corner_can_change_the_vehicle_that_is_feasible() {
     q.policy = serde_json::from_str(r#"{"walk_intersections":true,"transfer_slack_s":0}"#).unwrap();
     let duration = net.route(&q).unwrap().unwrap().journey.duration_seconds;
     assert_eq!(duration, base + 15);
+    let mut vehicle_only = route(START, false);
+    vehicle_only.origin = point([-77.048, 38.900]);
+    vehicle_only.destination = point([-77.048, 38.902]);
+    let regular = net
+        .route(&vehicle_only)
+        .unwrap()
+        .unwrap()
+        .journey
+        .duration_seconds;
+    vehicle_only.policy.walk_intersections = true;
+    assert_eq!(
+        net.route(&vehicle_only)
+            .unwrap()
+            .unwrap()
+            .journey
+            .duration_seconds,
+        regular
+    );
     q.destination = point(B);
     let forward = net.route(&q).unwrap().unwrap().journey;
     assert_eq!(forward.arrival_time, "08:35:01");
@@ -509,4 +527,40 @@ fn dated_vehicle_inspection_distinguishes_template_offsets_from_clocks() {
             .iter()
             .any(|p| p.headway_s == 300 && !p.exact)
     );
+}
+
+#[test]
+fn explicit_metro_reference_only_affects_opted_in_detailed_walks() {
+    let graph = build_from_bytes(
+        include_bytes!("fixtures/junction.osm.pbf"),
+        &[("evidence.zip", include_bytes!("fixtures/evidence.zip"))],
+        &BuildOptions::default(),
+    )
+    .unwrap();
+    let loaded = viafold_kernel::Network::from_bytes(&graph.to_bytes()).unwrap();
+    for g in [graph, loaded] {
+        let net = Engine::new(g).unwrap();
+        let index = net
+            .timetable(&viafold::TimetableRequest {
+                date: DAY,
+                feed: "evidence".into(),
+                trip: "T1".into(),
+                interpolation: Default::default(),
+            })
+            .unwrap()
+            .unwrap();
+        assert_eq!(index.calls[1].metro_node, Some(201));
+        assert_eq!(index.calls[2].metro_node, None);
+        let mut r = route(START, false);
+        r.origin = point(W);
+        r.destination = point(X);
+        r.policy.subway_access_s = 120;
+        r.limits.walk_minutes = 1;
+        r.allow_estimates = true;
+        assert!(net.route(&r).unwrap().is_none());
+        r.policy.osm_boarding_links = true;
+        assert!(net.route(&r).unwrap().is_some());
+        r.policy.osm_boarding_links = false;
+        assert!(net.route(&r).unwrap().is_none());
+    }
 }

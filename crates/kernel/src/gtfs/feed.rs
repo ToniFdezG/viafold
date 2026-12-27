@@ -87,6 +87,7 @@ impl From<ZipError> for GtfsError {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Stop {
     pub stop_id: String,
+    pub stop_code: String,
     /// Empty when blank.
     pub stop_name: String,
     /// NaN when blank or not a number (gtfs-lib's `getDoubleField`).
@@ -316,6 +317,7 @@ impl Feed {
                 return; // MissingKeyError: not kept
             }
             feed.stops.push(Stop {
+                stop_code: f.string("stop_code"),
                 stop_id: f.string("stop_id"),
                 stop_name: f.string("stop_name"),
                 lat: f.double("stop_lat"),

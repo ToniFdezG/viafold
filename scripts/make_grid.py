@@ -55,11 +55,17 @@ def grid(signal: bool = False) -> bytes:
             lat = 389_000_000 + y * 10_000
             lon = -770_500_000 + x * 20_000
             node = field(1, signed(idx)) + field(8, signed(lat)) + field(9, signed(lon))
-            if signal and (x, y) == (0, 1):
-                node += field(2, varint(1)) + field(3, varint(3))
+            if signal and (x, y) in ((0, 1), (1, 1)):
+                # One pedestrian crossing and one vehicle signal.
+                node += field(2, varint(4 if x == 0 else 1)) + field(3, varint(3))
             nodes.extend(field(1, node))
         rows.append(row)
 
+    if signal:
+        # A standalone metro marker, never a parking node or street.
+        marker = field(1, signed(201)) + field(2, bytes([5, 7, 9])) + field(3, bytes([6, 8, 10]))
+        marker += field(8, signed(389_010_000)) + field(9, signed(-770_500_000))
+        nodes.extend(field(1, marker))
     for idx, street in enumerate(chain(rows, zip(*rows, strict=True)), 1):
         previous = 0
         refs = bytearray()
@@ -71,7 +77,9 @@ def grid(signal: bool = False) -> bytes:
 
     strings = b"".join(field(1, item) for item in (b"", b"highway", b"residential"))
     if signal:
-        strings += field(1, b"traffic_signals")
+        strings += field(1, b"traffic_signals") + field(1, b"crossing")
+        for value in (b"railway", b"station", b"subway", b"yes", b"ref", b"M"):
+            strings += field(1, value)
     data = field(1, strings) + field(2, bytes(nodes)) + field(2, bytes(ways))
     return block(b"OSMHeader", field(4, b"OsmSchema-V0.6")) + block(b"OSMData", data)
 

@@ -173,11 +173,13 @@ impl<'a> Network<'a> {
             layer
                 .patterns_for_stop
                 .iter()
-                .map(|patterns| {
-                    if !patterns.is_empty()
-                        && patterns
-                            .iter()
-                            .all(|&p| layer.patterns[p as usize].route_type == 1)
+                .enumerate()
+                .map(|(stop, patterns)| {
+                    if !(cfg.timing.osm_boarding_links && layer.metro_ref[stop] != 0)
+                        && !patterns.is_empty()
+                        && patterns.iter().all(|&p| {
+                            matches!(layer.patterns[p as usize].route_type, 1 | 500..=699)
+                        })
                     {
                         i32::from(cfg.timing.subway_access_s)
                     } else {

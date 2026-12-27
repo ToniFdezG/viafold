@@ -189,6 +189,8 @@ pub struct TransitLayer {
     pub(crate) stop_lon: Shared<Vec<f64>>,
     /// Street vertex created for each stop, or -1 when unlinked.
     pub(crate) stop_vertex: Shared<Vec<i32>>,
+    /// Unambiguous nearby metro OSM reference, zero otherwise.
+    pub(crate) metro_ref: Shared<Vec<i64>>,
     pub(crate) services: Shared<Vec<Service>>,
     /// In one block of memory, as the searches read them; what each
     /// holds apart (its stops, its trips) is held by reference count
@@ -670,6 +672,7 @@ impl TransitLayer {
         feeds: impl IntoIterator<Item = Result<(std::path::PathBuf, Cow<'a, [u8]>), GtfsError>>,
         limits: Limits,
         check: FeedCheck,
+        stations: &crate::street::stations::Stations,
     ) -> Result<TransitLayer, GtfsError> {
         use crate::gtfs::validate::{validate, GtfsErrorPriority, Outcome};
         let high = |path: &std::path::Path, o: Outcome| match o {
@@ -745,7 +748,7 @@ impl TransitLayer {
             })?;
             let id = feed_id(&feed, &path);
             let dropped_trips = layer
-                .add_feed(&feed, &id)
+                .add_feed(&feed, &id, stations)
                 .map_err(|e| GtfsError::in_feed(&path, e))?;
             layer.dropped_trips.add(&dropped_trips);
             layer.feed_ids.push(id);
@@ -785,7 +788,12 @@ impl TransitLayer {
 
     /// Add one feed, as R5's `TransitLayer.loadFromGtfs` does; returns the
     /// trips it left out. Fails where R5 throws while doing so.
-    fn add_feed(&mut self, feed: &Feed, feed_id: &str) -> Result<DroppedTrips, GtfsError> {
+    fn add_feed(
+        &mut self,
+        feed: &Feed,
+        feed_id: &str,
+        stations: &crate::street::stations::Stations,
+    ) -> Result<DroppedTrips, GtfsError> {
         // Stops: every row, in stop_id order (gtfs-lib keeps tables in maps).
         let stops: BTreeMap<&str, &crate::gtfs::feed::Stop> =
             feed.stops.iter().map(|s| (s.stop_id.as_str(), s)).collect();
@@ -797,6 +805,8 @@ impl TransitLayer {
             self.stop_lat.push(s.lat);
             self.stop_lon.push(s.lon);
             self.stop_vertex.push(-1);
+            self.metro_ref
+                .push(stations.matching(id, &s.stop_code, s.lat, s.lon));
             self.stop_names
                 .push((!s.stop_name.is_empty()).then(|| s.stop_name.clone()));
         }

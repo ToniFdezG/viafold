@@ -58,7 +58,7 @@ pub(crate) fn build_network(
             error: Box::new(PbfError::Io(e)),
         })
     })?;
-    build_network_from_bytes(path, &bytes, opts)
+    build_network_from_bytes(path, &bytes, opts).map(|x| x.0)
 }
 
 /// [`build_network`] from the bytes of a `.pbf` file; errors name the
@@ -67,7 +67,7 @@ pub(crate) fn build_network_from_bytes(
     name: &std::path::Path,
     bytes: &[u8],
     opts: &BuildOptions,
-) -> Result<StreetNetwork, NetworkError> {
+) -> Result<(StreetNetwork, super::stations::Stations), NetworkError> {
     let in_file = |error| {
         NetworkError::osm(PbfError::InFile {
             path: name.to_path_buf(),
@@ -77,7 +77,7 @@ pub(crate) fn build_network_from_bytes(
     let not_building = |t: &[(&str, &str)]| !t.iter().any(|(k, _)| *k == "building");
     let node_tags = |t: &[(&str, &str)]| {
         t.iter()
-            .any(|(k, _)| matches!(*k, "entrance" | "access" | "highway"))
+            .any(|(k, _)| matches!(*k, "entrance" | "access" | "highway" | "crossing"))
     };
     let park_ride = |t: &[(&str, &str)]| {
         t.iter()
@@ -91,17 +91,24 @@ pub(crate) fn build_network_from_bytes(
         relation_filter: Some(&super::restrictions::is_restriction),
         node_tag_filter: Some(&node_tags),
         ref_count_filter: Some(&not_building),
-        poi_filter: Some(&park_ride),
+        poi_filter: Some(&|tags| park_ride(tags) || super::stations::metro(tags)),
         n_threads: opts.n_threads,
     };
-    let ex = read_pbf(bytes, &read).map_err(in_file)?;
+    let mut ex = read_pbf(bytes, &read).map_err(in_file)?;
+    let mut stations = super::stations::Stations::default();
+    // Only actual park-and-ride nodes can reach the parking linker.
+    ex.pois.retain(|(id, lat, lon, tags)| {
+        stations.add(*id, *lat, *lon, tags);
+        tags.get("park_ride")
+            .is_some_and(super::parkride::is_park_and_ride_value)
+    });
     let net = network_from_extract(ex);
     // Connectors (park-and-ride links) are the only pairs that do not come
     // from a way, and splits only exist where a street pair does.
     if net.edge_flags.iter().step_by(2).all(|&f| f & LINK != 0) {
         return Err(in_file(PbfError::NoStreets));
     }
-    Ok(net)
+    Ok((net, stations))
 }
 
 /// References to each extract node from the extract's ways without a
@@ -132,6 +139,7 @@ struct Builder<'a> {
     vertex_of: Vec<u32>,
     impassable: Vec<bool>,
     signal: Vec<bool>,
+    walk_signal: Vec<bool>,
     net: StreetNetwork,
 }
 
@@ -161,9 +169,11 @@ pub fn network_from_extract(mut ex: Extract) -> StreetNetwork {
     ex.ways.sort_by_key(|w| w.id); // R5 iterates ways in ascending id
     let mut impassable = vec![false; n];
     let mut signal = vec![false; n];
+    let mut walk_signal = vec![false; n];
     for (id, tags) in &ex.node_tags {
         if let Some(i) = ex.node_index(*id) {
             let t = &tags.0;
+            walk_signal[i] = tag(t, "crossing") == Some("traffic_signals");
             signal[i] = tag(t, "highway") == Some("traffic_signals");
             impassable[i] = is_impassable(t);
         }
@@ -185,6 +195,7 @@ pub fn network_from_extract(mut ex: Extract) -> StreetNetwork {
         vertex_of: vec![u32::MAX; n],
         impassable,
         signal,
+        walk_signal,
         net: StreetNetwork::default(),
     };
     fn borrowed(w: &Way) -> Vec<(&str, &str)> {
@@ -295,6 +306,9 @@ impl Builder<'_> {
         self.net.v_lat.push(vertex_fixed(self.node_lat[i]));
         self.net.v_lon.push(vertex_fixed(self.node_lon[i]));
         let mut f = 0;
+        if self.walk_signal[i] {
+            f |= WALK_SIGNAL;
+        }
         if self.signal[i] {
             f |= TRAFFIC_SIGNAL;
         }

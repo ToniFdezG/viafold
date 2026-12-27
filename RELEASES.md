@@ -2,7 +2,11 @@
 
 ## Unreleased
 
-Rebuild graphs for format 2. Detailed journeys now filter estimated
+Rebuild graphs for format 3. Walks now distinguish crossing signals
+from car signals. Experimental metro boarding links require an explicit
+opt-in. A matching OSM identifier remains an assumption.
+
+Detailed journeys now filter estimated
 endpoints by default, identify their source when allowed, and return
 passenger names and service IDs. Use the optional [timing
 policy](docs/protocol.md#detailed-route) to control interpolation, boarding,
