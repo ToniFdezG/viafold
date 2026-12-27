@@ -109,6 +109,15 @@ and directed paths.
   original entry consumes its draw, even when it cannot supply a ride
   in this window. A conservative time bound only trims the lists scanned
   in each round. The draw order, tie handling and seed stay unchanged.
+  [Time-only scans](crates/kernel/src/transit/raptor/grouped.rs) can
+  share one traversal for trips on a pattern with identical arrival and
+  departure offset arrays. Subtract the stop offset from the ready
+  clock. The next vehicle is nondecreasing in that threshold. Recompute
+  it only for a new minimum. After boarding, the smallest base time
+  remains earliest at every downstream stop. Keep the one-second
+  exception on the first vehicle of each period. A path query retains
+  individual trips. Sparse patterns and unusual clock ranges use the
+  general scan.
 - [Routing](src/search.rs) uses one point pair and one worker. Forward
   search asks for arrival time as the single criterion. Reverse search
   reuses access, egress, timetable and lower bounds across second-level

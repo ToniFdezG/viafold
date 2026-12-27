@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+Frequency-based analysis now shares work across identical timing
+templates while preserving every seeded departure offset.
+
 Transit analysis can now walk to stops directly on the street graph,
 without preparing a second copy of its edge costs for each call.
 

@@ -2,6 +2,23 @@
 
 ## 2026-12-27
 
+### Repeated frequency templates
+
+Added a dense synthetic fixture and a bounded time-only optimization for
+identical call arrays. Compared all stops and draws against independent
+entry scans at twelve start times and five seeds. Replayed all cells
+against the pinned upstream, including nulls, reload and multiple threads.
+Rejected a sorted-departure experiment after a two-pair CPU regression.
+The retained version calculates the first feasible base algebraically.
+
+In five alternating release pairs against 3817e27 on local projected
+networks, median CPU fell from 3.18 to 1.69 s for the frequency-heavy
+workload. The other moved from 1.24 to 1.21 s. Median peaks were
+524 to 526 MiB and 180 to 180 MiB. All normalized results matched.
+macOS arm64, ten logical CPUs, two matrix threads and a shared host.
+Workspace checks and the synthetic demo passed. These comparisons
+measure this optimization alone.
+
 ### On-demand walk access
 
 Removed the per-query graph of walking times and per-edge search state
