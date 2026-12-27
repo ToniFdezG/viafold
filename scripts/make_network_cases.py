@@ -151,6 +151,26 @@ loop,08:20:00,08:20:00,B,100
         "frequencies": "trip_id,start_time,end_time,headway_secs,exact_times\nA:1,08:00:00,08:10:00,300,1\n",
     }
     write(folder, "exact_frequency", timed)
+    # A local and a frequency service both pass through a closed middle stop.
+    write(folder, "pass_through", base | {
+        "routes": """route_id,agency_id,route_short_name,route_type,route_long_name
+L:1,ops,1,3,
+L:2,ops,,2,Westbound
+""",
+        "trips": """route_id,service_id,trip_id,trip_headsign
+L:1,S,out,Musée
+L:2,S,back,Αγορά
+""",
+        "stop_times": """trip_id,arrival_time,departure_time,stop_id,stop_sequence,pickup_type,drop_off_type
+out,08:00:00,08:00:00,A,1,0,0
+out,08:10:00,08:10:00,H:1,2,1,1
+out,08:20:00,08:20:00,B,3,0,0
+back,08:00:00,08:00:00,B,1,0,0
+back,08:10:00,08:10:00,H:1,2,1,1
+back,08:20:00,08:20:00,A,3,0,0
+""",
+        "frequencies": "trip_id,start_time,end_time,headway_secs,exact_times\nback,08:00:00,08:30:00,300,0\n",
+    })
 
 
 if __name__ == "__main__":

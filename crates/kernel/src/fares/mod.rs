@@ -388,7 +388,8 @@ impl FareStructure {
     /// The checks on the values of a fare structure: counts,
     /// minutes and cap not negative (nor `NA`), fare types present and
     /// unique, fares finite and not negative, every transfer and route
-    /// naming one of the types, and no missing value in the route table.
+    /// naming one of the types. Route keys must be unique and each route
+    /// needs at least one display name.
     pub fn validate(&self) -> Result<(), RouteError> {
         self.check().map_err(RouteError::Invalid)
     }
@@ -461,13 +462,26 @@ impl FareStructure {
             known("fares_per_transfer", "second_leg", k, &t.second_leg)?;
             fare("fares_per_transfer", k, t.fare)?;
         }
+        let mut routes = std::collections::HashSet::with_capacity(self.fares_per_route.len());
         for (k, r) in self.fares_per_route.iter().enumerate() {
+            if r.route_short_name.as_deref().is_none_or(str::is_empty)
+                && r.route_long_name.as_deref().is_none_or(str::is_empty)
+            {
+                return Err(format!(
+                    "fare_structure$fares_per_route row {}: missing both route names",
+                    k + 1
+                ));
+            }
+            if !routes.insert((r.agency_id.as_deref(), r.route_id.as_deref())) {
+                return Err(format!(
+                    "fare_structure$fares_per_route row {}: duplicate agency and route",
+                    k + 1
+                ));
+            }
             for (col, v) in [
                 ("agency_id", &r.agency_id),
                 ("agency_name", &r.agency_name),
                 ("route_id", &r.route_id),
-                ("route_short_name", &r.route_short_name),
-                ("route_long_name", &r.route_long_name),
                 ("mode", &r.mode),
             ] {
                 if v.is_none() {
@@ -512,14 +526,6 @@ pub(crate) struct FareCalculator {
     transfers: Vec<Vec<Option<TransferRule>>>,
     /// Per pattern: (type index, cents, index of its `FarePerRoute`).
     patterns: Vec<(u32, i32, u32)>,
-    /// `route_id` of each `FarePerRoute` (the same-route check compares
-    /// these).
-    route_ids: Vec<Option<String>>,
-    /// Per pattern: a number standing for the `route_id` of its
-    /// `FarePerRoute`, equal for two patterns exactly when the two
-    /// `route_ids` are equal (so that the same-route check compares two
-    /// integers instead of two strings).
-    route_class: Vec<u32>,
     /// Per fare type: the largest `first_full + second_full - fare` of the
     /// discounted transfers from it, at least 0 (the allowance value
     /// `fare` gives a trip whose last ride is of the type).
@@ -573,7 +579,7 @@ pub(crate) struct FareBounds {
 impl FareCalculator {
     /// `RuleBasedInRoutingFareCalculator(transitLayer, json)` with
     /// `loadFareInformation()`: the structure as Java reads it, every
-    /// pattern's route looked up by `agency_id:route_id`.
+    /// pattern's route looked up by the pair of agency and route IDs.
     pub(crate) fn new(s: &FareStructure, layer: &TransitLayer) -> Result<Self, RouteError> {
         s.check().map_err(RouteError::Invalid)?;
         let inv = RouteError::Invalid;
@@ -610,27 +616,19 @@ impl FareCalculator {
                 ))
             })
         };
-        // indexRouteInfo: agency_id:route_id -> the last FarePerRoute
-        let mut by_route = std::collections::HashMap::new();
-        for (i, r) in s.fares_per_route.iter().enumerate() {
-            by_route.insert(
-                format!(
-                    "{}:{}",
-                    r.agency_id.as_deref().unwrap_or(""),
-                    r.route_id.as_deref().unwrap_or("")
-                ),
-                i as u32,
-            );
-        }
+        // A colon may appear in either GTFS identifier. Keep the two
+        // components separate and borrow the already validated strings.
+        let by_route: std::collections::HashMap<_, _> = s
+            .fares_per_route
+            .iter()
+            .enumerate()
+            .map(|(i, r)| ((r.agency_id.as_deref(), r.route_id.as_deref()), i as u32))
+            .collect();
         let mut route_rule: Vec<Option<(u32, i32)>> = vec![None; s.fares_per_route.len()];
         let mut patterns = Vec::with_capacity(layer.patterns.len());
         for pi in 0..layer.patterns.len() {
             let ri = &layer.routes[layer.pattern_route[pi] as usize];
-            let key = format!(
-                "{}:{}",
-                ri.agency_id.as_deref().unwrap_or("null"),
-                ri.route_id
-            );
+            let key = (ri.agency_id.as_deref(), Some(ri.route_id.as_str()));
             let Some(&k) = by_route.get(&key) else {
                 return Err(RouteError::Invalid(format!(
                     "fare_structure$fares_per_route has no row for agency_id {:?} and \
@@ -656,17 +654,6 @@ impl FareCalculator {
             };
             patterns.push((rule.0, rule.1, k));
         }
-        // equal route_ids (missing ones included), equal numbers
-        let mut classes: std::collections::HashMap<Option<&str>, u32> = Default::default();
-        let route_class = patterns
-            .iter()
-            .map(|&(_, _, k)| {
-                let next = classes.len() as u32;
-                *classes
-                    .entry(s.fares_per_route[k as usize].route_id.as_deref())
-                    .or_insert(next)
-            })
-            .collect();
         let n = types.len();
         let mut transfers = vec![vec![None; n]; n];
         for t in &s.fares_per_transfer {
@@ -701,12 +688,6 @@ impl FareCalculator {
             types,
             transfers,
             patterns,
-            route_ids: s
-                .fares_per_route
-                .iter()
-                .map(|r| r.route_id.clone())
-                .collect(),
-            route_class,
         })
     }
 
@@ -727,8 +708,8 @@ impl FareCalculator {
         if self.types[ta as usize].same_route {
             return true;
         }
-        // `route_ids` of the two patterns differ: their classes do
-        self.route_class[a as usize] != self.route_class[b as usize]
+        // Every (agency, route) has exactly one validated fare row.
+        self.patterns[a as usize].2 != self.patterns[b as usize].2
     }
 
     /// Whether the fares of trips of at most `rides` rides are far from the

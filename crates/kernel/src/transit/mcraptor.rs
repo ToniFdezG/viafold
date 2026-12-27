@@ -977,35 +977,39 @@ impl<'a> McRaptor<'a> {
                 continue;
             }
             for (pos, &stop) in pattern.stops.iter().enumerate() {
-                // get off the bus
-                for &s in states.iter() {
-                    let Slot {
-                        trip, board_pos, ..
-                    } = self.slot[s as usize];
-                    // only scheduled trips are boarded here (a pattern of
-                    // frequency-based trips alone is ridden by
-                    // `ride_frequencies`, one with both is an error at the
-                    // first boarding)
-                    let sched = &pattern.trips[trip as usize];
-                    let (arrival, board_time) =
-                        (sched.arrivals[pos], sched.departures[board_pos as usize]);
-                    // the memo of this boarding: `put` emptied it, and the
-                    // pattern and the board time are the same until the
-                    // next `put` for the state (the board time comes from
-                    // the slot)
-                    let mut memo = self.slot[s as usize].memo;
-                    let back_time = self.arena[s as usize].time;
-                    let from = FareFrom::Ride(&mut memo);
-                    let added = self.add_state(
-                        stop, board_pos, pos as i32, arrival, board_time, pat as i32, trip, s,
-                        back_time, from,
-                    );
-                    self.slot[s as usize].memo = memo;
-                    if added? {
-                        self.touched_stops.set(stop as usize);
+                // Pass through closed calls without losing riders already on board.
+                if pattern.dropoffs[pos] {
+                    for &s in states.iter() {
+                        let Slot {
+                            trip, board_pos, ..
+                        } = self.slot[s as usize];
+                        // only scheduled trips are boarded here (a pattern of
+                        // frequency-based trips alone is ridden by
+                        // `ride_frequencies`, one with both is an error at the
+                        // first boarding)
+                        let sched = &pattern.trips[trip as usize];
+                        let (arrival, board_time) =
+                            (sched.arrivals[pos], sched.departures[board_pos as usize]);
+                        // the memo of this boarding: `put` emptied it, and the
+                        // pattern and the board time are the same until the
+                        // next `put` for the state (the board time comes from
+                        // the slot)
+                        let mut memo = self.slot[s as usize].memo;
+                        let back_time = self.arena[s as usize].time;
+                        let from = FareFrom::Ride(&mut memo);
+                        let added = self.add_state(
+                            stop, board_pos, pos as i32, arrival, board_time, pat as i32, trip, s,
+                            back_time, from,
+                        );
+                        self.slot[s as usize].memo = memo;
+                        if added? {
+                            self.touched_stops.set(stop as usize);
+                        }
                     }
                 }
-                // get on the bus
+                if !pattern.pickups[pos] {
+                    continue;
+                }
                 let (from, to) = self.before_range[stop as usize];
                 for &(s, s_time) in &before[from as usize..to as usize] {
                     if pattern.has_frequencies && pattern.has_schedules {
@@ -1066,27 +1070,31 @@ impl<'a> McRaptor<'a> {
         let pattern = &layer.patterns[pat];
         riders.clear();
         for (pos, &stop) in pattern.stops.iter().enumerate() {
-            // get off the bus
-            for r in riders.iter_mut() {
-                let t = &pattern.trips[r.trip as usize];
-                let travel = t.arrivals[pos].wrapping_sub(t.departures[r.board_pos as usize]);
-                let added = self.add_state(
-                    stop,
-                    r.board_pos as i32,
-                    pos as i32,
-                    r.board_time.wrapping_add(travel),
-                    r.board_time,
-                    pat as i32,
-                    r.trip as i32,
-                    r.s,
-                    r.s_time,
-                    FareFrom::Ride(&mut r.memo),
-                );
-                if added? {
-                    self.touched_stops.set(stop as usize);
+            // Pass through closed calls without losing riders already on board.
+            if pattern.dropoffs[pos] {
+                for r in riders.iter_mut() {
+                    let t = &pattern.trips[r.trip as usize];
+                    let travel = t.arrivals[pos].wrapping_sub(t.departures[r.board_pos as usize]);
+                    let added = self.add_state(
+                        stop,
+                        r.board_pos as i32,
+                        pos as i32,
+                        r.board_time.wrapping_add(travel),
+                        r.board_time,
+                        pat as i32,
+                        r.trip as i32,
+                        r.s,
+                        r.s_time,
+                        FareFrom::Ride(&mut r.memo),
+                    );
+                    if added? {
+                        self.touched_stops.set(stop as usize);
+                    }
                 }
             }
-            // get on the bus
+            if !pattern.pickups[pos] {
+                continue;
+            }
             let (from, to) = self.before_range[stop as usize];
             for &(s, s_time) in &before[from as usize..to as usize] {
                 let earliest = s_time.wrapping_add(BOARD_SLACK);
@@ -1278,43 +1286,48 @@ impl<'a> McRaptor<'a> {
             shadow.resize(n, Vec::new());
         }
         states.clear();
-        for (pos, &stop) in layer.patterns[pat].stops.iter().enumerate() {
+        let pattern = &layer.patterns[pat];
+        for (pos, &stop) in pattern.stops.iter().enumerate() {
             let at = pos * n;
-            // get off the bus
-            let mut kept = 0;
-            for r in 0..states.len() {
-                let mut rider = states[r];
-                let k = rider.k as usize;
-                let arrival = table.arrivals[at + k];
-                if rider.at_last_visit
-                    && pos as u32 >= table.settled[k]
-                    && (arrival > limit
-                        || (fare_list
-                            && arrival >= rider.s_time
-                            && (arrival > max_clock || over(&rider.memo) || rider.shadowed)))
-                {
-                    continue;
+            // Pass through closed calls without losing riders already on board.
+            if pattern.dropoffs[pos] {
+                let mut kept = 0;
+                for r in 0..states.len() {
+                    let mut rider = states[r];
+                    let k = rider.k as usize;
+                    let arrival = table.arrivals[at + k];
+                    if rider.at_last_visit
+                        && pos as u32 >= table.settled[k]
+                        && (arrival > limit
+                            || (fare_list
+                                && arrival >= rider.s_time
+                                && (arrival > max_clock || over(&rider.memo) || rider.shadowed)))
+                    {
+                        continue;
+                    }
+                    let added = self.add_state(
+                        stop,
+                        rider.board_pos as i32,
+                        pos as i32,
+                        arrival,
+                        rider.board_time,
+                        pat as i32,
+                        table.trips[k] as i32,
+                        rider.s,
+                        rider.s_time,
+                        FareFrom::Ride(&mut rider.memo),
+                    );
+                    states[kept] = rider;
+                    kept += 1;
+                    if added? {
+                        self.touched_stops.set(stop as usize);
+                    }
                 }
-                let added = self.add_state(
-                    stop,
-                    rider.board_pos as i32,
-                    pos as i32,
-                    arrival,
-                    rider.board_time,
-                    pat as i32,
-                    table.trips[k] as i32,
-                    rider.s,
-                    rider.s_time,
-                    FareFrom::Ride(&mut rider.memo),
-                );
-                states[kept] = rider;
-                kept += 1;
-                if added? {
-                    self.touched_stops.set(stop as usize);
-                }
+                states.truncate(kept);
             }
-            states.truncate(kept);
-            // get on the bus
+            if !pattern.pickups[pos] {
+                continue;
+            }
             let (from, to) = self.before_range[stop as usize];
             for &(s, s_time) in &before[from as usize..to as usize] {
                 let earliest = s_time.wrapping_add(BOARD_SLACK);

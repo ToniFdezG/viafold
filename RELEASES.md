@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+Fare searches honor closed stops. Fare tables accept routes with one
+display name and reject duplicate agency and route pairs.
+
 - Set [`limits.adjacent_days`](docs/protocol.md#overnight-trips) to
   route and analyze across service dates. Each ride carries its own
   `serviceDate` and an offset when needed. The default still evaluates
