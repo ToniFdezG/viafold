@@ -91,33 +91,41 @@ pub struct ExpandedRow {
 /// origin's rows in a fixed order (see [`expanded_travel_time_matrix`](crate::expanded_travel_time_matrix) and
 /// [`arrival_travel_time_matrix`](crate::arrival_travel_time_matrix)).
 #[derive(Debug, Clone, PartialEq)]
-pub struct ExpandedMatrix(Vec<Vec<ExpandedRow>>);
+pub struct ExpandedMatrix {
+    rows: Vec<Vec<ExpandedRow>>,
+    destinations: usize,
+}
 
 impl ExpandedMatrix {
+    /// Number of destinations before filtering or grouping paths.
+    pub fn n_destinations(&self) -> usize {
+        self.destinations
+    }
+
     /// Number of origins.
     pub fn n_origins(&self) -> usize {
-        self.0.len()
+        self.rows.len()
     }
 
     /// Number of rows, all origins together.
     pub fn n_rows(&self) -> usize {
-        self.0.iter().map(Vec::len).sum()
+        self.rows.iter().map(Vec::len).sum()
     }
 
     /// The rows of origin `origin` (an index in the order the origins were
     /// given). Panics when `origin` is out of range.
     pub fn origin(&self, origin: usize) -> &[ExpandedRow] {
-        &self.0[origin]
+        &self.rows[origin]
     }
 
     /// Each origin's rows, in origin order.
     pub fn origins(&self) -> impl ExactSizeIterator<Item = &[ExpandedRow]> + '_ {
-        self.0.iter().map(Vec::as_slice)
+        self.rows.iter().map(Vec::as_slice)
     }
 
     /// Each origin's rows, in origin order, without copying.
     pub fn into_vec(self) -> Vec<Vec<ExpandedRow>> {
-        self.0
+        self.rows
     }
 }
 
@@ -889,7 +897,10 @@ pub(crate) fn expanded_travel_time_matrix(
         )?;
         Ok(rows)
     })
-    .map(ExpandedMatrix)
+    .map(|rows| ExpandedMatrix {
+        rows,
+        destinations: destinations.len(),
+    })
 }
 
 /// The service date and departure of an arrival search: the departure is
@@ -990,5 +1001,8 @@ pub(crate) fn arrival_travel_time_matrix(
         )?;
         Ok(rows)
     })
-    .map(ExpandedMatrix)
+    .map(|rows| ExpandedMatrix {
+        rows,
+        destinations: destinations.len(),
+    })
 }

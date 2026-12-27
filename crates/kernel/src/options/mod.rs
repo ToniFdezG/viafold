@@ -398,6 +398,8 @@ pub fn trip_options(
 /// The file names are built from the ids: an id holding a path separator
 /// (`/`, `\\`) or NUL (on Windows also `< > : " | ? *` or a control
 /// character) is an error of kind `InvalidInput`, before anything is written.
+/// Mismatched pair counts and duplicate output names (ignoring ASCII
+/// case) are rejected at the same stage.
 #[allow(clippy::type_complexity)]
 pub fn write_trip_options_csv(
     dir: &str,
@@ -427,8 +429,7 @@ pub fn write_trip_options_csv_with(
     columns: &crate::ItineraryColumns,
 ) -> std::io::Result<()> {
     use crate::output::{csv_field, java_double, LINE_END};
-    crate::output::check_file_ids(ids.iter().flat_map(|(a, b)| [a.as_str(), b.as_str()]))
-        .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e.to_string()))?;
+    crate::output::check_pairs(ids, points.len(), options.len())?;
     let clock = |s: i32| format!("{:02}:{:02}:{:02}", s / 3600, (s / 60) % 60, s % 60);
     for (k, opts) in options.iter().enumerate() {
         let Some(first) = opts.first() else {

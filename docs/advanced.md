@@ -79,3 +79,18 @@ analysis transfer model described in [the protocol](protocol.md#calendars-and-tr
 Expanded records and fare frontiers are materialized. Keep origin batches
 small, set `n_threads` and pass a `CancelToken` when cancellation matters.
 The high-level matrix and accessibility interfaces stream bounded rows.
+
+## File exports
+
+Use `kernel::CsvOutput` to route chunks of origins and write matrix,
+expanded and accessibility results. Use `write_itineraries_csv` or
+`write_trip_options_csv` for one CSV per pair with optional WKT geometry.
+See [tested examples](../tests/exports.rs) for quoting, column order,
+departure clocks and partial chunks.
+
+Use trusted data and a fresh, writable directory per run. A writer can
+replace files and skips empty results. An I/O error can leave earlier
+files in place. Shape mismatches, bad filename components and duplicate
+output names are rejected before writing. Names must be unique ignoring
+ASCII case and under the filesystem's own Unicode normalization. Identifiers
+are data, never formulas. Import these columns as text in spreadsheets.
