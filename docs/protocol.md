@@ -199,7 +199,7 @@ The optional route `policy` object changes detailed searches only.
 | `subway_access_s` | 0 | Add this many walking seconds per street connection at dedicated metro stops, within the walking limit. |
 | `osm_boarding_links` | false | Experimental. Waive the metro allowance on an unambiguous nearby OSM reference. |
 | `walk_intersections` | false | Route walks with angular delay and a 15-second signal allowance. Check transfer paths on the streets. |
-| `direct_walk_s` | unset | Tighten the direct walk limit without reducing transit access. |
+| `direct_walk_s` | unset | Set an independent direct walk limit in seconds, up to the total journey horizon. Access, transfers and egress keep their own limit. |
 
 A non-exact frequency uses half the headway after readiness or the
 period start, whichever is later. For compatibility the readiness

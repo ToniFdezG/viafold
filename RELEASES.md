@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+An explicit `direct_walk_s` may extend or shorten a standalone
+walk. The trip horizon and walks to and from transit still apply.
+
 Walking isochrones now skip unusable stops and stream their improvements
 into bounded tiles, with a hard cap on retained cell linkages.
 

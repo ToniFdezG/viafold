@@ -942,3 +942,37 @@ fn reach_returns_nested_closed_geojson_with_direction_and_guards() {
     q.origin = point([0., 0.]);
     assert!(engine().reach(&q).is_err());
 }
+
+#[test]
+fn endpoint_walk_can_be_longer_without_extending_transit_connections() {
+    // At 1 m/s this straight walk takes about 1,112 s across ten street segments.
+    let mut q = route(START, false);
+    q.destination = point([-77.05, 38.91]);
+    q.policy.walk_intersections = true;
+    q.limits.walk_minutes = 5;
+    assert!(engine().route(&q).unwrap().is_none());
+    q.policy.direct_walk_s = Some(1200);
+    for mode in [MatrixMode::Transit, MatrixMode::Walk] {
+        q.mode = mode;
+        q.arrive_by = false;
+        q.at_s = START;
+        let a = engine().route(&q).unwrap().unwrap();
+        assert_eq!(a.modes, ["WALK"]);
+        let t = u32::try_from(a.journey.duration_seconds).unwrap();
+        assert!((1111..=1114).contains(&t));
+        q.at_s += t;
+        q.arrive_by = true;
+        q.policy.direct_walk_s = Some(t - 1);
+        assert!(engine().route(&q).unwrap().is_none());
+        q.policy.direct_walk_s = Some(t);
+        assert_eq!(engine().route(&q).unwrap().unwrap().journey, a.journey);
+    }
+    // A boarding stop 112 s away is still outside a 60-second access budget.
+    let mut q = route(START, false);
+    q.origin = point(W);
+    q.limits.walk_minutes = 1;
+    q.policy.direct_walk_s = Some(1200);
+    assert!(engine().route(&q).unwrap().is_none());
+    q.limits.walk_minutes = 2;
+    assert!(engine().route(&q).unwrap().is_some());
+}
