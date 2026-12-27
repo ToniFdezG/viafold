@@ -2,7 +2,7 @@
 //! percentile reduction. Each cell has explicit reachability and provenance.
 use crate::{Coordinate, Engine, Limits, RoutePolicy, RouteRequest, TravelMode, location, search};
 use serde::{Deserialize, Serialize};
-use viafold_kernel::{CancelToken, JourneyTime, JourneyWindow, journey_times};
+use viafold_kernel::{CancelToken, JourneyOutcome, JourneyWindow, journey_times};
 
 fn budget() -> usize {
     4096
@@ -66,15 +66,19 @@ pub enum JourneyCell {
     EstimatesRequired,
 }
 
-impl From<JourneyTime> for JourneyCell {
-    fn from(t: JourneyTime) -> Self {
-        Self::Found {
-            departure_s: t.departure_s as u32,
-            arrival_s: t.arrival_s as u32,
-            duration_s: (t.arrival_s - t.departure_s) as u32,
-            walking_s: t.walking_s as u32,
-            boardings: t.boardings,
-            estimated: t.estimated,
+impl From<JourneyOutcome> for JourneyCell {
+    fn from(outcome: JourneyOutcome) -> Self {
+        match outcome {
+            JourneyOutcome::Unreachable => Self::Unreachable,
+            JourneyOutcome::EstimatesRequired => Self::EstimatesRequired,
+            JourneyOutcome::Found(t) => Self::Found {
+                departure_s: t.departure_s as u32,
+                arrival_s: t.arrival_s as u32,
+                duration_s: (t.arrival_s - t.departure_s) as u32,
+                walking_s: t.walking_s as u32,
+                boardings: t.boardings,
+                estimated: t.estimated,
+            },
         }
     }
 }
@@ -201,7 +205,6 @@ impl Engine {
         let destinations = points(&q.destinations)?;
         let columns = destinations.len();
         let chunk_size = q.cell_budget / width;
-        let strict = q.mode == TravelMode::Transit && !q.allow_estimates;
         for (block, chunk) in origins.chunks(chunk_size).enumerate() {
             check()?;
             let mut cells = vec![JourneyCell::Unreachable; chunk.len() * width];
@@ -219,38 +222,11 @@ impl Engine {
                 }
             }
             if !slots.is_empty() {
-                params.timing.allow_estimates = q.allow_estimates;
                 let values = journey_times(&network, &from, &to, &windows, &params)
                     .map_err(|e| e.to_string())?;
-                let mut missing = Vec::new();
-                for (i, samples) in values.into_iter().enumerate() {
-                    let mut incomplete = false;
+                for (offset, samples) in slots.into_iter().zip(values) {
                     for (k, t) in samples.into_iter().enumerate() {
-                        if let Some(t) = t {
-                            cells[slots[i] + k * columns] = t.into();
-                        } else {
-                            incomplete = true;
-                        }
-                    }
-                    if strict && incomplete {
-                        missing.push(i);
-                    }
-                }
-                if !missing.is_empty() {
-                    // A permissive pass can explain an empty strict cell.
-                    // It may never replace an existing strict answer.
-                    params.timing.allow_estimates = true;
-                    let select = |v: &[Point]| missing.iter().map(|&i| v[i]).collect::<Vec<_>>();
-                    let relaxed =
-                        journey_times(&network, &select(&from), &select(&to), &windows, &params)
-                            .map_err(|e| e.to_string())?;
-                    for (i, samples) in missing.into_iter().zip(relaxed) {
-                        for (k, t) in samples.into_iter().enumerate() {
-                            let cell = &mut cells[slots[i] + k * columns];
-                            if t.is_some() && *cell == JourneyCell::Unreachable {
-                                *cell = JourneyCell::EstimatesRequired;
-                            }
-                        }
+                        cells[offset + k * columns] = t.into();
                     }
                 }
             }

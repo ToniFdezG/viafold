@@ -2,6 +2,22 @@
 
 ## 2026-12-27
 
+### Work shared across a journey matrix
+
+Keep bounded origin stop times and a single destination's bounds per
+worker. Drop them with the current batch. Explain only the empty
+strict cells using a second view of the same indices and exact transfer
+times. [Memory limits and cache scope](ARCHITECTURE.md#where-resources-go)
+apply independently to each worker. The public Engine, stream, Python
+and table contracts are unchanged.
+
+Compared 256 cells to single-journey searches on a projected timetable.
+All clocks, walking, boardings, estimate flags and misses agreed in
+three passes. Tested cache bypass at both bounds, request ordering,
+duplicate points, concurrent policies, new batches and reloads. All 137
+Rust checks passed. Resource gains depend on repeated endpoints and
+the share of cells requiring a second search.
+
 ### Matrices of individual journey times
 
 Added [journey matrices](docs/protocol.md#journey-matrix) in Rust,

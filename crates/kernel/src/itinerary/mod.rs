@@ -32,7 +32,7 @@ mod wkt;
 pub(crate) use hops::{pattern_hops, stop_distances};
 use options::expected_wait_itineraries;
 pub(crate) use options::trip_options_impl;
-pub use options::{journey_times, JourneyTime, JourneyWindow};
+pub use options::{journey_times, JourneyOutcome, JourneyTime, JourneyWindow};
 
 use crate::street::link::find_split;
 use crate::street::p2p::{Req, Router};

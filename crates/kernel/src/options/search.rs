@@ -73,6 +73,7 @@ impl Config {
 }
 
 /// What a search needs besides the access, egress and departure.
+#[derive(Clone, Copy)]
 pub(crate) struct Config {
     pub(crate) timing: super::TimingPolicy,
     pub(crate) max_rides: usize,
@@ -154,13 +155,34 @@ pub(crate) struct Network<'a> {
     pub(crate) runs: Arc<[Option<PatternRun>]>,
     pub(crate) links: Arc<Runs>,
     /// Indexed by stop only when the caller requests station times.
-    pub(crate) station: Vec<i32>,
+    pub(crate) station: std::borrow::Cow<'a, [i32]>,
     pub(crate) cfg: Config,
     /// The graph of the lower bounds (`None`: no bounds).
     pub(crate) graph: Option<Arc<super::bounds::Graph>>,
 }
 
 impl<'a> Network<'a> {
+    /// A time-only fallback for an empty strict cell. The search index
+    /// and optimistic bounds include every vehicle under either policy.
+    /// Only event admission changes. This view cannot carry fare state.
+    pub(crate) fn with_estimates(&self) -> Option<Network<'_>> {
+        if self.cfg.timing.allow_estimates || self.fare.is_some() {
+            return None;
+        }
+        let mut cfg = self.cfg;
+        cfg.timing.allow_estimates = true;
+        Some(Network {
+            layer: self.layer,
+            transfers: self.transfers,
+            fare: None,
+            cfg,
+            runs: self.runs.clone(),
+            links: self.links.clone(),
+            graph: self.graph.clone(),
+            station: std::borrow::Cow::Borrowed(&self.station),
+        })
+    }
+
     /// `allowed[p]`: pattern `p` is of a mode asked for; `active[s]`:
     /// service `s` runs on the date. Errors on a frequency entry with a
     /// headway that is not positive (R5 fails such a network too).
@@ -173,7 +195,7 @@ impl<'a> Network<'a> {
         cfg: Config,
         cache: &Cache,
     ) -> Result<Self, String> {
-        let station = if cfg.timing.subway_access_s == 0 {
+        let station: Vec<i32> = if cfg.timing.subway_access_s == 0 {
             Vec::new()
         } else {
             layer
@@ -200,7 +222,7 @@ impl<'a> Network<'a> {
         if let Ok(guard) = cache.0.lock() {
             if let Some(hit) = guard.as_ref().filter(|x| x.matches(allowed, active, &cfg)) {
                 return Ok(Network {
-                    station,
+                    station: station.into(),
                     layer,
                     transfers,
                     fare,
@@ -276,7 +298,7 @@ impl<'a> Network<'a> {
             })
             .collect();
         let mut net = Network {
-            station,
+            station: station.into(),
             layer,
             transfers,
             fare,
