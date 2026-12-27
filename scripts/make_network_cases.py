@@ -58,6 +58,12 @@ def write(folder: Path, key: str, tables: dict[str, str]) -> None:
 def generate(folder: Path) -> None:
     base = network()
     write(folder, "weekday", base)
+    # Force more diagnostics than fit in the public sample. Include sensitive
+    # ids and values to verify that the report exposes only schema metadata.
+    invalid = base["stops"] + "".join(
+        f"private-id-{i},Private name,private-value,-77.043,0,\n" for i in range(70)
+    )
+    write(folder, "invalid_records", base | {"stops": invalid})
     write(folder, "mixed_clock", network("Asia/Tokyo"))
     # Feed-local IDs are deliberately reused. This operator only runs Sundays.
     other = {k: v for k, v in base.items() if not k.startswith("calendar")}

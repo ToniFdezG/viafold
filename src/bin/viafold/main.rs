@@ -15,14 +15,15 @@ fn usage() -> String {
         ""
     };
     format!(
-        "Viafold {}\n\nUsage: viafold build INPUT_DIRECTORY NETWORK.viafold\n       viafold stream NETWORK.viafold < requests.ndjson{extra}\n\nSee docs/protocol.md for request and response examples.",
+        "Viafold {}\n\nUsage: viafold validate FEED.zip\n       viafold build INPUT_DIRECTORY NETWORK.viafold\n       viafold stream NETWORK.viafold < requests.ndjson{extra}\n\nSee docs/protocol.md for request and response examples.",
         env!("CARGO_PKG_VERSION")
     )
 }
 
-fn run() -> Result<(), String> {
+fn run() -> Result<ExitCode, String> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     match args.as_slice() {
+        [cmd, file] if cmd == "validate" => return validate(Path::new(file)),
         [cmd] if cmd == "--help" || cmd == "-h" => {
             println!("{}", usage());
             Ok(())
@@ -58,12 +59,27 @@ fn run() -> Result<(), String> {
             http::serve(Engine::load(file)?, config)
         }
         _ => Err(usage()),
-    }
+    }?;
+    Ok(ExitCode::SUCCESS)
+}
+
+fn validate(path: &Path) -> Result<ExitCode, String> {
+    use std::io::Write;
+    let bytes = std::fs::read(path).map_err(|_| "cannot read GTFS archive".to_owned())?;
+    let report = viafold::validate_gtfs(&bytes)?;
+    let mut out = io::stdout().lock();
+    serde_json::to_writer(&mut out, &report).map_err(|e| e.to_string())?;
+    writeln!(out).map_err(|e| e.to_string())?;
+    Ok(if report.high == 0 {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(2)
+    })
 }
 
 fn main() -> ExitCode {
     match run() {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(code) => code,
         Err(message) => {
             eprintln!("{message}");
             ExitCode::FAILURE

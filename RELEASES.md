@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Inspect a GTFS ZIP with `viafold validate` or `validate_gtfs` before
+  compiling a street network. See [exit codes](docs/installation.md#check-one-feed-before-building).
+
 - Native CSV exports reject name collisions and shape mismatches before
   writing files. Names must be unique ignoring ASCII case.
 

@@ -2,6 +2,15 @@
 
 ## 2026-12-27
 
+### Inspect a schedule before building
+
+Added a single-feed GTFS check to Rust, Python and the CLI. Keep
+complete counts and return a bounded sample without input paths, IDs
+or field values. Verified an unreadable input, six small schedules and a
+generated 140-issue file with a cap of 64. Workspace checks, demo,
+Ruff, mypy, wheel tests on three Python versions and HTTP passed.
+Cross-feed and graph rules still require a build.
+
 ### CSV export integrity
 
 Reproduced acceptance of duplicate output names and audited the writers

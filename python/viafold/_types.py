@@ -9,6 +9,26 @@ Interpolation = Literal["distance", "equal_stops"]
 Record = dict[str, Any]
 
 
+class FeedIssue(TypedDict):
+    """One loader diagnostic. Record numbers start at the header."""
+
+    table: str | None
+    line: int
+    field: str | None
+    kind: str
+    priority: Literal["HIGH", "MEDIUM", "LOW", "UNKNOWN"]
+
+
+class FeedCheck(TypedDict):
+    """Complete counts and at most 64 diagnostics from one GTFS feed."""
+
+    high: int
+    medium: int
+    low: int
+    unknown: int
+    issues: list[FeedIssue]
+
+
 class Limits(TypedDict, total=False):
     walk_minutes: int
     trip_minutes: int

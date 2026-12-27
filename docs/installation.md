@@ -90,6 +90,7 @@ This uses generated data and the two scheduled vehicles in the
 ```sh
 D=$(mktemp -d)
 cp tests/fixtures/grid.osm.pbf tests/fixtures/fixture.zip "$D/"
+viafold validate "$D/fixture.zip"
 viafold build "$D" "$D/demo.viafold"
 viafold stream "$D/demo.viafold" < examples/transfer.ndjson
 ```
@@ -106,6 +107,24 @@ same-directory hard links for exclusive publication. Keep the previous
 graph available to current readers. To upgrade, build a new graph from
 source, check `info`, replay known queries, then switch your application
 and restart readers. See [graph migrations](../RELEASES.md).
+
+### Check one feed before building
+
+Run `viafold validate FEED.zip` on a trusted local GTFS Schedule archive.
+Exit 0 means no blocking loader errors. Exit 2 means at least one HIGH
+issue. Both return one JSON object with complete `high`, `medium`, `low`
+and `unknown` counts plus up to 64 `issues`, highest priority first.
+Each issue contains the table, CSV record (header 1, whole table 0),
+field, kind and priority. The report omits row values and paths. Exit 1
+signals a failed check such as an unreadable ZIP. Discard its output.
+
+The checks mirror the native loader's single-feed diagnostics. Expect
+further checks at build time for calendars, transfer rules, identifiers
+and cross-feed compatibility. Validation does not establish full GTFS
+compliance or street connectivity. The bounded sample limits output size,
+while the validator still reads a whole feed and collects its diagnostics.
+For the Rust API call `viafold::validate_gtfs(&bytes)`. For Python see
+[checking feeds](python.md#checking-feeds). No HTTP endpoint reads files.
 
 ## Embed Rust
 
