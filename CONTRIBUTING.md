@@ -16,7 +16,7 @@ when available. The project requires no machine-wide configuration edits.
 
 The check script verifies the source selection and notices and checks first-party
 formatting, Clippy, tests and API documentation. Format with
-`cargo fmt -p viafold`. Use
+`cargo fmt --all`. Use
 `cargo test --locked --test routing` for transfer, clock, chunk and
 frequency regressions. Use `cargo test --locked --test stream` for
 mixed requests, malformed lines, overwrite protection and corrupt files.

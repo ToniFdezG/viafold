@@ -1,10 +1,10 @@
 //! Boundary cases on a generated street grid and a public two-ride GTFS.
 #[path = "support/vigo.rs"]
 mod vigo;
-use peabiru_core::{BuildOptions, build_from_bytes};
 use std::sync::OnceLock;
 use viafold::Leg;
 use viafold::{Coordinate, Engine, Limits, MatrixMode, MatrixRequest, RouteRequest};
+use viafold_kernel::{BuildOptions, build_from_bytes};
 
 const A: [f64; 2] = [-77.05, 38.9];
 const X: [f64; 2] = [-77.04, 38.905];

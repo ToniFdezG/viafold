@@ -1,0 +1,13 @@
+[package]
+name = "viafold-kernel"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.97"
+publish = false
+description = "Viafold street graph, timetable search and matrix algorithms"
+
+[dependencies]
+miniz_oxide = "0.9.1"
+
+[lints.rust]
+unsafe_code = "forbid"
