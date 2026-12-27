@@ -2,6 +2,18 @@
 
 ## 2026-12-27
 
+### Source clocks and station traversal
+
+Reproduced a faster journey wrongly labelled as scheduled when a boarding
+clock was missing. Preserve source evidence and the selected trip through
+search, reconstruction and graph reload. Apply boarding rules while
+searching so a later valid ride can still win. Add passenger labels,
+a per-hop interpolation option, independent access and transfer margins
+and a metro connection allowance. Decode schedule columns directly from
+the saved section. Graph format 2 requires rebuilding older snapshots.
+Verified the generated three-trip feed, exact boundaries, strict fallback,
+reload and both time directions with the workspace checks and demo.
+
 ### Reuse work across seconds, origins and draws
 
 Reuse street access, egress and lower bounds for arrival probes. Compare

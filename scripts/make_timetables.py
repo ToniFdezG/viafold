@@ -53,7 +53,28 @@ T1,21:30:00,21:31:00,600,0
 Early,04:30:00,04:30:00,X,2
 """
     headways["frequencies"] += "Early,04:00:00,04:45:00,190,0\n"
-    for name, tables in [("fixture", TABLES), ("headways", headways)]:
+    # Deliberately unequal distances and an odd run time. The later
+    # vehicle has complete times and can replace a faster estimated one.
+    evidence = TABLES | {
+        "stops": TABLES["stops"] + "M,Market,38.901,-77.050\n",
+        "routes": TABLES["routes"].replace("First Route,3", "First Route,1"),
+        "trips": """route_id,service_id,trip_id,direction_id,trip_headsign
+R1,WKD,T1,0,Central
+R1,WKD,T3,0,Park
+R2,WKD,T2,0,Harbor
+""",
+        "stop_times": """trip_id,arrival_time,departure_time,stop_id,stop_sequence,timepoint
+T1,08:00:00,08:00:00,A,1,1
+T1,,,M,2,0
+T1,08:10:01,08:10:01,X,3,1
+T3,08:02:00,08:02:00,A,1,1
+T3,08:07:00,08:07:00,M,2,1
+T3,08:15:00,08:15:00,X,3,1
+T2,08:18:00,08:18:00,X,1,0
+T2,08:30:00,08:30:00,B,2,1
+""",
+    }
+    for name, tables in [("fixture", TABLES), ("headways", headways), ("evidence", evidence)]:
         with ZipFile(folder / f"{name}.zip", "x") as archive:
             for table, content in tables.items():
                 entry = ZipInfo(table + ".txt", (2026, 1, 1, 0, 0, 0))

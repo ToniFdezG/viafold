@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+Rebuild graphs for format 2. Detailed journeys now filter estimated
+endpoints by default, identify their source when allowed, and return
+passenger names and service IDs. Use the optional [timing
+policy](docs/protocol.md#detailed-route) to control interpolation, boarding,
+transfers and metro access. Matrix clocks retain the original sampling rules.
+
 Deadline searches reuse street work and return the final second through
 forward replay. Seeded frequency matrices share one draw plan per query.
 

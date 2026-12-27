@@ -27,10 +27,6 @@ pub(crate) struct Bounds {
     pub(crate) on: Vec<[i32; 3]>,
 }
 
-/// Seconds of the boarding wait the bounds count (the search waits at
-/// least this long).
-const BOARD: i32 = 60;
-
 impl Bounds {
     /// No bounds: everything reachable at no cost.
     pub(crate) fn none(n_stops: usize) -> Self {
@@ -105,13 +101,17 @@ impl Graph {
             for &t in run.sched.iter().chain(&run.freq) {
                 let trip = &pat.trips[t as usize];
                 for j in 0..len {
-                    let dw = trip.departures[j].checked_sub(trip.arrivals[j])?;
+                    let dw = trip
+                        .clock(j, true, net.cfg.timing.equal_stops)
+                        .checked_sub(trip.clock(j, false, net.cfg.timing.equal_stops))?;
                     if dw < 0 {
                         return None;
                     }
                     w[j] = w[j].min(dw);
                     if j + 1 < len {
-                        let hp = trip.arrivals[j + 1].checked_sub(trip.departures[j])?;
+                        let hp = trip
+                            .clock(j + 1, false, net.cfg.timing.equal_stops)
+                            .checked_sub(trip.clock(j, true, net.cfg.timing.equal_stops))?;
                         if hp < 0 {
                             return None;
                         }
@@ -210,7 +210,15 @@ fn dijkstra(net: &Network, g: &Graph, egress: &[StopLeg], k: usize) -> (Vec<i32>
             if pat.pickups[j - 1] {
                 let s = pat.stops[j - 1] as usize;
                 let wt = match k {
-                    0 => i64::from(BOARD) + h,
+                    0 => {
+                        i64::from(
+                            net.cfg
+                                .timing
+                                .board_slack_s
+                                .min(net.cfg.timing.transfer_slack_s)
+                                .saturating_sub(1),
+                        ) + h
+                    }
                     1 => 1,
                     _ => 0,
                 };

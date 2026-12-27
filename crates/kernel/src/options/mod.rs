@@ -89,6 +89,37 @@ impl Criteria {
     }
 }
 
+/// Event and station rules used only by detailed option searches.
+/// Apply the same rules in forward searches and all deadline probes.
+#[derive(Clone, Copy, Debug)]
+pub struct TimingPolicy {
+    /// Allow interpolated events, conditional calls and expected waits.
+    pub allow_estimates: bool,
+    /// Divide untimed runs by hop count instead of distance.
+    pub equal_stops: bool,
+    /// Minimum scheduled wait after access, in seconds (inclusive).
+    pub board_slack_s: u16,
+    /// Minimum scheduled wait on each subsequent ride, in seconds.
+    pub transfer_slack_s: u16,
+    /// Extra seconds on each street connection to a dedicated metro stop.
+    pub subway_access_s: u16,
+    /// Optional independent ceiling for a direct walk, in seconds.
+    pub direct_walk_s: Option<u32>,
+}
+
+impl Default for TimingPolicy {
+    fn default() -> Self {
+        Self {
+            allow_estimates: true,
+            equal_stops: false,
+            board_slack_s: 61,
+            transfer_slack_s: 61,
+            subway_access_s: 0,
+            direct_walk_s: None,
+        }
+    }
+}
+
 /// Parameters of [`trip_options`]. The street and public transport
 /// settings mean what they mean in [`ItineraryParams`](crate::ItineraryParams),
 /// with the same defaults. Fill it in by changing the fields of
@@ -96,6 +127,8 @@ impl Criteria {
 #[derive(Debug, Clone)]
 #[non_exhaustive]
 pub struct TripOptionsParams {
+    /// Clock interpretation and access rules.
+    pub timing: TimingPolicy,
     /// The street mode of the trip without public transport and of the
     /// access to it (default [`Mode::Walk`]).
     pub mode: Mode,
@@ -175,6 +208,7 @@ pub struct TripOptionsParams {
 impl Default for TripOptionsParams {
     fn default() -> Self {
         TripOptionsParams {
+            timing: TimingPolicy::default(),
             mode: Mode::Walk,
             transit_modes: Vec::new(),
             egress_mode: Mode::Walk,

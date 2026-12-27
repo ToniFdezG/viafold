@@ -66,13 +66,34 @@ the object contains
   with clock date, departure and arrival strings, integer seconds and
   ordered legs. A wait precedes its ride. Optional fields without evidence
   remain absent or null. Use scoped IDs to disambiguate feeds.
-- `estimated`, set for expected frequency waits or missing trip IDs.
-  Such a result is rejected unless `allow_estimates` is true. This flag
-  describes schedule evidence only.
+- `estimated` is true if a ride depends on an expected frequency wait,
+  missing source clock, approximate timepoint, simulation or conditional
+  stop. Search excludes these by default, keeping later published
+  alternatives. If only estimates exist, the request returns an error.
+  Opt in with `allow_estimates`. This flag describes the timetable only.
+  Each ride carries its service key, headsign and stop names when supplied.
+  Read `quality.board`, `quality.alight` and `quality.expected_wait` to
+  distinguish a copied clock from an interpolated time or headway.
 - `modes`, the ordered original mode names.
 - `omitted_walk_shapes`, zero-based leg indices with missing or inconsistent
   walking shapes. Distance may be absent after clipping. Treat all walk
   shapes as unverified, including any separately reported endpoint connector.
+
+The optional route `policy` object changes detailed searches only.
+
+| Field | Default | Meaning |
+| --- | ---: | --- |
+| `interpolation` | `distance` | Use distance between calls for missing clocks, or `equal_stops` for whole seconds per hop with the remainder on the last hop. |
+| `board_slack_s` | 61 | Minimum wait to the first scheduled departure, inclusive. |
+| `transfer_slack_s` | 61 | Minimum wait after reaching the next boarding stop. |
+| `subway_access_s` | 0 | Add this many walking seconds per street connection at dedicated metro stops, within the walking limit. |
+| `direct_walk_s` | unset | Tighten the direct walk limit without reducing transit access. |
+
+A non-exact frequency uses half the headway after readiness or the
+period start, whichever is later. For compatibility the readiness
+threshold is one second before the inclusive schedule margin, never
+before the actual arrival. A same-stop change does not cross the street.
+A walk between metro stops has two street connections.
 
 Return journeys use the same local service day. An arrival window extending
 before midnight or a departure window reaching the next day is unsupported.

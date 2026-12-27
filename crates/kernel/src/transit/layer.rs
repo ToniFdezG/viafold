@@ -52,6 +52,11 @@ pub struct TripSchedule {
     /// GTFS `block_id` of the trip, `None` when blank. Reported
     /// (`transit_vehicles()`), not routed on.
     pub block_id: Option<String>,
+    /// Empty when no destination is published.
+    pub headsign: Option<String>,
+    /// Compact source facts. Absent for trips with all times published
+    /// and no conditional stops, otherwise one byte per call.
+    pub(crate) evidence: Box<[u8]>,
     pub service: u32,
     pub arrivals: Vec<i32>,
     pub departures: Vec<i32>,
@@ -60,6 +65,48 @@ pub struct TripSchedule {
 }
 
 impl TripSchedule {
+    pub(crate) fn flags(&self, pos: usize) -> u8 {
+        self.evidence.get(pos).copied().unwrap_or_default()
+    }
+
+    /// The requested event must have its own unqualified source clock
+    /// and must not require special boarding or alighting arrangements.
+    pub(crate) fn published(&self, pos: usize, departure: bool) -> bool {
+        let mask = if departure {
+            2 | 4 | 8 | 32
+        } else {
+            1 | 4 | 16 | 32
+        };
+        self.flags(pos) & mask == 0
+    }
+
+    /// Use the stored distance-weighted clocks for matrices. Detailed
+    /// searches can divide a run between two timepoints by hop count.
+    /// Divide before multiplying so the last hop retains the remainder.
+    #[inline]
+    pub(crate) fn clock(&self, pos: usize, departure: bool, equal_stops: bool) -> i32 {
+        if equal_stops && self.flags(pos) & 3 == 3 {
+            let mut left = pos;
+            let mut right = pos;
+            while left > 0 && self.flags(left) & 3 == 3 {
+                left -= 1;
+            }
+            while right + 1 < self.arrivals.len() && self.flags(right) & 3 == 3 {
+                right += 1;
+            }
+            if left < pos && pos < right {
+                let start = i64::from(self.departures[left]);
+                let step = (i64::from(self.arrivals[right]) - start) / ((right - left) as i64);
+                return (start + step * ((pos - left) as i64)) as i32;
+            }
+        }
+        if departure {
+            self.departures[pos]
+        } else {
+            self.arrivals[pos]
+        }
+    }
+
     pub fn is_frequency(&self) -> bool {
         !self.frequencies.is_empty()
     }
@@ -1069,6 +1116,21 @@ impl TransitLayer {
                 trip_id: trip_id.to_string(),
                 direction_id: trip.direction_id,
                 block_id: trip.block_id.clone(),
+                headsign: trip.headsign.clone(),
+                evidence: {
+                    let facts = |row: &&StopTime| {
+                        u8::from(row.arrival.is_none())
+                            | (u8::from(row.departure.is_none()) << 1)
+                            | (u8::from(row.approximate) << 2)
+                            | (u8::from(row.pickup_type > 1) << 3)
+                            | (u8::from(row.drop_off_type > 1) << 4)
+                    };
+                    if rows.iter().any(|r| facts(r) != 0) {
+                        rows.iter().map(facts).collect()
+                    } else {
+                        Box::default()
+                    }
+                },
                 service,
                 arrivals,
                 departures,

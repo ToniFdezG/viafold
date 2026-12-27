@@ -45,6 +45,7 @@ fn route(at_s: u32, arrive_by: bool) -> RouteRequest {
         date: DAY,
         at_s,
         arrive_by,
+        policy: Default::default(),
         allow_estimates: false,
         limits: limits(),
     }
@@ -222,6 +223,7 @@ fn seeded_frequency_matrices_are_invariant_to_chunking_and_threads() {
         at_s: q.departures_s[0],
         limits: limits(),
         arrive_by: false,
+        policy: Default::default(),
         allow_estimates: false,
     };
     assert!(engine.route(&r).unwrap_err().contains("estimated"));
@@ -257,4 +259,114 @@ fn latest_departure_matches_exhaustive_forward_probe() {
         }
         assert_eq!(actual, expected);
     }
+}
+
+fn evidence() -> Engine {
+    Engine::new(
+        build_from_bytes(
+            include_bytes!("fixtures/grid.osm.pbf"),
+            &[("evidence.zip", include_bytes!("fixtures/evidence.zip"))],
+            &BuildOptions::default(),
+        )
+        .unwrap(),
+    )
+    .unwrap()
+}
+
+#[test]
+fn strict_search_can_board_a_later_published_vehicle() {
+    let net = evidence();
+    let mut q = route(START, false);
+    q.limits.walk_minutes = 1;
+    q.origin = point(W);
+    q.destination = point(X);
+    let r = net.route(&q).unwrap().unwrap();
+    assert_eq!(r.journey.arrival_time, "08:15:01");
+    assert!(!r.estimated);
+    let Leg::Transit(t) = &r.journey.legs[1] else {
+        panic!("no ride")
+    };
+    assert_eq!(t.trip.as_ref().unwrap().id, "T3");
+    assert_eq!(t.service.as_ref().unwrap().id, "WKD");
+    assert_eq!(t.from.name.as_deref(), Some("Market"));
+    assert_eq!(t.route.short_name.as_deref(), Some("R1"));
+    assert_eq!(t.headsign.as_deref(), Some("Park"));
+    q.allow_estimates = true;
+    let r = net.route(&q).unwrap().unwrap();
+    assert_eq!(r.journey.arrival_time, "08:10:02");
+    assert!(r.estimated);
+    q.origin = point(X);
+    q.destination = point(B);
+    assert!(net.route(&q).unwrap().unwrap().estimated);
+    q.allow_estimates = false;
+    assert!(net.route(&q).is_err());
+}
+
+#[test]
+fn station_access_and_event_provenance_survive_reload_and_deadline() {
+    let graph = build_from_bytes(
+        include_bytes!("fixtures/grid.osm.pbf"),
+        &[("evidence.zip", include_bytes!("fixtures/evidence.zip"))],
+        &BuildOptions::default(),
+    )
+    .unwrap();
+    let bytes = graph.to_bytes();
+    let loaded = viafold_kernel::Network::from_bytes(&bytes).unwrap();
+    assert_eq!(loaded.to_bytes(), bytes);
+    for graph in [graph, loaded] {
+        let net = Engine::new(graph).unwrap();
+        let mut q = route(8 * 3600 + 10 * 60 + 2, true);
+        q.origin = point(W);
+        q.destination = point(X);
+        q.limits.walk_minutes = 3;
+        q.allow_estimates = true;
+        q.policy.subway_access_s = 120;
+        q.policy.interpolation = viafold::Interpolation::EqualStops;
+        q.policy.board_slack_s = 0;
+        let r = net.route(&q).unwrap().unwrap();
+        assert_eq!(r.journey.departure_time, "08:02:59");
+        assert_eq!(r.journey.walking_seconds, Some(122));
+        let Leg::Transit(t) = &r.journey.legs[1] else {
+            panic!("no ride")
+        };
+        assert_eq!(t.departure_time.as_deref(), Some("08:05:00"));
+        assert_eq!(t.trip.as_ref().unwrap().id, "T1");
+        assert_eq!(t.headsign.as_deref(), Some("Central"));
+        assert_eq!(
+            t.quality.board.unwrap().interpolation,
+            Some(viafold::Interpolation::EqualStops)
+        );
+        assert!(t.quality.board.unwrap().missing);
+        assert!(t.quality.board.unwrap().approximate);
+        assert!(!t.quality.alight.unwrap().missing);
+        q.at_s = 8 * 3600 + 2 * 60 + 59;
+        q.arrive_by = false;
+        assert_eq!(net.route(&q).unwrap().unwrap().journey, r.journey);
+        q.at_s += 1;
+        assert_eq!(
+            net.route(&q).unwrap().unwrap().journey.arrival_time,
+            "08:15:01"
+        );
+        q.limits.walk_minutes = 2;
+        assert!(net.route(&q).unwrap().is_none());
+    }
+}
+
+#[test]
+fn first_board_transfer_and_direct_walk_have_independent_limits() {
+    let net = engine();
+    let mut q = route(8 * 3600 - 1, false);
+    q.policy.board_slack_s = 0;
+    q.policy.transfer_slack_s = 300;
+    assert!(net.route(&q).unwrap().is_some());
+    q.policy.transfer_slack_s += 1;
+    assert!(net.route(&q).unwrap().is_none());
+    q.policy.transfer_slack_s = 0;
+    q.policy.board_slack_s = 1;
+    assert!(net.route(&q).unwrap().is_none());
+    q.destination = point(W);
+    q.policy.direct_walk_s = Some(111);
+    assert!(net.route(&q).unwrap().is_none());
+    q.policy.direct_walk_s = Some(112);
+    assert!(net.route(&q).unwrap().is_some());
 }

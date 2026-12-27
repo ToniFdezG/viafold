@@ -744,7 +744,9 @@ pub(super) fn add_route(
             trip_id,
             direction_id: m.direction_id,
             block_id: None,
+            headsign: None,
             service,
+            evidence: vec![32; arrivals.len()].into_boxed_slice(),
             arrivals,
             departures: departures_,
             frequencies,
@@ -879,6 +881,7 @@ pub(super) fn reroute(
                 counts.trips_before += 1;
                 counts.trips_after += 1;
                 go.push(TripSchedule {
+                    evidence: vec![32; arrivals.len()].into_boxed_slice(),
                     arrivals,
                     departures: departures_,
                     ..trip.clone()
@@ -909,6 +912,7 @@ pub(super) fn reroute(
             };
             go.push(TripSchedule {
                 trip_id,
+                evidence: vec![32; arrivals.len()].into_boxed_slice(),
                 arrivals,
                 departures: departures_,
                 frequencies: inside,

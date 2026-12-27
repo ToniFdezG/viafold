@@ -10,7 +10,7 @@ use super::geom::minutes_1dp;
 use super::mc::{RawLeg, RawTrip};
 use super::transit::{egress_line, Planner};
 use super::via::ViaOrders;
-use super::{direct_trip, trip_of_ride, ItineraryParams, Trip};
+use super::{direct_trip, ItineraryParams, Trip};
 use crate::fares::incremental::FareModel;
 use crate::fares::FareCalculator;
 use crate::options::search::{self, Arrival, Search, Step, StopLeg, NONE};
@@ -28,6 +28,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum PathLeg {
     Ride {
+        trip: u32,
         pattern: u32,
         board_pos: u32,
         alight_pos: u32,
@@ -66,6 +67,7 @@ pub(crate) fn path_of(s: &Search, a: &Arrival, egress: &[StopLeg], departure: i3
         match l.step {
             Step::Access => first = k,
             Step::Ride {
+                trip,
                 pattern,
                 board_pos,
                 alight_pos,
@@ -74,6 +76,7 @@ pub(crate) fn path_of(s: &Search, a: &Arrival, egress: &[StopLeg], departure: i3
             } => {
                 let before = s.arena[l.back as usize].time;
                 legs.push(PathLeg::Ride {
+                    trip,
                     pattern,
                     board_pos,
                     alight_pos,
@@ -279,6 +282,7 @@ pub(crate) fn trip_options_impl(
         };
         let walk_mms = (ip.req().walk * 1000.0f32) as i32;
         let cfg = search::Config {
+            timing: p.timing,
             max_rides: p.max_rides,
             max_t: p.max_trip_duration.saturating_mul(60),
             walk_mms: walk_mms.max(1),
@@ -603,7 +607,13 @@ fn plan_pair(
                 },
             )
         })
-        .filter(|&(secs, _)| secs <= max_t);
+        .filter(|&(secs, _)| {
+            secs <= max_t
+                && (p.mode != Mode::Walk
+                    || p.timing
+                        .direct_walk_s
+                        .is_none_or(|limit| i64::from(secs) <= i64::from(limit)))
+        });
     let fare_none = if p.fare_structure.is_some() { 0 } else { -1 };
     // (signature, fare, transfers, time on foot) -> merged option: the
     // same trip but for the vehicles and the wait, whose total time changes
@@ -640,7 +650,21 @@ fn plan_pair(
     let mut searches = None;
     match (&sh.planner, &sh.search_net) {
         (Some(planner), Some(sn)) => {
-            let ss = stop_searches(planner, o, d, scratch, &mut via)?;
+            let mut ss = stop_searches(planner, o, d, scratch, &mut via)?;
+            if !sn.station.is_empty() {
+                for (legs, mode) in [
+                    (&mut ss.access_legs, p.mode),
+                    (&mut ss.egress_legs, p.egress_mode),
+                ] {
+                    legs.retain_mut(|leg| {
+                        if mode == Mode::Walk {
+                            leg.secs = leg.secs.saturating_add(sn.connection(leg.stop));
+                            leg.walk = leg.secs;
+                        }
+                        leg.secs <= sh.ip.max_time_s(mode)
+                    });
+                }
+            }
             let bounds = crate::options::bounds::Bounds::new(sn, &ss.egress_legs);
             // The costly street searches and lower bounds remain valid
             // for every probe of this pair. Only timetable labels change.
@@ -822,6 +846,7 @@ fn build_trip(
     for l in &path.legs {
         match *l {
             PathLeg::Ride {
+                trip,
                 pattern,
                 board_pos,
                 alight_pos,
@@ -836,15 +861,7 @@ fn build_trip(
                     pattern,
                     board_pos,
                     alight_pos,
-                    trip: trip_of_ride(
-                        planner.layer,
-                        &planner.mc_active,
-                        pattern as usize,
-                        (board_pos as usize, alight_pos as usize),
-                        (board_time, alight_time),
-                        expected,
-                    )
-                    .map_or(-1, |t| t as i32),
+                    trip: trip as i32,
                     duration: alight_time - board_time,
                     wait,
                     fare: fare_now,
@@ -866,7 +883,7 @@ fn build_trip(
         fare: fare_now,
         legs,
     };
-    planner.augment(
+    let mut result = planner.augment(
         raw,
         &ss.access,
         &ss.egress,
@@ -875,5 +892,17 @@ fn build_trip(
         d,
         sh.calc.is_some(),
         scratch,
-    )
+    )?;
+    // Street geometry excludes station traversal. Preserve the searched
+    // duration, including that traversal, for both boundary legs.
+    if let Some(trip) = &mut result {
+        if let Some(first) = trip.legs.first_mut().filter(|l| l.ride.is_none()) {
+            first.duration = path.access_secs;
+        }
+        if let Some(last) = trip.legs.last_mut().filter(|l| l.ride.is_none()) {
+            last.duration = path.egress_secs;
+        }
+        trip.duration = trip.legs.iter().map(|l| l.duration + l.wait).sum();
+    }
+    Ok(result)
 }

@@ -162,6 +162,15 @@ pub struct StreetQuality {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct TransitQuality {
+    /// Quality of the boarding clock, before the schedule was filled.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub board: Option<EventEvidence>,
+    /// Quality of the alighting clock.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alight: Option<EventEvidence>,
+    /// The boarding instant was calculated from a headway.
+    #[serde(default)]
+    pub expected_wait: bool,
     /// Where the line came from: `gtfs_shape` (aligned to the feed's shape),
     /// `stop_sequence` (straight lines between stops) or `unknown`.
     pub geometry: String,
@@ -178,4 +187,17 @@ pub struct EndpointConnector {
     pub distance_km: f64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub coordinates: Option<[Coordinate; 2]>,
+}
+
+/// Evidence about one relevant endpoint. An interpolation describes
+/// the two-clock gap. A copied clock came from the other event at the stop.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EventEvidence {
+    pub missing: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interpolation: Option<crate::Interpolation>,
+    pub approximate: bool,
+    pub conditional: bool,
+    pub scenario: bool,
 }

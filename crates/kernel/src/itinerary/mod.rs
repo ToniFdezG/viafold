@@ -20,6 +20,8 @@
 
 pub(crate) mod geom;
 mod hops;
+mod source;
+pub use source::{EventSource, RideSource};
 mod links;
 mod mc;
 mod options;
@@ -224,6 +226,7 @@ impl ItineraryParams {
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct ItineraryLeg {
+    selected_trip: Option<usize>,
     /// `WALK`, `BICYCLE`, `CAR`, or the public transport mode of a ride
     /// (`BUS`, `RAIL`, `SUBWAY`, `TRAM`, ...).
     pub mode: String,
@@ -374,6 +377,7 @@ struct Leg {
 /// [`ItineraryLeg`] of the same names).
 #[derive(Debug, Clone, PartialEq)]
 struct RideRef {
+    selected_trip: Option<usize>,
     board_stop_id: String,
     alight_stop_id: String,
     trip_id: String,
@@ -395,8 +399,10 @@ impl RideRef {
         trip: Option<usize>,
     ) -> RideRef {
         let pat = &layer.patterns[pattern];
+        let selected_trip = trip;
         let trip = trip.and_then(|t| pat.trips.get(t));
         RideRef {
+            selected_trip,
             board_stop_id: layer.stop_ids[pat.stops[board_pos] as usize].clone(),
             alight_stop_id: layer.stop_ids[pat.stops[alight_pos] as usize].clone(),
             trip_id: trip.map_or_else(String::new, |t| t.trip_id.clone()),
@@ -486,6 +492,7 @@ impl Leg {
             board_stop_id,
             alight_stop_id,
             trip_id,
+            selected_trip: ride.as_ref().and_then(|r| r.selected_trip),
             pattern: ride.as_ref().map(|r| r.pattern),
             direction_id: ride.as_ref().and_then(|r| r.direction_id),
             board_stop_sequence: ride.as_ref().map(|r| r.board_stop_sequence),
