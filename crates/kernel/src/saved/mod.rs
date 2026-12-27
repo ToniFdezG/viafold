@@ -498,8 +498,18 @@ impl Network {
     /// that name, and a file that was there stays as it was. An error
     /// names the file.
     pub fn save(&self, path: impl AsRef<Path>) -> Result<(), NetworkError> {
+        self.publish(path.as_ref(), true)
+    }
+
+    /// Make the completed graph visible only when the target is absent.
+    /// Requires hard links in the output directory. A losing writer never
+    /// opens or replaces another writer's target.
+    pub fn save_new(&self, path: impl AsRef<Path>) -> Result<(), NetworkError> {
+        self.publish(path.as_ref(), false)
+    }
+
+    fn publish(&self, path: &Path, replace: bool) -> Result<(), NetworkError> {
         static SAVES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-        let path = path.as_ref();
         // Beside the target, so that the rename stays within one file
         // system. The file is created only if nothing has that name (a
         // name already taken, link or file, is never written through):
@@ -538,11 +548,21 @@ impl Network {
         };
         let done = write();
         drop(file);
-        done.and_then(|()| std::fs::rename(&part, path))
-            .map_err(|e| {
+        done.and_then(|()| {
+            if replace {
+                std::fs::rename(&part, path)
+            } else {
+                // Both names point at a complete synced file. Publishing
+                // succeeded even if cleanup of the private name fails.
+                std::fs::hard_link(&part, path)?;
                 let _ = std::fs::remove_file(&part);
-                in_file(path, e)
-            })
+                Ok(())
+            }
+        })
+        .map_err(|e| {
+            let _ = std::fs::remove_file(&part);
+            in_file(path, e)
+        })
     }
 
     /// Read a network from a file [`Network::save`] wrote (see

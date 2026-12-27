@@ -2,6 +2,15 @@
 
 ## 2026-12-27
 
+### Atomic graph creation
+
+Added Engine::save_new and switched the CLI to publish a synced temporary
+file with an exclusive same-directory hard link. The initial existence
+check alone could race. Four simultaneous writers now leave exactly
+one complete graph that reloads. The replacement API is still explicit.
+Workspace checks, documentation and the mixed example passed. The new
+path requires hard-link support in the output directory.
+
 ### Check operator clocks and transfer eligibility
 
 New independent networks reproduced an invalid mixed clock, an illegal

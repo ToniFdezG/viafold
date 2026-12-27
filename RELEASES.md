@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+The build command now rejects an existing output even if another process
+creates it during compilation. Use a filesystem that supports hard links.
+
 **Rebuild networks for file format 4.** Each transit graph has a single
 declared agency clock. Detailed searches apply stop, platform, route
 and trip minimums and prohibitions. See [the scope of transfer
