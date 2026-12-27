@@ -5,6 +5,9 @@ one trusted computer. It uses the same queries and response records as the
 [stream protocol](protocol.md). This API has no authentication. Use
 `stream` when you only need one client or want to avoid a listening port.
 
+Requests cannot create or read files. For direct Parquet and CSV writes
+use the [local exporter](export.md).
+
 ## Start a server
 
 ```sh

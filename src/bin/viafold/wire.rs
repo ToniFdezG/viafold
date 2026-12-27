@@ -47,6 +47,7 @@ enum Response<'a> {
     Via {
         trip: Option<viafold::Chain>,
     },
+    Export(viafold::ExportSummary),
     Row(MatrixRow<'a>),
     Score(viafold::Score<'a>),
     End {
@@ -151,6 +152,7 @@ fn rows(
 
 pub(super) fn stream(
     engine: &Engine,
+    output: Option<&std::path::Path>,
     mut input: impl BufRead,
     mut out: impl Write,
 ) -> io::Result<()> {
@@ -177,6 +179,10 @@ pub(super) fn stream(
         } else {
             match decode(&line) {
                 Ok(q) => dispatch(engine, q, &mut out)?,
+                Err(_) if let Some(dir) = output => match super::files::local(engine, &line, dir) {
+                    Ok(done) => write(&mut out, Response::Export(done))?,
+                    Err(message) => write(&mut out, Response::Error { message: &message })?,
+                },
                 Err(message) => write(&mut out, Response::Error { message })?,
             }
         }

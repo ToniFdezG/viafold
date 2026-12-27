@@ -107,6 +107,42 @@ class Wheel(unittest.TestCase):
         with self.assertRaises(viafold.ViafoldError):
             net.info()
 
+    def test_export_is_opt_in_and_reuses_the_graph(self) -> None:
+        with viafold.Network(self.graph) as net:
+            with self.assertRaises(viafold.QueryError):
+                net.export_matrix("unavailable.csv", **MATRIX)
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            with viafold.Network(self.graph, output_dir=out) as net:
+                child = net._child
+                report = net.export_matrix("times.parquet", **MATRIX)
+                self.assertEqual(report, {"format": "parquet", "rows": 4, "nulls": 2})
+                content = (out / "times.parquet").read_bytes()
+                self.assertEqual((content[:4], content[-4:]), (b"PAR1", b"PAR1"))
+                for bad in [
+                    "../bad.csv",
+                    "sub/bad.csv",
+                    str(out / "absolute.csv"),
+                    "bad.zip",
+                    "times.parquet",
+                    r"bad\path.csv",
+                    ".csv",
+                    "...",
+                ]:
+                    with self.assertRaises(viafold.QueryError):
+                        net.export_matrix(bad, **MATRIX)
+                self.assertEqual((out / "times.parquet").read_bytes(), content)
+                totals = net.export_accessibility(
+                    "jobs.csv", **MATRIX, opportunities=[[3.5, 5]], cutoffs=[16, 36]
+                )
+                self.assertEqual(totals, {"format": "csv", "rows": 4, "nulls": 0})
+                self.assertTrue(
+                    (out / "jobs.csv").read_text().splitlines()[2].endswith(",36,8.5")
+                )
+                self.assertEqual(len(list(out.iterdir())), 2)
+                self.assertEqual(net.route(**ROUTE)["arrival_s"], 30601)
+                self.assertIs(net._child, child)
+
     def test_extended_clocks_preserve_the_service_date(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)

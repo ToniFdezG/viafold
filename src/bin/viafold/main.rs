@@ -1,4 +1,5 @@
 //! Command-line adapter. Never log query payloads.
+mod files;
 #[cfg(feature = "http")]
 mod http;
 mod wire;
@@ -15,7 +16,7 @@ fn usage() -> String {
         ""
     };
     format!(
-        "Viafold {}\n\nUsage: viafold validate FEED.zip\n       viafold build INPUT_DIRECTORY NETWORK.viafold\n       viafold stream NETWORK.viafold < requests.ndjson{extra}\n\nSee docs/protocol.md for request and response examples.",
+        "Viafold {}\n\nUsage: viafold validate FEED.zip\n       viafold build INPUT_DIRECTORY NETWORK.viafold\n       viafold stream NETWORK.viafold [--output-dir DIRECTORY] < requests.ndjson\n       viafold export NETWORK.viafold TABLE.parquet < request.json\n       viafold export NETWORK.viafold TABLE.csv < request.json{extra}\n\nSee docs/protocol.md for request and response examples.",
         env!("CARGO_PKG_VERSION")
     )
 }
@@ -40,10 +41,19 @@ fn run() -> Result<ExitCode, String> {
             }
             engine.save_new(file)
         }
-        [cmd, file] if cmd == "stream" => {
+        [cmd, graph, file] if cmd == "export" => files::once(Path::new(graph), Path::new(file)),
+        [cmd, file, flags @ ..] if cmd == "stream" => {
+            let output = match flags {
+                [] => None,
+                [key, dir] if key == "--output-dir" && Path::new(dir).is_dir() => {
+                    Some(Path::new(dir))
+                }
+                _ => return Err("expected --output-dir with an existing directory".into()),
+            };
             let engine = Engine::load(file)?;
             wire::stream(
                 &engine,
+                output,
                 io::stdin().lock(),
                 io::BufWriter::new(io::stdout().lock()),
             )

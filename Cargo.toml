@@ -17,10 +17,13 @@ tokio = { version = "1", features = ["rt", "test-util"] }
 peabiru-core = "=0.1.10"
 
 [features]
-default = ["http"]
+default = ["http", "parquet"]
+parquet = ["dep:parquet"]
 http = ["dep:axum", "dep:tokio", "dep:tokio-stream"]
 
 [dependencies]
+# Use the low-level column writer without Arrow arrays or native compression libraries.
+parquet = { version = "60.3", default-features = false, features = ["snap"], optional = true }
 # The standalone CLI and wheel serve locally. Embedded consumers can
 # disable default features and use the resident library directly.
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio"], optional = true }

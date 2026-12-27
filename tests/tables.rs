@@ -1,0 +1,219 @@
+//! Round-trip analytical exports through a reader, with nulls and repeated samples.
+use serde_json::{Value, json};
+use std::fs;
+use std::io::Write;
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+use viafold::{Engine, TableRequest, kernel};
+
+struct Context {
+    dir: PathBuf,
+    engine: Engine,
+}
+impl Context {
+    fn new(name: &str) -> Self {
+        let dir = std::env::temp_dir().join(format!("vf-table-{name}-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        let net = kernel::build_from_bytes(
+            include_bytes!("fixtures/grid.osm.pbf"),
+            &[("fixture.zip", include_bytes!("fixtures/fixture.zip"))],
+            &Default::default(),
+        )
+        .unwrap();
+        Self {
+            dir,
+            engine: Engine::new(net).unwrap(),
+        }
+    }
+}
+impl Drop for Context {
+    fn drop(&mut self) {
+        fs::remove_dir_all(&self.dir).unwrap();
+    }
+}
+fn matrix() -> Value {
+    serde_json::from_str(
+        include_str!("../examples/transfer.ndjson")
+            .lines()
+            .next()
+            .unwrap(),
+    )
+    .unwrap()
+}
+fn query(value: Value) -> TableRequest {
+    serde_json::from_value(value).unwrap()
+}
+
+#[test]
+fn cli_writes_one_complete_csv_and_never_overwrites_or_keeps_partial_files() {
+    let ctx = Context::new("one");
+    let graph = ctx.dir.join("demo.viafold");
+    ctx.engine.save_new(&graph).unwrap();
+    let run = |target: &str, data: &str| {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_viafold"))
+            .arg("export")
+            .arg(&graph)
+            .arg(ctx.dir.join(target))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(data.as_bytes())
+            .unwrap();
+        child.wait_with_output().unwrap()
+    };
+    let m = matrix().to_string();
+    let good = run("a.csv", &m);
+    assert!(good.status.success());
+    assert_eq!(
+        serde_json::from_slice::<Value>(&good.stdout).unwrap(),
+        json!({"format":"csv","rows":4,"nulls":2})
+    );
+    let csv = fs::read_to_string(ctx.dir.join("a.csv")).unwrap();
+    assert_eq!(
+        csv,
+        concat!(
+            "date,sample,departure_s,origin,percentile,network_has_frequencies,destination,minutes\n",
+            "20260715,0,28500,0,50,false,0,15\n",
+            "20260715,0,28500,0,50,false,1,35\n",
+            "20260715,1,28800,0,50,false,0,\n",
+            "20260715,1,28800,0,50,false,1,\n"
+        )
+    );
+    let mut invalid = matrix();
+    invalid["cell_budget"] = json!(0);
+    for (name, request) in [
+        ("a.csv", m.clone()),
+        ("b.txt", m.clone()),
+        ("c.csv", format!("{m}\n{m}")),
+        ("d.csv", invalid.to_string()),
+        ("e.parquet", invalid.to_string()),
+    ] {
+        let result = run(name, &request);
+        assert!(!result.status.success());
+        assert!(result.stdout.is_empty());
+        assert!(!String::from_utf8_lossy(&result.stderr).contains("-77.05"));
+    }
+    assert_eq!(fs::read_to_string(ctx.dir.join("a.csv")).unwrap(), csv);
+    assert_eq!(fs::read_dir(&ctx.dir).unwrap().count(), 2);
+}
+
+#[test]
+fn two_exporters_cannot_publish_the_same_path() {
+    let c = Context::new("race");
+    let q = query(matrix());
+    let path = c.dir.join("x.csv");
+    let won = std::thread::scope(|s| {
+        let a = s.spawn(|| c.engine.export(&q, &path));
+        let b = s.spawn(|| c.engine.export(&q, &path));
+        [a.join().unwrap(), b.join().unwrap()]
+            .into_iter()
+            .filter(Result::is_ok)
+            .count()
+    });
+    assert_eq!(won, 1);
+    assert_eq!(fs::read_dir(&c.dir).unwrap().count(), 1);
+    assert_eq!(fs::read_to_string(path).unwrap().lines().count(), 5);
+}
+
+#[cfg(feature = "parquet")]
+mod parquet_files {
+    use super::*;
+    use parquet::file::reader::{FileReader, SerializedFileReader};
+    use parquet::record::{Field, RowAccessor};
+
+    #[test]
+    fn typed_od_rows_span_groups_and_preserve_every_repeated_sample() {
+        let c = Context::new("groups");
+        let mut m = matrix();
+        m["origins"] = json!(vec![[-77.05, 38.9]; 67]);
+        m["destinations"] = json!(
+            (0..171)
+                .map(|d| if d % 2 == 0 {
+                    [-77.04, 38.905]
+                } else {
+                    [-77.03, 38.91]
+                })
+                .collect::<Vec<_>>()
+        );
+        m["departures_s"] = json!([28500, 28800, 28500]);
+        m["sampling"] = json!({"percentiles":[90,10]});
+        m["cell_budget"] = json!(171 * 2 * 7);
+        let path = c.dir.join("times.parquet");
+        let done = c.engine.export(&query(m), &path).unwrap();
+        assert_eq!(done.rows, 67 * 171 * 3 * 2);
+        assert_eq!(done.nulls, 67 * 171 * 2);
+        let reader = SerializedFileReader::new(fs::File::open(path).unwrap()).unwrap();
+        assert_eq!(reader.num_row_groups(), 5);
+        assert_eq!(
+            reader.metadata().file_metadata().num_rows() as u64,
+            done.rows
+        );
+        for (i, row) in reader.get_row_iter(None).unwrap().enumerate() {
+            let item = row.unwrap();
+            let d = i % 171;
+            let p = i / 171 % 2;
+            let origin = i / (171 * 2) % 67;
+            let sample = i / (171 * 2 * 67);
+            assert_eq!(item.get_int(0).unwrap(), 20260715);
+            assert_eq!(item.get_int(1).unwrap(), sample as i32);
+            assert_eq!(item.get_int(2).unwrap(), [28500, 28800, 28500][sample]);
+            assert_eq!(item.get_int(3).unwrap(), origin as i32);
+            assert_eq!(item.get_int(4).unwrap(), [10, 90][p]);
+            assert!(!item.get_bool(5).unwrap());
+            assert_eq!(item.get_int(6).unwrap(), d as i32);
+            if sample == 1 {
+                assert!(matches!(
+                    item.get_column_iter().nth(7).unwrap().1,
+                    Field::Null
+                ));
+            } else {
+                assert_eq!(item.get_int(7).unwrap(), [15, 35][d % 2]);
+            }
+        }
+    }
+
+    #[test]
+    fn score_null_mask_distinguishes_rejected_snaps_from_zero_opportunities() {
+        let c = Context::new("scores");
+        let mut m = matrix();
+        m.as_object_mut().unwrap().remove("op");
+        m["origins"] = json!([[-77.05, 38.9], [0., 0.]]);
+        m["limits"]["max_snap_m"] = json!(100);
+        let q = query(
+            json!({"op":"accessibility","query":m,"opportunities":[[3.125,7.5],[0.,0.]],"cutoffs":[36,16]}),
+        );
+        let path = c.dir.join("jobs.parquet");
+        let done = c.engine.export(&q, &path).unwrap();
+        assert_eq!((done.rows, done.nulls), (16, 8));
+        let reader = SerializedFileReader::new(fs::File::open(path).unwrap()).unwrap();
+        let rows = reader
+            .get_row_iter(None)
+            .unwrap()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
+        for r in rows {
+            let sample = r.get_int(1).unwrap();
+            let origin = r.get_int(3).unwrap();
+            let attribute = r.get_int(6).unwrap();
+            let cutoff = r.get_int(7).unwrap();
+            if origin == 1 {
+                assert!(matches!(r.get_column_iter().nth(8).unwrap().1, Field::Null));
+            } else {
+                let v = if sample == 1 || attribute == 1 {
+                    0.
+                } else if cutoff == 16 {
+                    3.125
+                } else {
+                    10.625
+                };
+                assert_eq!(r.get_double(8).unwrap(), v);
+            }
+        }
+    }
+}

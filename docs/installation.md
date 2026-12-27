@@ -136,6 +136,10 @@ project's Cargo.toml. Pin the source revision in your build system.
 viafold = { path = "../viafold", default-features = false }
 ```
 
+This minimal build excludes both HTTP and Parquet. Add
+`features = ["parquet"]` to that dependency for compressed table
+exports without HTTP. Default wheels and CLI builds include both.
+
 Run the [typed example](../examples/transfer.rs) in the Viafold checkout
 with the fixture created above.
 

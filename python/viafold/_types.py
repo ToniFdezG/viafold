@@ -9,6 +9,14 @@ Interpolation = Literal["distance", "equal_stops"]
 Record = dict[str, Any]
 
 
+class ExportSummary(TypedDict):
+    """File format, number of analytical records, and count of missing values."""
+
+    format: Literal["parquet", "csv"]
+    rows: int
+    nulls: int
+
+
 class FeedIssue(TypedDict):
     """One loader diagnostic. Record numbers start at the header."""
 

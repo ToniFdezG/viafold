@@ -41,6 +41,15 @@ and [notice](licenses/vigo/cch/NOTICE) accompany the original notice.
 Viafold does not link cch or SQLite. Notices mentioning other components
 or sample data describe upstream distributions.
 
+## Table dependencies
+
+The optional [Apache Parquet crate](https://docs.rs/parquet/60.3.0/parquet/)
+uses the native column API with Snappy compression. Keep the Apache Arrow
+[license](licenses/parquet/LICENSE.txt) and [notice](licenses/parquet/NOTICE.txt)
+from parquet 60.3.0 and the snap 1.1.2 [license](licenses/snap/COPYING).
+Versions and checksums are pinned in [Cargo.lock](Cargo.lock). DuckDB is a
+separate test reader and is never bundled.
+
 ## Changes and distribution
 
 Record each upstream revision, its original paths and the purpose of
