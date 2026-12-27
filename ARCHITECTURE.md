@@ -173,6 +173,11 @@ and directed paths.
   monotone integer queue. Time and boarding costs are nonnegative,
   so a path over the entire request budget can be discarded. The
   queue and distances are reused across criteria and freed per pair.
+  A frequency vehicle with a checked template offset on a timetable
+  with nonnegative running and dwell times cannot arrive before it
+  boards. Drop boardings beyond the deadline. Scanning in boarding
+  order can stop at an arrival already reached, unless every vehicle
+  identity matters. Fall back to the full scan for unproven clocks.
 - [The stream](src/bin/viafold/wire.rs) reads one bounded line at a time, writes
   borrowed rows to a buffered sink and flushes at request boundaries.
   Backpressure limits output accumulation. Callers must bound the number

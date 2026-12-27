@@ -2,6 +2,21 @@
 
 ## 2026-12-27
 
+### Frequency search within a deadline
+
+Use the timetable's monotonicity checks to exclude late frequency
+boardings. End a sorted scan once the next boarding cannot beat the
+current best arrival. Keep all vehicles required by transfer selectors,
+and use the full scan for unverifiable offsets. Skip non-exact periods
+when strict searches cannot use them. Reuse the candidate vector
+within a worker.
+
+Compared the selected vehicle, boarding second, estimated flag, rides,
+walking time and duration against the full scan for 3,360 cases on a
+mixed-frequency fixture. All 141 Rust checks passed. The same 256
+projected urban cells matched both the individual routes and three
+earlier implementations, including strict misses.
+
 ### Tighter arrival probes
 
 Use the seconds left until the actual deadline as an inclusive bound on
