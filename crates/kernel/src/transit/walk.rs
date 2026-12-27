@@ -7,7 +7,7 @@ use crate::jcompat::TroveIntKeys;
 use crate::street::flags::{ALLOWS_PEDESTRIAN, LINK};
 use crate::street::geom::FIXED_FACTOR;
 use crate::street::link::Split;
-use crate::street::router::RadixHeap;
+use crate::street::router::{split_starts, walk_edge_seconds, walk_to_point, RadixHeap};
 use crate::street::StreetNetwork;
 
 /// Transfer search limit (R5 `TRANSFER_DISTANCE_LIMIT_METERS`), inclusive.
@@ -55,16 +55,65 @@ impl WalkScratch {
         seeds: &[(u32, i32)],
         radius: i32,
     ) {
-        for v in self.touched.drain(..) {
-            self.best[v as usize] = [i32::MAX; 2];
-        }
+        self.reset();
         // The reference collects distances from traversed edges. Do not
         // seed the root as its own zero-distance stop. A cycle can reach it.
-        let mut pending = seeds
+        let pending = seeds
             .iter()
             .copied()
             .filter(|&(_, d)| d < radius)
             .map(|(vertex, d)| (vertex as usize, d, false));
+        self.relax::<REVERSE>(net, pending, radius, |e| net.pair_length_mm[e / 2]);
+    }
+
+    /// Access uses seconds, directional slope costs and an exclusive time
+    /// horizon. The two origin states are real edge arrivals, including
+    /// their LINK bit. They remain valid even outside the search horizon.
+    pub(super) fn access(
+        &mut self,
+        net: &StreetNetwork,
+        origin: &Split,
+        destinations: &[Option<Split>],
+        speed: f32,
+        limit: i32,
+        direct: &mut Vec<i32>,
+    ) {
+        self.reset();
+        let mms = (speed * 1000.0f32) as i32;
+        let starts = split_starts(origin, mms, |_| speed).map(|(e, t)| {
+            let u = net.edge_to(e);
+            let link = net.edge_flags[e] & LINK != 0;
+            let best = &mut self.best[u];
+            if *best == [i32::MAX; 2] {
+                self.touched.push(u as u32);
+            }
+            best[link as usize] = best[link as usize].min(t);
+            (u, t, link)
+        });
+        self.relax::<false>(net, starts.into_iter(), limit - 1, |e| {
+            walk_edge_seconds(net, e, speed)
+        });
+        direct.clear();
+        direct.extend(destinations.iter().map(|d| {
+            d.as_ref()
+                .and_then(|dest| walk_to_point(origin, dest, mms, |v| self.distance(v)))
+                .map_or(i32::MAX, |t| t.min(i64::from(i32::MAX - 1)) as i32)
+        }));
+    }
+
+    fn reset(&mut self) {
+        for v in self.touched.drain(..) {
+            self.best[v as usize] = [i32::MAX; 2];
+        }
+    }
+
+    fn relax<const REVERSE: bool>(
+        &mut self,
+        net: &StreetNetwork,
+        mut pending: impl Iterator<Item = (usize, i32, bool)>,
+        radius: i32,
+        cost: impl Fn(usize) -> i32,
+    ) {
         let mut state = pending.next();
         while let Some((v, d, link)) = state.take() {
             for &edge in if REVERSE {
@@ -78,7 +127,7 @@ impl WalkScratch {
                 if flags & ALLOWS_PEDESTRIAN == 0 || (link && is_link) {
                     continue;
                 }
-                let dist = d.saturating_add(net.pair_length_mm[e / 2].max(1));
+                let dist = d.saturating_add(cost(e).max(1));
                 if dist > radius {
                     continue;
                 }
@@ -118,7 +167,7 @@ impl WalkScratch {
         }
         self.heap.clear();
     }
-    fn distance(&self, vertex: u32) -> i32 {
+    pub(super) fn distance(&self, vertex: u32) -> i32 {
         let [a, b] = self.best[vertex as usize];
         a.min(b)
     }
@@ -608,5 +657,98 @@ mod tests {
         assert_eq!(run(2), whole);
         cancel.cancel();
         assert!(run(17).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod access_tests {
+    use super::*;
+    use crate::street::link::find_split;
+    use crate::street::router::{access_search_from, Mode, ModeGraph, Search};
+
+    #[test]
+    fn walking_seconds_match_edge_state_search_including_slopes_and_links() {
+        let graph = crate::build_from_bytes(
+            include_bytes!("../../../../tests/fixtures/grid.osm.pbf"),
+            &[(
+                "city.zip",
+                include_bytes!("../../../../tests/fixtures/fixture.zip"),
+            )],
+            &crate::BuildOptions::default(),
+        )
+        .unwrap();
+        let mut street = graph.street().clone();
+        for changed in [false, true] {
+            if changed {
+                street.edge_slope = (0..street.n_edges())
+                    .map(|e| match e % 3 {
+                        0 => -0.65,
+                        1 => 0.3,
+                        _ => 1.15,
+                    })
+                    .collect();
+                for (e, f) in street.edge_flags.iter_mut().enumerate() {
+                    if e % 5 == 1 {
+                        *f |= LINK;
+                    }
+                    if e % 13 == 2 {
+                        *f &= !ALLOWS_PEDESTRIAN;
+                    }
+                }
+                for v in street.pair_length_mm.iter_mut().step_by(13) {
+                    *v = 0;
+                }
+            }
+            let mut candidates = Vec::new();
+            let mut points: Vec<_> = (0..13)
+                .map(|i| {
+                    find_split(
+                        &street,
+                        38.9 + 0.001 * (i % 11) as f64,
+                        -77.05 + 0.0017 * i as f64,
+                        Mode::Walk,
+                        &mut candidates,
+                    )
+                })
+                .collect();
+            points.push(None);
+            let mut compact = WalkScratch::new(&street);
+            let mut reference = Search::new(&street);
+            let mut actual = Vec::new();
+            let mut expected = Vec::new();
+            for speed in [1.01, 3.6, 4.7, 9.0] {
+                let mode = ModeGraph::with_speeds(&street, Mode::Walk, speed, 12., 2);
+                for limit in [1, 60, 301, 1200] {
+                    for start in points.iter().flatten() {
+                        access_search_from(
+                            &street,
+                            &mode,
+                            None,
+                            start,
+                            &points,
+                            limit,
+                            &mut reference,
+                            &mut expected,
+                        );
+                        compact.access(
+                            &street,
+                            start,
+                            &points,
+                            (speed * 5. / 18.) as f32,
+                            limit,
+                            &mut actual,
+                        );
+                        for (v, &t) in reference.vertex_time().iter().enumerate() {
+                            assert_eq!(
+                                compact.distance(v as u32),
+                                t,
+                                "vertex {v}, speed {speed}, limit {limit}, changed {changed}"
+                            );
+                        }
+                        assert_eq!(actual, expected);
+                    }
+                }
+            }
+        }
     }
 }

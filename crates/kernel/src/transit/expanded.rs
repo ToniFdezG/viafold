@@ -30,7 +30,7 @@ use super::raptor::{self, Filtered, Leg, PathArena, RaptorRequest, NO_PATH, UNRE
 use super::TransitLayer;
 use crate::jcompat::TroveIntKeys;
 use crate::street::link::{link_points, Split};
-use crate::street::router::{worker_threads, Mode, Search};
+use crate::street::router::{worker_threads, Mode};
 use crate::street::StreetNetwork;
 use crate::{CancelToken, RouteError};
 use std::cmp::Ordering;
@@ -653,7 +653,7 @@ impl<'a> Context<'a> {
 #[derive(Default)]
 pub(crate) struct OriginScratch {
     split: Vec<u32>,
-    search: Option<Search>,
+    search: super::matrix::AccessScratch,
     direct: Vec<i32>,
     records: DestinationPaths,
     /// RAPTOR durations, iteration-major, and paths.

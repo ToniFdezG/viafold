@@ -524,13 +524,19 @@ pub(crate) struct Query<'a> {
 /// It gives the access times to the stops and the direct times to the
 /// destinations.
 pub(crate) struct Access {
-    /// The graph of the access mode.
-    graph: ModeGraph,
-    /// The walking graph that carries a bicycle or car search on.
-    foot: Option<ModeGraph>,
+    /// Walking needs only the speed. Other modes require per-edge states
+    /// and a second graph to continue the search on foot.
+    vehicle: Option<(ModeGraph, ModeGraph)>,
+    walk_speed: f32,
     /// `min(max_trip_duration, the access mode's own limit)` in seconds
     /// (`ProfileRequest.getMaxTimeSeconds`).
     pub(crate) limit: i32,
+}
+
+#[derive(Default)]
+pub(super) struct AccessScratch {
+    walk: Option<walk::WalkScratch>,
+    vehicle: Option<Search>,
 }
 
 impl Access {
@@ -542,15 +548,17 @@ impl Access {
             Mode::Car => p.max_car_time,
         };
         Access {
-            graph: graph(p.mode),
-            foot: (p.mode != Mode::Walk).then(|| graph(Mode::Walk)),
+            vehicle: (p.mode != Mode::Walk).then(|| (graph(p.mode), graph(Mode::Walk))),
+            walk_speed: (p.walk_speed * 5.0 / 18.0) as f32,
             limit: p.max_trip_duration.min(mode_limit) * 60,
         }
     }
 
     /// The street mode of the access and of the direct trip.
     pub(crate) fn mode(&self) -> Mode {
-        self.graph.mode()
+        self.vehicle
+            .as_ref()
+            .map_or(Mode::Walk, |(graph, _)| graph.mode())
     }
 
     /// Search from `(lat, lon)`: afterwards `access` holds `(stop, seconds)`
@@ -559,42 +567,65 @@ impl Access {
     /// `false`, with neither filled in, when the origin cannot be linked to
     /// the streets by the access mode.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn search(
+    pub(super) fn search(
         &self,
         net: &StreetNetwork,
         layer: &TransitLayer,
         (lat, lon): (f64, f64),
         dest_splits: &[Option<crate::street::link::Split>],
         split: &mut Vec<u32>,
-        search: &mut Option<Search>,
+        search: &mut AccessScratch,
         direct: &mut Vec<i32>,
         access: &mut Vec<(u32, i32)>,
     ) -> bool {
         let Some(origin) = find_split(net, lat, lon, self.mode(), split) else {
             return false;
         };
-        let search = search.get_or_insert_with(|| Search::new(net));
-        access_search_from(
-            net,
-            &self.graph,
-            self.foot.as_ref(),
-            &origin,
-            dest_splits,
-            self.limit,
-            search,
-            direct,
-        );
-        let vertex_time = search.vertex_time();
         access.clear();
-        access.extend(
-            layer
-                .stop_vertex
-                .iter()
-                .enumerate()
-                .filter(|(_, &v)| v >= 0 && vertex_time[v as usize] < self.limit)
-                .map(|(s, &v)| (s as u32, vertex_time[v as usize])),
-        );
+        if let Some((graph, foot)) = &self.vehicle {
+            let search = search.vehicle.get_or_insert_with(|| Search::new(net));
+            access_search_from(
+                net,
+                graph,
+                Some(foot),
+                &origin,
+                dest_splits,
+                self.limit,
+                search,
+                direct,
+            );
+            let vertex_time = search.vertex_time();
+            self.collect(layer, access, |v| vertex_time[v as usize]);
+        } else {
+            let walk = search
+                .walk
+                .get_or_insert_with(|| walk::WalkScratch::new(net));
+            walk.access(
+                net,
+                &origin,
+                dest_splits,
+                self.walk_speed,
+                self.limit,
+                direct,
+            );
+            self.collect(layer, access, |v| walk.distance(v));
+        }
         true
+    }
+
+    fn collect(
+        &self,
+        layer: &TransitLayer,
+        access: &mut Vec<(u32, i32)>,
+        time: impl Fn(u32) -> i32,
+    ) {
+        access.extend(layer.stop_vertex.iter().enumerate().filter_map(|(s, &v)| {
+            if v < 0 {
+                return None;
+            }
+            let t = time(v as u32);
+            (t < self.limit).then_some((s as u32, t))
+        }));
     }
 }
 
@@ -612,7 +643,7 @@ enum Dests<'p> {
 pub(crate) struct Scratch {
     split: Vec<u32>,
     times: Vec<i32>,
-    search: Option<Search>,
+    search: AccessScratch,
     direct: Vec<i32>,
     access: Vec<(u32, i32)>,
     stop_times: StopTimes,
@@ -889,7 +920,7 @@ impl<'a> Query<'a> {
         if let (true, Some((grid, splits))) = (transit, &self.walk_grid) {
             // Surface workers do not need street search labels while
             // propagating egress. Free their graph-sized buffers first.
-            *search = None;
+            *search = AccessScratch::default();
             walk::GridPropagation {
                 layer,
                 net,

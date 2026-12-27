@@ -2,6 +2,18 @@
 
 ## 2026-12-27
 
+### On-demand walk access
+
+Removed the per-query graph of walking times and per-edge search state
+from pedestrian access in transit analysis. The common two-label walk
+now supports separate distance and second costs. Retained integer partial
+edges, same-edge direct times, directional slope and connector state.
+Compared every vertex and direct result with a full edge search across
+four speeds and four horizons, including a directed synthetic slope
+fixture. Workspace checks passed. Two alternating release pairs on each
+of two local networks preserved all normalized outputs. These were
+point workloads. Vehicle access keeps the original search.
+
 ### Combined walking egress searches
 
 Seeded one reverse search with the exact along-edge costs of both

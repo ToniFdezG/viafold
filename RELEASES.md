@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+Transit analysis can now walk to stops directly on the street graph,
+without preparing a second copy of its edge costs for each call.
+
 Short-budget transit analyses can now use a single reverse walk search
 per projected destination. Exact walking filters remain in force.
 
