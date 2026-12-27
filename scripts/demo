@@ -1,0 +1,12 @@
+#!/bin/sh
+# Use a fresh directory. Only the small public fixture is copied.
+set -eu
+cd "$(dirname "$0")/.."
+. ./scripts/env.sh
+cargo build --locked
+folder=$(mktemp -d)
+trap 'rm -f "$folder/grid.osm.pbf" "$folder/fixture.zip" "$folder/demo.viafold"; rmdir "$folder"' EXIT
+cp tests/fixtures/grid.osm.pbf tests/fixtures/fixture.zip "$folder/"
+binary=${CARGO_TARGET_DIR:-target}/debug/viafold
+"$binary" build "$folder" "$folder/demo.viafold"
+"$binary" stream "$folder/demo.viafold" < examples/transfer.ndjson
