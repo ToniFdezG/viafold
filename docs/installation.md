@@ -1,0 +1,139 @@
+# Installation
+
+Viafold currently ships from this private source repository. Use a
+platform wheel for Python and the command line, or build the command
+line with Cargo. There is no public package. Access to this repository
+is required for source installation.
+
+| Use case | Entry point | Where the graph lives |
+| --- | --- | --- |
+| Local scripts and notebooks | [Python package](python.md) | One local child per open `Network` |
+| Batch jobs and clients in any language | [Command-line stream](protocol.md) | One process across requests |
+| Several trusted local programs | [HTTP service](http.md) | One process across clients |
+| A Rust application | [Library example](../examples/transfer.rs) | In your application, no child or HTTP |
+
+Choose one owner for each loaded graph. Starting several independent
+processes also creates several graph copies. A Python handle does
+not attach to an existing HTTP server.
+
+## Install from a wheel
+
+Use a verified wheel for your operating system and CPU with Python
+3.11 or later. CI tests 3.11, 3.13 and 3.14. A wheel bundles the native
+executable and a typed standard-library wrapper. A Rust compiler,
+Java and R are unnecessary on the destination machine.
+
+With [uv](https://docs.astral.sh/uv/), place a single matching wheel
+under `dist/`. Choose one installation method.
+
+```sh
+# Add the library and command to an existing Python application.
+uv add ./dist/*.whl
+uv run viafold --version
+```
+
+```sh
+# Run from the source checkout without changing its dependencies.
+uv run --no-project --python 3.13 --with ./dist/*.whl viafold --version
+```
+
+```sh
+# Install only the command in an isolated tool environment.
+uv tool install ./dist/*.whl
+viafold --help
+```
+
+If using `uv add`, run it in the consuming project, using the path to the
+wheel from that project. Do not add Viafold to its own dependencies.
+Follow the installer instructions for your executable search path.
+
+## Build from source
+
+Use [rustup](https://rustup.rs/) and a C linker. Install Apple's Command
+Line Tools on macOS. The [toolchain file](../rust-toolchain.toml) pins
+the compiler. Use the root of a clean checkout in a POSIX shell.
+
+```sh
+git clone https://github.com/ToniFdezG/viafold.git
+cd viafold
+. ./scripts/env.sh
+./scripts/demo
+```
+
+For a durable CLI from this checkout use
+
+```sh
+cargo install --locked --path .
+viafold --version
+```
+
+To build a wheel for the current host install uv, then run
+
+```sh
+./scripts/package
+uv run --no-project --python 3.13 --with ./dist/*.whl python -IB scripts/check_install.py
+```
+
+The packaging script remaps compiler paths, normalizes local file IDs
+in the CycloneDX inventory and verifies notices, hashes, executable
+permissions and Python module inclusion. It writes into `dist/`.
+Use `--out-dir PATH` to keep revisions separate. Verify trusted hashes
+before installing artifacts. Version 0.1.0 identifies the development
+series. Record the Git revision and wheel digest to identify a specific
+build. Use a fresh environment when comparing revisions.
+
+## Your first network
+
+This uses generated data and the two scheduled vehicles in the
+[fixture](../tests/fixtures). With the command available, run
+
+```sh
+D=$(mktemp -d)
+cp tests/fixtures/grid.osm.pbf tests/fixtures/fixture.zip "$D/"
+viafold build "$D" "$D/demo.viafold"
+viafold stream "$D/demo.viafold" < examples/transfer.ndjson
+```
+
+For a new dataset create a separate directory with a single OSM PBF
+and optional GTFS ZIPs. Every feed needs an unambiguous file stem.
+Use trusted files, record their checksums and keep inputs outside
+version control. A street-only graph supports walk, bike and drive.
+For transit, verify the service calendar, agency time zone and
+[transfer rules](protocol.md#calendars-and-transfer-rules).
+
+Choose a **new output path** ending in `.viafold`. The CLI uses
+same-directory hard links for exclusive publication. Keep the previous
+graph available to current readers. To upgrade, build a new graph from
+source, check `info`, replay known queries, then switch your application
+and restart readers. See [graph migrations](../RELEASES.md).
+
+## Embed Rust
+
+For a sibling checkout, add the following dependency to the consuming
+project's Cargo.toml. Pin the source revision in your build system.
+
+```toml
+[dependencies]
+viafold = { path = "../viafold", default-features = false }
+```
+
+Run the [typed example](../examples/transfer.rs) in the Viafold checkout
+with the fixture created above.
+
+```sh
+cargo run --locked --example transfer -- "$D/demo.viafold"
+cargo doc --locked --workspace --no-deps
+```
+
+`Engine::load` owns a graph. Reuse an `&Engine` or share
+`Arc<Engine>` across threads. Set explicit concurrency and memory limits.
+The lower-level `viafold::kernel` API and `Engine::network()` give
+access to advanced operations on the same graph.
+
+## Platform scope
+
+Regular CI builds and tests the host Linux wheel. The manual private
+workflow also builds on a macOS runner. Python wheel tags encode each
+platform and architecture. This project has not qualified Windows,
+cross-compiled wheels, a universal Linux ABI, or public publishing.
+Review [privacy and deployment](../SECURITY.md) before serving data.

@@ -1,0 +1,30 @@
+[build-system]
+requires = ["maturin==1.17.1"]
+build-backend = "maturin"
+
+[project]
+name = "viafold"
+dynamic = ["version"]
+description = "Local transport routing and accessibility on one Rust graph"
+readme = "README.md"
+requires-python = ">=3.11"
+classifiers = ["Private :: Do Not Upload"]
+dependencies = []
+license-files = [
+    "LICENSE",
+    "THIRD_PARTY.md",
+    "licenses/peabiru/LICENSE-MIT",
+    "licenses/peabiru/LICENSE-THIRD-PARTY",
+    "licenses/vigo/LICENSE",
+    "licenses/vigo/NOTICE",
+    "licenses/vigo/cch/LICENSE",
+    "licenses/vigo/cch/NOTICE",
+]
+
+[tool.maturin]
+bindings = "bin"
+python-source = "python"
+python-packages = ["viafold"]
+locked = true
+strip = true
+exclude = ["python/**/__pycache__/*", "python/**/*.pyc"]

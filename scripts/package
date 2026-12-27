@@ -1,0 +1,6 @@
+#!/bin/sh
+# Produce platform-specific private artifacts. Never publish from this script.
+set -eu
+cd "$(dirname "$0")/.."
+. ./scripts/env.sh
+exec uv run --no-project --python 3.13 python -IB scripts/package.py "$@"
