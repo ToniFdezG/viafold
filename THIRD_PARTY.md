@@ -7,7 +7,7 @@ are preserved in Git history at `7c66584` for provenance.
 | Source | Version and upstream revision | Use |
 | --- | --- | --- |
 | [Peabiru](https://github.com/StrategicProjects/peabiru-routing/tree/a20884e13de6a11b63ade3baabeee16213844ce5) | 0.1.10 · `a20884e13de6a11b63ade3baabeee16213844ce5` | [Selected kernel modules](crates/kernel/src) adapted from `crates/peabiru-core/src` for OSM and GTFS import, street search, RAPTOR, fares, scenarios, reach and itinerary reconstruction. The [pinned crate](Cargo.lock) is a test reference only. |
-| [VIGO](https://github.com/hytangs/vigo/tree/7fb74ef7fe55d4d34043577ba42434611452d43a) | 1.1.0 · `7fb74ef7fe55d4d34043577ba42434611452d43a` | [Journey types](src/model.rs) and [mode vocabulary](src/modes.rs) adapted from `vigo-model/src/{common,journey}.rs`, [distance calculation](src/shapes.rs) adapted from `vigo-route/src/geo.rs`, [synthetic feed](scripts/make_timetables.py) based on `test/fixtures/format-0.5.0/fixture.zip`. |
+| [VIGO](https://github.com/hytangs/vigo/tree/7fb74ef7fe55d4d34043577ba42434611452d43a) | 1.1.0 · `7fb74ef7fe55d4d34043577ba42434611452d43a` | [Journey types](src/model.rs) and [mode vocabulary](src/modes.rs) adapted from `vigo-model/src/{common,journey}.rs`, [distance calculation](src/shapes.rs) adapted from `vigo-route/src/geo.rs`, [bounded protobuf readers](src/realtime/codec.rs) adapted from `vigo-gtfs/src/realtime.rs`, [synthetic feed](scripts/make_timetables.py) based on `test/fixtures/format-0.5.0/fixture.zip`. |
 
 Viafold maintains the field subset it can populate, checks coordinate
 bounds at request entry, separates connector evidence and checks
@@ -40,6 +40,20 @@ and [NOTICE](licenses/vigo/NOTICE). The [cch license](licenses/vigo/cch/LICENSE)
 and [notice](licenses/vigo/cch/NOTICE) accompany the original notice.
 Viafold does not link cch or SQLite. Notices mentioning other components
 or sample data describe upstream distributions.
+
+## Snapshot dependencies
+
+The [reader](src/realtime/codec.rs) retains the message decoding needed
+for trip updates and alerts. Viafold adds bounds, UTF-8 and wire checks,
+a single-pass deletion flag check and unique feed entity keys. Vehicle
+positions are counted. The [fixture generator](scripts/make_updates.py)
+uses official GTFS bindings in a separate verification environment.
+
+Keep the notices for [Chrono](licenses/chrono/LICENSE.txt),
+[Chrono-TZ](licenses/chrono-tz/LICENSE) and
+[RustCrypto SHA-2](licenses/sha2/LICENSE-MIT). The service clock is
+derived from the time zone database compiled into Chrono-TZ. Snapshot
+identities use SHA-256 over uncompressed bytes.
 
 ## Table dependencies
 

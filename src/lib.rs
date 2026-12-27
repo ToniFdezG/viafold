@@ -19,6 +19,11 @@ pub type MatrixMode = TravelMode;
 pub use viafold_kernel as kernel;
 mod policy;
 pub use policy::{Interpolation, RoutePolicy};
+mod realtime;
+pub use realtime::{
+    Advisory, Alert, EntitySelector, Freshness, MAX_SNAPSHOT_BYTES, SnapshotInfo, Translation,
+    TripDescriptor,
+};
 mod reach;
 mod search;
 mod via;
@@ -169,6 +174,7 @@ pub struct Candidate {
 /// A single graph shared by all requests. No runtime VIGO City is constructed.
 pub struct Engine {
     network: Network,
+    snapshots: Vec<SnapshotInfo>,
 }
 
 /// Convert from GeoJSON order once, at the edge of the routing core.
@@ -196,8 +202,9 @@ impl Engine {
 
     /// Take ownership of an existing network without serializing or cloning it.
     pub fn new(network: Network) -> Result<Self, String> {
+        let snapshots = realtime::installed(&network)?;
         let Some(layer) = network.transit() else {
-            return Ok(Self { network });
+            return Ok(Self { network, snapshots });
         };
         if layer.n_linked_stops() == 0 || layer.n_patterns() == 0 {
             return Err("no transit patterns or no stops linked to streets".into());
@@ -210,7 +217,7 @@ impl Engine {
         {
             return Err("feed IDs must be unique, nonempty and free of colons".into());
         }
-        Ok(Self { network })
+        Ok(Self { network, snapshots })
     }
 
     /// Load a trusted Viafold network with format, bounds and checksum checks.

@@ -22,6 +22,9 @@ license-files = [
     "licenses/parquet/LICENSE.txt",
     "licenses/parquet/NOTICE.txt",
     "licenses/snap/COPYING",
+    "licenses/chrono/LICENSE.txt",
+    "licenses/chrono-tz/LICENSE",
+    "licenses/sha2/LICENSE-MIT",
 ]
 
 [tool.maturin]

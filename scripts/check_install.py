@@ -43,6 +43,40 @@ class Wheel(unittest.TestCase):
         with self.assertRaises(viafold.ViafoldError):
             viafold.validate_gtfs(fixtures / "grid.osm.pbf")
 
+    def test_replace_realtime_snapshots_without_reloading_the_base(self) -> None:
+        fixtures = ROOT / "tests/fixtures"
+        with viafold.Network(self.graph) as static:
+            self.assertEqual(static.alerts(), [])
+            with self.assertRaises(viafold.QueryError):
+                static.refresh()
+        with tempfile.TemporaryDirectory() as tmp:
+            snapshot = Path(tmp) / "source.pb"
+            shutil.copyfile(fixtures / "delayed.pb", snapshot)
+            updates = [("fixture", 20260715, snapshot)]
+            with viafold.Network(self.graph, updates=updates) as net:
+                child = net._child
+                self.assertEqual(net.info()["snapshots"][0]["changed"], 1)
+                self.assertEqual(net.alerts()[0]["alert"]["header"][0]["text"], "Obras")
+                self.assertEqual(
+                    net.route(**ROUTE, allow_estimates=True)["arrival_s"], 30721
+                )
+                with self.assertRaises(viafold.QueryError):
+                    net.route(**ROUTE)
+                shutil.copyfile(fixtures / "mixed.pb", snapshot)
+                with self.assertRaises(viafold.QueryError):
+                    net.refresh()
+                self.assertEqual(list(net.matrix(**MATRIX))[0]["minutes"], [15, 37])
+                shutil.copyfile(fixtures / "cancel.pb", snapshot)
+                self.assertEqual(net.refresh()[0]["cancelled"], 1)
+                self.assertIsNone(net.route(**ROUTE))
+                self.assertEqual(net.alerts(), [])
+                shutil.copyfile(fixtures / "reset.pb", snapshot)
+                self.assertEqual(net.refresh()[0]["changed"], 0)
+                self.assertEqual(net.route(**ROUTE)["arrival_s"], 30601)
+                self.assertIs(net._child, child)
+            with self.assertRaises(viafold.ViafoldError):
+                viafold.Network(self.graph, updates=[("unknown", 20260715, snapshot)])
+
     def test_isolated_wheel_and_preserved_file(self) -> None:
         self.assertTrue(sys.flags.isolated)
         self.assertFalse(Path(viafold.__file__).is_relative_to(ROOT / "python"))

@@ -9,6 +9,7 @@ pub(super) const MAX_LINE: u64 = 1 << 20;
 #[serde(tag = "op", rename_all = "snake_case")]
 enum Request {
     Info(Empty),
+    Alerts(Empty),
     Snap(viafold::SnapRequest),
     Timetable(viafold::TimetableRequest),
     Route(RouteRequest),
@@ -34,6 +35,12 @@ struct Plan {
 #[serde(tag = "type", rename_all = "snake_case")]
 enum Response<'a> {
     Info(viafold::Inventory<'a>),
+    Alerts {
+        alerts: Vec<viafold::Advisory>,
+    },
+    Refresh {
+        snapshots: &'a [viafold::SnapshotInfo],
+    },
     Plan {
         candidates: Vec<Candidate>,
     },
@@ -103,6 +110,10 @@ pub(super) fn dispatch(
             Err(message) => write(out, Response::Error { message: &message }),
         },
         Request::Info(_) => write(out, Response::Info(engine.info())),
+        Request::Alerts(_) => match engine.alerts() {
+            Ok(alerts) => write(out, Response::Alerts { alerts }),
+            Err(message) => write(out, Response::Error { message: &message }),
+        },
         Request::Timetable(q) => match engine.timetable(&q) {
             Ok(schedule) => write(out, Response::Timetable { schedule }),
             Err(message) => write(out, Response::Error { message: &message }),
@@ -150,8 +161,46 @@ fn rows(
     }
 }
 
+#[derive(Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case")]
+enum Control {
+    Refresh(Empty),
+}
+
+fn handle(
+    graph: &super::live::Graph,
+    line: &[u8],
+    output: Option<&std::path::Path>,
+    out: &mut impl Write,
+) -> io::Result<()> {
+    let request = decode(line);
+    if request.is_err() && serde_json::from_slice::<Control>(line).is_ok() {
+        return match graph.refresh() {
+            Ok(engine) => write(
+                out,
+                Response::Refresh {
+                    snapshots: engine.snapshots(),
+                },
+            ),
+            Err(message) => write(out, Response::Error { message: &message }),
+        };
+    }
+    let engine = match graph.read() {
+        Ok(view) => view,
+        Err(message) => return write(out, Response::Error { message: &message }),
+    };
+    match request {
+        Ok(q) => dispatch(&engine, q, out),
+        Err(_) if let Some(dir) = output => match super::files::local(&engine, line, dir) {
+            Ok(done) => write(out, Response::Export(done)),
+            Err(message) => write(out, Response::Error { message: &message }),
+        },
+        Err(message) => write(out, Response::Error { message }),
+    }
+}
+
 pub(super) fn stream(
-    engine: &Engine,
+    engine: &super::live::Graph,
     output: Option<&std::path::Path>,
     mut input: impl BufRead,
     mut out: impl Write,
@@ -177,14 +226,7 @@ pub(super) fn stream(
                 },
             )?;
         } else {
-            match decode(&line) {
-                Ok(q) => dispatch(engine, q, &mut out)?,
-                Err(_) if let Some(dir) = output => match super::files::local(engine, &line, dir) {
-                    Ok(done) => write(&mut out, Response::Export(done))?,
-                    Err(message) => write(&mut out, Response::Error { message: &message })?,
-                },
-                Err(message) => write(&mut out, Response::Error { message })?,
-            }
+            handle(engine, &line, output, &mut out)?;
         }
         out.flush()?;
     }

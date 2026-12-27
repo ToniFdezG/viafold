@@ -1198,7 +1198,7 @@ fn speed(
 }
 
 /// What a build derives from the trips of a pattern.
-fn refresh(pattern: &mut Pattern) {
+pub(crate) fn refresh(pattern: &mut Pattern) {
     let mut services: Vec<u32> = pattern.trips.iter().map(|t| t.service).collect();
     services.sort_unstable();
     services.dedup();

@@ -55,6 +55,8 @@ cmp "$D/fixture.zip" tests/fixtures/fixture.zip
 cmp "$D/headways.zip" tests/fixtures/headways.zip
 uv run --no-project --python 3.13 scripts/make_network_cases.py "$D"
 for file in tests/fixtures/*.zip; do cmp "$D/${file##*/}" "$file"; done
+uv run --no-project --python 3.13 --with gtfs-realtime-bindings==3.0.0 --with protobuf==7.37.1 python -IB scripts/make_updates.py "$D"
+for file in tests/fixtures/*.pb; do cmp "$D/${file##*/}" "$file"; done
 ```
 
 [CI](.github/workflows/ci.yml) repeats source, quality and integration

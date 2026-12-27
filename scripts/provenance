@@ -10,6 +10,7 @@ for path in vendor/peabiru vendor/vigo; do
 done
 for notice in licenses/peabiru/LICENSE-MIT licenses/peabiru/LICENSE-THIRD-PARTY \
     licenses/parquet/LICENSE.txt licenses/parquet/NOTICE.txt licenses/snap/COPYING \
+    licenses/chrono/LICENSE.txt licenses/chrono-tz/LICENSE licenses/sha2/LICENSE-MIT \
     licenses/vigo/LICENSE licenses/vigo/NOTICE licenses/vigo/cch/LICENSE licenses/vigo/cch/NOTICE; do
     test -s "$notice"
     grep -Fq "$notice" THIRD_PARTY.md
@@ -28,3 +29,4 @@ if printf '%s\n' "$embedded" | grep -Eq '(axum|tokio|parquet|arrow-array) v[0-9]
 fi
 grep -Fq 'VIGO contributors' src/model.rs
 grep -Fq 'VIGO contributors' src/shapes.rs
+grep -Fq 'VIGO contributors' src/realtime/codec.rs

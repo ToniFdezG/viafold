@@ -3,6 +3,7 @@ use super::*;
 use serde_json::{Value, json};
 use tokio::runtime::Builder;
 use tower::ServiceExt;
+use viafold::Engine;
 use viafold::kernel::{BuildOptions, build_from_bytes};
 
 fn graph() -> Engine {
@@ -53,19 +54,23 @@ fn serve_flags_are_bounded_and_unambiguous() {
         parse("").unwrap(),
         Config {
             port: 8787,
-            workers: 1
+            workers: 1,
+            refresh_s: None,
         }
     );
     assert_eq!(
         parse("--workers 8 --port 0").unwrap(),
         Config {
             port: 0,
-            workers: 8
+            workers: 8,
+            refresh_s: None,
         }
     );
     for input in [
         "--host any",
         "--workers 0",
+        "--refresh-s 0",
+        "--refresh-s 1 --refresh-s 2",
         "--workers 9",
         "--port -1",
         "--port 65536",
@@ -85,8 +90,8 @@ fn single_and_streamed_output_agree_with_the_cli() {
         .build()
         .unwrap()
         .block_on(async {
-            let engine = graph();
-            let app = router(graph(), 1, 8080);
+            let engine = Graph::from(graph());
+            let app = router(Arc::new(graph().into()), 1, 8080);
             let health = read(&app, get("/healthz"), StatusCode::OK).await;
             assert_eq!(
                 serde_json::from_slice::<Value>(&health).unwrap(),
@@ -133,7 +138,7 @@ fn reservations_precede_body_reads_and_interrupted_outputs_release_slots() {
         .unwrap()
         .block_on(async {
             let service = Arc::new(Service {
-                engine: graph(),
+                engine: Arc::new(graph().into()),
                 slots: Arc::new(Semaphore::new(1)),
             });
             let state = State(service.clone());
@@ -168,7 +173,7 @@ fn reject_browser_hosts_oversize_malformed_and_slow_bodies() {
         .build()
         .unwrap()
         .block_on(async {
-            let app = router(graph(), 1, 8080);
+            let app = router(Arc::new(graph().into()), 1, 8080);
             for host in ["example.org", "127.0.0.1:9999", "localhost", "[::1]:8080"] {
                 let req = Request::get("/healthz")
                     .header("host", host)

@@ -30,7 +30,18 @@ from ._types import (
 )
 
 PathLike = str | os.PathLike[str]
-_SINGLE = {"export", "info", "snap", "timetable", "route", "plan", "via", "reach"}
+_SINGLE = {
+    "alerts",
+    "refresh",
+    "export",
+    "info",
+    "snap",
+    "timetable",
+    "route",
+    "plan",
+    "via",
+    "reach",
+}
 _STREAMED = {"matrix": "row", "accessibility": "score"}
 _MAX_LINE = 1 << 20
 
@@ -151,6 +162,8 @@ class Network:
         *,
         binary: PathLike | None = None,
         output_dir: PathLike | None = None,
+        updates: Sequence[tuple[str, int, PathLike]] = (),
+        max_age_s: int | None = None,
     ) -> None:
         self._owner = os.getpid()
         self._active = Lock()
@@ -158,6 +171,10 @@ class Network:
         command: list[PathLike] = [_binary(binary), "stream", graph]
         if output_dir is not None:
             command.extend(["--output-dir", output_dir])
+        for feed, date, path in updates:
+            command.extend(["--updates", feed, str(date), path])
+        if max_age_s is not None:
+            command.extend(["--max-age-s", str(max_age_s)])
         self._child = subprocess.Popen(
             command,
             stdin=subprocess.PIPE,
@@ -274,6 +291,14 @@ class Network:
     def _one(self, request: Record) -> Record:
         (record,) = self.records(request)
         return record
+
+    def refresh(self) -> list[Record]:
+        """Replace configured GTFS-Realtime snapshots together. Keep the old view on failure."""
+        return cast(list[Record], self._one({"op": "refresh"})["snapshots"])
+
+    def alerts(self) -> list[Record]:
+        """All alert translations and selectors. Treat operator-supplied content as plain text."""
+        return cast(list[Record], self._one({"op": "alerts"})["alerts"])
 
     def info(self) -> Record:
         """Read graph format, services, time zone and transfer-rule counts."""

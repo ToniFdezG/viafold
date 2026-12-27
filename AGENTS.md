@@ -18,6 +18,7 @@ usable by analysis and detailed journey queries without a second engine.
 | Area | Read | Verify |
 | --- | --- | --- |
 | OSM, GTFS and saved graphs | [Kernel](crates/kernel/src), [source record](THIRD_PARTY.md) | Direction, disconnected streets, feed namespaces, service exceptions, byte limits, corrupt files and round trips. Version incompatible formats and document the rebuild. |
+| Realtime snapshots | [Operator guide](docs/realtime.md), [codec](src/realtime/codec.rs) | Recreate protobufs with official bindings. Check feed, date and sequence identity, overtaking, expiry, an unsuccessful refresh, a pinned reader and an unchanged base graph. |
 | Street and transit search | [Architecture](ARCHITECTURE.md), [fixture oracle](tests/support/vigo.rs) | Both directions, direct and transfer walks, inclusive boundaries and reconstructed durations. Test the previous, exact and next second. |
 | Time matrices and accessibility | [Protocol](docs/protocol.md), [differential tests](tests/reference.rs) | Every cell including nulls, units, percentile order, seeded headways, repeated samples, thread and chunk invariance and cancellation. |
 | Isochrones | [Reach](src/reach.rs), [grid](crates/kernel/src/isochrone/grid.rs) | Compare surface cells before polygons. Check coordinate order, closure, winding, holes, empty output, boundaries and allocation limits. |

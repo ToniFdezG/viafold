@@ -55,7 +55,7 @@ viafold export region.viafold times.parquet < matrix.json
 ```
 
 See [a complete matrix request](docs/protocol.md#matrix). Coordinates
-use longitude first. The clock uses seconds from local service midnight.
+use longitude first. The clock uses GTFS service seconds measured from local noon minus 12 hours.
 
 ## What you can ask
 
@@ -67,6 +67,7 @@ use longitude first. The clock uses seconds from local service midnight.
 | [Matrix](docs/protocol.md#matrix) | Independent departure windows, seeded headway draws, percentiles and explicit missing cells |
 | [Accessibility](docs/protocol.md#accessibility) | Weighted opportunities by cutoff, using seconds before rounding |
 | [Reach](docs/protocol.md#reach) | Sampled travel-time contours as GeoJSON multipolygons |
+| [GTFS Realtime](docs/realtime.md) | Dated delays, skipped stops, cancellations and translated alerts from local snapshots |
 | [Inspect](docs/protocol.md#inspect-a-graph-or-a-trip) | Graph inventory, stop times, service evidence and [street projections](docs/protocol.md#check-projections) |
 
 [Advanced Rust operations](docs/advanced.md) include transit scenarios,
@@ -82,7 +83,7 @@ inputs, hardware, policies and answer checks.
 
 | Engine | Typical workload | Analysis and journey features | Integration |
 | --- | --- | --- | --- |
-| **Viafold** | Local analysis followed by second-level trip checks | Percentile matrices, accessibility, contours, transfer evidence, deadlines and ordered visits | Rust, Python wheel, CLI, local HTTP, Parquet and CSV |
+| **Viafold** | Local analysis followed by second-level trip checks | Percentile matrices, accessibility, contours, transfer evidence, deadlines, ordered visits and GTFS Realtime snapshots | Rust, Python wheel, CLI, local HTTP, Parquet and CSV |
 | [r5r](https://github.com/ipea/r5r) and [R5](https://github.com/conveyal/r5) | Reproducible transport studies in R | Departure and arrival matrices, expanded times, accessibility and detailed itineraries | R package and JVM |
 | [OpenTripPlanner](https://docs.opentripplanner.org/en/latest/) | Passenger information and transit planning | Multimodal journeys, live updates, service alerts and mobility services | JVM server and [GraphQL](https://docs.opentripplanner.org/en/latest/apis/GTFS-GraphQL-API/) |
 | [Peabiru](https://github.com/StrategicProjects/peabiru-routing) | Multimodal research and planning | Matrices, fares, isochrones, facility location and network scenarios | Rust, R, Python, JavaScript and CLI |
@@ -115,6 +116,6 @@ peak memory, disk use and results.
 [Engineering log](CHANGELOG.md)
 
 Viafold adapts selected routing algorithms from Peabiru and journey
-types, geography and test data from VIGO. The
+types, geography, protobuf readers and test data from VIGO. The
 [source map and notices](THIRD_PARTY.md) identify each revision.
 See [license status](LICENSE) before distribution.

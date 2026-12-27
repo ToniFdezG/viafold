@@ -12,6 +12,12 @@ For direct Parquet and CSV output see [file exports](export.md). Only
 a stream started with an explicit output directory accepts the additional
 local export operation.
 
+For [GTFS Realtime](realtime.md), start the process with one or more
+`--updates FEED YYYYMMDD FILE.pb` options. Read the current `snapshots`
+in `info` and use `{"op":"alerts"}` for the alert list. An operator can
+send `{"op":"refresh"}` over standard input to reload the entire set.
+Neither control accepts a path in the request. HTTP rejects `refresh`.
+
 ## Inputs
 
 Coordinates are WGS84 `[longitude, latitude]` in degrees. Dates are numbers

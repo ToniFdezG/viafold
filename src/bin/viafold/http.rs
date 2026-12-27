@@ -3,6 +3,7 @@
 #[path = "../../../tests/support/http.rs"]
 mod tests;
 
+use super::live::Graph;
 use super::wire;
 use axum::{
     Router,
@@ -20,7 +21,6 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{Semaphore, mpsc};
 use tokio_stream::wrappers::ReceiverStream;
-use viafold::Engine;
 
 const CHUNK: usize = 16 * 1024;
 const READ_TIMEOUT: Duration = Duration::from_secs(10);
@@ -30,12 +30,14 @@ const SEND_TIMEOUT: Duration = Duration::from_secs(30);
 pub(super) struct Config {
     port: u16,
     workers: usize,
+    refresh_s: Option<u64>,
 }
 
 impl Config {
     pub(super) fn parse(flags: &[OsString]) -> Result<Self, String> {
         let mut port = None;
         let mut workers = None;
+        let mut refresh_s = None;
         for pair in flags.chunks(2) {
             let Some(value) = pair.get(1).and_then(|s| s.to_str()) else {
                 return Err("missing or invalid option value".into());
@@ -43,6 +45,15 @@ impl Config {
             match pair[0].to_str() {
                 Some("--port") if port.is_none() => {
                     port = Some(value.parse().map_err(|_| "use a port from 0 to 65535")?);
+                }
+                Some("--refresh-s") if refresh_s.is_none() => {
+                    refresh_s = Some(
+                        value
+                            .parse()
+                            .ok()
+                            .filter(|v| (1..=86400).contains(v))
+                            .ok_or("use a refresh interval of 1..86400 seconds")?,
+                    );
                 }
                 Some("--workers") if workers.is_none() => {
                     workers = Some(
@@ -59,21 +70,26 @@ impl Config {
         Ok(Self {
             port: port.unwrap_or(8787),
             workers: workers.unwrap_or(1),
+            refresh_s,
         })
     }
 }
 
 struct Service {
-    engine: Engine,
+    engine: Arc<Graph>,
     slots: Arc<Semaphore>,
 }
 
 type Shared = Arc<Service>;
 
-pub(super) fn serve(engine: Engine, config: Config) -> Result<(), String> {
+pub(super) fn serve(engine: Graph, config: Config) -> Result<(), String> {
+    if config.refresh_s.is_some() && !engine.has_sources() {
+        return Err("--refresh-s requires --updates".into());
+    }
+    let engine = Arc::new(engine);
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
-        .max_blocking_threads(config.workers)
+        .max_blocking_threads(config.workers + usize::from(config.refresh_s.is_some()))
         .build()
         .map_err(|e| e.to_string())?;
     runtime.block_on(async {
@@ -81,13 +97,28 @@ pub(super) fn serve(engine: Engine, config: Config) -> Result<(), String> {
             .await
             .map_err(|e| e.to_string())?;
         let addr = listener.local_addr().map_err(|e| e.to_string())?;
+        if let Some(seconds) = config.refresh_s {
+            let shared = engine.clone();
+            tokio::spawn(async move {
+                loop {
+                    tokio::time::sleep(Duration::from_secs(seconds)).await;
+                    let current = shared.clone();
+                    if !matches!(
+                        tokio::task::spawn_blocking(move || current.refresh()).await,
+                        Ok(Ok(_))
+                    ) {
+                        eprintln!("GTFS-Realtime refresh failed. Retained previous revision.");
+                    }
+                }
+            });
+        }
         let app = router(engine, config.workers, addr.port());
         eprintln!("Listening on http://{addr}");
         axum::serve(listener, app).await.map_err(|e| e.to_string())
     })
 }
 
-fn router(engine: Engine, workers: usize, port: u16) -> Router {
+fn router(engine: Arc<Graph>, workers: usize, port: u16) -> Router {
     let state = Arc::new(Service {
         engine,
         slots: Arc::new(Semaphore::new(workers)),
@@ -197,12 +228,19 @@ fn respond(
     q: wire::Query,
     mime: &'static str,
 ) -> Response {
+    // One in-flight response pins exactly one revision, even across a refresh.
+    let Ok(view) = service.engine.read() else {
+        return json(
+            StatusCode::SERVICE_UNAVAILABLE,
+            r#"{"error":"snapshot unavailable"}"#,
+        );
+    };
     let (writer, reader) = mpsc::channel(4);
     tokio::task::spawn_blocking(move || {
         let mut out = BufWriter::with_capacity(CHUNK, Channel(writer));
         // A dropped or stalled reader causes the next buffered write to fail.
         // Never synthesize a final success marker for an interrupted stream.
-        if wire::dispatch(&service.engine, q, &mut out).is_ok() {
+        if wire::dispatch(&view, q, &mut out).is_ok() {
             let _ = out.flush();
         }
         // Release capacity before EOF can wake the next sequential client.

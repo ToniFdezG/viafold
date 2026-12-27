@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Add [GTFS Realtime snapshots](docs/realtime.md) to Rust, Python,
+  stream, file exports and local HTTP. Use dated delays, skipped stops,
+  cancellations and multilingual alerts. Each refresh validates all
+  sources before activation. Predictions require `allow_estimates` in
+  detailed search. Downloads, incremental updates and new trips are
+  outside this interface.
+
 **Rebuild networks for file format 5.** Timetable calls expose the original
 GTFS `stop_sequence` for repeated stops and nonconsecutive numbering.
 

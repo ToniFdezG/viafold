@@ -19,6 +19,14 @@ listening URL to standard error. Use `--port 0` to let the OS choose an
 available port. The default is 8787. Stop the process with Ctrl-C.
 A graph update requires a restart. In-flight work is lost on shutdown.
 
+## Live schedules
+
+Use [local GTFS Realtime files](realtime.md) with `--updates` and an
+optional `--refresh-s` period. HTTP can inspect `snapshots` in the
+inventory and query `alerts`. Only the operator can load replacements.
+When an enforced maximum age expires, queries and inventory return 503
+until a current batch succeeds. Health checks still report process liveness.
+
 ## Send one query
 
 With the [transfer fixture](../examples/transfer.ndjson) and a second

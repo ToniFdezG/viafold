@@ -64,6 +64,8 @@ as keyword arguments. Use `arrive_by=True` for an arrival deadline.
 | Method | Result |
 | --- | --- |
 | `network.info()` | Inventory, format revision and source diagnostics |
+| `network.alerts()` | Operator text and selectors for [loaded snapshots](realtime.md) |
+| `network.refresh()` | Reload all configured local updates and return snapshot metadata |
 | `network.snap(points, mode="walk")` | One projected point or `None` per input |
 | `network.timetable(date=…, feed=…, trip=…)` | Dated trip or frequency template, or `None` |
 | `network.route(**query)` | One candidate or `None` |

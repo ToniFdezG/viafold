@@ -36,7 +36,7 @@ pub(super) fn local(engine: &Engine, input: &[u8], dir: &Path) -> Result<ExportS
     engine.export(&query, dir.join(file))
 }
 
-pub(super) fn once(graph: &Path, file: &Path) -> Result<(), String> {
+pub(super) fn once(graph: &Path, file: &Path, sources: super::live::Sources) -> Result<(), String> {
     let mut body = Vec::new();
     io::stdin()
         .lock()
@@ -48,7 +48,9 @@ pub(super) fn once(graph: &Path, file: &Path) -> Result<(), String> {
     }
     let query = serde_json::from_slice::<TableRequest>(&body)
         .map_err(|_| "expected one matrix or accessibility request")?;
-    let result = Engine::load(graph)?.export(&query, file)?;
+    let result = super::live::Graph::load(graph, sources)?
+        .read()?
+        .export(&query, file)?;
     let mut out = io::stdout().lock();
     serde_json::to_writer(&mut out, &result).map_err(|e| e.to_string())?;
     writeln!(out).map_err(|e| e.to_string())
