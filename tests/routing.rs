@@ -789,3 +789,97 @@ fn frequency_percentiles_are_reproducible_across_stream_chunks() {
     q.destinations[0] = point([0.0, 0.0]);
     assert!(run(&q).iter().all(|r| r.2[0].is_none()));
 }
+
+#[test]
+fn weighted_accessibility_filters_before_reducing_and_keeps_seconds() {
+    let mut q = viafold::AccessibilityRequest {
+        query: matrix(),
+        opportunities: vec![vec![3., 5.], vec![0., 1.]],
+        cutoffs: vec![36, 15, 16, 35],
+        decay: Default::default(),
+    };
+    q.query.cell_budget = 8;
+    let run = |q: &viafold::AccessibilityRequest| {
+        let mut rows = Vec::new();
+        engine()
+            .accessibility(q, |r| {
+                assert_eq!(r.cutoffs, [15, 16, 35, 36]);
+                rows.push((r.opportunity, r.values.map(|v| v.to_vec())));
+                Ok(())
+            })
+            .unwrap();
+        rows
+    };
+    let rows = run(&q);
+    assert_eq!(rows.len(), 12);
+    assert_eq!(rows[0], (0, Some(vec![0., 3., 3., 8.])));
+    assert_eq!(rows[1], (1, Some(vec![0., 0., 0., 1.])));
+    assert_eq!(rows[4], (0, Some(vec![0.; 4])));
+    q.query.limits.max_snap_m = Some(30.);
+    q.query.origins[1] = point([0., 0.]);
+    q.query.destinations[0] = point([0., 0.]);
+    let filtered = run(&q);
+    assert_eq!(filtered[0], (0, Some(vec![0., 0., 0., 5.])));
+    assert_eq!(filtered[2], (0, None));
+    q.query.mode = MatrixMode::Bike;
+    q.query.departures_s.truncate(1);
+    q.decay = viafold::Decay::Exponential;
+    let values = run(&q)[0].1.clone().unwrap();
+    assert!(values.iter().all(|x| *x > 0. && *x < 5.));
+    assert!(values.windows(2).all(|a| a[0] < a[1]));
+    q.opportunities[1][0] = -1.;
+    assert!(engine().accessibility(&q, |_| panic!()).is_err());
+    q.opportunities[1][0] = 1.;
+    let mut seen = 0;
+    assert!(
+        engine()
+            .accessibility(&q, |_| {
+                seen += 1;
+                Err("stop".into())
+            })
+            .is_err()
+    );
+    assert_eq!(seen, 1);
+}
+
+#[test]
+fn accessibility_rejects_bad_decay_and_preserves_groups_across_percentiles() {
+    let mut q = viafold::AccessibilityRequest {
+        query: matrix(),
+        opportunities: vec![vec![100., 2.]],
+        cutoffs: vec![16, 45],
+        decay: viafold::Decay::Linear { width_minutes: 10 },
+    };
+    q.query.sampling = viafold::Sampling {
+        window_minutes: 5,
+        draws_per_minute: 1,
+        percentiles: vec![10, 90],
+    };
+    let mut data = Vec::new();
+    engine()
+        .accessibility(&q, |r| {
+            data.push((r.percentile, r.values.unwrap().to_vec()));
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(data.len(), 12);
+    assert_eq!(data[0].0, 10);
+    assert_eq!(data[1].0, 90);
+    assert!(data[0].1[0] > data[1].1[0]);
+    assert_eq!(data[0].1[1], 102.);
+    q.decay = viafold::Decay::FixedExponential { rate: 0.0005 };
+    assert!(engine().accessibility(&q, |_| panic!()).is_err());
+    q.cutoffs = vec![0];
+    engine()
+        .accessibility(&q, |r| {
+            assert_eq!(r.cutoffs, [0]);
+            assert!(r.values.unwrap()[0] < 102.);
+            Ok(())
+        })
+        .unwrap();
+    q.decay = viafold::Decay::Logistic {
+        standard_deviation_minutes: 0.,
+    };
+    q.cutoffs = vec![16];
+    assert!(engine().accessibility(&q, |_| panic!()).is_err());
+}

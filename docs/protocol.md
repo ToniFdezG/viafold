@@ -75,6 +75,40 @@ percentile. Both cell limits count all percentiles. A separate 64 MiB
 budget bounds the array of stop durations across concurrent origins.
 Reduce the number of threads, minutes or draws if this check fails.
 
+### Accessibility
+
+```json
+{"op":"accessibility","query":{"date":20260715,"departures_s":[28500],"origins":[[-77.05,38.9]],"destinations":[[-77.04,38.905],[-77.03,38.91]],"limits":{"walk_minutes":5,"trip_minutes":60,"rides":2}},"opportunities":[[3,5],[0,1]],"cutoffs":[15,16,35,36]}
+```
+
+Supply a matrix query without `op`. Each of 1–16 opportunity columns
+contains one finite nonnegative weight per destination. In this example
+the first column might count jobs, the second libraries. The score for
+each cutoff sums weights multiplied by the chosen decay. The default
+uses travel times in seconds **strictly below** each cutoff. The example
+gives `[0,3,3,8]` and `[0,0,0,1]`.
+
+The optional `decay` object accepts these choices.
+
+| `kind` | Rule and extra fields |
+| --- | --- |
+| `step` | Count all opportunities before the cutoff. |
+| `exponential` | Cutoff is the half-life. Contribution is zero at 120 minutes and beyond. |
+| `fixed_exponential` | Multiply by exp(−`rate` × seconds), 0 < `rate` < 1. Use `cutoffs: [0]`. |
+| `linear` | Linear ramp centred at the cutoff. `width_minutes` is an integer from 0 to 59. |
+| `logistic` | Median at the cutoff. 0 < `standard_deviation_minutes` < 120. |
+
+Use 1–12 distinct cutoffs of 1–120 minutes except for fixed exponential.
+Hard query limits apply before decay. Increase the journey horizon to
+include the tail if needed. The output chunk budget must fit all columns,
+percentiles and cutoffs for one origin.
+
+Read `type: score` in sample, origin, opportunity and percentile order.
+Indices start at zero. Each row gives `departure_s`, ascending `cutoffs`
+and unrounded `values`. Unreachable or rejected destinations contribute
+zero. An origin rejected by `max_snap_m` gets null values. Wait for
+`end` with the row count, as for a matrix.
+
 ### Inspect a graph or a trip
 
 ```json

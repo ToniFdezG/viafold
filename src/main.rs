@@ -17,6 +17,7 @@ enum Request {
     Route(RouteRequest),
     Plan(Plan),
     Matrix(MatrixRequest),
+    Accessibility(viafold::AccessibilityRequest),
 }
 
 #[derive(Deserialize)]
@@ -44,6 +45,7 @@ enum Response<'a> {
         schedule: Option<viafold::Timetable<'a>>,
     },
     Row(MatrixRow<'a>),
+    Score(viafold::Score<'a>),
     End {
         rows: usize,
     },
@@ -91,25 +93,33 @@ fn request(engine: &Engine, input: &[u8], out: &mut impl Write) -> io::Result<()
             ),
             Err(message) => write(out, Response::Error { message: &message }),
         },
-        Ok(Request::Matrix(q)) => {
-            let mut rows = 0;
-            let mut failure = None;
-            let status = engine.matrix(&q, |row| {
-                if let Err(e) = write(out, Response::Row(row)) {
-                    failure = Some(e);
-                    return Err("output unavailable".into());
-                }
-                rows += 1;
-                Ok(())
-            });
-            if let Some(e) = failure {
-                return Err(e);
-            }
-            match status {
-                Ok(()) => write(out, Response::End { rows }),
-                Err(message) => write(out, Response::Error { message: &message }),
-            }
+        Ok(Request::Matrix(q)) => rows(out, |emit| engine.matrix(&q, |r| emit(Response::Row(r)))),
+        Ok(Request::Accessibility(q)) => rows(out, |emit| {
+            engine.accessibility(&q, |r| emit(Response::Score(r)))
+        }),
+    }
+}
+
+fn rows(
+    out: &mut impl Write,
+    run: impl FnOnce(&mut dyn FnMut(Response<'_>) -> Result<(), String>) -> Result<(), String>,
+) -> io::Result<()> {
+    let mut rows = 0;
+    let mut failure = None;
+    let status = run(&mut |record| {
+        if let Err(e) = write(out, record) {
+            failure = Some(e);
+            return Err("output unavailable".into());
         }
+        rows += 1;
+        Ok(())
+    });
+    if let Some(e) = failure {
+        return Err(e);
+    }
+    match status {
+        Ok(()) => write(out, Response::End { rows }),
+        Err(message) => write(out, Response::Error { message: &message }),
     }
 }
 

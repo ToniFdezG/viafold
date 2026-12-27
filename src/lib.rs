@@ -3,7 +3,9 @@
 //! The service clock is local to the feed. Coordinates are WGS84 [longitude, latitude].
 mod inspect;
 pub use inspect::{Call, Inventory, Period, Timetable, TimetableRequest};
+mod accessibility;
 mod journey;
+pub use accessibility::{AccessibilityRequest, Decay, Score};
 mod matrix;
 mod modes;
 pub use modes::{Projection, SnapRequest, TravelMode};

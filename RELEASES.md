@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+Use `accessibility` to count or discount opportunities at multiple
+time thresholds in a single search.
+
 Matrix rows include a percentile. Use optional sampling windows to
 report several percentiles without separate searches.
 

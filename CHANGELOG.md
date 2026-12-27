@@ -2,6 +2,14 @@
 
 ## 2026-12-27
 
+### Accumulate weighted opportunities in the router
+
+Expose all five decay functions through the same query validation and
+stream completion rules as matrices. A synthetic two-ride journey ends a
+second after a cutoff. Tests cover strict thresholds, missing destinations,
+several attributes, percentile order, sink cancellation and invalid decay
+parameters. Workspace checks and demo passed.
+
 ### Report departure-window percentiles
 
 Added bounded, seeded sampling, with one result row per percentile.
