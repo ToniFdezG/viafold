@@ -1,24 +1,95 @@
 # Working on Viafold
 
-Read [README.md](README.md), [the architecture](ARCHITECTURE.md) and
-[the contribution guide](CONTRIBUTING.md) first. Write documentation,
-identifiers, comments and commits in English. Reply to the user in their
-language.
+## Required reading
 
-- Keep one resident network per city. Keep adapters outside search code.
-  Do not disable schedule validation to improve measured performance.
-- Retain only upstream code needed by a documented capability. Preserve
-  licenses and attribution. Update [the import record](THIRD_PARTY.md)
-  with revisions, original paths and the scope of each adaptation.
-- Every change to travel semantics needs a failing case first and a
-  documented explanation of the corrected behavior. Include seconds,
-  unreachable pairs, walk limits and transfer boundaries in checks.
-- Use `./scripts/check`. Run the demo for CLI changes. Follow
-  [the measurement guide](docs/measurements.md) for performance changes.
-  Use Python 3.13 through uv for local Python helpers.
-- Maintain [the daily log](CHANGELOG.md) in newest-first order and
-  [release notes](RELEASES.md) for changes that affect users. Store
-  additional local results outside Git under `research-evidence/`.
-- Commit independently verified work locally after staged diff review.
-  Preserve unrelated work. Push, distribute or change visibility only
-  when requested. Follow [the security policy](SECURITY.md).
+Read [README.md](README.md) first, then [the architecture](ARCHITECTURE.md)
+and [the development guide](CONTRIBUTING.md). Check the current
+[release notes](RELEASES.md) for graph migrations and protocol changes.
+Update a guide in the same commit when its guarantees change.
+
+Viafold is a general-purpose routing library. A client can supply its own
+travel policy. Keep city names, provider IDs, destinations, local calendars,
+tuning constants and product workflows out of search code. A benchmark
+from one network cannot justify a global default. Keep each network
+usable by analysis and detailed journey queries without a second engine.
+
+## Before changing an area
+
+| Area | Read | Verify |
+| --- | --- | --- |
+| OSM, GTFS and saved graphs | [Kernel](crates/kernel/src), [source record](THIRD_PARTY.md) | Direction, disconnected streets, feed namespaces, service exceptions, byte limits, corrupt files and round trips. Version incompatible formats and document the rebuild. |
+| Street and transit search | [Architecture](ARCHITECTURE.md), [fixture oracle](tests/support/vigo.rs) | Both directions, direct and transfer walks, inclusive boundaries and reconstructed durations. Test the previous, exact and next second. |
+| Time matrices and accessibility | [Protocol](docs/protocol.md), [differential tests](tests/reference.rs) | Every cell including nulls, units, percentile order, seeded headways, repeated samples, thread and chunk invariance and cancellation. |
+| Isochrones | [Reach](src/reach.rs), [grid](crates/kernel/src/isochrone/grid.rs) | Compare surface cells before polygons. Check coordinate order, closure, winding, holes, empty output, boundaries and allocation limits. |
+| Rust API and stream | [API](src/lib.rs), [protocol](docs/protocol.md), [stream test](tests/stream.rs) | Public types, invalid and unknown input, terminal records, strict estimate rules, partial output, sink failure and redaction. Include a working example. |
+| Storage and performance | [Measurement procedure](docs/measurements.md) | Separate compilation, loading, first request and warm queries. Report CPU, wall time, peak RSS and disk together with answer comparisons. |
+| Distribution | [Security](SECURITY.md), [provenance](THIRD_PARTY.md), [CI](.github/workflows/ci.yml) | Input provenance, notices, changed dependencies, clean checkout, reproducible fixtures and least-privilege CI. |
+
+## Change policy
+
+- Reproduce a defect with a small deterministic regression test first.
+  Fix its cause. Explain the limitation if the evidence is inconclusive.
+  Keep a failing case even when a larger comparison agrees on aggregate.
+- Document public types, units, ordering, tie rules and error conditions.
+  Preserve the distinction between an unreachable result, unsupported
+  input and search failure. Never convert an estimate to a published time.
+- Keep CLI, HTTP and language bindings outside the search kernel. Keep
+  scenario changes isolated from the base graph. Reuse typed library
+  entry points instead of duplicating algorithms in adapters.
+- Try changes on synthetic and independently sourced networks. Check
+  street-only, multiple feeds and frequency service where relevant.
+  Distinguish published, projected, inferred and synthetic results.
+  Compare matched requests and report mismatches in coverage separately.
+- Bound caches, allocations and parallel work. Document eviction and
+  invalidation keys. Verify results after eviction, reload and concurrent
+  use. A resource limit may fail explicitly. It must not silently truncate
+  feasible journeys or turn a missing result into zero.
+- Retain only upstream code used by a documented capability. Preserve
+  notices, mark adapted files and update [THIRD_PARTY.md](THIRD_PARTY.md)
+  with the revision, source paths, local changes and verification.
+  Do not import entire upstream trees.
+- Follow [SECURITY.md](SECURITY.md). Use disposable directories for tests.
+  Keep real feeds, generated networks, keys, private workload traces and
+  precise passenger locations outside Git and logs.
+
+## Environment and checks
+
+Use the pinned Rust toolchain, locked dependencies and a POSIX shell.
+For local Python helpers use Python 3.13 through uv. Never install packages
+directly with pip. From the repository root, run
+
+```sh
+. ./scripts/env.sh
+./scripts/check
+./scripts/demo
+```
+
+The check includes formatting, Clippy, workspace tests, documentation and
+source policy. For fixture changes reproduce the files from their generators.
+For performance changes run release builds on identical inputs. Record
+host, tool versions, graph revision, workload, seeds, repetition count and
+the meaning of each metric. Keep previous measurements clearly dated.
+For documentation, execute examples, check links and verify diagrams
+against the code and text. Prefer accessible technical diagrams with a text
+equivalent. Preserve the approved logo.
+
+## Language, commits and delivery
+
+- Reply in the user's language. Write code, identifiers, developer messages,
+  comments, documentation, release notes and commits in English.
+- Use `type/short-description` branches in English kebab case. Commit each
+  independently verified change locally with its tests and documentation.
+  Use Conventional Commits and an imperative subject. Inspect
+  `git diff --cached --check` and `git diff --cached` before committing.
+  Preserve history and unrelated work.
+- Add an English entry to today's local `## YYYY-MM-DD` heading in
+  [CHANGELOG.md](CHANGELOG.md), newest first. Include checks and limitations.
+  Add user-visible changes under Unreleased in [RELEASES.md](RELEASES.md).
+  Store local evidence under `research-evidence/YYYY-MM-DD-description/`
+  outside Git. Keep reproducible synthetic inputs and tests in Git.
+- Push only on request. Check the target repository and branch first.
+  Verify the remote revision and CI after pushing. A private push does
+  not authorize a public release, visibility change or package upload.
+- Before handoff, report verified behavior, regressions, assumptions,
+  measurements, untested cases and any pending checks. Keep policy
+  experiments opt-in until their scope and tradeoffs are documented.

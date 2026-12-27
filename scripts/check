@@ -1,9 +1,14 @@
 #!/bin/sh
-# Run from any working directory. Run checks for both local packages.
+# Run from any working directory. Verify the Rust workspace and its manuals.
 set -eu
 cd "$(dirname "$0")/.."
 . ./scripts/env.sh
 ./scripts/provenance
+if [ -n "${GITHUB_ACTIONS:-}" ]; then
+    python3 scripts/check_docs.py
+else
+    uv run --python 3.13 python -B scripts/check_docs.py
+fi
 cargo fmt --all --check
 cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --locked --workspace
