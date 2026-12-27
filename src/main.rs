@@ -1,0 +1,140 @@
+//! One newline-delimited request at a time. Never log locations or input payloads.
+use serde::{Deserialize, Serialize};
+use std::io::{self, BufRead, Read, Write};
+use std::path::Path;
+use std::process::ExitCode;
+use viafold::{Candidate, Engine, MatrixRequest, MatrixRow, RouteRequest};
+
+const USAGE: &str = "Usage: viafold build INPUT_DIRECTORY NETWORK.viafold\n       viafold stream NETWORK.viafold < requests.ndjson";
+const MAX_LINE: u64 = 1 << 20;
+
+#[derive(Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case")]
+enum Request {
+    Route(RouteRequest),
+    Matrix(MatrixRequest),
+}
+
+#[derive(Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+enum Response<'a> {
+    Row(MatrixRow<'a>),
+    End { rows: usize },
+    Route { candidate: Option<&'a Candidate> },
+    Error { message: &'a str },
+}
+
+fn write(out: &mut impl Write, response: Response<'_>) -> io::Result<()> {
+    serde_json::to_writer(&mut *out, &response)?;
+    out.write_all(b"\n")
+}
+
+fn request(engine: &Engine, input: &[u8], out: &mut impl Write) -> io::Result<()> {
+    // Parse errors may include attacker-controlled text, including coordinates.
+    match serde_json::from_slice::<Request>(input) {
+        Err(_) => write(
+            out,
+            Response::Error {
+                message: "invalid request or unknown field",
+            },
+        ),
+        Ok(Request::Route(q)) => match engine.route(&q) {
+            Ok(candidate) => write(
+                out,
+                Response::Route {
+                    candidate: candidate.as_ref(),
+                },
+            ),
+            Err(message) => write(out, Response::Error { message: &message }),
+        },
+        Ok(Request::Matrix(q)) => {
+            let mut rows = 0;
+            let mut failure = None;
+            let status = engine.matrix(&q, |row| {
+                if let Err(e) = write(out, Response::Row(row)) {
+                    failure = Some(e);
+                    return Err("output unavailable".into());
+                }
+                rows += 1;
+                Ok(())
+            });
+            if let Some(e) = failure {
+                return Err(e);
+            }
+            match status {
+                Ok(()) => write(out, Response::End { rows }),
+                Err(message) => write(out, Response::Error { message: &message }),
+            }
+        }
+    }
+}
+
+fn stream(engine: &Engine, mut input: impl BufRead, mut out: impl Write) -> io::Result<()> {
+    let mut line = Vec::new();
+    loop {
+        line.clear();
+        let size = input
+            .by_ref()
+            .take(MAX_LINE + 1)
+            .read_until(b'\n', &mut line)?;
+        if size == 0 {
+            return Ok(());
+        }
+        if size as u64 > MAX_LINE {
+            if !line.ends_with(b"\n") {
+                input.skip_until(b'\n')?;
+            }
+            write(
+                &mut out,
+                Response::Error {
+                    message: "request exceeds 1 MiB",
+                },
+            )?;
+        } else {
+            request(engine, &line, &mut out)?;
+        }
+        out.flush()?;
+    }
+}
+
+fn run() -> Result<(), String> {
+    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    match args.as_slice() {
+        [cmd] if cmd == "--help" || cmd == "-h" => {
+            println!("{USAGE}");
+            Ok(())
+        }
+        [cmd, dir, file] if cmd == "build" => {
+            if Path::new(file).extension().is_none_or(|x| x != "viafold")
+                || Path::new(file).try_exists().map_err(|e| e.to_string())?
+            {
+                return Err("choose a new output file ending in .viafold".into());
+            }
+            let engine = Engine::build(dir)?;
+            for w in engine.warnings() {
+                eprintln!("network warning: {w}");
+            }
+            engine.save(file)
+        }
+        [cmd, file] if cmd == "stream" => {
+            let engine = Engine::load(file)?;
+            stream(
+                &engine,
+                io::stdin().lock(),
+                io::BufWriter::new(io::stdout().lock()),
+            )
+            .map_err(|e| e.to_string())
+        }
+        _ => Err(USAGE.to_owned()),
+    }
+}
+
+fn main() -> ExitCode {
+    match run() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(message) => {
+            eprintln!("{message}");
+            ExitCode::FAILURE
+        }
+    }
+}

@@ -1,0 +1,206 @@
+//! One resident OSM and GTFS network for independent matrices and detailed journeys.
+//!
+//! The service clock is local to the feed. Coordinates are WGS84 [longitude, latitude].
+mod journey;
+mod matrix;
+mod search;
+mod shapes;
+
+use peabiru_core::{BuildOptions, Network};
+use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
+use std::path::Path;
+pub use vigo_model::{Coordinate, Journey};
+
+/// Limits shared by the matrix and path queries. The seed affects sampled matrices only.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Limits {
+    /// Maximum walking minutes per leg.
+    pub walk_minutes: u32,
+    /// Maximum journey duration in minutes.
+    pub trip_minutes: u32,
+    /// Maximum boardings, including the first ride.
+    pub rides: u32,
+    /// Walking speed in km/h.
+    pub walk_kmh: f64,
+    /// Seed for frequency service, in 0..=i32::MAX.
+    pub seed: u64,
+    /// Maximum per-call parallelism. Zero would select all cores and is rejected.
+    pub threads: usize,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            walk_minutes: 20,
+            trip_minutes: 120,
+            rides: 3,
+            walk_kmh: 3.6,
+            seed: 1729,
+            threads: 1,
+        }
+    }
+}
+
+impl Limits {
+    fn validate(&self) -> Result<(), String> {
+        if !(1..=240).contains(&self.trip_minutes)
+            || !(1..=self.trip_minutes).contains(&self.walk_minutes)
+        {
+            return Err("require 1 <= walk_minutes <= trip_minutes <= 240".into());
+        }
+        if !(1..=8).contains(&self.rides) || !(0.1..=12.0).contains(&self.walk_kmh) {
+            return Err("expected 1..8 rides and walk_kmh in 0.1..12".into());
+        }
+        if !(1..=8).contains(&self.threads) || self.seed > i32::MAX as u64 {
+            return Err("expected 1..8 threads and a nonnegative 31-bit seed".into());
+        }
+        Ok(())
+    }
+}
+
+/// A point-to-point query on a single GTFS service day.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RouteRequest {
+    /// Calendar date YYYYMMDD.
+    pub date: u32,
+    /// Query clock in seconds since local midnight.
+    pub at_s: u32,
+    /// Search for the latest departure meeting the deadline.
+    #[serde(default)]
+    pub arrive_by: bool,
+    /// WGS84 departure point.
+    pub origin: Coordinate,
+    /// WGS84 arrival point.
+    pub destination: Coordinate,
+    /// Explicit opt-in for frequency waits and incomplete trip identities.
+    #[serde(default)]
+    pub allow_estimates: bool,
+    /// Resource and travel constraints.
+    #[serde(default)]
+    pub limits: Limits,
+}
+
+/// A candidate needing application-level feasibility checks.
+#[derive(Debug, Serialize)]
+pub struct Candidate {
+    /// The chosen journey uses expected waits or incomplete trip identities.
+    pub estimated: bool,
+    /// Zero-based walk legs whose returned shapes fail the endpoint checks.
+    pub omitted_walk_shapes: Vec<usize>,
+    /// Original Peabiru mode for each leg, in order, including walking.
+    pub modes: Vec<String>,
+    /// VIGO's typed, second-resolution journey with scoped IDs and geometry provenance.
+    pub journey: Journey,
+}
+
+/// A single graph shared by all requests. No runtime VIGO City is constructed.
+pub struct Engine {
+    network: Network,
+}
+
+/// Convert from GeoJSON order once, at the edge of the routing core.
+fn location(point: &Coordinate) -> Result<(f64, f64), String> {
+    let (lat, lon) = (point.latitude(), point.longitude());
+    if !(-90.0..=90.0).contains(&lat) || !(-180.0..=180.0).contains(&lon) {
+        return Err("expected finite [longitude, latitude] in WGS84 bounds".into());
+    }
+    Ok((lat, lon))
+}
+
+impl Engine {
+    /// Build a network from one PBF and one or more GTFS ZIPs. Uses one PBF reader.
+    pub fn build(dir: impl AsRef<Path>) -> Result<Self, String> {
+        let mut opts = BuildOptions::default();
+        opts.n_threads = 1;
+        let net = peabiru_core::build_from_dir(dir, &opts).map_err(|e| e.to_string())?;
+        Self::new(net)
+    }
+
+    /// Take ownership of an existing network without serializing or cloning it.
+    pub fn new(network: Network) -> Result<Self, String> {
+        let layer = network.transit().ok_or("a transit feed is required")?;
+        if layer.n_linked_stops() == 0 || layer.n_patterns() == 0 {
+            return Err("no transit patterns or no stops linked to streets".into());
+        }
+        let mut feeds = HashSet::new();
+        if layer
+            .feed_ids()
+            .iter()
+            .any(|id| id.trim().is_empty() || id.contains(':') || !feeds.insert(id))
+        {
+            return Err("feed IDs must be unique, nonempty and free of colons".into());
+        }
+        Ok(Self { network })
+    }
+
+    /// Load a trusted Peabiru file with its upstream identity and checksum checks.
+    pub fn load(path: impl AsRef<Path>) -> Result<Self, String> {
+        Self::new(Network::load(path).map_err(|e| e.to_string())?)
+    }
+
+    /// Save this network atomically, replacing any previous file at this path.
+    pub fn save(&self, path: impl AsRef<Path>) -> Result<(), String> {
+        self.network.save(path).map_err(|e| e.to_string())
+    }
+
+    /// Nonfatal diagnostics reported by the network builder.
+    pub fn warnings(&self) -> Vec<String> {
+        self.network.build_warnings()
+    }
+
+    fn check_service(&self, date: u32) -> Result<(), String> {
+        let layer = self.network.transit().ok_or("missing transit layer")?;
+        if layer
+            .n_services_active_on(date)
+            .map_err(|e| e.to_string())?
+            == 0
+        {
+            return Err("no active transit service on requested date".into());
+        }
+        Ok(())
+    }
+
+    /// Return a candidate or None if no feasible path was found.
+    /// Invalid inputs, unsupported clocks and estimates without opt-in are errors.
+    pub fn route(&self, q: &RouteRequest) -> Result<Option<Candidate>, String> {
+        q.limits.validate()?;
+        if q.at_s >= 86400 {
+            return Err("at_s must be within the service day".into());
+        }
+        self.check_service(q.date)?;
+        let Some(it) = search::search(
+            &self.network,
+            location(&q.origin)?,
+            location(&q.destination)?,
+            q.date,
+            q.at_s,
+            q.arrive_by,
+            &q.limits,
+        )?
+        else {
+            return Ok(None);
+        };
+        let estimated = it
+            .legs
+            .iter()
+            .any(|leg| leg.expected_wait || (leg.pattern.is_some() && leg.trip_id.is_empty()));
+        if estimated && !q.allow_estimates {
+            return Err("candidate uses an estimated schedule or missing trip ID".into());
+        }
+        let modes = it.legs.iter().map(|l| l.mode.clone()).collect();
+        let mut journey = journey::convert(it, q.date)?;
+        let omitted_walk_shapes =
+            shapes::check_endpoints(&self.network, &mut journey, q.origin, q.destination)?;
+        Ok(Some(Candidate {
+            estimated,
+            omitted_walk_shapes,
+            modes,
+            journey,
+        }))
+    }
+}
+
+pub use matrix::{MatrixMode, MatrixRequest, MatrixRow};

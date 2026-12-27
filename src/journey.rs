@@ -1,0 +1,214 @@
+//! Translate a Peabiru path into VIGO's typed output without another routing pass.
+
+use peabiru_core::{Itinerary, TransitMode, validate_date};
+use vigo_model::{
+    Coordinate, Endpoint, Identifier, Journey, Leg, LineString, Maybe, ScheduleQuality, StreetLeg,
+    StreetQuality, StreetVerification, TransitLeg, TransitQuality, TransitRoute,
+};
+
+/// Keep GTFS service hours above 23 on the original service date.
+fn clock(seconds: i64) -> String {
+    format!(
+        "{:02}:{:02}:{:02}",
+        seconds / 3600,
+        seconds / 60 % 60,
+        seconds % 60
+    )
+}
+
+/// Peabiru prefixes each stop with its feed. Only the first colon is structural.
+fn stop(value: &str) -> Result<Identifier, String> {
+    let (feed, id) = value
+        .split_once(':')
+        .filter(|(feed, id)| !feed.trim().is_empty() && !id.trim().is_empty())
+        .ok_or("missing feed or stop identifier")?;
+    Ok(Identifier {
+        feed: Some(feed.into()),
+        id: id.into(),
+    })
+}
+
+fn line(points: Vec<[f64; 2]>) -> Result<Option<LineString>, String> {
+    if points
+        .iter()
+        .any(|[x, y]| !(-180.0..=180.0).contains(x) || !(-90.0..=90.0).contains(y))
+    {
+        return Err("invalid journey coordinate".into());
+    }
+    // A missing shape cannot establish even a straight connection.
+    Ok((points.len() >= 2).then(|| LineString {
+        coordinates: points
+            .into_iter()
+            .map(|[x, y]| Coordinate::new(x, y))
+            .collect(),
+    }))
+}
+
+/// Interpret the integer second fields. A wait precedes its ride and is never
+/// billed a second time as transit. The date anchors the entire service clock.
+pub(crate) fn convert(it: Itinerary, date: u32) -> Result<Journey, String> {
+    validate_date(date).map_err(|e| e.to_string())?;
+    if it.legs.is_empty() || it.departure_s < 0 || it.total_duration_s < 0 {
+        return Err("missing legs or invalid journey times".into());
+    }
+    let service_date = format!(
+        "{:04}-{:02}-{:02}",
+        date / 10000,
+        date / 100 % 100,
+        date % 100
+    );
+    let start = i64::from(it.departure_s);
+    let duration_seconds = i64::from(it.total_duration_s);
+    let end = start + duration_seconds;
+    let mut cursor = start;
+    let mut legs = Vec::with_capacity(it.legs.len());
+    let mut boardings = 0u32;
+    let (mut walking, mut riding, mut waiting) = (0, 0, 0);
+    for leg in it.legs {
+        if leg.duration_s < 0 || leg.wait_s < 0 || leg.distance < 0 {
+            return Err("negative leg duration, wait or distance".into());
+        }
+        let wait = i64::from(leg.wait_s);
+        let duration = i64::from(leg.duration_s);
+        let departure = cursor + wait;
+        cursor = departure + duration;
+        if cursor > end {
+            return Err("leg exceeds journey end".into());
+        }
+        waiting += wait;
+        let departure_time = Some(clock(departure));
+        let arrival_time = Some(clock(cursor));
+        let distance_meters = Some(i64::from(leg.distance));
+        let geometry = line(leg.geometry)?;
+        let mut from = Endpoint::default();
+        let mut to = Endpoint::default();
+        if let Some(shape) = &geometry {
+            from.coordinate = shape.coordinates.first().copied();
+            to.coordinate = shape.coordinates.last().copied();
+        }
+        if leg.pattern.is_none() {
+            if leg.mode != "WALK" || leg.expected_wait || wait != 0 {
+                return Err("expected a walking leg without a wait".into());
+            }
+            walking += duration;
+            legs.push(Leg::Walk(StreetLeg {
+                from,
+                to,
+                departure_time,
+                arrival_time,
+                duration_seconds: Some(duration),
+                distance_meters,
+                geometry,
+                // Shape points can include a straight transfer fallback.
+                quality: StreetQuality {
+                    street_geometry: StreetVerification::Unverified,
+                    geometry_source: "unknown".into(),
+                    station_path: None,
+                    station_time: None,
+                },
+                components: None,
+                endpoint_connector: None,
+            }));
+            continue;
+        }
+        if TransitMode::from_name(&leg.mode).is_none() || leg.route.trim().is_empty() {
+            return Err("missing transit mode or route identifier".into());
+        }
+        let board = stop(&leg.board_stop_id)?;
+        let alight = stop(&leg.alight_stop_id)?;
+        if board.feed != alight.feed {
+            return Err("one ride cannot span two feeds".into());
+        }
+        let feed = board.feed.clone();
+        from.stop = Some(board);
+        to.stop = Some(alight);
+        riding += duration;
+        boardings += 1;
+        let trip = (!leg.trip_id.is_empty()).then(|| Identifier {
+            feed: feed.clone(),
+            id: leg.trip_id,
+        });
+        let schedule = if leg.expected_wait || trip.is_none() {
+            ScheduleQuality::SourceTimeLimitations
+        } else {
+            ScheduleQuality::Timetable
+        };
+        legs.push(Leg::Transit(Box::new(TransitLeg {
+            from,
+            to,
+            departure_time,
+            arrival_time,
+            duration_seconds: Some(duration),
+            distance_meters,
+            geometry,
+            trip,
+            route: TransitRoute {
+                id: Some(Identifier {
+                    feed,
+                    id: leg.route,
+                }),
+                // Several GTFS route types can yield the same Peabiru mode.
+                route_type: None,
+                name: None,
+                short_name: None,
+                long_name: None,
+                color: None,
+            },
+            service_date: Some(service_date.clone()),
+            direction_id: leg.direction_id.map(|x| x.to_string()),
+            quality: TransitQuality {
+                geometry: "unknown".into(),
+                schedule,
+                flex: None,
+            },
+            service: None,
+            headsign: None,
+            trip_short_name: None,
+            continuation: None,
+            intermediate_stops: None,
+            fare: None,
+            alerts: None,
+            endpoint_connector: None,
+        })));
+    }
+    if cursor != end {
+        return Err("legs and waits do not cover the journey duration".into());
+    }
+    Ok(Journey {
+        expanded_walking_limit_km: None,
+        clock_date: Maybe::Value(service_date),
+        departure_time: clock(start),
+        arrival_time: clock(end),
+        duration_seconds,
+        walking_seconds: Some(walking),
+        waiting_seconds: Some(waiting),
+        riding_seconds: Some(riding),
+        driving_seconds: None,
+        cycling_seconds: None,
+        boardings,
+        transfers: Some(boardings.saturating_sub(1)),
+        legs,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keeps_overnight_seconds_and_scoped_ids() {
+        assert_eq!(clock(86_401), "24:00:01");
+        let s = stop("local:stop:platform").unwrap();
+        assert_eq!(s.feed.as_deref(), Some("local"));
+        assert_eq!(s.id, "stop:platform");
+        assert!(stop("local:").is_err());
+    }
+
+    #[test]
+    fn does_not_invent_or_reorder_geometry() {
+        assert_eq!(line(vec![[1., 2.]]).unwrap(), None);
+        assert!(line(vec![[1., 2.], [3., f64::NAN]]).is_err());
+        let shape = line(vec![[120., 5.], [121., 6.]]).unwrap().unwrap();
+        assert_eq!(shape.coordinates[0], Coordinate::new(120., 5.));
+    }
+}

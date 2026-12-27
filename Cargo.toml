@@ -1,0 +1,22 @@
+[package]
+name = "viafold"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+description = "Transit matrices and detailed journeys on a shared network"
+repository = "https://github.com/ToniFdezG/viafold"
+
+[dependencies]
+peabiru-core = { path = "vendor/peabiru/crates/peabiru-core" }
+vigo-model = { path = "vendor/vigo/crates/vigo-model" }
+vigo-route = { path = "vendor/vigo/crates/vigo-route" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+
+[profile.release]
+lto = "thin"
+strip = "debuginfo"
+
+[lints.rust]
+unsafe_code = "forbid"
