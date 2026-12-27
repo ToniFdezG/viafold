@@ -11,17 +11,33 @@ const MAX_LINE: u64 = 1 << 20;
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 enum Request {
+    Info(Empty),
+    Timetable(viafold::TimetableRequest),
     Route(RouteRequest),
     Matrix(MatrixRequest),
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Empty {}
+
 #[derive(Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 enum Response<'a> {
+    Info(viafold::Inventory<'a>),
+    Timetable {
+        schedule: Option<viafold::Timetable<'a>>,
+    },
     Row(MatrixRow<'a>),
-    End { rows: usize },
-    Route { candidate: Option<&'a Candidate> },
-    Error { message: &'a str },
+    End {
+        rows: usize,
+    },
+    Route {
+        candidate: Option<&'a Candidate>,
+    },
+    Error {
+        message: &'a str,
+    },
 }
 
 fn write(out: &mut impl Write, response: Response<'_>) -> io::Result<()> {
@@ -38,6 +54,11 @@ fn request(engine: &Engine, input: &[u8], out: &mut impl Write) -> io::Result<()
                 message: "invalid request or unknown field",
             },
         ),
+        Ok(Request::Info(_)) => write(out, Response::Info(engine.info())),
+        Ok(Request::Timetable(q)) => match engine.timetable(&q) {
+            Ok(schedule) => write(out, Response::Timetable { schedule }),
+            Err(message) => write(out, Response::Error { message: &message }),
+        },
         Ok(Request::Route(q)) => match engine.route(&q) {
             Ok(candidate) => write(
                 out,

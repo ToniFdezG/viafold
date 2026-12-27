@@ -1,6 +1,8 @@
 //! One resident OSM and GTFS network for independent matrices and detailed journeys.
 //!
 //! The service clock is local to the feed. Coordinates are WGS84 [longitude, latitude].
+mod inspect;
+pub use inspect::{Call, Inventory, Period, Timetable, TimetableRequest};
 mod journey;
 mod matrix;
 mod policy;

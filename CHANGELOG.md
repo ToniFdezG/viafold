@@ -2,6 +2,13 @@
 
 ## 2026-12-27
 
+### Graph and vehicle inspection
+
+Inspect a running trip on a service date, including its endpoint flags
+and clock model. Distinguish frequency offsets from scheduled seconds
+and reject unknown feed scopes. Tests cover a valid weekday, a service
+gap, public names, the two interpolation rules and frequency windows.
+
 ### Detailed pedestrian intersections
 
 Added opt-in street turn and signal delays. Replay transfer walks on

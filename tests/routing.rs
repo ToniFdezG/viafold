@@ -465,3 +465,48 @@ fn a_signal_or_a_corner_can_change_the_vehicle_that_is_feasible() {
         "08:35:01"
     );
 }
+
+#[test]
+fn dated_vehicle_inspection_distinguishes_template_offsets_from_clocks() {
+    let net = evidence();
+    let mut q = viafold::TimetableRequest {
+        date: DAY,
+        feed: "evidence".into(),
+        trip: "T1".into(),
+        interpolation: viafold::Interpolation::Distance,
+    };
+    assert_eq!(net.info().linked_stops, 4);
+    let scheduled = net.timetable(&q).unwrap().unwrap();
+    assert_eq!(scheduled.clock, "service_day");
+    assert_eq!(scheduled.calls[1].stop, "M");
+    assert!(scheduled.calls[1].arrival_s < 8 * 3600 + 5 * 60);
+    assert!(scheduled.calls[1].alight.missing);
+    assert!(!scheduled.calls[2].alight.missing);
+    q.interpolation = viafold::Interpolation::EqualStops;
+    let even = net.timetable(&q).unwrap().unwrap();
+    assert_eq!(even.calls[1].departure_s, 8 * 3600 + 5 * 60);
+    assert_eq!(even.calls[2].arrival_s, scheduled.calls[2].arrival_s);
+    q.date = 20260718;
+    assert!(net.timetable(&q).unwrap().is_none());
+    q.date = DAY;
+    q.feed = "headways".into();
+    assert!(net.timetable(&q).is_err());
+    let h = Engine::new(
+        build_from_bytes(
+            include_bytes!("fixtures/grid.osm.pbf"),
+            &[("headways.zip", include_bytes!("fixtures/headways.zip"))],
+            &BuildOptions::default(),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let template = h.timetable(&q).unwrap().unwrap();
+    assert_eq!(template.clock, "template_offset");
+    assert_eq!(template.calls[0].arrival_s, 0);
+    assert!(
+        template
+            .periods
+            .iter()
+            .any(|p| p.headway_s == 300 && !p.exact)
+    );
+}
