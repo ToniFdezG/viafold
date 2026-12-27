@@ -600,6 +600,14 @@ struct Bound {
     fare: i64,
 }
 
+/// A departure probe. For a deadline, waiting in a queue or on a
+/// platform cannot make a late label feasible. Keep the end inclusive.
+#[derive(Clone, Copy)]
+pub(crate) struct Probe {
+    pub departure: i32,
+    pub deadline: Option<i32>,
+}
+
 impl Search {
     /// The Pareto set of trips leaving at `departure` (clock seconds):
     /// `access` and `egress` legs, and the direct trip `(seconds, seconds
@@ -609,7 +617,7 @@ impl Search {
     pub(crate) fn run(
         &mut self,
         net: &Network,
-        departure: i32,
+        probe: Probe,
         access: &[StopLeg],
         egress: &[StopLeg],
         direct: Option<(i32, i32)>,
@@ -644,10 +652,22 @@ impl Search {
                 *slot = k as u32;
             }
         }
+        let Probe {
+            departure,
+            deadline,
+        } = probe;
+        let limit = deadline.map_or(net.cfg.max_t, |d| {
+            d.saturating_sub(departure).min(net.cfg.max_t)
+        });
+        // Intermediate clocks use a strict cutoff. One extra second
+        // admits a zero-egress arrival exactly at the deadline. The
+        // original strict trip horizon can only get tighter.
+        let horizon = departure.saturating_add(net.cfg.max_t);
         let ctx = Ctx {
             net,
             departure,
-            horizon: departure.saturating_add(net.cfg.max_t),
+            limit,
+            horizon: deadline.map_or(horizon, |d| horizon.min(d.saturating_add(1))),
             bounds,
         };
         if let Some((secs, walk)) = direct {
@@ -945,7 +965,9 @@ impl Search {
                 } else {
                     continue;
                 };
-                if earliest >= ctx.horizon - 1 {
+                // With an expected one-second headway the half-wait is
+                // zero. The threshold itself can still give a valid arrival.
+                if earliest >= ctx.horizon {
                     continue;
                 }
                 let ready = |t| {
@@ -1125,8 +1147,10 @@ impl Search {
 struct Ctx<'n, 'a> {
     net: &'n Network<'a>,
     departure: i32,
-    /// `departure + max_t`.
+    /// Exclusive bound at intermediate stops.
     horizon: i32,
+    /// Inclusive limit on door-to-door duration in this probe.
+    limit: i32,
     bounds: &'n Bounds,
 }
 
@@ -1276,7 +1300,7 @@ impl Ctx<'_, '_> {
     }
 
     fn add_arrival(&self, dest: &mut Dest, a: Arrival) {
-        if a.total > self.net.cfg.max_t {
+        if a.total > self.limit {
             return;
         }
         if self.net.track_fare() && a.fare > self.net.cfg.max_fare {
@@ -1312,7 +1336,7 @@ impl Ctx<'_, '_> {
         }
         let total = i64::from(l.time) + i64::from(b[0]) - i64::from(self.departure);
         let rides = i64::from(l.rides) + i64::from(b[1]);
-        if total > i64::from(self.net.cfg.max_t) || rides > self.net.cfg.max_rides as i64 {
+        if total > i64::from(self.limit) || rides > self.net.cfg.max_rides as i64 {
             return None;
         }
         let fare = match &self.net.fare {

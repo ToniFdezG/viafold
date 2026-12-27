@@ -335,11 +335,14 @@ mod tests {
                         let b = Bounds::new(&sn, &[leg(d)]);
                         for o in 0..n {
                             for departure in [28499, 28500, 28738, 28739, 28858, 28859] {
-                                let mut solve = |bounds: &Bounds| {
+                                let mut solve = |bounds: &Bounds, deadline| {
                                     let mut v = search
                                         .run(
                                             &sn,
-                                            departure,
+                                            crate::options::search::Probe {
+                                                departure,
+                                                deadline,
+                                            },
                                             &[leg(o)],
                                             &[leg(d)],
                                             None,
@@ -352,16 +355,109 @@ mod tests {
                                     v.sort_unstable();
                                     v
                                 };
+                                let reference = solve(&unpruned, None);
                                 assert_eq!(
-                                    solve(&b),
-                                    solve(&unpruned),
+                                    solve(&b, None),
+                                    reference,
                                     "{o} -> {d} at {departure}, {rides} rides, {seconds} s"
                                 );
+                                // Compare shrinking probes against post-filtering the
+                                // complete, unpruned frontier. Include the last second.
+                                for slack in [0, 899, 900, 1800, 1862, 1863, 2100, 2101] {
+                                    let expected = reference
+                                        .iter()
+                                        .copied()
+                                        .filter(|v| v.0 <= slack)
+                                        .collect::<Vec<_>>();
+                                    assert_eq!(solve(&b,Some(departure+slack)),expected,
+                                        "{o} -> {d} at {departure}, {rides} rides, {seconds} s, deadline +{slack}");
+                                }
                             }
                         }
                     }
                 }
             }
         }
+    }
+
+    #[test]
+    fn one_second_headway_can_arrive_on_the_inclusive_last_second() {
+        let network = build_from_bytes(
+            include_bytes!("../../../../tests/fixtures/grid.osm.pbf"),
+            &[(
+                "short.zip",
+                include_bytes!("../../../../tests/fixtures/headways.zip"),
+            )],
+            &BuildOptions::default(),
+        )
+        .unwrap();
+        let (base, data) = network.transit_parts().unwrap();
+        let mut layer = base.clone();
+        let pat = layer
+            .patterns
+            .iter_mut()
+            .find(|p| p.has_frequencies && p.trips.len() > 1)
+            .unwrap();
+        // Two adjacent platforms at the same clock, served by multiple
+        // frequency templates. The expected half-headway rounds down.
+        for trip in pat.trips.iter_mut() {
+            trip.arrivals.fill(0);
+            trip.departures.fill(0);
+            trip.frequencies = vec![crate::transit::layer::FrequencyEntry {
+                start: 0,
+                end: 3600,
+                headway: 1,
+                exact: false,
+            }];
+        }
+        let leg = |stop| StopLeg {
+            stop,
+            secs: 0,
+            walk: 0,
+        };
+        let access = [leg(pat.stops[0])];
+        let egress = [leg(pat.stops[1])];
+        let sn = Network::new(
+            &layer,
+            &data.transfers,
+            &vec![true; layer.n_patterns()],
+            &vec![true; layer.n_services()],
+            None,
+            Config {
+                timing: TimingPolicy::default(),
+                max_rides: 1,
+                max_t: 3600,
+                walk_mms: 1000,
+                max_transfer_mm: 0,
+                criteria: Criteria {
+                    time: true,
+                    ..Default::default()
+                },
+                max_fare: i32::MAX,
+            },
+            &Cache::default(),
+        )
+        .unwrap();
+        let bounds = Bounds::new(&sn, &egress);
+        let mut search = Search::default();
+        let mut solve = |deadline| {
+            search.run(
+                &sn,
+                crate::options::search::Probe {
+                    departure: 0,
+                    deadline,
+                },
+                &access,
+                &egress,
+                None,
+                &bounds,
+                &CancelToken::default(),
+            )
+        };
+        let ordinary = solve(None);
+        assert_eq!(ordinary.len(), 1);
+        assert_eq!(ordinary[0].total, 60);
+        assert!(solve(Some(59)).is_empty());
+        assert_eq!(solve(Some(60)), ordinary);
     }
 }

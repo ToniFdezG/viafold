@@ -273,7 +273,7 @@ impl JourneyScan<'_> {
         deadline: i32,
     ) -> Result<Option<JourneyTime>, RouteError> {
         let found = self
-            .arrivals(search, dep)?
+            .arrivals(search, dep, Some(deadline))?
             .into_iter()
             .min_by_key(|a| a.total);
         Ok(found

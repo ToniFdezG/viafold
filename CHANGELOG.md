@@ -2,6 +2,17 @@
 
 ## 2026-12-27
 
+### Tighter arrival probes
+
+Use the seconds left until the actual deadline as an inclusive bound on
+arrival. Keep the existing strict cutoff for intermediate stops. Compare
+against post-filtering the unpruned full frontier at eight horizons on
+three synthetic graphs. Reproduced a dropped zero-duration ride on the
+last second when half a one-second headway rounded to zero. Retain the
+threshold itself for expected departures. All 140 Rust tests passed,
+including the new boundary regression. A separate 256-cell urban
+workload matched the earlier full-budget search on every output field.
+
 ### Reproduce matrix and route comparisons
 
 Added [a comparison workload and a standalone verifier](docs/measurements.md#compare-journey-matrices-with-single-trips).

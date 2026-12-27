@@ -166,6 +166,9 @@ and directed paths.
   the hint and its successor, bisects any unresolved interval and replays
   the latest feasible second with full detail. Only the timetable labels
   change between probes. It never shifts a reconstructed itinerary.
+  Each probe bounds elapsed time by the remaining seconds to the
+  deadline. Its exclusive intermediate cutoff is at most the deadline
+  plus one second, so zero-length egress is valid exactly at the limit.
   The [reverse bounds](crates/kernel/src/options/bounds.rs) use a
   monotone integer queue. Time and boarding costs are nonnegative,
   so a path over the entire request budget can be discarded. The
