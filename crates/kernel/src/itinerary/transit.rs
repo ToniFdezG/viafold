@@ -252,7 +252,7 @@ impl<'a> Planner<'a> {
         let mut out: Vec<Leg> = Vec::new();
         let mut rides: Vec<(usize, u32, u32)> = Vec::new(); // (index in out, from stop, to stop) for walks
         for (k, l) in legs.iter().enumerate() {
-            if k > 0 {
+            if k > 0 && !l.stay_seated {
                 let prev_alight = legs[k - 1].alight_stop;
                 if prev_alight != l.board_stop {
                     rides.push((out.len(), prev_alight, l.board_stop));
@@ -265,26 +265,31 @@ impl<'a> Planner<'a> {
                 return Err(fallback("its path boards before reaching the stop"));
             }
             let pattern = l.pattern as usize;
-            let (from_pos, to_pos) = stop_positions(
-                layer,
-                pattern,
-                l.board_stop,
-                l.alight_stop,
-                l.board_time,
-                l.ride_time,
-            )
-            .ok_or_else(|| fallback("its ride stops are not in its pattern"))?;
-            // the vehicle: a trip running on the date with the ride's times
-            // at those positions (none when the positions are only the
-            // shortest span between the two stops)
-            let trip = trip_of_ride(
-                layer,
-                &self.mc_active,
-                pattern,
-                (from_pos, to_pos),
-                (l.board_time, l.board_time + l.ride_time),
-                false,
-            );
+            let (from_pos, to_pos, trip) = if let Some((t, from, to)) = l.linked {
+                (from as usize, to as usize, Some(t as usize))
+            } else {
+                let (from_pos, to_pos) = stop_positions(
+                    layer,
+                    pattern,
+                    l.board_stop,
+                    l.alight_stop,
+                    l.board_time,
+                    l.ride_time,
+                )
+                .ok_or_else(|| fallback("its ride stops are not in its pattern"))?;
+                // the vehicle: a trip running on the date with the ride's times
+                // at those positions (none when the positions are only the
+                // shortest span between the two stops)
+                let trip = trip_of_ride(
+                    layer,
+                    &self.mc_active,
+                    pattern,
+                    (from_pos, to_pos),
+                    (l.board_time, l.board_time + l.ride_time),
+                    false,
+                );
+                (from_pos, to_pos, trip)
+            };
             let pat = &layer.patterns[pattern];
             let mode = match route_type_mode(pat.route_type) {
                 Some(Some(m)) => m.name().to_string(),
@@ -301,7 +306,10 @@ impl<'a> Planner<'a> {
                 line,
                 distance,
                 links: Links::default(),
-                ride: Some(RideRef::new(layer, pattern, from_pos, to_pos, trip)),
+                ride: Some(RideRef {
+                    stay_seated: l.stay_seated,
+                    ..RideRef::new(layer, pattern, from_pos, to_pos, trip)
+                }),
                 expected_wait: false,
             });
             ready = l.board_time + l.ride_time;

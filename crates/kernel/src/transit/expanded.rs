@@ -746,7 +746,7 @@ fn transit_breakdown(
         egress: minutes_f32(egress),
         total: minutes_f32(total),
         routes,
-        n_rides: path.len() as u32,
+        n_rides: path.iter().filter(|l| !l.stay_seated).count() as u32,
     })
 }
 
@@ -761,19 +761,24 @@ fn transit_seconds(path: &[Leg], departure: i32, access_time: &[i32]) -> Result<
     // `TransitPath::wait_times`, summed
     let mut ready = departure + access;
     let mut wait: i32 = 0;
+    let mut dwell = 0;
     for l in path {
         ready += l.transfer_time;
         let w = l.board_time - ready;
         if w < 0 {
             return Err("path with a negative wait".into());
         }
-        wait += w;
+        if l.stay_seated {
+            dwell += w;
+        } else {
+            wait += w;
+        }
         ready = l.board_time + l.ride_time;
     }
     Ok([
         access,
         wait,
-        path.iter().map(|l| l.ride_time).sum(),
+        dwell + path.iter().map(|l| l.ride_time).sum::<i32>(),
         path.iter().map(|l| l.transfer_time).sum(),
     ])
 }

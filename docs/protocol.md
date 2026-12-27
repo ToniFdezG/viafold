@@ -100,11 +100,44 @@ route selectors take precedence. Equally specific conflicting matches
 use the stricter minimum. Duplicate selectors fail compilation.
 
 Types 0 and 1 still require a physically reachable transfer. There is
-no prediction of a held vehicle. Types 4 and 5 are counted in
-`info.unsupported_trip_links` and do not implement through service.
-The transfer table restricts possible changes on the graph. It does
+no prediction of a held vehicle. The transfer table restricts possible
+changes on the graph. It does
 not add missing pathways. A direct walk, first boarding or final exit
 is independent of a change restriction.
+
+### Staying on board
+
+An operator can split one vehicle journey into several GTFS trips.
+[Linked trips](https://gtfs.org/documentation/schedule/reference/#linked-trips)
+in `transfers.txt` describe what a passenger must do at the boundary.
+
+| Type | Passenger action | Effect on the result |
+| --- | --- | --- |
+| 4 | Remain seated | Keep the current boarding, with one transit leg per trip ID |
+| 5 | Alight and board again | Apply ordinary boarding permissions, walking limits, margins and fares |
+
+A type 4 link can span different platforms. Only the original pickup and
+actual exit require passenger access. Both vehicles must run on the
+selected dates, pass the mode and accessibility filters and meet in
+time. A delay can break the link. Midnight crossings between service
+dates require [adjacent days](#overnight-trips). A shared `block_id`
+alone does not authorize an in-seat connection.
+
+For example, the [three-line fixture](../tests/linked.rs) leaves at
+08:02, changes trip ID at 08:12:30 and again at 08:20, then arrives at
+08:30. The rider stays on board for 28 minutes. The first change
+includes 30 seconds at the station. The journey records one boarding,
+zero transfers and three transit legs. A continuing leg carries
+`staySeated: true` and `onboardDwellSeconds`, including zero. The gap
+counts toward `ridingSeconds` once. The clock and duration of the leg
+itself cover only the corresponding GTFS trip. A fare policy charges
+the boarding.
+
+`info.through_trips` and `info.required_reboardings` count scheduled
+pairs before date filters. Each pair requires both trip IDs. Optional
+stop and route selectors must agree with the endpoints. Frequency
+templates lack a unique vehicle instance and are counted separately
+in `info.unsupported_trip_links`. Ordinary transfers remain available.
 
 **Analysis queries** (matrix, reach and accessibility) retain the
 reference engine's physical transfer model. Check `info.transfer_rules`

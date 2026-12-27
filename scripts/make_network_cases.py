@@ -128,6 +128,62 @@ B,Musée,38.910,-77.030,0,,1
         "Departure,38.900,-77.050,0,S,0", "Departure,38.900,-77.050,0,S,2")})
 
 
+def linked(folder: Path, base: dict[str, str], cross: dict[str, str]) -> None:
+    """A later arrival can be the only trip that continues on this vehicle."""
+    header = (
+        "from_stop_id,to_stop_id,transfer_type,min_transfer_time,"
+        "from_route_id,to_route_id,from_trip_id,to_trip_id\n"
+    )
+    link = ",,4,,,,A:2,B:1\n"
+    for name, rules in {
+        "through": link,
+        "reboard": "H,H:1,5,,L:1,L:2,A:2,B:1\n",
+        "wrong_endpoint": "A,H,4,,,,A:2,B:1\n",
+        "duplicate_link": link + link.replace(",4,", ",5,"),
+        "missing_trip": link.replace("B:1", ""),
+    }.items():
+        write(folder, name, base | {"transfers": header + rules})
+    write(folder, "through_night", cross | {"transfers": header + link})
+    write(folder, "through_frequency", base | {
+        "transfers": header + link,
+        "frequencies": "trip_id,start_time,end_time,headway_secs,exact_times\n"
+        "B:1,08:15:00,08:25:00,300,1\n",
+    })
+    # One onward vehicle is inaccessible. An inaccessible platform
+    # only matters to passengers actually entering or leaving a vehicle.
+    def annotated(table: str, column: str, restricted: str) -> str:
+        names, *values = base[table].splitlines()
+        return names + "," + column + "\n" + "".join(
+            row + (",2\n" if row.startswith(restricted) else ",1\n") for row in values
+        )
+    write(folder, "through_access", base | {
+        "transfers": header + link + "H:1,H:1,4,,,,A:2,B:2\n",
+        "trips": annotated("trips", "wheelchair_accessible", "L:2,S,B:1,"),
+        "stops": annotated("stops", "wheelchair_boarding", "H:1,"),
+    })
+    # Two branches. The fast branch ends in a third service. At the split
+    # riders must stay on board and the train changes platforms.
+    write(folder, "split", base | {
+        "stops": base["stops"] + "H:2,Other platform,38.906,-77.038,0,H\n"
+        "J,Junction,38.907,-77.035,0,\n",
+        "routes": base["routes"] + "L:3,ops,3,2\n",
+        "trips": base["trips"] + "L:3,S,C:1,Musée\n",
+        "transfers": header + "H,H:2,4,,L:1,L:2,A:2,B:1\n"
+        "H:1,H:1,4,,,,A:2,B:2\nJ,J,4,,,,B:1,C:1\n",
+        "stop_times": """trip_id,arrival_time,departure_time,stop_id,stop_sequence,pickup_type,drop_off_type
+A:1,08:00:00,08:00:00,A,1,0,0
+A:1,08:10:00,08:10:00,H:1,2,0,0
+A:2,08:02:00,08:02:00,A,1,0,0
+A:2,08:12:00,08:12:00,H:1,2,0,1
+B:1,08:12:30,08:12:30,H:2,1,1,0
+B:1,08:20:00,08:20:00,J,2,0,1
+B:2,08:13:00,08:13:00,H:1,1,1,0
+B:2,08:40:00,08:40:00,B,2,0,0
+C:1,08:20:00,08:20:00,J,1,1,0
+C:1,08:30:00,08:30:00,B,2,0,0
+""",
+    })
+
 def generate(folder: Path) -> None:
     base = network()
     write(folder, "weekday", base)
@@ -160,6 +216,7 @@ west,20261231,1
 east,20270101,1
 west,20260721,1
 """
+    linked(folder, base, cross)
     write(folder, "cross_calendar", cross)
     # Independent reference with both lines on one long Friday service.
     rolled = cross | {

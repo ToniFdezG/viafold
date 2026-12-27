@@ -245,6 +245,38 @@ class Wheel(unittest.TestCase):
                 self.assertEqual(trip["journey"]["clockDate"], "2026-07-17")
                 self.assertEqual(trip["journey"]["arrivalTime"], "24:30:01")
 
+    def test_keep_one_boarding_across_trip_ids(self) -> None:
+        fixtures = ROOT / "tests/fixtures"
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp)
+            for name in ("grid.osm.pbf", "split.zip"):
+                shutil.copyfile(fixtures / name, src / name)
+            graph = src / "through.viafold"
+            viafold.build(src, graph)
+            with viafold.Network(graph) as net:
+                limits = {**ROUTE["limits"], "rides": 1, "walk_minutes": 3}
+                self.assertEqual(net.info()["through_trips"], 3)
+                trip = net.route(**{**ROUTE, "limits": limits})
+                journey = trip["journey"]
+                self.assertEqual(journey["boardings"], 1)
+                self.assertEqual(journey["transfers"], 0)
+                self.assertEqual(journey["ridingSeconds"], 1680)
+                rides = [leg for leg in journey["legs"] if leg["type"] == "transit"]
+                self.assertEqual(
+                    [r["trip"]["id"] for r in rides], ["A:2", "B:1", "C:1"]
+                )
+                self.assertEqual([r["staySeated"] for r in rides], [False, True, True])
+                self.assertEqual(
+                    [r.get("onboardDwellSeconds") for r in rides], [None, 30, 0]
+                )
+                self.assertEqual(
+                    [
+                        r["minutes"][1]
+                        for r in net.matrix(**{**MATRIX, "limits": limits})
+                    ],
+                    [35, 30],
+                )
+
     def test_combine_adjacent_service_dates(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)

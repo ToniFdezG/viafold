@@ -14,7 +14,8 @@
 //! at its expected time at or after) and is taken on the vehicle that reaches the alighting stop
 //! first, the earlier departure on a tie (the "first vehicle" of RAPTOR
 //! where vehicles do not overtake each other; where they do, the one that
-//! gets there first). Nobody waits on purpose for a later vehicle.
+//! gets there first). An explicit GTFS continuation can make a later vehicle
+//! preferable. Its distinct downstream destinations are scanned separately.
 //!
 //! A frequency-based vehicle (GTFS `frequencies.txt`) is boarded at the
 //! expected time: half a headway after reaching the stop plus the wait (or
@@ -47,10 +48,12 @@
 //! vector of values (which `Network::coarse_frontier` then filters at the
 //! resolution the values are reported at).
 
+mod linked;
 use super::bounds::{Bounds, INF};
 use super::Criteria;
 use crate::fares::incremental::{FareModel, FareState};
 use crate::transit::layer::{FrequencyEntry, TransitLayer};
+use crate::transit::links::Runs;
 use crate::CancelToken;
 use std::sync::{Arc, Mutex};
 
@@ -115,6 +118,7 @@ struct Index {
     walk_mms: i32,
     max_transfer_mm: i32,
     runs: Arc<[Option<PatternRun>]>,
+    links: Arc<Runs>,
     graph: Option<Arc<super::bounds::Graph>>,
 }
 
@@ -135,6 +139,7 @@ impl Index {
                 .flatten()
                 .map(|r| (r.sched.capacity() + r.freq.capacity()) * size_of::<u32>())
                 .sum::<usize>()
+            + self.links.payload()
             + self.allowed.capacity()
             + self.active.capacity()
             + self.graph.as_ref().map_or(0, |g| g.payload())
@@ -147,6 +152,7 @@ pub(crate) struct Network<'a> {
     pub(crate) transfers: &'a [Vec<(u32, i32)>],
     pub(crate) fare: Option<FareModel<'a>>,
     pub(crate) runs: Arc<[Option<PatternRun>]>,
+    pub(crate) links: Arc<Runs>,
     /// Indexed by stop only when the caller requests station times.
     pub(crate) station: Vec<i32>,
     pub(crate) cfg: Config,
@@ -200,6 +206,7 @@ impl<'a> Network<'a> {
                     fare,
                     cfg,
                     runs: Arc::clone(&hit.runs),
+                    links: Arc::clone(&hit.links),
                     graph: hit.graph.clone(),
                 });
             }
@@ -274,6 +281,7 @@ impl<'a> Network<'a> {
             transfers,
             fare,
             runs,
+            links: Arc::new(Runs::new(layer, allowed, active)),
             cfg,
             graph: None,
         };
@@ -285,6 +293,7 @@ impl<'a> Network<'a> {
             walk_mms: net.cfg.walk_mms,
             max_transfer_mm: net.cfg.max_transfer_mm,
             runs: Arc::clone(&net.runs),
+            links: Arc::clone(&net.links),
             graph: net.graph.clone(),
         };
         if entry.payload() <= 16 * 1024 * 1024 {
@@ -671,6 +680,7 @@ impl Search {
                     continue;
                 }
                 self.scan(&ctx, p, round as u32, egress);
+                self.scan_linked(&ctx, p, round as u32, egress);
             }
             let rides_new: Vec<u32> = (first_new..self.arena.len())
                 .map(|i| i as u32)

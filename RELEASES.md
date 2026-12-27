@@ -2,7 +2,14 @@
 
 ## Unreleased
 
-**Rebuild networks for file format 6.** The new [station guide](docs/stations.md)
+**Rebuild networks for file format 7.** Journeys and analyses support
+[staying on board](docs/protocol.md#staying-on-board) across scheduled
+GTFS trips. Count boardings from the journey summary. A transit leg
+with `staySeated` continues the previous boarding. Its
+`onboardDwellSeconds` contribute to riding time. `info` distinguishes
+through pairs from mandatory reboarding and unsupported frequency links.
+
+**Format 6 added station profiles.** The [station guide](docs/stations.md)
 shows how to inspect a one-way entrance and plan a step-free trip.
 
 - Use `--profile step_free` or `--profile wheelchair` in the CLI, or
@@ -72,8 +79,8 @@ creates it during compilation. Use a filesystem that supports hard links.
 **Format 4 introduced transfer rules.** Each transit graph has a single
 declared agency clock. Detailed searches apply stop, platform, route
 and trip minimums and prohibitions. See [the scope of transfer
-rules](docs/protocol.md#calendars-and-transfer-rules) for unsupported
-through service and analysis differences.
+rules](docs/protocol.md#calendars-and-transfer-rules) for the current
+analysis and journey policies.
 
 Local verification includes protocol examples and manual links. Use
 uv with Python 3.13 for the documentation check.

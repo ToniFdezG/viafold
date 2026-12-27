@@ -1,11 +1,14 @@
 // Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
-//! Range RAPTOR over a departure window, a literal port of R5 7.6
+//! Range RAPTOR over a departure window, adapted from R5 7.6
 //! `FastRaptorWorker` + `RaptorState` + `FrequencyRandomOffsets` (the router
 //! used without fares): scheduled search carried from minute to minute,
 //! frequency upper bounds, and Monte Carlo copies with random offsets drawn
 //! in R5's order so results are reproducible with a seed.
 
 mod grouped;
+mod through;
+use std::{collections::HashMap, sync::Arc};
+use through::Trail;
 
 use super::layer::{Pattern, TransitLayer};
 use crate::jcompat::{objects_hash_int_double_double, MersenneTwister, TroveIntKeys};
@@ -151,6 +154,8 @@ struct State<const P: bool> {
     prev_stop: Vec<i32>,
     prev_board: Vec<i32>,
     transfer_stop: Vec<i32>,
+    /// Multiple trip IDs in one boarding round. Empty for time-only scans.
+    through: HashMap<usize, Arc<Trail>>,
 }
 
 impl<const P: bool> State<P> {
@@ -167,6 +172,7 @@ impl<const P: bool> State<P> {
             prev_stop: vec![-1; m],
             prev_board: vec![-1; m],
             transfer_stop: vec![-1; m],
+            through: HashMap::new(),
         }
     }
 
@@ -184,6 +190,7 @@ impl<const P: bool> State<P> {
             prev_stop: self.prev_stop.clone(),
             prev_board: self.prev_board.clone(),
             transfer_stop: self.transfer_stop.clone(),
+            through: self.through.clone(),
         }
     }
 
@@ -200,6 +207,7 @@ impl<const P: bool> State<P> {
             self.prev_stop.copy_from_slice(&o.prev_stop);
             self.prev_board.copy_from_slice(&o.prev_board);
             self.transfer_stop.copy_from_slice(&o.transfer_stop);
+            self.through.clone_from(&o.through);
         }
     }
 
@@ -222,6 +230,7 @@ impl<const P: bool> State<P> {
         if !transfer && time < self.best_nt[stop] {
             self.best_nt[stop] = time;
             if P {
+                self.through.remove(&stop);
                 self.prev_pattern[stop] = pattern;
                 self.prev_stop[stop] = from_stop;
                 self.prev_board[stop] = board_time;
@@ -262,6 +271,7 @@ impl<const P: bool> State<P> {
             if self.best_nt[i] >= max_clock {
                 self.best_nt[i] = UNREACHED;
                 if P {
+                    self.through.remove(&i);
                     self.prev_pattern[i] = -1;
                     self.prev_stop[i] = -1;
                     self.prev_board[i] = -1;
@@ -325,6 +335,11 @@ fn min_merge_previous<const P: bool>(states: &mut [State<P>], r: usize) {
         if p.best_nt[s] <= c.best_nt[s] {
             c.best_nt[s] = p.best_nt[s];
             if P {
+                if let Some(trail) = p.through.get(&s) {
+                    c.through.insert(s, Arc::clone(trail));
+                } else {
+                    c.through.remove(&s);
+                }
                 c.prev_pattern[s] = p.prev_pattern[s];
                 c.prev_stop[s] = p.prev_stop[s];
                 c.prev_board[s] = p.prev_board[s];
@@ -397,6 +412,7 @@ pub struct Filtered {
     /// decrease along the trip.
     freq_bounds: Vec<Vec<(i32, i32, bool)>>,
     groups: Vec<Vec<grouped::Group>>,
+    links: super::links::Runs,
     running_scheduled: Vec<bool>,
     running_frequency: Vec<bool>,
 }
@@ -427,6 +443,7 @@ impl Filtered {
             tables: Vec::with_capacity(layer.patterns.len()),
             freq_bounds: Vec::with_capacity(layer.patterns.len()),
             groups: Vec::new(),
+            links: Default::default(),
             running_scheduled: vec![false; layer.patterns.len()],
             running_frequency: vec![false; layer.patterns.len()],
         };
@@ -494,6 +511,7 @@ impl Filtered {
             f.running_frequency[pi] = p.has_frequencies;
             f.running_scheduled[pi] = p.has_schedules;
         }
+        f.links = super::links::Runs::new(layer, &f.running_scheduled, active);
         Ok(f)
     }
     /// Discard a template only if none of its periods can supply a vehicle
@@ -738,6 +756,7 @@ impl Worker<'_> {
             let Some((sched, _, no_overtaking)) = &self.filtered.patterns[pi] else {
                 continue;
             };
+            self.through_round(states, r, pi);
             let table = &self.filtered.tables[pi];
             let ns = table.n_stops;
             let pattern: &Pattern = &self.layer.patterns[pi];
@@ -1008,6 +1027,9 @@ pub const NO_PATH: u32 = u32::MAX;
 /// One ride of a path and the transfer walk before it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Leg {
+    pub(crate) stay_seated: bool,
+    /// Linked rides retain both the exact vehicle and positions for loops.
+    pub(crate) linked: Option<(u32, u32, u32)>,
     pub(crate) pattern: u32,
     pub(crate) board_stop: u32,
     pub(crate) alight_stop: u32,
@@ -1100,6 +1122,7 @@ impl PathArena {
                 r -= 1;
                 continue;
             }
+            let trail = cur.through.get(&stop);
             let alight = cur.best_nt[stop];
             let board = cur.prev_board[stop];
             let pattern = cur.prev_pattern[stop] as u32;
@@ -1116,7 +1139,13 @@ impl PathArena {
                     t
                 }
             };
+            if let Some(t) = trail {
+                t.append_reversed(&mut self.legs, transfer_time);
+                continue;
+            }
             self.legs.push(Leg {
+                stay_seated: false,
+                linked: None,
                 pattern,
                 board_stop,
                 alight_stop,

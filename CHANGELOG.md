@@ -2,6 +2,26 @@
 
 ## 2026-12-27
 
+### One boarding across scheduled GTFS trips
+
+Added a feed-scoped index for explicit type 4 and type 5 connections.
+The route, deadline, sampled and fare searches preserve the first
+boarding and the actual sequence of vehicle clocks across splits
+and joins. Dated delays can invalidate a continuation. Journey times
+separate waiting on the platform from staying on board. Format 7
+stores the declared endpoint pairs. Frequency templates with no
+vehicle instance remain unsupported.
+
+Rebuilt all 45 synthetic inputs byte for byte. Ran the workspace
+checks, including [linked service tests](tests/linked.rs), feed
+validation and [installed client tests](scripts/check_install.py).
+The tests cover fares, station restrictions, duplicate IDs across
+operators, midnight, delays, cancellations, branching, cycles and
+deadline boundaries. Separate checks against the MBTA winter timetable
+verified 41 standard and 37 wheelchair through journeys, including
+the latest departure and the next second. These are targeted
+timetable comparisons. Most journeys included estimates.
+
 ### Directed station access and boarding profiles
 
 Compiled GTFS pathways into the pedestrian graph. Preserved signed

@@ -274,12 +274,11 @@ impl Engine {
                 );
             }
             if layer.n_transfer_rules() > 0 {
-                warnings.push("transfers.txt restrictions apply to detailed journeys only. Sampled analysis uses physical transfer paths".into());
+                warnings.push("transfers.txt rules of types 0 through 3 apply to detailed journeys only. Sampled analysis uses physical transfer paths".into());
             }
             if layer.unsupported_trip_links() > 0 {
                 warnings.push(
-                    "linked trips in transfers.txt require unsupported in-seat or reboarding logic"
-                        .into(),
+                    "frequency templates in transfers.txt cannot identify a linked vehicle".into(),
                 );
             }
         }

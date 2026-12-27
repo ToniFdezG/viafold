@@ -61,6 +61,12 @@ contain punctuation. Supply one row per key and a short or long name.
 Identical keys in two feeds share one policy. If the operators charge
 different fares, namespace the input IDs before building the graph.
 
+For [through services](protocol.md#staying-on-board) the fare model
+charges the route at boarding. A linked route can appear in the expanded
+route list without increasing `n_rides`. The time spent on board between
+the two trips contributes to ride time. A surcharge for crossing a zone
+or changing lines on the same vehicle needs a different fare policy.
+
 The starting model is a configurable assumption. It does not derive
 a verified local tariff from the service calendar. Fare-aware search
 samples departure instants within the minute and uses cent-rounded

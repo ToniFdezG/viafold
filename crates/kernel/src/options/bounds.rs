@@ -222,6 +222,16 @@ fn dijkstra(net: &Network, g: &Graph, egress: &[StopLeg], k: usize) -> (Vec<i32>
             } else {
                 push(&mut dist, &mut heap, prev, d);
             }
+            // A through rider can enter the second pattern without a
+            // boarding, even when neither terminal permits street access.
+            // Ignore the non-negative time between scheduled vehicles.
+            if j == 1 {
+                for prior in net.links.previous(p as u32) {
+                    let i = prior as usize;
+                    let v = g.base[i] as usize + layer.patterns[i].stops.len() - 1;
+                    push(&mut dist, &mut heap, v, if k == 0 { d + h } else { d });
+                }
+            }
             if pat.pickups[j - 1] {
                 let s = pat.stops[j - 1] as usize;
                 let wt = match k {

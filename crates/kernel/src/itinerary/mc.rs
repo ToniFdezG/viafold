@@ -36,6 +36,7 @@ pub(super) enum RawLeg {
     /// narrow so that the leg did not grow when it gained its trip (a
     /// search with `suboptimal_minutes` holds many of these at once).
     Ride {
+        stay_seated: bool,
         pattern: u32,
         board_pos: u32,
         alight_pos: u32,
@@ -106,6 +107,7 @@ fn raw_trip(
                 let pattern = st.pattern as usize;
                 routes.push(layer.patterns[pattern].route_id.clone());
                 legs.push(RawLeg::Ride {
+                    stay_seated: back.pattern >= 0 && back.round == st.round,
                     pattern: pattern as u32,
                     board_pos: st.board_pos as u32,
                     alight_pos: st.alight_pos as u32,
@@ -380,6 +382,7 @@ impl Planner<'_> {
                     last_alight = Some(to);
                 }
                 RawLeg::Ride {
+                    stay_seated,
                     pattern,
                     board_pos,
                     alight_pos,
@@ -414,7 +417,10 @@ impl Planner<'_> {
                         line,
                         distance,
                         links: Links::default(),
-                        ride: Some(RideRef::new(layer, pattern, board_pos, alight_pos, trip)),
+                        ride: Some(RideRef {
+                            stay_seated,
+                            ..RideRef::new(layer, pattern, board_pos, alight_pos, trip)
+                        }),
                         expected_wait: expected,
                     });
                     fares.push(fare);

@@ -30,7 +30,11 @@ pub struct Inventory<'a> {
     pub agency_timezone: Option<&'a str>,
     /// Stop or vehicle restrictions consulted in detailed routing.
     pub transfer_rules: usize,
-    /// Linked trips require block-aware semantics and are not simulated.
+    /// Scheduled pairs allowing passengers to continue on board.
+    pub through_trips: usize,
+    /// Scheduled pairs requiring passengers to leave the vehicle.
+    pub required_reboardings: usize,
+    /// Pairs involving frequency services of ambiguous vehicle identity.
     pub unsupported_trip_links: u64,
 }
 
@@ -106,7 +110,10 @@ impl Engine {
     pub fn info(&self) -> Inventory<'_> {
         let street = self.network.street();
         let layer = self.network.transit();
+        let (through_trips, required_reboardings) = layer.map_or((0, 0), |l| l.trip_links());
         Inventory {
+            through_trips,
+            required_reboardings,
             profile: self.network.access_profile().as_str(),
             version: env!("CARGO_PKG_VERSION"),
             graph_format: viafold_kernel::GRAPH_FORMAT,

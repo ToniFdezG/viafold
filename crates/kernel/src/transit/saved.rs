@@ -679,6 +679,7 @@ pub(crate) fn load_layer(
         patterns_for_stop: patterns_for_stop.into(),
         // Transient calendar views are rebuilt from the stored base graph.
         window_draws: Vec::new(),
+        window_days: Vec::new(),
         has_frequencies: patterns.has_frequencies,
         has_schedules: patterns.has_schedules,
         dropped_trips: feeds.dropped_trips,
