@@ -79,10 +79,16 @@ pub(crate) struct Rules {
     rows: Vec<Rule>,
     parents: BTreeMap<u32, u32>,
     pub(super) links: super::links::Links,
-    from_trips: HashSet<u32>,
-    to_trips: HashSet<u32>,
-    from_routes: HashSet<u32>,
+    /// One byte per indexed stop when transfer rules exist, rebuilt
+    /// after loading. Children inherit membership without expanding pairs.
+    flags: Vec<u8>,
 }
+
+const FROM_STOP: u8 = 1;
+const TO_STOP: u8 = 2;
+const FROM_ROUTE: u8 = 4;
+const FROM_TRIP: u8 = 8;
+const TO_TRIP: u8 = 16;
 
 impl Rules {
     pub fn len(&self) -> usize {
@@ -168,35 +174,58 @@ impl Rules {
         {
             return Err("duplicate transfer selector".into());
         }
+        let last = self
+            .rows
+            .iter()
+            .flat_map(|r| r.stops)
+            .chain(self.parents.keys().copied())
+            .max();
+        self.flags = vec![0; last.map_or(0, |v| v as usize + 1)];
         for r in &self.rows {
+            let [from, to] = r.stops.map(|s| s as usize);
+            self.flags[from] |= FROM_STOP;
+            self.flags[to] |= TO_STOP;
             if matches!(r.ids[0], Selector::Trip(_)) {
-                self.from_trips.insert(r.stops[0]);
+                self.flags[from] |= FROM_TRIP;
             }
             if matches!(r.ids[1], Selector::Trip(_)) {
-                self.to_trips.insert(r.stops[1]);
+                self.flags[to] |= TO_TRIP;
             }
             if matches!(r.ids[0], Selector::Route(_)) {
-                self.from_routes.insert(r.stops[0]);
+                self.flags[from] |= FROM_ROUTE;
             }
+        }
+        for (&child, &parent) in &self.parents {
+            let inherited = self.mask(parent);
+            self.flags[child as usize] |= inherited;
         }
         Ok(())
     }
 
-    fn includes(&self, set: &HashSet<u32>, stop: u32) -> bool {
-        !set.is_empty()
-            && (set.contains(&stop) || self.parents.get(&stop).is_some_and(|p| set.contains(p)))
+    fn mask(&self, stop: u32) -> u8 {
+        self.flags.get(stop as usize).copied().unwrap_or_default()
+    }
+
+    pub fn applies_from(&self, stop: u32) -> bool {
+        self.mask(stop) & FROM_STOP != 0
+    }
+    pub fn applies_to(&self, stop: u32) -> bool {
+        self.mask(stop) & TO_STOP != 0
     }
     pub fn depends_on_arrival(&self, stop: u32) -> bool {
-        self.includes(&self.from_trips, stop)
+        self.mask(stop) & FROM_TRIP != 0
+    }
+    pub fn depends_on_departure(&self, stop: u32) -> bool {
+        self.mask(stop) & TO_TRIP != 0
     }
     pub fn depends_on_route(&self, stop: u32) -> bool {
-        self.includes(&self.from_routes, stop)
+        self.mask(stop) & FROM_ROUTE != 0
     }
     pub fn needs_all_trips(&self, stops: &[u32]) -> bool {
-        (!self.from_trips.is_empty() || !self.to_trips.is_empty())
+        !self.flags.is_empty()
             && stops
                 .iter()
-                .any(|&s| self.depends_on_arrival(s) || self.includes(&self.to_trips, s))
+                .any(|&s| self.mask(s) & (FROM_TRIP | TO_TRIP) != 0)
     }
 
     /// The published minimum includes the walk. The physical transfer and
@@ -286,5 +315,150 @@ impl Rules {
         }
         rules.finish()?;
         Ok(rules)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::options::bounds::Bounds;
+    use crate::options::search::{Cache, Config, Network, Search, StopLeg};
+    use crate::options::Criteria;
+    use crate::{build_from_bytes, BuildOptions, CancelToken, TimingPolicy};
+
+    #[test]
+    fn indices_follow_platform_parents_in_the_correct_direction() {
+        let mut rules = Rules::default();
+        rules.parents.insert(11, 1);
+        rules.parents.insert(12, 2);
+        rules.parents.insert(13, 2);
+        rules.rows = vec![
+            Rule {
+                stops: [1, 2],
+                ids: [Selector::Trip("A".into()), Selector::Trip("B".into())],
+                minimum: 180,
+            },
+            Rule {
+                stops: [12, 3],
+                ids: [Selector::Route("R".into()), Selector::Any],
+                minimum: i32::MAX,
+            },
+        ];
+        rules.finish().unwrap();
+        for stop in [1, 11] {
+            assert!(rules.applies_from(stop));
+            assert!(rules.depends_on_arrival(stop));
+            assert!(!rules.applies_to(stop));
+        }
+        for stop in [2, 12, 13] {
+            assert!(rules.applies_to(stop));
+            assert!(rules.depends_on_departure(stop));
+            assert!(!rules.depends_on_arrival(stop));
+        }
+        assert!(rules.depends_on_route(12));
+        assert!(!rules.applies_from(13));
+        assert!(!rules.applies_from(3));
+        assert!(!rules.applies_to(110));
+        assert!(!rules.needs_all_trips(&[3, 4, 5]));
+        assert!(rules.needs_all_trips(&[4, 13]));
+        let call = |stop, trip| Call {
+            stop,
+            trip,
+            route: "R",
+        };
+        assert_eq!(rules.minimum(call(11, "A"), call(13, "B")), 180);
+        assert_eq!(rules.minimum(call(11, "A"), call(13, "C")), 0);
+        assert_eq!(rules.minimum(call(12, "B"), call(3, "D")), i32::MAX);
+    }
+
+    /// The reference deliberately retains the incoming stop on every
+    /// transfer and checks every departure vehicle individually.
+    #[test]
+    fn sparse_rule_lookup_matches_a_conservative_scan_at_every_destination() {
+        let cancel = CancelToken::default();
+        for feed in [
+            include_bytes!("../../../../tests/fixtures/station_minimum.zip").as_slice(),
+            include_bytes!("../../../../tests/fixtures/station_closed.zip"),
+            include_bytes!("../../../../tests/fixtures/different_platforms.zip"),
+            include_bytes!("../../../../tests/fixtures/later_inbound.zip"),
+            include_bytes!("../../../../tests/fixtures/specific_change.zip"),
+        ] {
+            let network = build_from_bytes(
+                include_bytes!("../../../../tests/fixtures/grid.osm.pbf"),
+                &[("test.zip", feed)],
+                &BuildOptions::default(),
+            )
+            .unwrap();
+            let (layer, data) = network.transit_parts().unwrap();
+            let n = layer.n_stops();
+            let mut reference = layer.clone();
+            reference.changes.flags.resize(n, 0);
+            for flag in &mut reference.changes.flags {
+                *flag |= FROM_STOP | TO_STOP | TO_TRIP;
+            }
+            let leg = |s| StopLeg {
+                stop: s as u32,
+                secs: 1,
+                walk: 1,
+            };
+            let mut search = Search::default();
+            let bounds = Bounds::none(n);
+            for allow_estimates in [false, true] {
+                for slack in [0, 61, 120] {
+                    let config = Config {
+                        timing: TimingPolicy {
+                            allow_estimates,
+                            transfer_slack_s: slack,
+                            ..Default::default()
+                        },
+                        max_rides: 3,
+                        max_t: 3600,
+                        walk_mms: 1000,
+                        max_transfer_mm: 1_000_000,
+                        criteria: Criteria {
+                            time: true,
+                            walk: true,
+                            transfers: true,
+                            fare: false,
+                        },
+                        max_fare: i32::MAX,
+                    };
+                    let compare = |layer| {
+                        Network::new(
+                            layer,
+                            &data.transfers,
+                            &vec![true; layer.n_patterns()],
+                            &vec![true; layer.n_services()],
+                            None,
+                            config,
+                            &Cache::default(),
+                        )
+                        .unwrap()
+                    };
+                    let indexed = compare(layer);
+                    let all = compare(&reference);
+                    for i in 0..n {
+                        for j in 0..n {
+                            for dep in [28499, 28738, 28739, 28859, 29401] {
+                                let mut solve = |sn: &Network| {
+                                    let mut answers = search
+                                        .run(sn, dep, &[leg(i)], &[leg(j)], None, &bounds, &cancel)
+                                        .into_iter()
+                                        .map(|a| (a.total, a.rides, a.walk))
+                                        .collect::<Vec<_>>();
+                                    answers.sort_unstable();
+                                    answers
+                                };
+                                assert_eq!(
+                                    solve(&indexed),
+                                    solve(&all),
+                                    "{i} to {j} at {dep}, slack {slack}"
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
