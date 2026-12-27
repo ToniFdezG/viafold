@@ -156,9 +156,29 @@ impl CarBound {
     }
 }
 
+/// Keep the queue and schedule in seconds while carrying the fraction
+/// already rounded up. Millisecond accumulation avoids adding nearly
+/// one second for every short edge. Whole-second policies use zero credit.
+fn walk_ms(mm: i32, speed: f32) -> i64 {
+    (f64::from(mm.max(0)) / f64::from(speed)).ceil() as i64
+}
+
+fn ceiling(ms: i64) -> (i32, u16) {
+    let ms = ms.clamp(0, i64::from(i32::MAX) * 1000);
+    let secs = (ms + 999) / 1000;
+    (secs as i32, (1000 * secs - ms) as u16)
+}
+
+impl St {
+    fn millis(&self) -> i64 {
+        i64::from(self.dur) * 1000 - i64::from(self.credit)
+    }
+}
+
 /// One `StreetRouter.State`.
 #[derive(Debug, Clone)]
 pub(crate) struct St {
+    credit: u16,
     pub(crate) vertex: u32,
     /// `backEdge`; negative for a state not made by traversing an edge.
     pub(crate) back_edge: i32,
@@ -373,7 +393,7 @@ impl<'a> Router<'a> {
     /// A signal and the absolute change in bearing affect the path that
     /// wins. Synthetic stop links have no real bearing. At an endpoint
     /// snapped exactly to a vertex there is no incoming street to turn from.
-    fn foot_turn(&self, before: &St, edge: usize) -> i32 {
+    fn foot_turn_ms(&self, before: &St, edge: usize) -> i64 {
         if before.back_edge < 0
             || (before.back == NONE
                 && self
@@ -394,11 +414,9 @@ impl<'a> Router<'a> {
             (previous, edge)
         };
         let delta = (net.in_angle(to) - net.out_angle(from) + 180).rem_euclid(360) - 180;
-        // The schedule clock is integral. Round the angular delay to
-        // the nearest second at each intersection, independent of direction.
-        let turn = (f64::from(delta.abs()) / (20.0 * f64::from(self.req.walk))).round() as i32;
+        let turn = (50.0 * f64::from(delta.abs()) / f64::from(self.req.walk)).ceil() as i64;
         let signal = net.v_flags[before.vertex as usize] & super::vertex_flags::WALK_SIGNAL != 0;
-        turn + if signal { 15 } else { 0 }
+        turn + if signal { 15_000 } else { 0 }
     }
 
     pub(crate) fn new(net: &'a StreetNetwork, mode: Mode, req: Req, reverse: bool) -> Self {
@@ -511,6 +529,7 @@ impl<'a> Router<'a> {
             std::mem::swap(&mut v0, &mut v1);
         }
         let mk = |vertex, edge: usize, dur, dist| St {
+            credit: 0,
             vertex,
             back_edge: edge as i32,
             dur,
@@ -527,6 +546,11 @@ impl<'a> Router<'a> {
             split.distance0_mm + split.distance_to_edge_mm,
         );
         let mut s1 = mk(v1, fwd, d1, split.distance1_mm + split.distance_to_edge_mm);
+        if self.req.walk_intersections && self.mode == Mode::Walk {
+            for state in [&mut s0, &mut s1] {
+                (state.dur, state.credit) = ceiling(walk_ms(state.dist, self.req.walk));
+            }
+        }
         s0.mode = m0;
         s1.mode = m1;
         self.start_turn_restriction(self.mode, &mut s0);
@@ -545,6 +569,7 @@ impl<'a> Router<'a> {
     pub(crate) fn set_origin_vertex(&mut self, v: u32) {
         self.max_abs_origin_lat = self.net.v_lat[v as usize];
         let id = self.push_state(St {
+            credit: 0,
             vertex: v,
             back_edge: -1,
             dur: 0,
@@ -582,6 +607,7 @@ impl<'a> Router<'a> {
     fn seed(&mut self, vertex: u32, edge: u32, partial_mm: i32, off_mm: i32) {
         let e = edge as usize;
         let probe_start = St {
+            credit: 0,
             vertex: self.net.edge_to(e) as u32,
             back_edge: -1,
             dur: 0,
@@ -605,11 +631,16 @@ impl<'a> Router<'a> {
             (f64::from(probe.dur) * (f64::from(partial_mm) / f64::from(len))) as i32
         };
         let off_s = off_mm / ((1000.0f32 * self.req.walk) as i32);
-        let dur = (i64::from(partial_s) + i64::from(off_s)) as i32;
+        let (dur, credit) = if self.req.walk_intersections && self.mode == Mode::Walk {
+            ceiling(walk_ms(partial_mm.saturating_add(off_mm), self.req.walk))
+        } else {
+            ((i64::from(partial_s) + i64::from(off_s)) as i32, 0)
+        };
         if self.time_limit > 0 && dur >= self.time_limit {
             return;
         }
         let mut st = St {
+            credit,
             vertex,
             back_edge: edge as i32,
             dur,
@@ -784,6 +815,7 @@ impl<'a> Router<'a> {
         } as u32;
         let tr = self.can_turn_from(s0, e as u32)?;
         let mut s1 = St {
+            credit: 0,
             vertex,
             back_edge: e as i32,
             dur: s0.dur,
@@ -844,16 +876,25 @@ impl<'a> Router<'a> {
                 (s0.back_edge as usize, e)
             };
             car_turn_cost(net.out_angle(from), net.in_angle(to))
-        } else if mode == Mode::Walk && req.walk_intersections {
-            self.foot_turn(s0, e)
         } else {
             0
         };
-        s1.dur = s1.dur.wrapping_add(trav + turn);
-        s1.dist = s1.dist.wrapping_add(len);
-        if s1.dur == s0.dur {
-            s1.dur += 1;
+        if self.mode == Mode::Walk && req.walk_intersections {
+            let mut duration = walk_ms(len, speed);
+            if let Some(&k) = net.edge_slope.get(e) {
+                duration = i64::from(crate::elevation::sloped_seconds(
+                    duration.min(i64::from(i32::MAX)) as i32,
+                    k,
+                ));
+            }
+            (s1.dur, s1.credit) = ceiling(s0.millis() + duration.max(1) + self.foot_turn_ms(s0, e));
+        } else {
+            s1.dur = s1.dur.wrapping_add(trav + turn);
+            if s1.dur == s0.dur {
+                s1.dur += 1;
+            }
         }
+        s1.dist = s1.dist.wrapping_add(len);
         if s1.dist == s0.dist {
             s1.dist += 1;
         }
@@ -867,7 +908,7 @@ impl<'a> Router<'a> {
     fn dominates(&self, a: &St, b: &St) -> bool {
         if a.tr == NONE && b.tr == NONE {
             // A faster but longer prefix can exhaust the transfer budget.
-            return a.dur <= b.dur && (self.target_vertex.is_none() || a.dist <= b.dist);
+            return a.millis() <= b.millis() && (self.target_vertex.is_none() || a.dist <= b.dist);
         }
         if a.tr != NONE && b.tr != NONE {
             return self.maps[a.tr as usize] == self.maps[b.tr as usize]
@@ -1062,7 +1103,7 @@ impl<'a> Router<'a> {
                         *e = s0.dur;
                     }
                 }
-                if self.stops.len() >= MAX_ACCESS_STOPS {
+                if self.stops.len() >= MAX_ACCESS_STOPS && !self.req.walk_intersections {
                     self.queue.clear();
                     break;
                 }
@@ -1103,7 +1144,9 @@ impl<'a> Router<'a> {
         let mut best: Option<u32> = None;
         for &id in list {
             best = match best {
-                Some(b) if self.states[b as usize].dur < self.states[id as usize].dur => Some(b),
+                Some(b) if self.states[b as usize].millis() < self.states[id as usize].millis() => {
+                    Some(b)
+                }
                 _ => Some(id),
             };
         }
@@ -1125,7 +1168,11 @@ impl<'a> Router<'a> {
                 continue;
             };
             ret = match ret {
-                Some(r) if self.states[r as usize].dur <= self.states[id as usize].dur => Some(r),
+                Some(r)
+                    if self.states[r as usize].millis() <= self.states[id as usize].millis() =>
+                {
+                    Some(r)
+                }
                 _ => Some(id),
             };
         }
@@ -1159,12 +1206,6 @@ impl<'a> Router<'a> {
                             net.out_angle(s.back_edge as usize),
                             net.in_angle(edge as usize),
                         )
-                    } else if dist > 0
-                        && s.mode == Mode::Walk
-                        && self.req.walk_intersections
-                        && !self.at_vertex(split, from_v)
-                    {
-                        self.foot_turn(&s, edge as usize)
                     } else {
                         0
                     };
@@ -1177,10 +1218,26 @@ impl<'a> Router<'a> {
                     };
                     let speed = self.speed_on(edge as usize, mode);
                     let trav = (f64::from(dist) / 1000.0 / f64::from(speed) + 0.5).floor() as i32;
+                    let (dur, credit) = if self.mode == Mode::Walk && self.req.walk_intersections {
+                        let penalty = if dist > 0 && !self.at_vertex(split, from_v) {
+                            self.foot_turn_ms(&s, edge as usize)
+                        } else {
+                            0
+                        };
+                        ceiling(
+                            s.millis()
+                                + penalty
+                                + walk_ms(dist, speed)
+                                + walk_ms(split.distance_to_edge_mm, speed),
+                        )
+                    } else {
+                        (s.dur.wrapping_add(turn + trav), 0)
+                    };
                     out.push(St {
+                        credit,
                         vertex: u32::MAX,
                         back_edge: edge as i32,
-                        dur: s.dur.wrapping_add(turn + trav),
+                        dur,
                         dist: s.dist.wrapping_add(dist),
                         mode,
                         back: id,
@@ -1198,7 +1255,7 @@ impl<'a> Router<'a> {
         let mut best: Option<St> = None;
         for c in self.split_candidates(split) {
             best = match best {
-                Some(b) if b.dur < c.dur => Some(b),
+                Some(b) if b.millis() < c.millis() => Some(b),
                 _ => Some(c),
             };
         }
@@ -1268,7 +1325,16 @@ impl<'a> Router<'a> {
         Some(AlongSegment {
             edge: e as u32,
             mode,
-            dur: o.distance_to_edge_mm / walk_mms + along_mm / on_mms,
+            dur: if self.mode == Mode::Walk && self.req.walk_intersections {
+                ceiling(
+                    walk_ms(o.distance_to_edge_mm, self.req.walk)
+                        + walk_ms(along_mm, self.req.walk)
+                        + walk_ms(d.distance_to_edge_mm, self.req.walk),
+                )
+                .0
+            } else {
+                o.distance_to_edge_mm / walk_mms + along_mm / on_mms
+            },
         })
     }
 

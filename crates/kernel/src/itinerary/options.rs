@@ -526,7 +526,9 @@ fn stop_searches<'a>(
     let (net, p, layer) = (planner.net, planner.p, planner.layer);
     let mut access = Router::new(net, p.mode, p.req(), false);
     access.stop_search(&planner.vertex_stop);
-    access.time_limit = p.max_time_s(p.mode);
+    access.time_limit = p
+        .max_time_s(p.mode)
+        .saturating_add(i32::from(p.walk_intersections && p.mode == Mode::Walk));
     via.prepare(&mut access);
     let access_split = find_split(net, o.0, o.1, p.mode, scratch);
     if let Some(os) = access_split {
@@ -536,7 +538,9 @@ fn stop_searches<'a>(
     via.collect(&mut access);
     let mut egress = Router::new(net, p.egress_mode, p.req(), true);
     egress.stop_search(&planner.vertex_stop);
-    egress.time_limit = p.max_time_s(p.egress_mode);
+    egress.time_limit = p.max_time_s(p.egress_mode).saturating_add(i32::from(
+        p.walk_intersections && p.egress_mode == Mode::Walk,
+    ));
     via.prepare(&mut egress);
     let egress_split = find_split(net, d.0, d.1, p.egress_mode, scratch);
     let mut egress_ok = false;
@@ -624,6 +628,7 @@ fn plan_pair(
         })
         .filter(|&(secs, _)| {
             secs <= max_t
+                && secs <= sh.ip.max_time_s(p.mode)
                 && (p.mode != Mode::Walk
                     || p.timing
                         .direct_walk_s

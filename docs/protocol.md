@@ -132,7 +132,10 @@ A walk between metro stops has two street connections.
 
 With `walk_intersections`, the angular delay at a real street junction
 is the smaller turn in degrees divided by 20 and by walking speed in m/s,
-rounded to the nearest second. The signal allowance uses OSM
+with millisecond resolution. Round each edge and turn up to a millisecond,
+carry the fraction through the walk and round the completed leg up to
+whole seconds. Include the two endpoint gaps once. Enumerate all stops
+in the walking budget, even in dense areas. The signal allowance uses OSM
 `crossing=traffic_signals` at street vertices. A vehicle light alone
 does not impose a pedestrian stop. A stop connector has no
 turn angle. Transfer walks use the same path for timing and drawing,

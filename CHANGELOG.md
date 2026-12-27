@@ -2,6 +2,14 @@
 
 ## 2026-12-27
 
+### Accumulate walking time across intersections
+
+A ten-edge straight walk took 1,120 s for about 1,112 m at 1 m/s.
+Keep the unused fraction of a second in detailed search labels and
+count both endpoint gaps before rounding. Check the return boundary
+and signals separately, and remove the 200-stop cutoff in this mode.
+The workspace checks and CLI demo passed. Matrix timing is unchanged.
+
 ### Street modes and alternatives
 
 Added bike, car and walk queries on street-only graphs, transit mode

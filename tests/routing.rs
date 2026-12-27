@@ -447,20 +447,29 @@ fn a_signal_or_a_corner_can_change_the_vehicle_that_is_feasible() {
         "08:30:01"
     );
     q.destination = point([-77.05, 38.902]);
-    let base = net.route(&q).unwrap().unwrap().journey.duration_seconds;
+    let legacy = net.route(&q).unwrap().unwrap().journey.duration_seconds;
+    assert_eq!(legacy, 224);
     q.policy = serde_json::from_str(r#"{"walk_intersections":true,"transfer_slack_s":0}"#).unwrap();
+    let base = engine()
+        .route(&q)
+        .unwrap()
+        .unwrap()
+        .journey
+        .duration_seconds;
+    assert_eq!(base, 223);
     let duration = net.route(&q).unwrap().unwrap().journey.duration_seconds;
     assert_eq!(duration, base + 15);
     let mut vehicle_only = route(START, false);
     vehicle_only.origin = point([-77.048, 38.900]);
     vehicle_only.destination = point([-77.048, 38.902]);
-    let regular = net
+    vehicle_only.policy.walk_intersections = true;
+    let regular = engine()
         .route(&vehicle_only)
         .unwrap()
         .unwrap()
         .journey
         .duration_seconds;
-    vehicle_only.policy.walk_intersections = true;
+    assert_eq!(regular, 223);
     assert_eq!(
         net.route(&vehicle_only)
             .unwrap()
@@ -676,4 +685,21 @@ fn plans_keep_only_real_time_walk_and_transfer_tradeoffs() {
     assert!(options.iter().all(
         |c| c.journey.departure_time == latest && c.journey.arrival_time.as_str() <= "08:30:01"
     ));
+}
+
+#[test]
+fn detailed_street_clock_rounds_at_the_leg_boundary() {
+    // Ten edges of 0.001 degrees, northbound, one metre per second.
+    // The true length is about 1112 m. Rounding each edge costs 1120 s.
+    let mut q = route(START, false);
+    q.mode = MatrixMode::Walk;
+    q.limits.walk_minutes = 20;
+    q.origin = point(A);
+    q.destination = point([-77.05, 38.91]);
+    q.policy.walk_intersections = true;
+    let j = engine().route(&q).unwrap().unwrap().journey;
+    assert!((1111..=1114).contains(&j.duration_seconds), "{j:?}");
+    q.arrive_by = true;
+    q.at_s += j.duration_seconds as u32;
+    assert_eq!(engine().route(&q).unwrap().unwrap().journey, j);
 }

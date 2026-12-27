@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+Turn-aware walks keep milliseconds until a complete leg reaches
+the timetable. Dense stop areas now use the full walking budget in
+this mode.
+
 Use `plan` for multiple journey choices and `snap` to inspect street
 projections. Route and matrix requests accept four modes and an optional
 connector limit. Street-only builds need no timetable.
