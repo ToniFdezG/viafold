@@ -1,0 +1,1087 @@
+import path from 'node:path'
+import { Worker } from 'node:worker_threads'
+import { resolveServiceDay } from '../service-day.mjs'
+import { boundedInteger, memoryCapacityBytes, runtimeCapacityError } from './resource-limits.mjs'
+
+// See VIGO_RETIRE_HOLD_MS in the native runtime: the longest a held refresh
+// keeps a store's work waiting for its caller's release.
+const retireHoldMs = boundedInteger(process.env.VIGO_RETIRE_HOLD_MS, 300_000, 1000, 3_600_000)
+const maxPendingRequests = boundedInteger(process.env.VIGO_ROUTE_MAX_PENDING, 128, 1, 1024)
+const maxQueuedJobs = boundedInteger(process.env.VIGO_ROUTE_MAX_QUEUED, 32, 1, 256)
+const workerHeapMb = boundedInteger(process.env.VIGO_ROUTE_WORKER_HEAP_MB,
+  Math.max(128, Math.min(2048, Math.floor(memoryCapacityBytes / 8 / 1024 / 1024))), 64, 8192)
+const jobTimeoutMs = boundedInteger(process.env.VIGO_ROUTE_JOB_TIMEOUT_MS, 900_000, 1000, 3_600_000)
+
+const nationalRouteWorkerIdleMs = boundedInteger(process.env.VIGO_ROUTE_WORKER_IDLE_MS, 120_000, 100, 3_600_000)
+const nationalRoutePrewarmIdleMs = boundedInteger(process.env.VIGO_ROUTE_PREWARM_IDLE_MS, nationalRouteWorkerIdleMs, 100, 3_600_000)
+const nationalRoutePressureIdleMs = boundedInteger(process.env.VIGO_ROUTE_PRESSURE_IDLE_MS, 15_000, 100, 3_600_000)
+const nationalRouteCancellationGraceMs = boundedInteger(process.env.VIGO_ROUTE_CANCEL_GRACE_MS, 150, 25, 1000)
+const nationalRoutePrewarmWaitTimeoutMs = boundedInteger(process.env.VIGO_ROUTE_PREWARM_WAIT_TIMEOUT_MS, 180_000, 1000, 3_600_000)
+const nationalRoutePrewarmHardTimeoutMs = boundedInteger(process.env.VIGO_ROUTE_PREWARM_HARD_TIMEOUT_MS, 300_000, 60_000, 3_600_000)
+export const maxNationalRouteWorkerStores = boundedInteger(process.env.VIGO_ROUTE_WORKER_MAX_STORES, 2, 1, 2)
+const nationalRouteRssBudgetBytes = boundedInteger(process.env.VIGO_ROUTE_WORKER_RSS_BUDGET_BYTES,
+  Math.max(64 * 1024 * 1024, Math.min(Math.floor(memoryCapacityBytes / 8), 2 * 1024 * 1024 * 1024)),
+  64 * 1024 * 1024, Math.max(64 * 1024 * 1024, memoryCapacityBytes))
+
+export function makeAbortError(message = 'The route request was cancelled.') {
+  const error = new Error(message)
+  error.name = 'AbortError'
+  return error
+}
+
+function makeWorkerRestartedError() {
+  const error = new Error('The routing worker restarted before this request could run.')
+  error.code = 'VIGO_ROUTE_WORKER_RESTARTED'
+  return error
+}
+
+// A job stopped because its store is being refreshed in the same library.
+// The pool runs it again once the refresh has released the store; `started`
+// says whether the worker had begun it (such a job runs again only once).
+function makeRefreshedError(started) {
+  const error = new Error('The routing store was refreshed while this request was running.')
+  error.code = 'VIGO_ROUTE_REFRESHED'
+  error.started = started
+  return error
+}
+
+function waitForPromiseWithSignal(promise, signal) {
+  if (!signal) return promise
+  if (signal.aborted) return Promise.reject(makeAbortError())
+  return new Promise((resolve, reject) => {
+    const cleanup = () => signal.removeEventListener('abort', abort)
+    const abort = () => {
+      cleanup()
+      reject(makeAbortError())
+    }
+    signal.addEventListener('abort', abort, { once: true })
+    promise.then(
+      (value) => {
+        cleanup()
+        resolve(value)
+      },
+      (error) => {
+        cleanup()
+        reject(error)
+      },
+    )
+  })
+}
+
+function nationalRoutingPrewarmContext(context = {}) {
+  const serviceDate = String(context.serviceDate ?? '').slice(0, 10)
+  const streetStorePath = String(context.streetStorePath ?? '').trim()
+  const readinessOnly = context.readinessOnly === true
+  if (readinessOnly) {
+    return {
+      key: 'routing-store|timetable-admitted',
+      request: { readinessOnly: true },
+    }
+  }
+  const streetContextKey = streetStorePath
+    ? path.resolve(streetStorePath)
+    : 'none'
+  if (!serviceDate) {
+    return {
+      key: `open|complete|street:${streetContextKey}`,
+      request: {
+        ...(streetStorePath ? { streetStorePath: path.resolve(streetStorePath) } : {}),
+      },
+    }
+  }
+  const serviceDay = resolveServiceDay(serviceDate, context.serviceDay)
+  const allowServiceDateFallback = context.allowServiceDateFallback === true
+  const requireCompleteServiceCoverage = context.requireCompleteServiceCoverage === true
+  return {
+    key: `${serviceDate}|${serviceDay}|${allowServiceDateFallback ? 'fallback' : 'exact'}|${requireCompleteServiceCoverage ? 'complete' : 'partial'}|complete|street:${streetContextKey}`,
+    request: {
+      serviceDate,
+      serviceDay,
+      allowServiceDateFallback,
+      requireCompleteServiceCoverage,
+      ...(streetStorePath ? { streetStorePath: path.resolve(streetStorePath) } : {}),
+    },
+  }
+}
+
+class NationalRouteWorkerClient {
+  constructor(storePath, { onIdle, onExpire, isMemoryPressure, workerUrl }) {
+    this.workerUrl = workerUrl
+    this.storePath = storePath
+    this.onIdle = onIdle
+    this.onExpire = onExpire
+    this.isMemoryPressure = isMemoryPressure
+    this.worker = null
+    this.workerInstance = ''
+    this.metrics = {}
+    this.generation = 0
+    this.sequence = 0
+    this.queue = []
+    this.active = null
+    this.restarting = false
+    this.closed = false
+    this.idleTimer = null
+    this.createdAt = Date.now()
+    this.workerStartedAt = 0
+    this.storeOpenedAt = 0
+    this.preparedAt = 0
+    this.prepareResult = null
+    this.preparedContextKey = ''
+    this.streetPrepareResult = null
+    this.streetPrepareStorePath = ''
+    this.transferPrepareResult = null
+    this.transferPrepareStorePath = ''
+    this.routingAccessPrepareResult = null
+    this.routingAccessPreparedContextKey = ''
+    this.coldStartMs = 0
+    this.completedJobs = 0
+    this.failedJobs = 0
+    this.abandonedJobs = 0
+    this.forcedCancellationRestarts = 0
+    this.lastOperation = ''
+    this.lastOperationMs = 0
+    this.hasInteractiveUse = false
+    this.residencyLeases = 0
+    this.lastUsedAt = Date.now()
+  }
+
+  get isIdle() {
+    return !this.closed && !this.restarting && !this.active && this.queue.length === 0
+  }
+
+  get hasWorker() {
+    return Boolean(this.worker)
+  }
+
+  get prepared() {
+    return Boolean(this.worker && this.preparedAt && this.prepareResult?.ready)
+  }
+
+  routingAccessResultFor(contextKey) {
+    if (
+      !this.worker
+      || !this.routingAccessPrepareResult?.ready
+      || this.routingAccessPreparedContextKey !== contextKey
+    ) return null
+    return { ...this.routingAccessPrepareResult, alreadyWarm: true }
+  }
+
+  enqueue(operation, request, signal, onProgress) {
+    if (this.closed) return Promise.reject(new Error('The route worker is no longer available.'))
+    if (signal?.aborted) return Promise.reject(makeAbortError())
+    if (this.queue.length >= maxQueuedJobs) return Promise.reject(runtimeCapacityError('The routing queue is full. Retry when a request finishes.'))
+    this.#clearIdleTimer()
+    return new Promise((resolve, reject) => {
+      const job = {
+        id: `${process.pid}-${++this.sequence}`,
+        operation,
+        request,
+        signal,
+        onProgress,
+        resolve,
+        reject,
+        abort: null,
+        cancelTimer: null,
+        deadlineTimer: null,
+        cancelled: false,
+      }
+      if (signal) {
+        job.abort = () => this.#cancel(job)
+        signal.addEventListener('abort', job.abort, { once: true })
+      }
+      this.queue.push(job)
+      this.lastUsedAt = Date.now()
+      this.#pump()
+    })
+  }
+
+  diagnostics() {
+    const osmStopTransfers = this.transferPrepareResult?.osmStopTransfers
+      ?? this.prepareResult?.osmStopTransfers
+    const state = this.restarting
+      ? 'restarting'
+      : this.active
+        ? this.storeOpenedAt ? 'busy' : 'warming'
+        : this.prepared
+          ? 'ready'
+          : this.storeOpenedAt
+            ? 'open'
+            : this.worker
+              ? 'starting'
+              : 'cold'
+    const normalLeaseTimeoutMs = this.hasInteractiveUse ? nationalRouteWorkerIdleMs : nationalRoutePrewarmIdleMs
+    return {
+      storeKey: this.storePath,
+      storeFile: path.basename(this.storePath),
+      state,
+      prepared: this.prepared,
+      preparedContext: this.preparedContextKey || undefined,
+      streetStore: this.streetPrepareResult?.streetStore
+        ?? this.routingAccessPrepareResult?.streetStore
+        ?? this.transferPrepareResult?.streetStore
+        ?? this.prepareResult?.streetStore,
+      transferAdmission: osmStopTransfers
+        ? {
+            ready: true,
+            osmStopTransfers,
+          }
+        : undefined,
+      routingAccessPrepared: this.routingAccessPrepareResult?.ready === true,
+      routingAccessContext: this.routingAccessPreparedContextKey || undefined,
+      active: Boolean(this.active),
+      activeOperation: this.active?.operation,
+      queued: this.queue.length,
+      restarting: this.restarting,
+      generation: this.generation,
+      workerInstance: this.workerInstance || undefined,
+      heapUsedBytes: Number(this.metrics.heapUsedBytes),
+      externalBytes: Number(this.metrics.externalBytes),
+      arrayBufferBytes: Number(this.metrics.arrayBufferBytes),
+      isolateResidentEstimateBytes: Number(this.metrics.isolateResidentEstimateBytes),
+      processRssBytes: Number(this.metrics.processRssBytes),
+      processRssScope: this.metrics.processRssScope,
+      tripConnectionCache: this.metrics.tripConnectionCache,
+      operationCounts: this.metrics.operationCounts,
+      coldStartMs: this.coldStartMs || undefined,
+      completedJobs: this.completedJobs,
+      failedJobs: this.failedJobs,
+      abandonedJobs: this.abandonedJobs,
+      forcedCancellationRestarts: this.forcedCancellationRestarts,
+      heapLimitMb: workerHeapMb,
+      jobTimeoutMs,
+      cancellationGraceMs: nationalRouteCancellationGraceMs,
+      lastOperation: this.lastOperation || undefined,
+      lastOperationMs: this.lastOperation ? this.lastOperationMs : undefined,
+      leaseKind: this.hasInteractiveUse ? 'interactive' : 'prewarm',
+      residencyLeases: this.residencyLeases,
+      leaseTimeoutMs: this.residencyLeases > 0
+        ? null
+        : this.isMemoryPressure()
+          ? Math.min(normalLeaseTimeoutMs, nationalRoutePressureIdleMs)
+          : normalLeaseTimeoutMs,
+      workerAgeMs: this.workerStartedAt ? Math.max(0, Date.now() - this.workerStartedAt) : 0,
+      idleForMs: this.isIdle ? Math.max(0, Date.now() - this.lastUsedAt) : 0,
+    }
+  }
+
+  /**
+   * Stop the worker and settle its jobs. A refresh (same-library store
+   * replacement) settles them with a refreshed error the pool runs again;
+   * otherwise they are refused.
+   */
+  async close({ refresh = false } = {}) {
+    if (this.closed) return
+    this.closed = true
+    this.#clearIdleTimer()
+    const error = new Error('The route worker was retired.')
+    if (this.active) {
+      const job = this.active
+      this.active = null
+      this.#cleanupJob(job)
+      job.reject(refresh ? makeRefreshedError(true) : error)
+    }
+    for (const job of this.queue.splice(0)) {
+      this.#cleanupJob(job)
+      job.reject(refresh ? makeRefreshedError(false) : error)
+    }
+    const worker = this.#detachWorker()
+    if (worker) await worker.terminate().catch(() => {})
+  }
+
+  setResidencyLeases(count) {
+    this.residencyLeases = Math.max(0, Math.floor(Number(count) || 0))
+    if (this.residencyLeases) {
+      this.#clearIdleTimer()
+    } else if (this.isIdle) {
+      this.#becameIdle()
+    }
+  }
+
+  refreshIdleLease() {
+    if (this.isIdle) this.#scheduleIdleTimer()
+  }
+
+  #ensureWorker() {
+    if (this.worker) return this.worker
+    if (this.closed) throw new Error('The route worker is closed.')
+    const worker = new Worker(this.workerUrl, {
+      resourceLimits: { maxOldGenerationSizeMb: workerHeapMb },
+    })
+    const generation = ++this.generation
+    this.worker = worker
+    this.workerStartedAt = Date.now()
+    this.storeOpenedAt = 0
+    this.preparedAt = 0
+    this.prepareResult = null
+    this.preparedContextKey = ''
+    this.streetPrepareResult = null
+    this.streetPrepareStorePath = ''
+    this.transferPrepareResult = null
+    this.transferPrepareStorePath = ''
+    this.routingAccessPrepareResult = null
+    this.routingAccessPreparedContextKey = ''
+    this.coldStartMs = 0
+    this.workerInstance = ''
+    this.metrics = {}
+    this.hasInteractiveUse = false
+    worker.on('message', (message) => this.#handleMessage(message, generation))
+    worker.on('error', (error) => this.#handleWorkerFailure(error, generation))
+    worker.on('exit', (code) => {
+      if (this.worker === worker) {
+        this.#handleWorkerFailure(new Error(`National route worker exited with code ${code}.`), generation)
+      }
+    })
+    return worker
+  }
+
+  #detachWorker() {
+    const worker = this.worker
+    if (!worker) return null
+    this.worker = null
+    this.generation += 1
+    worker.removeAllListeners()
+    return worker
+  }
+
+  #pump() {
+    if (this.closed || this.restarting || this.active || !this.queue.length) return
+    while (this.queue[0]?.signal?.aborted) {
+      const aborted = this.queue.shift()
+      this.#cleanupJob(aborted)
+      aborted.reject(makeAbortError())
+    }
+    if (!this.queue.length) {
+      this.#becameIdle()
+      return
+    }
+    let worker
+    try {
+      worker = this.#ensureWorker()
+    } catch (error) {
+      const failed = this.queue.shift()
+      this.#cleanupJob(failed)
+      failed.reject(error)
+      queueMicrotask(() => this.#pump())
+      return
+    }
+    const job = this.queue.shift()
+    this.active = job
+    job.startedAt = Date.now()
+    job.deadlineTimer = setTimeout(() => {
+      if (this.active !== job) return
+      this.#handleWorkerFailure(runtimeCapacityError(
+        'The routing operation exceeded its time limit. Retry with a smaller query.',
+        'VIGO_ROUTE_JOB_TIMEOUT',
+      ), this.generation)
+    }, jobTimeoutMs)
+    job.deadlineTimer.unref?.()
+    if (!['prepare', 'prepare-street', 'prepare-transfers', 'prepare-routing-access'].includes(job.operation)) {
+      this.hasInteractiveUse = true
+    }
+    try {
+      worker.postMessage({
+        id: job.id,
+        operation: job.operation,
+        storePath: this.storePath,
+        request: job.request,
+      })
+    } catch (error) {
+      // A structured-clone failure never reaches the worker. Release the slot
+      // here so the next request can still use its prepared routing state.
+      this.active = null
+      this.#cleanupJob(job)
+      this.failedJobs += 1
+      job.reject(error)
+      queueMicrotask(() => {
+        this.#pump()
+        if (this.isIdle) this.#becameIdle()
+      })
+    }
+  }
+
+  #handleMessage(message, generation) {
+    if (generation !== this.generation || !this.active || message?.id !== this.active.id) return
+    if (message?.type === 'progress') {
+      if (!this.active.cancelled) this.active.onProgress?.(message.progress)
+      return
+    }
+    const completedAt = Date.now()
+    this.workerInstance = String(message.workerInstance ?? this.workerInstance)
+    this.metrics = message.metrics ?? this.metrics
+    const job = this.active
+    this.active = null
+    this.#cleanupJob(job)
+    this.lastUsedAt = completedAt
+    this.lastOperation = job.operation
+    this.lastOperationMs = Math.max(0, completedAt - Number(job.startedAt || completedAt))
+    if (message?.type === 'complete') {
+      this.completedJobs += 1
+      if (!this.storeOpenedAt) {
+        this.storeOpenedAt = completedAt
+        this.coldStartMs = Math.max(0, completedAt - this.workerStartedAt)
+      }
+      if (
+        (job.operation === 'prepare' || job.operation === 'prepare-routing-access')
+        && job.request?.streetStorePath
+      ) {
+        const streetStorePath = path.resolve(String(job.request.streetStorePath))
+        if (message.result?.streetStore?.ready) {
+          const retainedDrive = this.streetPrepareStorePath === streetStorePath
+            ? this.streetPrepareResult?.streetStore?.drive : null
+          // A transit-only request does not unload a previously prepared Drive
+          // kernel. Keep that readiness when its response says Drive was deferred.
+          this.streetPrepareResult = retainedDrive?.ready && retainedDrive.accelerated
+            && !retainedDrive.deferred && message.result.streetStore.drive?.deferred
+            ? { ...message.result, streetStore: { ...message.result.streetStore, drive: retainedDrive } }
+            : message.result
+          this.streetPrepareStorePath = streetStorePath
+        }
+        if (message.result?.osmStopTransfers?.ready) {
+          this.transferPrepareResult = message.result
+          this.transferPrepareStorePath = streetStorePath
+        }
+      }
+      if (job.operation === 'prepare') {
+        this.preparedAt = completedAt
+        this.prepareResult = message.result
+        this.preparedContextKey = String(job.request?.prewarmContextKey || 'open')
+      }
+      if (job.operation === 'prepare-transfers') {
+        this.transferPrepareResult = message.result
+        this.transferPrepareStorePath = job.request?.streetStorePath
+          ? path.resolve(String(job.request.streetStorePath))
+          : ''
+      }
+      if (job.operation === 'prepare-routing-access') {
+        this.routingAccessPrepareResult = message.result
+        this.routingAccessPreparedContextKey = String(job.request?.prewarmContextKey || 'open')
+      }
+      if (job.operation === 'prepare-street') {
+        this.streetPrepareResult = message.result
+        this.streetPrepareStorePath = job.request?.streetStorePath
+          ? path.resolve(String(job.request.streetStorePath))
+          : ''
+      }
+      if (!job.cancelled) job.resolve(message.result)
+    } else {
+      this.failedJobs += 1
+      const error = new Error(message?.error ?? 'National route worker failed.')
+      error.statusCode = Number.isInteger(message?.errorStatusCode)
+        && message.errorStatusCode >= 400 && message.errorStatusCode <= 599
+        ? message.errorStatusCode
+        : message?.errorCode === 'VIGO_NATIVE_STREET_CCH_REQUIRED' ? 409 : 400
+      if (message?.errorCode) error.code = message.errorCode
+      if (message?.errorContext?.activeServiceKernel) {
+        error.activeServiceKernel = message.errorContext.activeServiceKernel
+      }
+      if (!job.cancelled) job.reject(error)
+    }
+    this.#pump()
+    if (this.isIdle) this.#becameIdle()
+  }
+
+  #handleWorkerFailure(error, generation) {
+    if (generation !== this.generation || !this.worker) return
+    const worker = this.#detachWorker()
+    this.restarting = true
+    if (this.active) {
+      this.failedJobs += 1
+      const job = this.active
+      this.active = null
+      this.#cleanupJob(job)
+      job.reject(error)
+    }
+    for (const queued of this.queue.splice(0)) {
+      this.#cleanupJob(queued)
+      queued.reject(makeWorkerRestartedError())
+    }
+    this.lastUsedAt = Date.now()
+    void worker.terminate().catch(() => {}).finally(() => {
+      this.restarting = false
+      if (this.closed) return
+      this.#pump()
+      if (this.isIdle) this.#becameIdle()
+    })
+  }
+
+  #cancel(job) {
+    const queuedIndex = this.queue.indexOf(job)
+    if (queuedIndex >= 0) {
+      this.queue.splice(queuedIndex, 1)
+      this.#cleanupJob(job)
+      job.reject(makeAbortError())
+      if (this.isIdle) this.#becameIdle()
+      return
+    }
+    if (this.active !== job) return
+    this.#cleanupJob(job)
+    job.cancelled = true
+    this.abandonedJobs += 1
+    job.reject(makeAbortError())
+    if (!['prepare', 'prepare-routing-access'].includes(job.operation)) {
+      job.cancelTimer = setTimeout(() => {
+        job.cancelTimer = null
+        if (this.active === job && job.cancelled) this.#forceCancellationRestart(job)
+      }, nationalRouteCancellationGraceMs)
+      job.cancelTimer.unref?.()
+      return
+    }
+    this.#forceCancellationRestart(job)
+  }
+
+  #forceCancellationRestart(job) {
+    if (this.active !== job) return
+    this.active = null
+    this.#cleanupJob(job)
+    this.forcedCancellationRestarts += 1
+    // Every queued job was admitted against the generation that is about to be
+    // destroyed. Reject it with a retriable internal code instead of silently
+    // dispatching it into a replacement isolate with different resident state.
+    for (const queued of this.queue.splice(0)) {
+      this.#cleanupJob(queued)
+      queued.reject(makeWorkerRestartedError())
+    }
+    this.#restartAfterCancellation().catch((error) => {
+      for (const queued of this.queue.splice(0)) {
+        this.#cleanupJob(queued)
+        queued.reject(error)
+      }
+      if (this.isIdle) this.#becameIdle()
+    })
+  }
+
+  async #restartAfterCancellation() {
+    if (this.closed || this.restarting) return
+    this.restarting = true
+    const worker = this.#detachWorker()
+    if (worker) await worker.terminate().catch(() => {})
+    this.restarting = false
+    if (this.closed) return
+    this.#ensureWorker()
+    this.#pump()
+    if (this.isIdle) this.#becameIdle()
+  }
+
+  #cleanupJob(job) {
+    if (job?.deadlineTimer) {
+      clearTimeout(job.deadlineTimer)
+      job.deadlineTimer = null
+    }
+    if (job?.signal && job.abort) job.signal.removeEventListener('abort', job.abort)
+    if (job?.cancelTimer) {
+      clearTimeout(job.cancelTimer)
+      job.cancelTimer = null
+    }
+  }
+
+  #becameIdle() {
+    if (!this.isIdle) return
+    this.onIdle(this)
+    this.#scheduleIdleTimer()
+  }
+
+  #scheduleIdleTimer() {
+    this.#clearIdleTimer()
+    if (!this.isIdle || this.residencyLeases > 0) return
+    const normalIdleMs = this.hasInteractiveUse ? nationalRouteWorkerIdleMs : nationalRoutePrewarmIdleMs
+    const idleMs = this.isMemoryPressure()
+      ? Math.min(normalIdleMs, nationalRoutePressureIdleMs)
+      : normalIdleMs
+    this.idleTimer = setTimeout(() => {
+      this.idleTimer = null
+      if (this.isIdle) this.onExpire(this)
+    }, idleMs)
+    this.idleTimer.unref?.()
+  }
+
+  #clearIdleTimer() {
+    if (!this.idleTimer) return
+    clearTimeout(this.idleTimer)
+    this.idleTimer = null
+  }
+}
+
+export class NationalRouteWorkerPool {
+  constructor(maxWorkers, workerUrl, { admit = () => {}, holdMs = retireHoldMs } = {}) {
+    this.workerUrl = workerUrl
+    this.holdMs = holdMs
+    // Throws when the caller's work may no longer start here (see NativeRuntime).
+    this.admit = admit
+    this.maxWorkers = boundedInteger(maxWorkers, 2, 1, 2)
+    this.closed = false
+    // reset() makes every earlier dispatch stale: switching library must not
+    // let a warmup, queued job or retry of the old library run or answer.
+    this.epoch = 0
+    // Stores (or directories of stores) being refreshed, each with its fence:
+    // dispatches wait until it is released, then run on a fresh worker.
+    this.refreshing = new Map()
+    this.pendingDispatches = 0
+    this.clients = new Map()
+    this.waiters = new Set()
+    this.capacityGeneration = 0
+    this.prewarmInFlight = new Map()
+    this.routingAccessPrewarmInFlight = new Map()
+    this.residencyLeases = new Map()
+    this.prewarmStats = {
+      requested: 0,
+      started: 0,
+      coalesced: 0,
+      readyHits: 0,
+      completed: 0,
+      failed: 0,
+      timedOut: 0,
+      waitTimedOut: 0,
+      hardTimedOut: 0,
+      pressureEvictions: 0,
+    }
+    this.lastPrewarmError = ''
+    this.routingAccessPrewarmStats = {
+      requested: 0,
+      started: 0,
+      coalesced: 0,
+      readyHits: 0,
+      completed: 0,
+      failed: 0,
+    }
+    this.memoryStats = {
+      pressureEvictions: 0,
+      activeWorkerTerminationCount: 0,
+      peakAggregateResidentRssBytes: 0,
+    }
+    this.lock = Promise.resolve()
+  }
+
+  prepareRoutingAccess(storePath, { reason = 'background-access', signal, context } = {}) {
+    if (this.closed) return Promise.reject(runtimeCapacityError('The routing runtime is closed.', 'VIGO_ROUTE_CLOSED'))
+    if (signal?.aborted) return Promise.reject(makeAbortError())
+    try {
+      this.admit()
+    } catch (error) {
+      return Promise.reject(error)
+    }
+    this.routingAccessPrewarmStats.requested += 1
+    const normalizedContext = nationalRoutingPrewarmContext(context)
+    const retained = this.clients.get(storePath)?.routingAccessResultFor(normalizedContext.key)
+    if (retained) {
+      this.routingAccessPrewarmStats.readyHits += 1
+      return waitForPromiseWithSignal(Promise.resolve(retained), signal)
+    }
+    const warmupKey = `${storePath}\u0000${normalizedContext.key}`
+    const existing = this.routingAccessPrewarmInFlight.get(warmupKey)
+    if (existing) {
+      this.routingAccessPrewarmStats.coalesced += 1
+      return waitForPromiseWithSignal(existing.promise, signal)
+    }
+    this.routingAccessPrewarmStats.started += 1
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), nationalRoutePrewarmHardTimeoutMs)
+    timeout.unref?.()
+    const entry = { controller, reason, storePath, promise: null }
+    entry.promise = this.dispatch(storePath, 'prepare-routing-access', {
+      ...normalizedContext.request,
+      prewarmContextKey: normalizedContext.key,
+      prewarmReason: reason,
+    }, controller.signal)
+      .then((result) => {
+        this.routingAccessPrewarmStats.completed += 1
+        return result
+      })
+      .catch((error) => {
+        this.routingAccessPrewarmStats.failed += 1
+        throw error
+      })
+      .finally(() => {
+        clearTimeout(timeout)
+        if (this.routingAccessPrewarmInFlight.get(warmupKey) === entry) {
+          this.routingAccessPrewarmInFlight.delete(warmupKey)
+        }
+      })
+    this.routingAccessPrewarmInFlight.set(warmupKey, entry)
+    return waitForPromiseWithSignal(entry.promise, signal)
+  }
+
+  async dispatch(storePath, operation, request, signal, onProgress) {
+    if (this.closed) throw runtimeCapacityError('The routing runtime is closed.', 'VIGO_ROUTE_CLOSED')
+    if (signal?.aborted) throw makeAbortError()
+    this.admit()
+    if (this.pendingDispatches >= maxPendingRequests) throw runtimeCapacityError('Too many pending routing requests. Retry shortly.')
+    const epoch = this.epoch
+    // One deadline covers waiting for capacity or a refresh and one re-run.
+    const deadline = Date.now() + jobTimeoutMs
+    let reran = false
+    this.pendingDispatches += 1
+    try {
+      while (true) {
+        try {
+          const result = await this.#dispatch(storePath, operation, request, signal, onProgress, epoch, deadline)
+          // An answer computed for the previous library is not returned.
+          this.#checkEpoch(epoch)
+          return result
+        } catch (error) {
+          if (error?.code !== 'VIGO_ROUTE_REFRESHED') throw error
+          // A reset or shutdown refuses; a refresh runs the job again on the
+          // refreshed store, once if the worker had started it.
+          this.#checkEpoch(epoch)
+          if (error.started && reran) throw error
+          if (error.started) reran = true
+          if (Date.now() >= deadline) throw error
+        }
+      }
+    } finally {
+      this.pendingDispatches -= 1
+    }
+  }
+
+  #checkEpoch(epoch) {
+    if (this.closed) throw runtimeCapacityError('The routing runtime is closed.', 'VIGO_ROUTE_CLOSED')
+    if (epoch !== this.epoch) throw runtimeCapacityError('The routing runtime was reset. Retry.', 'VIGO_ROUTE_RESET')
+  }
+
+  async #dispatch(storePath, operation, request, signal, onProgress, epoch, deadline) {
+    while (true) {
+      this.#checkEpoch(epoch)
+      if (signal?.aborted) throw makeAbortError()
+      const refresh = this.#refreshFor(storePath)
+      if (refresh) {
+        await this.#waitForRefresh(refresh, signal, deadline)
+        if (refresh.expired) throw runtimeCapacityError('The routing store is being updated. Retry shortly.', 'VIGO_ROUTE_UPDATING')
+        continue
+      }
+      const capacityGeneration = this.capacityGeneration
+      const attempt = await this.#withLock(async () => {
+        this.#checkEpoch(epoch)
+        if (this.#refreshFor(storePath)) return { retry: true }
+        let client = this.clients.get(storePath)
+        if (!client) {
+          if (this.clients.size >= this.maxWorkers || (this.clients.size > 0 && this.#memorySnapshot().pressure)) {
+            const idleEntry = [...this.clients].find(
+              ([candidateStorePath, candidate]) => candidate.isIdle && !this.residencyLeases.has(candidateStorePath),
+            )
+            if (!idleEntry) return null
+            this.clients.delete(idleEntry[0])
+            await idleEntry[1].close()
+          }
+          client = this.#createClient(storePath)
+          this.clients.set(storePath, client)
+        }
+        this.#touch(storePath, client)
+        return { result: client.enqueue(operation, request, signal, onProgress) }
+      })
+      if (attempt?.retry) continue
+      if (attempt) return attempt.result
+      await this.#waitForCapacity(signal, capacityGeneration, deadline)
+    }
+  }
+
+  #waitForRefresh(refresh, signal, deadline) {
+    return new Promise((resolve, reject) => {
+      const cleanup = () => {
+        clearTimeout(timeout)
+        signal?.removeEventListener('abort', abort)
+      }
+      const abort = () => {
+        cleanup()
+        reject(makeAbortError())
+      }
+      const timeout = setTimeout(() => {
+        cleanup()
+        reject(runtimeCapacityError('The routing store was still being refreshed at the request deadline. Retry.'))
+      }, Math.max(1, deadline - Date.now()))
+      timeout.unref?.()
+      signal?.addEventListener('abort', abort, { once: true })
+      refresh.released.then(() => {
+        cleanup()
+        resolve()
+      })
+    })
+  }
+
+  #refreshFor(storePath) {
+    const resolved = path.resolve(storePath)
+    for (const [target, refresh] of this.refreshing) {
+      if (resolved === target || resolved.startsWith(`${target}${path.sep}`)) return refresh
+    }
+    return null
+  }
+
+  snapshot() {
+    const memory = this.#memorySnapshot()
+    const workers = [...this.clients.values()]
+      .filter((client) => client.hasWorker)
+      .map((client) => client.diagnostics())
+    return {
+      maxWorkers: this.maxWorkers,
+      pendingDispatches: this.pendingDispatches,
+      maxPendingRequests,
+      maxQueuedJobs,
+      workerCount: workers.length,
+      // Store file names only, never paths: which stores have a live worker.
+      workerStores: workers.map((worker) => worker.storeFile).sort(),
+      residentStoreCount: this.clients.size,
+      idleTimeoutMs: nationalRouteWorkerIdleMs,
+      prewarmIdleTimeoutMs: nationalRoutePrewarmIdleMs,
+      pressureIdleTimeoutMs: nationalRoutePressureIdleMs,
+      rssBudgetBytes: nationalRouteRssBudgetBytes,
+      memoryPressure: memory.pressure,
+      processRssBytes: memory.mainProcessRssBytes,
+      mainProcessRssBytes: memory.mainProcessRssBytes,
+      aggregateResidentRssBytes: memory.aggregateResidentRssBytes,
+      workerProcessRssMaxBytes: memory.workerProcessRssMaxBytes,
+      workerIsolateResidentEstimateBytes: memory.workerIsolateResidentEstimateBytes,
+      mainHeapUsedBytes: memory.mainHeapUsedBytes,
+      memory: {
+        ...this.memoryStats,
+        budgetBytes: nationalRouteRssBudgetBytes,
+        pressure: memory.pressure,
+      },
+      residentRoutingStores: this.residencyLeases.size,
+      residentAnalysisStores: this.residencyLeases.size,
+      prewarm: {
+        ...this.prewarmStats,
+        inFlight: this.prewarmInFlight.size,
+        waitTimeoutMs: nationalRoutePrewarmWaitTimeoutMs,
+        hardTimeoutMs: nationalRoutePrewarmHardTimeoutMs,
+        lastError: this.lastPrewarmError || undefined,
+      },
+      routingAccessPrewarm: {
+        ...this.routingAccessPrewarmStats,
+        inFlight: this.routingAccessPrewarmInFlight.size,
+      },
+      workers,
+    }
+  }
+
+  /**
+   * Release `storePath` before its file is replaced in the same library.
+   * Settles once its worker has exited. Work admitted for the store is not
+   * failed: a job the worker had started runs once more, and queued or newly
+   * arriving jobs wait, all on a fresh worker after this settles and within
+   * each request's deadline. `idleOnly` releases only an idle worker.
+   * Resolves to a release function; with `hold`, that work keeps waiting until
+   * the caller has replaced its files and calls it (or the hold limit passes,
+   * when it fails as being updated).
+   */
+  async retire(storePath, { idleOnly = false, hold = false, holdMs = this.holdMs } = {}) {
+    if (idleOnly) {
+      await this.#withLock(async () => {
+        const client = this.clients.get(storePath)
+        // Releasing a preparation worker must not interrupt queued read-only analysis.
+        if (client && !client.isIdle) return
+        this.residencyLeases.delete(storePath)
+        for (const warmup of this.routingAccessPrewarmInFlight.values()) {
+          if (warmup.storePath === storePath) warmup.controller.abort()
+        }
+        if (!client) return
+        this.clients.delete(storePath)
+        await client.close()
+        this.#notifyCapacity()
+      })
+      return () => {}
+    }
+    // Every store at or beneath `storePath` (a store file or a City directory).
+    const target = path.resolve(storePath)
+    let open
+    const refresh = { expired: false, released: new Promise((resolve) => { open = resolve }) }
+    this.refreshing.set(target, refresh)
+    let holdTimer = null
+    const release = (expired = false) => {
+      if (this.refreshing.get(target) === refresh) this.refreshing.delete(target)
+      clearTimeout(holdTimer)
+      refresh.expired ||= expired
+      open()
+    }
+    try {
+      await this.#withLock(async () => {
+        const affected = [...this.clients].filter(([candidate]) => {
+          const resolved = path.resolve(candidate)
+          return resolved === target || resolved.startsWith(`${target}${path.sep}`)
+        })
+        for (const [candidate, client] of affected) {
+          this.residencyLeases.delete(candidate)
+          this.clients.delete(candidate)
+          await client.close({ refresh: true })
+        }
+        this.residencyLeases.delete(storePath)
+        if (affected.length) this.#notifyCapacity()
+      })
+    } catch (error) {
+      release()
+      throw error
+    }
+    if (!hold) {
+      release()
+      return () => {}
+    }
+    // Infinity is for a fence whose owner always releases it.
+    if (Number.isFinite(holdMs)) {
+      holdTimer = setTimeout(() => release(true), holdMs)
+      holdTimer.unref?.()
+    }
+    return () => release()
+  }
+
+  /**
+   * Retire every worker and make everything dispatched so far stale (queued
+   * jobs, warmups, waits for capacity and route lifecycles); the pool stays
+   * usable, as after switching library. Settles once the workers have exited.
+   */
+  async reset() {
+    this.epoch += 1
+    await this.#teardown()
+  }
+
+  /** Stop for good; every later dispatch is refused. */
+  async closeAll() {
+    this.closed = true
+    this.epoch += 1
+    await this.#teardown()
+  }
+
+  async #teardown() {
+    for (const warmup of this.prewarmInFlight.values()) warmup.controller.abort()
+    for (const warmup of this.routingAccessPrewarmInFlight.values()) warmup.controller.abort()
+    this.prewarmInFlight.clear()
+    this.routingAccessPrewarmInFlight.clear()
+    await this.#withLock(async () => {
+      const clients = [...this.clients.values()]
+      this.clients.clear()
+      this.residencyLeases.clear()
+      await Promise.all(clients.map((client) => client.close()))
+      this.#notifyCapacity()
+    })
+  }
+
+  #createClient(storePath) {
+    let client
+    client = new NationalRouteWorkerClient(storePath, {
+      workerUrl: this.workerUrl,
+      // Pressure shortens this lease only while another idle store can be
+      // evicted. The sole most-recent national worker is the minimum usable
+      // working set; expiring it every 15 seconds makes every national query cold
+      // without reducing memory while the user is actively routing.
+      isMemoryPressure: () => (
+        this.#memorySnapshot().pressure
+        && [...this.clients.values()].some((candidate) => candidate !== client && candidate.isIdle)
+      ),
+      onIdle: (client) => {
+        if (this.clients.get(storePath) === client) this.#touch(storePath, client)
+        this.#notifyCapacity()
+        this.#trimIdleForPressure(client).catch(() => {})
+      },
+      onExpire: (client) => {
+        this.#withLock(async () => {
+          if (this.clients.get(storePath) !== client || !client.isIdle) return
+          this.clients.delete(storePath)
+          await client.close()
+          this.#notifyCapacity()
+        }).catch(() => {})
+      },
+    })
+    client.setResidencyLeases(this.residencyLeases.get(storePath)?.size ?? 0)
+    return client
+  }
+
+  #touch(storePath, client) {
+    if (this.clients.get(storePath) !== client) return
+    this.clients.delete(storePath)
+    this.clients.set(storePath, client)
+  }
+
+  async #trimIdleForPressure(recentClient) {
+    if (!this.#memorySnapshot().pressure || this.clients.size === 0) return
+    await this.#withLock(async () => {
+      while (this.#memorySnapshot().pressure && this.clients.size > 0) {
+        const idleEntry = [...this.clients].find(
+          ([, candidate]) => candidate !== recentClient && candidate.isIdle,
+        )
+        if (!idleEntry) break
+        this.clients.delete(idleEntry[0])
+        await idleEntry[1].close()
+        this.prewarmStats.pressureEvictions += 1
+        this.memoryStats.pressureEvictions += 1
+        this.#notifyCapacity()
+      }
+      recentClient?.refreshIdleLease()
+    })
+  }
+
+  #memorySnapshot() {
+    const main = process.memoryUsage()
+    const workerMetrics = [...this.clients.values()]
+      .filter((client) => client.hasWorker)
+      .map((client) => client.metrics ?? {})
+    const finitePositive = (value) => Number.isFinite(Number(value)) && Number(value) > 0
+    const workerProcessRssMaxBytes = workerMetrics.reduce((maximum, metrics) => (
+      finitePositive(metrics.processRssBytes) ? Math.max(maximum, Number(metrics.processRssBytes)) : maximum
+    ), 0)
+    const workerIsolateResidentEstimateBytes = workerMetrics.reduce((sum, metrics) => {
+      const reported = Number(metrics.isolateResidentEstimateBytes)
+      if (Number.isFinite(reported) && reported > 0) return sum + reported
+      return sum + ['heapUsedBytes', 'externalBytes'].reduce((subtotal, key) => (
+        finitePositive(metrics[key]) ? subtotal + Number(metrics[key]) : subtotal
+      ), 0)
+    }, 0)
+    // Node worker_threads share one process, so the main thread's current RSS is
+    // authoritative. A worker-reported RSS is only a historical point sample:
+    // retaining its transient high watermark after a cold build caused an idle
+    // largest worker to be evicted even after the process had returned below the
+    // budget. Isolate estimates remain a conservative floor for persistent data.
+    const aggregateResidentRssBytes = Math.max(main.rss, workerIsolateResidentEstimateBytes)
+    this.memoryStats.peakAggregateResidentRssBytes = Math.max(
+      this.memoryStats.peakAggregateResidentRssBytes,
+      aggregateResidentRssBytes,
+    )
+    return {
+      mainProcessRssBytes: main.rss,
+      mainHeapUsedBytes: main.heapUsed,
+      workerProcessRssMaxBytes,
+      workerIsolateResidentEstimateBytes,
+      aggregateResidentRssBytes,
+      pressure: aggregateResidentRssBytes > nationalRouteRssBudgetBytes,
+    }
+  }
+
+  #notifyCapacity() {
+    this.capacityGeneration += 1
+    for (const wake of [...this.waiters]) wake()
+  }
+
+  #waitForCapacity(signal, generation, deadline) {
+    if (signal?.aborted) return Promise.reject(makeAbortError())
+    if (this.closed || generation !== this.capacityGeneration) return Promise.resolve()
+    return new Promise((resolve, reject) => {
+      const cleanup = () => {
+        clearTimeout(timeout)
+        this.waiters.delete(wake)
+        signal?.removeEventListener('abort', abort)
+      }
+      const wake = () => {
+        cleanup()
+        resolve()
+      }
+      const abort = () => {
+        cleanup()
+        reject(makeAbortError())
+      }
+      const timeout = setTimeout(() => {
+        cleanup()
+        reject(runtimeCapacityError('Routing capacity remained occupied. Retry when another query finishes.'))
+      }, Math.max(1, deadline - Date.now()))
+      timeout.unref?.()
+      this.waiters.add(wake)
+      signal?.addEventListener('abort', abort, { once: true })
+    })
+  }
+
+  async #withLock(action) {
+    const previous = this.lock
+    let release
+    this.lock = new Promise((resolve) => { release = resolve })
+    await previous
+    try {
+      return await action()
+    } finally {
+      release()
+    }
+  }
+}

@@ -1,0 +1,24 @@
+# Only native sources and embedded documentation enter the service image.
+**
+!LICENSE
+!NOTICE
+!rust-toolchain.toml
+!deploy/
+!deploy/Dockerfile
+!docs/
+!docs/guide.html
+!docs/standalone-openapi.json
+!scripts/
+!scripts/package-standalone.py
+
+!Cargo.toml
+!Cargo.lock
+!crates/
+!crates/**
+crates/**/target/
+
+!vendor/
+!vendor/**
+vendor/**/target/
+crates/**/*.node
+crates/**/*.node.*.tmp

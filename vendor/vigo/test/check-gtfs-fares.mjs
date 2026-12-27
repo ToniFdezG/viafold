@@ -1,0 +1,190 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import JSZip from 'jszip'
+import { quoteBoardingFare, farePriceLabel } from '../src/fares.mjs'
+import { parseFareAmount } from '../src/farePresentation.mjs'
+import { buildNationalGtfsStore, buildNationalGtfsCityStore, mergeNationalGtfsStores, disposeAllNationalGtfsStores } from '../src/server/national-gtfs-store.mjs'
+
+const catalog = () => ({ version: 1, source: 'fixture.zip', tables: {
+  agency: [{ agency_id: 'A', agency_timezone: 'America/New_York', agency_fare_url: 'https://example.com/fares' }],
+  routes: [{ route_id: 'R', agency_id: 'A', network_id: 'N' }],
+  stops: [{ stop_id: 'S', parent_station: 'P' }, { stop_id: 'P' }, { stop_id: 'T' }],
+  stop_areas: [{ stop_id: 'P', area_id: 'origin' }, { stop_id: 'T', area_id: 'destination' }],
+  fare_products: [{ fare_product_id: 'adult', fare_product_name: 'Single ride', amount: '2.40', currency: 'USD', fare_media_id: 'card' },
+    { fare_product_id: 'free', fare_product_name: 'Transfer', amount: '0.00', currency: 'USD' }],
+  fare_media: [{ fare_media_id: 'card', fare_media_name: 'Transit card' }],
+  fare_leg_rules: [{ network_id: 'N', from_area_id: '', to_area_id: '', fare_product_id: 'adult' },
+    { network_id: 'N', from_area_id: '', to_area_id: '', fare_product_id: 'free', transfer_only: '1' }],
+} })
+const ride = { type: 'ride', routeId: 'R', fromStopId: 'S', toStopId: 'T', startMinutes: 480, endMinutes: 490 }
+// Each edited fixture represents a new immutable imported catalog.
+const quote = (c, leg = ride, date = '2026-09-14') => quoteBoardingFare(structuredClone(c), leg, date)
+// Whole-unit validation must agree with the existing minor-unit arithmetic for
+// every currency supported by this runtime, including precision boundaries.
+const fareAmountCases = ['0', '2', '2.000', '000002.0000', '0.000000000000000000000001',
+  '2.000000000000000000000001', '900719925473', '900719925474', '900719925475',
+  '90071992547409.91', '9007199254740991', '1.01', '1.001', '1.0001', '1.00001',
+  '', '-1', '1e2', 'NaN', 'Infinity', '2.', '.2', ' 2', '2.0000000000000000000000000000000']
+for (const currency of Intl.supportedValuesOf('currency')) {
+  const digits = new Intl.NumberFormat('en-US', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits
+  assert(digits <= 4, `Update the conservative whole-unit bound for ${currency}'s ${digits}-digit scale.`)
+  for (const text of fareAmountCases) {
+    let expected = null
+    if (text.length <= 32 && /^\d+(?:\.\d+)?$/.test(text)) {
+      const [whole, fraction = ''] = text.split('.')
+      const units = Number(whole + fraction.slice(0, digits).padEnd(digits, '0'))
+      if (!/[^0]/.test(fraction.slice(digits)) && Number.isSafeInteger(units)) {
+        const number = units / 10 ** digits
+        const [storedWhole, storedFraction = ''] = String(number).split('.')
+        if (Number(storedWhole + storedFraction.padEnd(digits, '0')) === units) expected = number
+      }
+    }
+    assert.equal(parseFareAmount(text, currency), expected, `${currency}: ${text}`)
+  }
+}
+for (const currency of ['usd', 'US', 'ZZZ', '', null, undefined]) assert.equal(parseFareAmount('2', currency), null)
+assert.equal(parseFareAmount('2.400', 'USD'), 2.4)
+assert.equal(parseFareAmount('1.23', 'JPY'), null)
+assert.equal(parseFareAmount('1.234', 'KWD'), 1.234)
+assert.equal(parseFareAmount('90071992547409.91', 'USD'), null, 'Never round unrepresentable decimal currency amounts.')
+assert.equal(farePriceLabel([{ amount: 2, currency: 'USD' }, { amount: 3, currency: 'CAD' }]), '$2.00 / CA$3.00')
+assert.equal(farePriceLabel(quote(catalog()).options), '$2.40')
+assert.equal(quote(catalog()).options.length, 1, 'A free transfer is not a free boarding.')
+assert.equal(quote(catalog()).agencyUrl, 'https://example.com/fares')
+assert.equal(quote(catalog(), { ...ride, routeId: 'missing' }).status, 'unavailable')
+assert.equal(quote(catalog(), { ...ride, toStopId: 'missing' }).status, 'unavailable')
+{
+  const c = catalog()
+  const first = quoteBoardingFare(c, ride, '2026-09-14')
+  assert.equal(quoteBoardingFare(c, { ...ride }, '2026-09-14'), first, 'Repeated quotes reuse immutable results.')
+  assert.throws(() => { first.options[0].amount = 0 }, TypeError)
+}
+{
+  const c = catalog()
+  c.tables.fare_leg_rules = [{ network_id: 'N', from_area_id: 'origin', fare_product_id: 'free' }, { network_id: 'N', from_area_id: 'platform', fare_product_id: 'adult' }]
+  c.tables.stop_areas.push({ stop_id: 'S', area_id: 'platform' })
+  assert.equal(farePriceLabel(quote(c).options), '$2.40', 'An explicit platform area replaces, rather than adds to, its station area.')
+}
+{
+  const c = catalog(); c.tables.routes[0].agency_id = 'missing'
+  assert.equal(quote(c).code, 'invalid_data', 'An invalid agency ID must not fall back to the sole agency.')
+}
+{
+  const c = catalog(); delete c.tables.routes[0].network_id
+  c.tables.route_networks = [{ route_id: 'R', network_id: 'N' }]
+  assert.equal(quote(c).status, 'published')
+  c.tables.route_networks.push({ route_id: 'R', network_id: 'other' })
+  assert.equal(quote(c).code, 'invalid_data', 'Ambiguous network assignment cannot select a cheap fare.')
+}
+{
+  const c = catalog(); c.tables.fare_products.push({ ...c.tables.fare_products[0], amount: '0.00' })
+  assert.equal(quote(c).code, 'invalid_data', 'Conflicting product variants must not produce a misleading price range.')
+}
+for (const amount of ['', '-1', 'NaN', 'Infinity', '1e4', 'bad', '2.499']) {
+  const c = catalog(); c.tables.fare_products[0].amount = amount
+  assert.equal(quote(c).status, 'unavailable', amount)
+}
+{
+  const c = catalog(); c.tables.fare_products[0].amount = '0.00'
+  assert.equal(farePriceLabel(quote(c).options), '$0.00', 'A published zero price remains zero.')
+  c.tables.agency[0].agency_fare_url = 'javascript:alert(1)'
+  assert.equal(quote(c).agencyUrl, undefined)
+}
+{
+  const c = catalog()
+  c.tables.fare_products.push({ fare_product_id: 'adult', amount: '3.00', currency: 'USD', fare_media_id: 'cash' })
+  c.tables.fare_media.push({ fare_media_id: 'cash', fare_media_name: 'Cash' })
+  assert.equal(farePriceLabel(quote(c).options), '$2.40–$3.00')
+  c.tables.fare_products[0].rider_category_id = 'child'
+  c.tables.rider_categories = [{ rider_category_id: 'child', is_default_fare_category: '0' }]
+  assert.equal(farePriceLabel(quote(c).options), '$3.00', 'Do not advertise a concession as the default.')
+}
+{
+  const c = catalog()
+  c.tables.fare_leg_rules[0].from_area_id = 'origin'
+  c.tables.fare_leg_rules[0].to_area_id = 'destination'
+  assert.equal(quote(c).status, 'published', 'A platform inherits station area membership.')
+  assert.equal(quote(c, { ...ride, fromStopId: 'T', toStopId: 'S' }).status, 'unavailable')
+  c.tables.fare_leg_rules.push({ network_id: '', from_area_id: '', to_area_id: '', fare_product_id: 'free' })
+  assert.equal(farePriceLabel(quote(c).options), '$2.40', 'An empty network is not a universal free fare.')
+}
+{
+  const c = catalog()
+  c.tables.fare_leg_rules = [{ network_id: '', fare_product_id: 'free', rule_priority: '0' }, { network_id: 'N', fare_product_id: 'adult', rule_priority: '2' }]
+  assert.equal(farePriceLabel(quote(c).options), '$2.40')
+}
+{
+  const c = catalog()
+  c.tables.fare_leg_rules[0].from_timeframe_group_id = 'peak'
+  c.tables.timeframes = [{ timeframe_group_id: 'peak', service_id: 'fare', start_time: '00:00:00', end_time: '01:00:00' }]
+  c.tables.calendar_dates = [{ service_id: 'fare', date: '20260915', exception_type: '1' }]
+  assert.equal(quote(c).status, 'unavailable')
+  assert.equal(quote(c, { ...ride, startMinutes: 1470, endMinutes: 1480 }).status, 'published', 'After-midnight fares use the next civil day.')
+  assert.equal(quote(c, { ...ride, startMinutes: 1500, endMinutes: 1510 }).status, 'unavailable', 'Timeframe ends are exclusive.')
+  assert.equal(quote(c, { ...ride, startMinutes: 1470, scheduleMode: 'realtime-adjusted' }).status, 'unavailable', 'Prediction time cannot substitute for scheduled fare validation time.')
+  c.tables.stops[1].stop_timezone = 'America/Chicago'
+  assert.equal(quote(c, { ...ride, startMinutes: 1470 }).status, 'unavailable', 'A platform also inherits the station timezone.')
+  delete c.tables.stops[1].stop_timezone
+  c.tables.stops[0].stop_timezone = 'America/Chicago'
+  assert.equal(quote(c, { ...ride, startMinutes: 1470 }).status, 'published', 'A child timezone is ignored; a parent without one uses the agency timezone.')
+}
+{
+  const c = catalog(); delete c.tables.fare_products
+  c.tables.fare_attributes = [{ fare_id: 'flat', agency_id: 'A', price: '1.25', currency_type: 'USD', payment_method: '0', transfers: '0' }]
+  c.tables.fare_rules = [{ fare_id: 'flat', route_id: 'R' }]
+  assert.equal(farePriceLabel(quote(c).options), '$1.25')
+  c.tables.fare_rules[0].contains_id = 'zone'
+  assert.equal(quote(c).status, 'unavailable', 'Unimplemented zone traversal must not become a flat price.')
+}
+
+const root = await fs.mkdtemp(path.join(os.tmpdir(), 'vigo-fares-'))
+try {
+  const zip = new JSZip()
+  const c = catalog()
+  c.tables.stops = [
+    { stop_id: 'S', stop_name: 'Start', stop_lat: '42.35', stop_lon: '-71.06' },
+    { stop_id: 'T', stop_name: 'End', stop_lat: '42.4', stop_lon: '-71.01' },
+  ]
+  c.tables.routes[0] = { ...c.tables.routes[0], route_type: '3', route_short_name: 'R' }
+  c.tables.agency[0] = { ...c.tables.agency[0], agency_name: 'Fixture', agency_url: 'https://example.com' }
+  c.tables.trips = [{ trip_id: 'TR', route_id: 'R', service_id: 'WKD' }]
+  c.tables.stop_times = [
+    { trip_id: 'TR', stop_id: 'S', stop_sequence: '1', arrival_time: '08:00:00', departure_time: '08:00:00' },
+    { trip_id: 'TR', stop_id: 'T', stop_sequence: '2', arrival_time: '08:10:00', departure_time: '08:10:00' },
+  ]
+  c.tables.calendar_dates = [{ service_id: 'WKD', date: '20260914', exception_type: '1' }]
+  for (const [name, rows] of Object.entries(c.tables)) {
+    const headers = [...new Set(rows.flatMap(Object.keys))]
+    zip.file(`${name}.txt`, [headers.join(','), ...rows.map(row => headers.map(key => row[key] ?? '').join(','))].join('\n') + '\n')
+  }
+  const zipPath = path.join(root, 'fare.zip'), storePath = path.join(root, 'fare.sqlite')
+  await fs.writeFile(zipPath, await zip.generateAsync({ type: 'nodebuffer' }))
+  const metadata = await buildNationalGtfsStore({ zipPath, outputPath: storePath })
+  assert.equal(metadata.fareData.standard, 'GTFS Fares v2')
+  // The compiler stores each feed's catalog; quotes read it from the store.
+  const storedCatalogs = (file) => {
+    const db = new DatabaseSync(file, { readOnly: true })
+    try {
+      return db.prepare('SELECT scope, data FROM fare_catalogs ORDER BY scope').all().map(row => [row.scope, JSON.parse(row.data)])
+    } finally { db.close() }
+  }
+  const [[scope, stored]] = storedCatalogs(storePath)
+  assert.equal(scope, '')
+  assert.equal(stored.source, 'fare.zip')
+  assert.equal(farePriceLabel(quote(stored).options), '$2.40', 'The stored catalog prices the fixture ride.')
+  for (const build of ['merge', 'city']) {
+    const outputPath = path.join(root, `${build}.sqlite`)
+    if (build === 'merge') await mergeNationalGtfsStores({ stores: ['one', 'two'].map(scope => ({ scope, storePath })), outputPath })
+    else await buildNationalGtfsCityStore({ feeds: ['one', 'two'].map(scope => ({ scope, path: zipPath })), outputPath })
+    const scoped = storedCatalogs(outputPath)
+    assert.deepEqual(scoped.map(([scope]) => scope), ['one', 'two'], `${build}: one catalog per feed scope`)
+    for (const [, feedCatalog] of scoped) assert.equal(farePriceLabel(quote(feedCatalog).options), '$2.40', build)
+  }
+} finally {
+  disposeAllNationalGtfsStores()
+  await fs.rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 })
+}
+console.log('GTFS fare matching, stored catalogs and merged-feed scoping passed.')

@@ -1,0 +1,298 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish verified revision-named assets to the release
+        type: boolean
+        default: false
+      release_tag:
+        description: Release tag matching package.json; it must be unpublished or already published by this same commit
+        type: string
+        default: v1.1.0
+
+concurrency:
+  group: release-${{ github.event.inputs.release_tag || github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  # One version is one build. A published version never takes a second build,
+  # so a version number names exactly one set of behaviour and files; fixes
+  # ship under a new version. Checked first, before the platform builds.
+  version-identity:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Refuse a second build of a published version
+        if: github.event_name == 'push' || inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.inputs.release_tag || github.ref_name }}
+        run: bash scripts/check-release-identity.sh "$RELEASE_TAG" "build-${GITHUB_SHA::12}"
+
+  # Engine and Python ship together: one tag, one verified asset set. CI's
+  # source, Rust workspace, documentation and Python package checks run once;
+  # this workflow runs the engine checks on every platform it publishes.
+  checks:
+    needs: version-identity
+    uses: ./.github/workflows/ci.yml
+    with:
+      release: true
+
+  # These tests compile their own debug binaries. They share no output with
+  # the release builds and must pass before any artifact can be attested.
+  standalone-tests:
+    needs: version-identity
+    strategy: &platforms
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      CARGO_PROFILE_TEST_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: ./.github/actions/setup
+        with:
+          node: 'false'
+      - run: cargo test --locked --no-default-features --features standalone --manifest-path crates/vigo-runtime/Cargo.toml
+      - uses: ./.github/actions/save-rust-cache
+
+  build:
+    needs: version-identity
+    strategy: *platforms
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    env:
+      GH_TOKEN: ${{ github.token }}
+      # Linux runs Electron checks on a virtual display.
+      XVFB: ${{ startsWith(matrix.os, 'ubuntu') && 'xvfb-run -a' || '' }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+      - run: npm run build:cli-runtime
+      - uses: ./.github/actions/save-rust-cache
+      - run: echo "VIGO_USE_BUILT_RUNTIME=1" >> "$GITHUB_ENV"
+      # Exercise the isolated wheel as soon as the Rust executable is ready.
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Verify the tag names this engine and commit
+        if: github.ref_type == 'tag'
+        working-directory: python
+        env:
+          ENGINE_REF: ${{ github.sha }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: python scripts/check-release-engine.py --engine ..
+      - run: node python/scripts/prepare-integration.mjs
+      - name: Stage Python bundle from this job's compiled engine
+        working-directory: python
+        run: python scripts/prepare-runtime.py --engine ..
+      - name: Build Python platform wheel
+        working-directory: python
+        env:
+          VIGO_BUNDLE_RUNTIME: build/headless
+        run: python -m pip wheel --no-deps --wheel-dir dist .
+      - name: Verify installed Python wheel without host Node
+        working-directory: python
+        run: python scripts/check-wheel.py dist --require-bundled --require-live
+      - name: Verify release identity and archive Python wheel
+        working-directory: python
+        run: python scripts/package-release.py --engine .. --wheels dist --output ../release/python
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-python-${{ matrix.os }}
+          path: |
+            release/python/*.zip
+            release/python/*.sha256
+          compression-level: 0
+          if-no-files-found: error
+
+      - run: npm run check:standalone-runtime
+      - run: node scripts/install-electron.mjs
+      # Save the City already built and read by check:portability.
+      - run: $XVFB npm run check:release
+        env:
+          VIGO_PORTABLE_CITY_OUTPUT: temp/portable-city.zip
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: city-${{ matrix.os }}
+          path: temp/portable-city.zip
+          retention-days: 1
+          if-no-files-found: error
+      - run: npm run check:corpus
+      - name: Package and verify standalone Rust
+        run: python scripts/package-standalone.py
+      - run: python test/check-standalone-package.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-rust-${{ matrix.os }}
+          path: |
+            release/rust/*.tar.gz
+            release/rust/*.tar.gz.sha256
+          compression-level: 0
+          if-no-files-found: error
+      # check:release already type-checked these sources.
+      - run: npm run bundle:studio
+      - run: $XVFB npm run check:studio-runtime
+      - name: Build and archive CLI only
+        id: cli
+        run: npm run package:cli
+      - run: npm run check:cli-package
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-cli-${{ matrix.os }}
+          path: |
+            ${{ steps.cli.outputs.archive-path }}
+            ${{ steps.cli.outputs.archive-path }}.sha256
+          compression-level: 0
+          if-no-files-found: error
+      - name: Build, verify, and archive Studio
+        id: package
+        run: npm run check:icons && npm run package:studio && npm run check:packaged && npm run archive:studio
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-studio-${{ matrix.os }}
+          path: |
+            ${{ steps.package.outputs.archive-path }}
+            ${{ steps.package.outputs.archive-path }}.sha256
+          compression-level: 0
+          if-no-files-found: error
+      - name: Save runtime for downstream checks
+        run: |
+          mkdir -p temp
+          tar -czf temp/runtime.tar.gz crates/vigo-runtime/vigo-routing-kernel.node target/release/vigo* public/vigo.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: runtime-${{ matrix.os }}
+          path: temp/runtime.tar.gz
+          retention-days: 1
+
+  portability:
+    needs: build
+    strategy: *platforms
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+        with:
+          rust: 'false'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: runtime-${{ matrix.os }}
+          path: temp
+      - run: tar -xzf temp/runtime.tar.gz
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: city-*
+          path: temp/foreign-cities
+      - run: node test/check-city-portability.mjs --read temp/foreign-cities
+
+  # The release container image runs the packaged engine on both Linux CPUs.
+  deployment:
+    needs: build
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+        with:
+          rust: 'false'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: runtime-${{ matrix.os }}
+          path: temp
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-rust-${{ matrix.os }}
+          path: temp/rust
+      - name: Restore verified runtime and licenses
+        run: |
+          tar -xzf temp/runtime.tar.gz
+          mkdir -p temp/container
+          tar -xzf temp/rust/*.tar.gz -C temp/container --strip-components=1
+      - run: docker build -f deploy/Dockerfile.release -t vigo-engine-check .
+      - run: npm run check:deployment -- --image vigo-engine-check
+
+  attest:
+    needs: [checks, standalone-tests, build, deployment, portability]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-*
+          path: release
+          merge-multiple: true
+      # The documentation CI checked for this commit ships with the binaries.
+      - run: cp docs/guide.html docs/standalone-openapi.json release/
+      - name: Stage immutable revision assets
+        env:
+          RELEASE_TAG: ${{ github.event.inputs.release_tag || github.ref_name }}
+        run: |
+          python3 test/check-release-assets.py
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ -z "$RELEASE_TAG" ]; then
+            RELEASE_TAG="v$(python3 -c 'import json; print(json.load(open("package.json"))["version"])')"
+          fi
+          python3 scripts/prepare-release-assets.py release verified-release --tag "$RELEASE_TAG"
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: verified-release/*
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: verified-release
+          path: verified-release/*
+          compression-level: 0
+          if-no-files-found: error
+
+  publish:
+    if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) || (github.event_name == 'workflow_dispatch' && inputs.publish)
+    needs: attest
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: verified-release
+          path: release
+      - name: Publish verified release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.inputs.release_tag || github.ref_name }}
+        run: |
+          manifest=(release/release-manifest-build-*.json)
+          build="$(basename "${manifest[0]}" .json)"; build="${build#release-manifest-}"
+          bash scripts/check-release-identity.sh "$RELEASE_TAG" "$build"
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" release/* --clobber
+          else
+            flags=()
+            if [[ "$RELEASE_TAG" == *-* ]]; then flags+=(--prerelease); fi
+            gh release create "$RELEASE_TAG" release/* --verify-tag --title "VIGO $RELEASE_TAG" --notes-file "docs/releases/${RELEASE_TAG#v}.md" "${flags[@]}"
+          fi
+      - name: Update release download links
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.inputs.release_tag || github.ref_name }}
+        run: python3 scripts/update-release-notes.py "$RELEASE_TAG" release

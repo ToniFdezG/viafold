@@ -1,0 +1,132 @@
+{
+  "output": "docs/guide.html",
+  "version_file": "package.json",
+  "versions": {
+    "python": "python/pyproject.toml"
+  },
+  "product": "VIGO",
+  "description": "VIGO {version} documentation: build a City from GTFS and OpenStreetMap, then answer Route, Matrix and Reach questions from the engine, its HTTP API, Studio or Python.",
+  "links": [
+    {"label": "Releases", "href": "https://github.com/hytangs/vigo/releases"},
+    {"label": "API schema", "href": "standalone-openapi.json", "download": true},
+    {"label": "GitHub", "href": "https://github.com/hytangs/vigo", "icon": "github"}
+  ],
+  "home": {
+    "eyebrow": "Open-source transit routing you can explain",
+    "actions": [
+      {"label": "Build your first City", "href": "#quickstart", "primary": true},
+      {"label": "Install", "href": "#install"},
+      {"label": "HTTP API", "href": "#http-api"}
+    ],
+    "facts": [
+      {"value": "Exact", "label": "One connection scan, exact street paths"},
+      {"value": "Offline", "label": "No network access at query time"},
+      {"value": "One City", "label": "Built once, opened by every runtime"},
+      {"value": "Apache-2.0", "label": "Open source"}
+    ]
+  },
+  "assets": ["docs/standalone-openapi.json"],
+  "groups": [
+    {"id": "start", "title": "Get started"},
+    {"id": "guides", "title": "Guides"},
+    {"id": "studio", "title": "Studio"},
+    {"id": "operate", "title": "Deploy and operate"},
+    {"id": "reference", "title": "Reference"},
+    {"id": "methods", "title": "How VIGO works"},
+    {"id": "python", "title": "Python"},
+    {"id": "help", "title": "Help"},
+    {"id": "project", "title": "Project"}
+  ],
+  "pages": [
+    {"id": "overview", "title": "Welcome", "group": "start", "source": "docs/guide.md", "section": "build-a-network-answer-a-transport-question"},
+    {"id": "install", "title": "Install", "heading": "Install VIGO", "group": "start", "source": "docs/guide.md", "section": "install-vigo"},
+    {"id": "quickstart", "title": "Quickstart", "heading": "Quickstart: Boston in ten minutes", "group": "start", "source": "docs/guide.md", "section": "quickstart"},
+    {"id": "concepts", "title": "Core concepts", "group": "start", "source": "docs/guide.md", "section": "core-concepts"},
+
+    {"id": "city-data", "title": "Build a City", "group": "guides", "source": "docs/guide.md", "section": "build-a-city"},
+    {"id": "route", "title": "Plan journeys", "heading": "Route", "group": "guides", "source": "docs/guide.md", "section": "route"},
+    {"id": "matrix", "title": "Compute travel-time matrices", "heading": "Matrix", "group": "guides", "source": "docs/guide.md", "section": "matrix"},
+    {"id": "reach", "title": "Map Reach and isochrones", "heading": "Reach and isochrones", "group": "guides", "source": "docs/guide.md", "section": "reach-and-isochrones"},
+    {"id": "scenarios", "title": "Test service changes", "heading": "Scenarios", "group": "guides", "source": "docs/guide.md", "section": "scenarios"},
+    {"id": "realtime", "title": "Use realtime transit", "heading": "Realtime transit", "group": "guides", "source": "docs/guide.md", "section": "realtime-transit"},
+    {"id": "streets", "title": "Walk, drive and traffic", "heading": "Streets and traffic", "group": "guides", "source": "docs/guide.md", "section": "streets-and-traffic"},
+    {"id": "bicycle", "title": "Route bicycles", "heading": "Bicycle routing", "group": "guides", "source": "docs/guide.md", "section": "bicycle-routing"},
+    {"id": "wheelchair", "title": "Route wheelchairs", "heading": "Wheelchair routing", "group": "guides", "source": "docs/guide.md", "section": "wheelchair-routing"},
+    {"id": "flex", "title": "Include GTFS Flex", "heading": "GTFS Flex", "group": "guides", "source": "docs/guide.md", "section": "gtfs-flex"},
+    {"id": "monte-carlo", "title": "Monte Carlo and accessibility", "group": "guides", "source": "docs/guides/monte-carlo.md"},
+    {"id": "uncertainty", "title": "Add time reserves", "heading": "Travel-time uncertainty", "group": "guides", "source": "docs/guide.md", "section": "travel-time-uncertainty"},
+    {"id": "fares", "title": "Show fares", "heading": "Published fares on itineraries", "group": "guides", "source": "docs/guide.md", "section": "published-fares-on-itineraries"},
+    {"id": "viewer", "title": "Inspect a saved Result", "group": "guides", "source": "docs/guide.md", "section": "inspect-a-saved-result", "tool": "viewer"},
+
+    {"id": "studio", "title": "Studio desktop", "heading": "VIGO Studio", "group": "studio", "source": "docs/guide.md", "section": "vigo-studio"},
+    {"id": "network", "title": "Network and live service", "heading": "Network and Routes", "group": "studio", "source": "docs/guide.md", "section": "network-and-routes"},
+
+    {"id": "deployment", "title": "Deploy the engine", "heading": "Deploy the routing engine", "group": "operate", "source": "docs/guide.md", "section": "deploy-the-routing-engine"},
+    {"id": "resource-limits", "title": "Resource limits", "heading": "Resource limits and constrained serving", "group": "operate", "source": "docs/guides/resource-limits.md"},
+    {"id": "runtime", "title": "Runtime memory and caching", "group": "operate", "source": "docs/guides/rust-standalone.md", "section": "runtime-memory-and-caching"},
+    {"id": "public-routing", "title": "Public route planner", "group": "operate", "source": "docs/guides/public-routing.md"},
+    {"id": "upgrade", "title": "Upgrade and rollback", "group": "operate", "source": "docs/guide.md", "section": "upgrade-and-rollback"},
+
+    {"id": "engine", "title": "Engine overview", "heading": "VIGO engine reference", "group": "reference", "source": "docs/guides/rust-standalone.md", "intro": true},
+    {"id": "cli", "title": "Command line", "heading": "Engine command line", "group": "reference", "source": "docs/guides/rust-standalone.md", "section": "command-line"},
+    {"id": "requests", "title": "Request basics", "group": "reference", "source": "docs/guides/rust-standalone.md", "section": "request-basics"},
+    {"id": "route-api", "title": "Route requests", "group": "reference", "source": "docs/guides/rust-standalone.md", "section": "route-requests"},
+    {"id": "matrix-api", "title": "Matrix requests", "group": "reference", "source": "docs/guides/rust-standalone.md", "section": "matrix-requests"},
+    {"id": "reach-api", "title": "Reach requests", "group": "reference", "source": "docs/guides/rust-standalone.md", "section": "reach-requests"},
+    {"id": "scenario-api", "title": "Scenario requests", "group": "reference", "source": "docs/guides/rust-standalone.md", "section": "scenario-requests"},
+    {"id": "compare", "title": "Compare requests", "group": "reference", "source": "docs/guides/rust-standalone.md", "section": "compare-requests"},
+    {"id": "scenario-collections", "title": "Scenario collections", "group": "reference", "source": "docs/guides/rust-standalone.md", "section": "scenario-collections"},
+    {"id": "observations", "title": "Realtime and traffic input", "group": "reference", "source": "docs/guides/rust-standalone.md", "section": "realtime-and-traffic-input"},
+    {"id": "streaming", "title": "Resident streaming", "group": "reference", "source": "docs/guides/rust-standalone.md", "section": "resident-streaming"},
+    {"id": "http-api", "title": "HTTP API", "group": "reference", "source": "docs/guides/rust-standalone.md", "section": "http-api", "tool": "console"},
+    {"id": "environment", "title": "Environment variables", "group": "reference", "source": "docs/guides/rust-standalone.md", "section": "environment-variables"},
+    {"id": "results", "title": "Public results", "group": "reference", "source": "docs/reference/results.md"},
+    {"id": "api-schema", "title": "API schema", "heading": "API schema (generated)", "group": "reference", "source": "docs/reference/api-schema.md", "children": "h2", "children_nav": true},
+    {"id": "engine-output", "title": "Trace output", "group": "reference", "source": "docs/guides/rust-standalone.md", "section": "trace-output", "exclude": ["route-output", "matrix-output", "reach-output", "comparison-output", "diagnostics-and-native-output"]},
+    {"id": "route-output", "title": "Route trace", "heading": "Route output", "group": "reference", "parent": "engine-output", "source": "docs/guides/rust-standalone.md", "section": "route-output"},
+    {"id": "matrix-output", "title": "Matrix trace", "heading": "Matrix output", "group": "reference", "parent": "engine-output", "source": "docs/guides/rust-standalone.md", "section": "matrix-output"},
+    {"id": "reach-output", "title": "Reach trace", "heading": "Reach output", "group": "reference", "parent": "engine-output", "source": "docs/guides/rust-standalone.md", "section": "reach-output"},
+    {"id": "comparison-output", "title": "Comparison trace", "heading": "Comparison output", "group": "reference", "parent": "engine-output", "source": "docs/guides/rust-standalone.md", "section": "comparison-output"},
+    {"id": "diagnostics-output", "title": "Diagnostics and native output", "group": "reference", "parent": "engine-output", "source": "docs/guides/rust-standalone.md", "section": "diagnostics-and-native-output"},
+    {"id": "compiler-cli", "title": "Compiler", "heading": "VIGO compiler", "group": "reference", "source": "docs/guides/cli-only.md"},
+    {"id": "native-api", "title": "Native operations", "group": "reference", "source": "docs/guides/rust-standalone.md", "section": "native-operations"},
+    {"id": "native-fields", "title": "Native fields", "heading": "Native field reference", "group": "reference", "source": "docs/reference/rust-standalone-native.md", "children": "h2", "children_nav": true},
+    {"id": "format", "title": "Prepared-data contract", "group": "reference", "source": "docs/reference/city-format.md"},
+    {"id": "compatibility", "title": "Validation and compatibility", "group": "reference", "source": "docs/guides/rust-standalone.md", "section": "validation-and-compatibility"},
+
+    {"id": "methodology", "title": "How VIGO computes answers", "group": "methods", "source": "docs/reference/methodology.md"},
+    {"id": "walking", "title": "Walking evidence", "heading": "Walking costs and source evidence", "group": "methods", "source": "docs/reference/walking-evidence.md"},
+    {"id": "gtfs-support", "title": "GTFS support", "heading": "GTFS support matrix", "group": "methods", "source": "docs/developer.md", "section": "gtfs-support-matrix"},
+    {"id": "routing-accuracy", "title": "Checking routing accuracy", "group": "methods", "source": "docs/developer.md", "section": "checking-routing-accuracy"},
+    {"id": "limits", "title": "Known limits", "group": "methods", "source": "docs/guide.md", "section": "known-limits"},
+
+    {"id": "python", "title": "Python overview", "heading": "VIGO Python", "badge": "VIGO Python {python}", "group": "python", "source": "python/docs/guide.md", "section": "routing-from-python-without-rebuilding-the-network"},
+    {"id": "python-quickstart", "title": "Your first Python query", "badge": "VIGO Python {python}", "group": "python", "source": "python/docs/guide.md", "section": "your-first-python-query"},
+    {"id": "python-concepts", "title": "Concepts in Python", "heading": "VIGO concepts in Python", "badge": "VIGO Python {python}", "group": "python", "source": "python/docs/guide.md", "section": "vigo-concepts"},
+    {"id": "python-workflows", "title": "Python workflows", "heading": "Workflows", "badge": "VIGO Python {python}", "group": "python", "source": "python/docs/guide.md", "section": "workflows"},
+    {"id": "python-results", "title": "Python Results", "heading": "Results and exports", "badge": "VIGO Python {python}", "group": "python", "source": "python/docs/guide.md", "section": "results"},
+    {"id": "python-journeys", "title": "Journey tables", "heading": "Decompose journeys for analysis", "badge": "VIGO Python {python}", "group": "python", "source": "python/docs/guide.md", "section": "decompose-journeys-for-analysis"},
+    {"id": "python-runtime", "title": "Runtime and loading", "badge": "VIGO Python {python}", "group": "python", "source": "python/docs/guide.md", "section": "runtime-and-loading"},
+    {"id": "python-examples", "title": "Examples and notebook", "heading": "VIGO Python examples", "badge": "VIGO Python {python}", "group": "python", "source": "python/examples/README.md"},
+    {"id": "python-api", "title": "Python API reference", "heading": "Python API reference", "badge": "VIGO Python {python}", "group": "python", "source": "python/docs/reference.md"},
+    {"id": "python-troubleshooting", "title": "Python troubleshooting", "heading": "Troubleshooting VIGO Python", "badge": "VIGO Python {python}", "group": "python", "source": "python/docs/guide.md", "section": "troubleshooting"},
+
+    {"id": "troubleshooting", "title": "Troubleshooting", "group": "help", "source": "docs/guide.md", "section": "troubleshooting"},
+    {"id": "glossary", "title": "Glossary", "group": "help", "source": "docs/guide.md", "section": "glossary"},
+
+    {"id": "release", "title": "What’s new in 1.1.0", "group": "project", "source": "docs/releases/1.1.0.md"},
+    {"id": "audit-record", "title": "Verification record", "group": "project", "source": "docs/reference/rust-standalone-audit.md"},
+    {"id": "developers", "title": "Developer resources", "group": "project", "source": "docs/developer.md", "section": "developer-resources"},
+    {"id": "architecture", "title": "Architecture", "group": "project", "parent": "developers", "source": "docs/developer.md", "section": "architecture"},
+    {"id": "local-basemap", "title": "Local OSM basemap", "group": "project", "parent": "developers", "source": "docs/developer.md", "section": "local-osm-basemap"},
+    {"id": "performance", "title": "Measuring performance", "group": "project", "parent": "developers", "source": "docs/developer.md", "section": "measuring-performance"},
+    {"id": "query-performance", "title": "Timetable query performance", "group": "project", "parent": "developers", "source": "docs/developer.md", "section": "timetable-query-performance"},
+    {"id": "runtime-recovery", "title": "Runtime limits and recovery", "group": "project", "parent": "developers", "source": "docs/developer.md", "section": "runtime-limits-and-recovery"},
+    {"id": "benchmarking", "title": "Service benchmarking", "group": "project", "parent": "developers", "source": "docs/developer.md", "section": "reproduce-a-service-workload"},
+    {"id": "source-layout", "title": "Source layout and delivery", "group": "project", "parent": "developers", "source": "docs/developer.md", "section": "source-layout-and-delivery"},
+    {"id": "bicycle-implementation", "title": "Bicycle implementation", "group": "project", "parent": "developers", "source": "docs/developer.md", "section": "bicycle-implementation"}
+  ],
+  "aliases": {
+    "python/docs/index.html": "python"
+  }
+}
