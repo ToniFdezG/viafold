@@ -4,7 +4,7 @@
 //! boarding margin. Headway-based rides without a timetable use expected waits,
 //! never a seeded sample from the percentile matrix.
 
-use crate::{RouteRequest, TravelMode};
+use crate::{Limits, RouteRequest, TravelMode};
 use viafold_kernel::{
     Criterion, Itinerary, Network, TripOptionsParams, trip_options, validate_date,
 };
@@ -22,7 +22,7 @@ pub(crate) fn search(
 ) -> Result<Vec<Itinerary>, String> {
     let (date, at, arrive_by, limits) = (q.date, q.at_s, q.arrive_by, &q.limits);
     validate_date(date).map_err(|e| e.to_string())?;
-    let (start, deadline) = window(at, arrive_by, limits.trip_minutes)?;
+    let (start, deadline) = window(at, arrive_by, limits)?;
     let mut p = TripOptionsParams::default();
     p.date = date;
     p.mode = q.mode.street();
@@ -109,8 +109,9 @@ pub(crate) fn search(
     Ok(list)
 }
 
-pub(crate) fn window(at: u32, arrive_by: bool, minutes: u32) -> Result<(i32, i32), String> {
-    if at >= 86_400 || !(1..=240).contains(&minutes) {
+pub(crate) fn window(at: u32, arrive_by: bool, limits: &Limits) -> Result<(i32, i32), String> {
+    let minutes = limits.trip_minutes;
+    if at >= limits.clock_end() || !(1..=240).contains(&minutes) {
         return Err("invalid service-day clock or journey horizon".into());
     }
     let at = at as i32;
@@ -120,8 +121,8 @@ pub(crate) fn window(at: u32, arrive_by: bool, minutes: u32) -> Result<(i32, i32
     } else {
         (at, at + horizon)
     };
-    if start < 0 || end >= 86_400 {
-        return Err("journey window crosses midnight".into());
+    if start < 0 || end >= limits.clock_end() as i32 {
+        return Err("journey window exceeds the configured service clock".into());
     }
     Ok((start, end))
 }
@@ -132,6 +133,16 @@ mod tests {
 
     #[test]
     fn search_windows_stay_on_the_requested_service_day() {
+        let window = |at, back, minutes| {
+            super::window(
+                at,
+                back,
+                &Limits {
+                    trip_minutes: minutes,
+                    ..Default::default()
+                },
+            )
+        };
         assert_eq!(window(0, false, 1), Ok((0, 60)));
         assert_eq!(window(60, true, 1), Ok((0, 60)));
         assert_eq!(window(86_399, true, 1), Ok((86_339, 86_399)));

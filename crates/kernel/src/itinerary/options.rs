@@ -223,7 +223,7 @@ pub(crate) fn trip_options_impl(
     if let Some(end) = p.arrive_by_s {
         if p.time_window != 1
             || end < p.departure_time
-            || end >= 86400
+            || end >= 48 * 3600
             || end.saturating_sub(p.departure_time) > p.max_trip_duration.saturating_mul(60)
             || p.fare_structure.is_some()
         {

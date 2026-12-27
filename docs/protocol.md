@@ -11,8 +11,8 @@ stable version.
 ## Inputs
 
 Coordinates are WGS84 `[longitude, latitude]` in degrees. Dates are numbers
-in YYYYMMDD form. All query clocks are integer seconds since local midnight,
-from 0 to 86,399. Resolve time zones and ambiguous civil times before
+in YYYYMMDD form. Query clocks are integer seconds on the GTFS service
+clock, from 0 to 86,399 by default. Resolve time zones and ambiguous civil times before
 calling the engine. Transit requires at least one active service on the
 given date. Walking matrices only require a valid calendar date.
 Unexpected fields, misspelled modes and invalid ranges fail the request.
@@ -29,6 +29,29 @@ Unexpected fields, misspelled modes and invalid ranges fail the request.
 | `transit_modes` | all | Nonempty list of unique names. See [supported modes](../crates/kernel/src/transit/raptor.rs). |
 | `seed` | 1729 | Integer 0 to 2,147,483,647 for frequency draws in transit matrices. |
 | `threads` | 1 | Upper bound from 1 to 8. Single-pair queries always use one worker. |
+| `extended_hours` | false | Allow seconds through 172,799 on one service date. See [overnight trips](#overnight-trips). |
+
+### Overnight trips
+
+A [GTFS time](https://gtfs.org/documentation/schedule/reference/#field-types)
+such as Friday 24:30 belongs to Friday's service. For schedules like this,
+set `limits.extended_hours` to true. Use Friday's date and 88,200 as
+the integer clock. A returned journey keeps Friday as `clockDate` and
+represents the arrival as `24:30:00`. Matrix departure windows, activity
+stays and route search windows must fit the configured clock. Matrix
+travel times may extend beyond the sampled departure window.
+
+The [overnight fixture](../tests/fixtures/night.zip) has a Friday 24:00
+first boarding and a 24:30 final alighting. Querying the Friday 24:30:01
+deadline gives a latest start of 23:58:58. A deadline one second earlier
+is unreachable. Saturday has no service. The [regression test](../tests/service.rs)
+also checks a timed stay after midnight.
+
+Only one calendar is active. A search does not combine Friday's late
+trips with Saturday's early ones. A deadline cannot search back before
+the selected clock starts. For civil time changes resolve the service
+clock explicitly, including the GTFS noon-minus-twelve-hours convention.
+No automatic daylight-saving conversion takes place.
 
 ### Calendars and transfer rules
 
@@ -251,11 +274,8 @@ subject to the original 1 km transfer graph. The transfer time is at
 least the stored distance divided by walking speed. Matrix samples
 remain independent of these detailed rules.
 
-Return journeys use the same local service day. An arrival window extending
-before midnight or a departure window reaching the next day is unsupported.
-Transit matrices follow Peabiru's service-day semantics for late departures
-and can include trips beyond midnight. Do not equate that matrix reachability
-with a supported detailed return.
+Return journeys use the same [service clock](#overnight-trips). Check
+the actual detailed legs for all planned connections and deadlines.
 
 The experimental boarding rule requires one OSM `railway=station` node
 with `subway=yes` or `station=subway` within 250 m. A component of

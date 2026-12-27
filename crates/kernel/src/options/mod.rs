@@ -154,7 +154,8 @@ pub struct TripOptionsParams {
     pub time_window: i32,
     /// Optional inclusive deadline. With one time sample, find the last
     /// feasible second starting at departure_time. The entire interval
-    /// must fit the trip budget. Only static FIFO routing is supported.
+    /// must fit the trip budget and end before service hour 48.
+    /// Only static FIFO routing is supported.
     pub arrive_by_s: Option<i32>,
     /// The criteria, in any order; empty (the default) for all four when
     /// there is a fare structure and all but [`Criterion::Fare`] otherwise.

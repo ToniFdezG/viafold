@@ -95,6 +95,22 @@ class Wheel(unittest.TestCase):
         with self.assertRaises(viafold.ViafoldError):
             net.info()
 
+    def test_extended_clocks_preserve_the_service_date(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            for name in ("grid.osm.pbf", "night.zip"):
+                shutil.copyfile(ROOT / "tests/fixtures" / name, directory / name)
+            graph = directory / "night.viafold"
+            viafold.build(directory, graph)
+            with viafold.Network(graph) as net:
+                request = {**DEADLINE, "date": 20260717, "at_s": 88201}
+                with self.assertRaises(viafold.QueryError):
+                    net.route(**request)
+                request["limits"] = {**DEADLINE["limits"], "extended_hours": True}
+                trip = net.route(**request)
+                self.assertEqual(trip["journey"]["clockDate"], "2026-07-17")
+                self.assertEqual(trip["journey"]["arrivalTime"], "24:30:01")
+
     def test_public_example(self) -> None:
         out = subprocess.check_output(
             [sys.executable, "-IB", ROOT / "examples/transfer.py", self.graph],

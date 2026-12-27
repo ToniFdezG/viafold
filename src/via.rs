@@ -3,7 +3,7 @@
 use crate::{Candidate, Coordinate, Engine, RouteRequest, location};
 use serde::{Deserialize, Serialize};
 
-/// An independent activity on the same local day.
+/// An independent activity on the same service clock.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Visit {
@@ -20,17 +20,17 @@ pub struct Visit {
 }
 
 impl Visit {
-    fn latest(&self) -> u32 {
+    fn latest(&self, end: u32) -> u32 {
         self.start_by_s
-            .unwrap_or(86399)
-            .min(86399_u32.saturating_sub(self.stay_s))
+            .unwrap_or(end - 1)
+            .min((end - 1).saturating_sub(self.stay_s))
     }
 
-    fn validate(&self) -> Result<(), String> {
+    fn validate(&self, end: u32) -> Result<(), String> {
         location(&self.point)?;
-        if self.stay_s >= 86400
-            || self.start_by_s.is_some_and(|s| s >= 86400)
-            || self.start_from_s > self.latest()
+        if self.stay_s >= end
+            || self.start_by_s.is_some_and(|s| s >= end)
+            || self.start_from_s > self.latest(end)
         {
             return Err("invalid visit window or stay outside the service day".into());
         }
@@ -80,8 +80,9 @@ impl Engine {
         if !(1..=32).contains(&n) {
             return Err("expected 1..32 visits".into());
         }
+        let clock_end = q.query.limits.clock_end();
         for v in &q.visits {
-            v.validate()?;
+            v.validate(clock_end)?;
         }
         location(&q.query.origin)?;
         location(&q.query.destination)?;
@@ -115,7 +116,7 @@ impl Engine {
                 let Some(t) = result.departure_s.checked_sub(v.stay_s) else {
                     return Ok(None);
                 };
-                let start = t.min(v.latest());
+                let start = t.min(v.latest(clock_end));
                 if start < v.start_from_s {
                     return Ok(None);
                 }
@@ -124,7 +125,7 @@ impl Engine {
             } else if !back && i < n {
                 let v = &q.visits[i];
                 let start = result.arrival_s.max(v.start_from_s);
-                if start > v.latest() {
+                if start > v.latest(clock_end) {
                     return Ok(None);
                 }
                 starts[i] = start;
@@ -142,7 +143,7 @@ impl Engine {
             let departure_s = segments[i + 1].departure_s;
             if arrival_s > start_s
                 || end_s > departure_s
-                || !(v.start_from_s..=v.latest()).contains(&start_s)
+                || !(v.start_from_s..=v.latest(clock_end)).contains(&start_s)
             {
                 return Err("inconsistent visit reconstruction".into());
             }

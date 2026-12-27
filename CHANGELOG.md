@@ -2,6 +2,15 @@
 
 ## 2026-12-27
 
+### Extended GTFS service clocks
+
+Reproduced rejection of a Friday trip ending after midnight. An explicit
+`extended_hours` flag now keeps query bounds, visit windows, matrix samples
+and deadline refinement on the selected calendar through 47:59:59. Checked
+the exact 24:30:01 arrival, adjacent seconds, date exceptions, default
+rejection, all workspace checks, demo, Python 3.11/3.13/3.14 wheels and
+loopback HTTP. This does not merge service from two different dates.
+
 ### Repeated frequency templates
 
 Added a dense synthetic fixture and a bounded time-only optimization for

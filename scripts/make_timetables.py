@@ -53,6 +53,8 @@ T1,21:30:00,21:31:00,600,0
 Early,04:30:00,04:30:00,X,2
 """
     headways["frequencies"] += "Early,04:00:00,04:45:00,190,0\n"
+    # Late Friday service belongs to Friday even after midnight.
+    night = TABLES | {"stop_times": TABLES["stop_times"].replace("08:", "24:")}
     # Several templates share running times, sometimes differing by one
     # second. Each period retains an independent random draw.
     dense = TABLES | {
@@ -101,7 +103,7 @@ T4,08:35:00,08:35:00,B,2
     }
     for name, tables in [
         ("fixture", TABLES), ("headways", headways), ("dense", dense),
-        ("evidence", evidence), ("interchange", interchange),
+        ("evidence", evidence), ("interchange", interchange), ("night", night),
     ]:
         with ZipFile(folder / f"{name}.zip", "x") as archive:
             for table, content in tables.items():

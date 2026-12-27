@@ -163,7 +163,7 @@ changing any clock. Geometry is insufficient evidence of accessibility.
 ## Integration boundary
 
 Unsupported areas include real-time updates, fares, full alternative
-sets, cross-day detailed windows, civil-clock transitions, multi-zone
+sets, simultaneous adjacent calendars, civil-clock transitions, multi-zone
 routing and end-to-end itinerary validation. There is no automatic routing
 fallback. Compare complete days offline before switching an application.
 Key caches by the exact engine, graph revision, feed order, service clock

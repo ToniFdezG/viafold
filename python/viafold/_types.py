@@ -20,6 +20,7 @@ class Limits(TypedDict, total=False):
     transit_modes: Sequence[str]
     seed: int
     threads: int
+    extended_hours: bool
 
 
 class Policy(TypedDict, total=False):

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Enable `limits.extended_hours` for service after 24:00 on the given date.
+  Default bounds remain unchanged.
+
 Frequency-based analysis now shares work across identical timing
 templates while preserving every seeded departure offset.
 
