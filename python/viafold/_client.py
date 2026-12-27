@@ -14,6 +14,7 @@ from ._types import (
     Candidate,
     Chain,
     Decay,
+    ExportSummary,
     FeedCheck,
     Interpolation,
     MatrixQuery,
@@ -29,7 +30,7 @@ from ._types import (
 )
 
 PathLike = str | os.PathLike[str]
-_SINGLE = {"info", "snap", "timetable", "route", "plan", "via", "reach"}
+_SINGLE = {"export", "info", "snap", "timetable", "route", "plan", "via", "reach"}
 _STREAMED = {"matrix": "row", "accessibility": "score"}
 _MAX_LINE = 1 << 20
 
@@ -119,6 +120,23 @@ def _encode(request: Mapping[str, object]) -> bytes:
     return data
 
 
+def _score_request(
+    opportunities: Sequence[Sequence[float]],
+    cutoffs: Sequence[int],
+    decay: Decay | None,
+    query: MatrixQuery,
+) -> Record:
+    request: Record = {
+        "op": "accessibility",
+        "query": query,
+        "opportunities": opportunities,
+        "cutoffs": cutoffs,
+    }
+    if decay is not None:
+        request["decay"] = decay
+    return request
+
+
 class Network:
     """One graph, one child process, one active query at a time.
 
@@ -127,12 +145,21 @@ class Network:
     Create a fresh handle after forking.
     """
 
-    def __init__(self, graph: PathLike, *, binary: PathLike | None = None) -> None:
+    def __init__(
+        self,
+        graph: PathLike,
+        *,
+        binary: PathLike | None = None,
+        output_dir: PathLike | None = None,
+    ) -> None:
         self._owner = os.getpid()
         self._active = Lock()
         self._closed = False
+        command: list[PathLike] = [_binary(binary), "stream", graph]
+        if output_dir is not None:
+            command.extend(["--output-dir", output_dir])
         self._child = subprocess.Popen(
-            [_binary(binary), "stream", graph],
+            command,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
@@ -293,6 +320,26 @@ class Network:
             Generator[MatrixRow, None, None], self.records({**query, "op": "matrix"})
         )
 
+    def _export(self, file: str, query: Record) -> ExportSummary:
+        result = self._one({"op": "export", "file": file, "query": query})
+        return cast(ExportSummary, {k: result[k] for k in ("format", "rows", "nulls")})
+
+    def export_matrix(self, file: str, **query: Unpack[MatrixQuery]) -> ExportSummary:
+        """Write every OD cell directly to a new .parquet or .csv in output_dir."""
+        return self._export(file, {**query, "op": "matrix"})
+
+    def export_accessibility(
+        self,
+        file: str,
+        *,
+        opportunities: Sequence[Sequence[float]],
+        cutoffs: Sequence[int],
+        decay: Decay | None = None,
+        **query: Unpack[MatrixQuery],
+    ) -> ExportSummary:
+        """Write unrounded scores directly to a new table in output_dir."""
+        return self._export(file, _score_request(opportunities, cutoffs, decay, query))
+
     def accessibility(
         self,
         *,
@@ -302,14 +349,7 @@ class Network:
         **query: Unpack[MatrixQuery],
     ) -> Generator[Score, None, None]:
         """Aggregate opportunities using seconds without transferring a full matrix."""
-        request: Record = {
-            "op": "accessibility",
-            "query": query,
-            "opportunities": opportunities,
-            "cutoffs": cutoffs,
-        }
-        if decay is not None:
-            request["decay"] = decay
+        request = _score_request(opportunities, cutoffs, decay, query)
         return cast(Generator[Score, None, None], self.records(request))
 
     def reach(self, **query: Unpack[ReachQuery]) -> Record:

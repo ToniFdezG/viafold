@@ -8,6 +8,10 @@ the next request. Responses are ordered. There is no request multiplexing.
 Diagnostic output goes to standard error. The schema may change before a
 stable version.
 
+For direct Parquet and CSV output see [file exports](export.md). Only
+a stream started with an explicit output directory accepts the additional
+local export operation.
+
 ## Inputs
 
 Coordinates are WGS84 `[longitude, latitude]` in degrees. Dates are numbers

@@ -99,7 +99,7 @@ fn single_and_streamed_output_agree_with_the_cli() {
             );
             for line in include_str!("../../examples/transfer.ndjson").lines() {
                 let mut reference = Vec::new();
-                wire::stream(&engine, line.as_bytes(), &mut reference).unwrap();
+                wire::stream(&engine, None, line.as_bytes(), &mut reference).unwrap();
                 assert_eq!(reference, read(&app, post_body(line), StatusCode::OK).await);
             }
             let domain = read(

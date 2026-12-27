@@ -19,6 +19,9 @@ license-files = [
     "licenses/vigo/NOTICE",
     "licenses/vigo/cch/LICENSE",
     "licenses/vigo/cch/NOTICE",
+    "licenses/parquet/LICENSE.txt",
+    "licenses/parquet/NOTICE.txt",
+    "licenses/snap/COPYING",
 ]
 
 [tool.maturin]

@@ -8,6 +8,8 @@ pub use inspect::{Call, Inventory, Period, Timetable, TimetableRequest};
 mod accessibility;
 mod journey;
 pub use accessibility::{AccessibilityRequest, Decay, Score};
+mod export;
+pub use export::{ExportSummary, TableFormat, TableRequest};
 mod matrix;
 mod modes;
 pub use modes::{Projection, SnapRequest, TravelMode};

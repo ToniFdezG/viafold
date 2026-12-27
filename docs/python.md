@@ -69,6 +69,8 @@ as keyword arguments. Use `arrive_by=True` for an arrival deadline.
 | `network.route(**query)` | One candidate or `None` |
 | `network.plan(max_options=5, **query)` | List of alternatives |
 | `network.via(visits=stays, **query)` | Chain of journeys with visit times, or `None` |
+| `network.export_matrix(file, **matrix)` | [File summary](export.md) for all OD cells |
+| `network.export_accessibility(file, **fields)` | [File summary](export.md) for scores by cutoff |
 | `network.matrix(**matrix)` | Iterator of rows with `minutes` and percentile |
 | `network.accessibility(opportunities=columns, cutoffs=minutes, **matrix)` | Iterator of weighted scores |
 | `network.reach(date=…, at_s=…, origin=…, cutoffs=…)` | Grid metadata, projection and GeoJSON `collection` |

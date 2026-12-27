@@ -24,6 +24,8 @@ mod options;
 mod osm;
 mod output;
 mod patterns;
+mod publication;
+pub use publication::write_new;
 mod saved;
 mod shared;
 mod street;

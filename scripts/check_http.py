@@ -50,6 +50,16 @@ def verify(binary: Path, graph: Path, port: int) -> None:
             [binary, "stream", graph], input=line + b"\n", timeout=15
         )
         assert fixed == request("POST", url, line, **content)
+    export = json.dumps(
+        {
+            "op": "export",
+            "file": "table.parquet",
+            "query": json.loads(
+                (ROOT / "examples/transfer.ndjson").read_bytes().splitlines()[0]
+            ),
+        }
+    ).encode()
+    assert b"table.parquet" not in request("POST", url, export, 400, **content)
     many = json.dumps({"op": "snap", "points": [[-77.05, 38.9]] * 4096}).encode()
     assert len(json.loads(request("POST", url, many, **content))["projections"]) == 4096
     assert request("GET", "/healthz") == health

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- [Write Parquet or CSV](docs/export.md) directly from a resident
+  matrix or accessibility query. Use `--output-dir` to opt in on streams.
+  Default builds include Parquet with Snappy. Disable default features
+  for a minimal Rust library.
+
 - Inspect a GTFS ZIP with `viafold validate` or `validate_gtfs` before
   compiling a street network. See [exit codes](docs/installation.md#check-one-feed-before-building).
 

@@ -2,6 +2,20 @@
 
 ## 2026-12-27
 
+### Native Parquet and CSV exports
+
+Added explicit local file output for analytical requests, including
+permitted stream directories, exclusive publication and native Python
+exports. HTTP cannot invoke it. A 16,384-record group reduced median peak
+RSS from 10.39 to 7.36 MiB relative to 65,536 on the synthetic grid.
+[Five alternating pairs](docs/export.md#reproduce-the-comparison) gave
+665,602 versus 37,769,965 bytes and 73.43 versus 122.10 ms CPU (Parquet
+versus CSV). CSV peak was 4.63 MiB. DuckDB verified all 1,048,576 cells,
+nulls and the small score table. Checked workspace, no-default build,
+links, CLI, exclusive writes, three installed Python versions, types,
+loopback HTTP and the independent reader on the installed wheel.
+Resource figures are illustrative and include process launch and sync.
+
 ### Terrain and projected raster checks
 
 Added synthetic GeoTIFFs in geographic and projected coordinates. Verified
