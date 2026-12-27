@@ -8,12 +8,13 @@ import selectors
 import shutil
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def verify(binary: Path, graph: Path, port: int) -> None:
+def verify(binary: Path, graph: Path, port: int, updates: Path | None) -> None:
     def request(
         method: str, path: str, body: bytes = b"", status: int = 200, **headers: str
     ) -> bytes:
@@ -45,6 +46,32 @@ def verify(binary: Path, graph: Path, port: int) -> None:
     bad = request("POST", url, b'{"op":"info","untrusted":1234}', 400, **content)
     assert b"untrusted" not in bad and b"1234" not in bad
     request("POST", url, b"x" * ((1 << 20) + 1), 413, **content)
+    request("POST", url, b'{"op":"refresh"}', 400, **content)
+    if updates:
+
+        def snapshots() -> list:
+            return json.loads(request("GET", "/v1/info"))["snapshots"]
+
+        assert snapshots()[0]["changed"] == 1
+        assert (
+            len(
+                json.loads(request("POST", url, b'{"op":"alerts"}', **content))[
+                    "alerts"
+                ]
+            )
+            == 1
+        )
+        ready = updates.with_suffix(".ready")
+        shutil.copyfile(ROOT / "tests/fixtures/cancel.pb", ready)
+        ready.replace(updates)
+        deadline = time.monotonic() + 12
+        while not snapshots()[0]["cancelled"]:
+            if time.monotonic() > deadline:
+                raise TimeoutError("Timed out waiting for a replacement snapshot")
+            time.sleep(0.1)
+        route = (ROOT / "examples/transfer.ndjson").read_bytes().splitlines()[1]
+        assert json.loads(request("POST", url, route, **content))["candidate"] is None
+        return
     for line in (ROOT / "examples/transfer.ndjson").read_bytes().splitlines():
         fixed = subprocess.check_output(
             [binary, "stream", graph], input=line + b"\n", timeout=15
@@ -65,9 +92,14 @@ def verify(binary: Path, graph: Path, port: int) -> None:
     assert request("GET", "/healthz") == health
 
 
-def exercise(binary: Path, graph: Path) -> None:
+def exercise(binary: Path, graph: Path, updates: Path | None = None) -> None:
+    flags = (
+        ["--updates", "fixture", "20260715", str(updates), "--refresh-s", "1"]
+        if updates
+        else []
+    )
     with subprocess.Popen(
-        [binary, "serve", graph, "--port", "0", "--workers", "2"],
+        [binary, "serve", graph, "--port", "0", "--workers", "2", *flags],
         stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -83,7 +115,7 @@ def exercise(binary: Path, graph: Path) -> None:
             )
             if not address:
                 raise RuntimeError("Server did not start on IPv4 loopback")
-            verify(binary, graph, int(address[1]))
+            verify(binary, graph, int(address[1]), updates)
         finally:
             child.terminate()
             try:
@@ -108,6 +140,9 @@ def main() -> None:
         binary = args.binary.resolve(strict=True)
         subprocess.run([binary, "build", folder, graph], check=True, timeout=15)
         exercise(binary, graph)
+        source = folder / "test.pb"
+        shutil.copyfile(ROOT / "tests/fixtures/delayed.pb", source)
+        exercise(binary, graph, source)
     print("Loopback service and CLI responses agree.")
 
 

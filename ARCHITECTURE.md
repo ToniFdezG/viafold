@@ -165,7 +165,16 @@ changing any clock. Geometry is insufficient evidence of accessibility.
 
 The public stream returns bounded alternatives. Configurable fare
 analysis and network scenarios use the [native API](docs/advanced.md).
-Unsupported areas include live updates, simultaneous adjacent calendars,
+[GTFS Realtime](docs/realtime.md) uses local files. A validated set of
+snapshots produces a new timetable view. Unmodified patterns, streets and
+transfer distances are shared. Changed trips keep their original vehicle
+on other dates and get a separate pattern on the requested date. This
+preserves the ordering assumptions when a delayed vehicle is overtaken.
+Updates start from the original graph and a request pins its chosen view.
+The service locks only the reference swap. A reader can temporarily keep
+an older view alive. Budget for overlap during replacement.
+
+Unsupported areas include automatic feed downloads, simultaneous adjacent calendars,
 civil-clock transitions and multi-zone routing. There is no automatic routing
 fallback. Compare complete days offline before switching an application.
 Key caches by the exact engine, graph revision, feed order, service clock

@@ -519,8 +519,7 @@ pub(crate) fn load_patterns(
                         return Err("event evidence length does not match trip".into());
                     }
                     let data: Box<[u8]> = flags.slice(r).collect();
-                    if data.iter().any(|&v| v > 63)
-                        || data.first().is_some_and(|v| v & 3 == 3)
+                    if data.first().is_some_and(|v| v & 3 == 3)
                         || data.last().is_some_and(|v| v & 3 == 3)
                     {
                         return Err("invalid event evidence".into());

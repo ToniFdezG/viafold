@@ -2,6 +2,7 @@
 mod files;
 #[cfg(feature = "http")]
 mod http;
+mod live;
 mod wire;
 
 use std::io;
@@ -16,7 +17,7 @@ fn usage() -> String {
         ""
     };
     format!(
-        "Viafold {}\n\nUsage: viafold validate FEED.zip\n       viafold build INPUT_DIRECTORY NETWORK.viafold\n       viafold stream NETWORK.viafold [--output-dir DIRECTORY] < requests.ndjson\n       viafold export NETWORK.viafold TABLE.parquet < request.json\n       viafold export NETWORK.viafold TABLE.csv < request.json{extra}\n\nSee docs/protocol.md for request and response examples.",
+        "Viafold {}\n\nUsage: viafold validate FEED.zip\n       viafold build INPUT_DIRECTORY NETWORK.viafold\n       viafold stream NETWORK.viafold [--output-dir DIRECTORY] < requests.ndjson\n       viafold export NETWORK.viafold TABLE.parquet < request.json\n       viafold export NETWORK.viafold TABLE.csv < request.json{extra}\n\nFor stream, serve and export, add --updates FEED YYYYMMDD FILE.pb (repeatable).\nUse --max-age-s SECONDS for freshness checks and serve --refresh-s SECONDS to reload.\nSee docs/protocol.md for request and response examples.",
         env!("CARGO_PKG_VERSION")
     )
 }
@@ -41,16 +42,23 @@ fn run() -> Result<ExitCode, String> {
             }
             engine.save_new(file)
         }
-        [cmd, graph, file] if cmd == "export" => files::once(Path::new(graph), Path::new(file)),
+        [cmd, graph, file, flags @ ..] if cmd == "export" => {
+            let (sources, left) = live::Sources::split(flags)?;
+            if !left.is_empty() {
+                return Err(usage());
+            }
+            files::once(Path::new(graph), Path::new(file), sources)
+        }
         [cmd, file, flags @ ..] if cmd == "stream" => {
-            let output = match flags {
+            let (sources, remaining) = live::Sources::split(flags)?;
+            let output = match remaining.as_slice() {
                 [] => None,
                 [key, dir] if key == "--output-dir" && Path::new(dir).is_dir() => {
                     Some(Path::new(dir))
                 }
                 _ => return Err("expected --output-dir with an existing directory".into()),
             };
-            let engine = Engine::load(file)?;
+            let engine = live::Graph::load(Path::new(file), sources)?;
             wire::stream(
                 &engine,
                 output,
@@ -65,8 +73,9 @@ fn run() -> Result<ExitCode, String> {
         }
         #[cfg(feature = "http")]
         [cmd, file, flags @ ..] if cmd == "serve" => {
-            let config = http::Config::parse(flags)?;
-            http::serve(Engine::load(file)?, config)
+            let (sources, remaining) = live::Sources::split(flags)?;
+            let config = http::Config::parse(&remaining)?;
+            http::serve(live::Graph::load(Path::new(file), sources)?, config)
         }
         _ => Err(usage()),
     }?;

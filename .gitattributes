@@ -1,0 +1,8 @@
+# Byte comparisons against regenerated input files must work on every host.
+*.pb binary
+*.pbf binary
+*.zip binary
+*.png binary
+# Keep upstream notices byte-for-byte, including the final empty line.
+licenses/** -text
+licenses/chrono/LICENSE.txt whitespace=-blank-at-eof

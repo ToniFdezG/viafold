@@ -17,6 +17,8 @@ pub struct EventSource {
     pub conditional: bool,
     /// The timetable came from a simulation.
     pub scenario: bool,
+    /// A time predicted in a dated update, including propagated delays.
+    pub realtime: bool,
 }
 
 impl EventSource {
@@ -28,12 +30,13 @@ impl EventSource {
             approximate: v & 4 != 0,
             conditional: v & if departure { 8 } else { 16 } != 0,
             scenario: v & 32 != 0,
+            realtime: v & if departure { 128 } else { 64 } != 0,
         }
     }
 
     /// The feed supplied this clock without qualifications.
     pub fn published(self) -> bool {
-        !(self.missing || self.approximate || self.conditional || self.scenario)
+        !(self.missing || self.approximate || self.conditional || self.scenario || self.realtime)
     }
 }
 

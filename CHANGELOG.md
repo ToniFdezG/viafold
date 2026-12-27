@@ -2,6 +2,24 @@
 
 ## 2026-12-27
 
+### Atomic GTFS Realtime schedules
+
+- Applied dated changes to a shared network. Original stop sequences
+  disambiguate loops. Split service exceptions preserve other dates.
+  Isolated changed trips handle overtaking. A failing test reproduced
+  a 45-second error from interpolating across a predicted event.
+- Adapted selected VIGO readers. Added bounded decoding, freshness,
+  translated alerts and complete replacement from operator files.
+  SHA-256 identities preserve warm views on unchanged inputs. Request
+  readers pin one revision while a new batch is validated off-lock.
+- Rebuilt synthetic protobufs with official bindings. Ran the workspace,
+  demo, examples, Python checks, local package installation on Python
+  3.11, 3.13 and 3.14 and loopback reload. Native line coverage reached
+  92.74% library, 83.03% adapters and 71.76% kernel. See the
+  [operator guide](docs/realtime.md) for accepted messages and limits.
+  Verification used synthetic feeds. No provider uptime or live
+  prediction accuracy was measured.
+
 ### Repeated stops and original GTFS sequences
 
 Reproduced missing stop sequence data on an out-of-order loop that

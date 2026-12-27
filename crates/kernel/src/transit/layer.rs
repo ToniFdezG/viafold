@@ -76,9 +76,9 @@ impl TripSchedule {
     /// and must not require special boarding or alighting arrangements.
     pub(crate) fn published(&self, pos: usize, departure: bool) -> bool {
         let mask = if departure {
-            2 | 4 | 8 | 32
+            2 | 4 | 8 | 32 | 128
         } else {
-            1 | 4 | 16 | 32
+            1 | 4 | 16 | 32 | 64
         };
         self.flags(pos) & mask == 0
     }
@@ -88,13 +88,15 @@ impl TripSchedule {
     /// Divide before multiplying so the last hop retains the remainder.
     #[inline]
     pub(crate) fn clock(&self, pos: usize, departure: bool, equal_stops: bool) -> i32 {
-        if equal_stops && self.flags(pos) & 3 == 3 {
+        // Missing static clocks with explicit predictions become anchors.
+        let gap = |at| self.flags(at) & (3 | 64 | 128) == 3;
+        if equal_stops && gap(pos) {
             let mut left = pos;
             let mut right = pos;
-            while left > 0 && self.flags(left) & 3 == 3 {
+            while left > 0 && gap(left) {
                 left -= 1;
             }
-            while right + 1 < self.arrivals.len() && self.flags(right) & 3 == 3 {
+            while right + 1 < self.arrivals.len() && gap(right) {
                 right += 1;
             }
             if left < pos && pos < right {

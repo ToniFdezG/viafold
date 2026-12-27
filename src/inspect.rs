@@ -7,6 +7,8 @@ use serde::{Deserialize, Serialize};
 pub struct Inventory<'a> {
     pub version: &'static str,
     pub graph_format: u32,
+    /// Installed, dated GTFS-Realtime revisions.
+    pub snapshots: &'a [crate::SnapshotInfo],
     pub vertices: usize,
     pub directed_edges: usize,
     pub restrictions: usize,
@@ -82,6 +84,7 @@ impl EventEvidence {
             approximate: s.approximate,
             conditional: s.conditional,
             scenario: s.scenario,
+            realtime: s.realtime,
         }
     }
 }
@@ -94,6 +97,7 @@ impl Engine {
         Inventory {
             version: env!("CARGO_PKG_VERSION"),
             graph_format: viafold_kernel::GRAPH_FORMAT,
+            snapshots: &self.snapshots,
             vertices: street.n_vertices(),
             directed_edges: street.n_edges(),
             restrictions: street.n_restrictions(),

@@ -202,4 +202,7 @@ pub struct EventEvidence {
     pub approximate: bool,
     pub conditional: bool,
     pub scenario: bool,
+    /// Set for a dated vehicle prediction, including propagated delays.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub realtime: bool,
 }

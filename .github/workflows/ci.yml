@@ -75,6 +75,10 @@ jobs:
           enable-cache: false
       - name: Check typed Python client
         run: ./scripts/check_python
+      - name: Verify the independent GTFS-Realtime protobuf fixtures
+        run: |
+          uv run --no-project --python 3.13 --with gtfs-realtime-bindings==3.0.0 --with protobuf==7.37.1 python -IB scripts/make_updates.py "$RUNNER_TEMP"
+          for file in tests/fixtures/*.pb; do cmp "$RUNNER_TEMP/${file##*/}" "$file"; done
       - name: Build and verify the private platform wheel
         run: |
           ./scripts/package
