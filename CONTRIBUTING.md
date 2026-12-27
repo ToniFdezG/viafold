@@ -7,6 +7,19 @@ is unavailable in the shell. On macOS the script honors an explicit
 `SDKROOT`, otherwise it selects the Command Line Tools' default SDK
 when available. The project requires no machine-wide configuration edits.
 
+## Packaging
+
+Run `./scripts/check_python` for static checks and follow the
+[installation guide](docs/installation.md) to build the wheel. The
+[installed-package tests](scripts/check_install.py) run the native command
+and Python under isolated mode. Check supported interpreters, a missing
+graph, interrupted reads and every protocol example. Keep the executable
+and wrapper at the same revision. Never check wheels into source control.
+
+Each push verifies a Linux build. The manual Verify Viafold workflow on
+private main also builds for macOS and retains checksummed internal wheels
+for seven days. No job releases to a package registry.
+
 ## Verification
 
 ```sh

@@ -20,6 +20,9 @@ types and geographic checks from VIGO. See the
 Use the [stream protocol](docs/protocol.md) for a single client or
 [local HTTP](docs/http.md) to share a loaded network across programs.
 
+[Install a wheel or the CLI](docs/installation.md) · [Python API](docs/python.md) ·
+[Rust example](examples/transfer.rs)
+
 ## Try a transfer
 
 Install Rust through [rustup](https://rustup.rs/). The repository pins

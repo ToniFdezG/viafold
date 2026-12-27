@@ -23,6 +23,7 @@ usable by analysis and detailed journey queries without a second engine.
 | Isochrones | [Reach](src/reach.rs), [grid](crates/kernel/src/isochrone/grid.rs) | Compare surface cells before polygons. Check coordinate order, closure, winding, holes, empty output, boundaries and allocation limits. |
 | Rust API and stream | [API](src/lib.rs), [protocol](docs/protocol.md), [stream test](tests/stream.rs) | Public types, invalid and unknown input, terminal records, strict estimate rules, partial output, sink failure and redaction. Include a working example. |
 | Storage and performance | [Measurement procedure](docs/measurements.md) | Separate compilation, loading, first request and warm queries. Report CPU, wall time, peak RSS and disk together with answer comparisons. |
+| Python and HTTP | [Python](docs/python.md), [HTTP](docs/http.md), [installation](docs/installation.md) | Run `./scripts/check_python`, exercise the installed wheel and verify the actual loopback service. Check cancellations and limits with no data or paths in logs. |
 | Distribution | [Security](SECURITY.md), [provenance](THIRD_PARTY.md), [CI](.github/workflows/ci.yml) | Input provenance, notices, changed dependencies, clean checkout, reproducible fixtures and least-privilege CI. |
 
 ## Change policy

@@ -1,0 +1,142 @@
+"""Build the private wheel, normalize local SBOM IDs and verify the installed payload."""
+
+import argparse
+import base64
+import csv
+import hashlib
+import io
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import tomllib
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+CARGO = Path(os.environ.get("CARGO_HOME", Path.home() / ".cargo")).resolve()
+
+
+def build(folder: Path) -> Path:
+    """Remap compiler paths before linking, including diagnostics in panic strings."""
+    env = os.environ.copy()
+    if "RUSTFLAGS" in env or "CARGO_ENCODED_RUSTFLAGS" in env:
+        raise SystemExit("Unset custom Rust flags before creating a distribution build")
+    env["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(
+        f"--remap-path-prefix={path}={to}"
+        for path, to in [
+            (CARGO, "/cargo"),
+            (ROOT, "/viafold"),
+            (Path.home(), "/builder"),
+        ]
+    )
+    subprocess.run(
+        ["uv", "build", "--wheel", "--python", sys.executable, "--out-dir", folder],
+        cwd=ROOT,
+        env=env,
+        check=True,
+    )
+    (wheel,) = folder.glob("*.whl")
+    return wheel
+
+
+def digest(data: bytes) -> str:
+    return (
+        "sha256="
+        + base64.urlsafe_b64encode(hashlib.sha256(data).digest()).rstrip(b"=").decode()
+    )
+
+
+def package(wheel: Path, folder: Path) -> Path:
+    """Keep the original notice files, SBOM graph and executable permissions."""
+    target = folder / wheel.name
+    with zipfile.ZipFile(wheel) as source, zipfile.ZipFile(target, "x") as archive:
+        names = source.namelist()
+        if len(set(names)) != len(names):
+            raise ValueError("Duplicate wheel entries")
+        (record,) = (name for name in names if name.endswith(".dist-info/RECORD"))
+        (sbom,) = (
+            name for name in names if name.endswith("/sboms/viafold.cyclonedx.json")
+        )
+        prefix = record.removesuffix("RECORD")
+        metadata = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+        for path in metadata["project"]["license-files"]:
+            if source.read(prefix + "licenses/" + path) != (ROOT / path).read_bytes():
+                raise ValueError("Missing or modified notice")
+        expected = {
+            f"viafold/{item.name}" for item in (ROOT / "python/viafold").glob("*.py")
+        }
+        if not (expected | {"viafold/py.typed"}) <= set(names):
+            raise ValueError("Missing Python module or type marker")
+        (script,) = (name for name in names if name.endswith(".data/scripts/viafold"))
+        if not (source.getinfo(script).external_attr >> 16) & 0o111:
+            raise ValueError("Missing executable permission")
+        table = io.StringIO(newline="")
+        writer = csv.writer(table, lineterminator="\n")
+        for entry in source.infolist():
+            name = entry.filename
+            if name == record:
+                continue
+            data = source.read(name)
+            if name == sbom:
+                # The same replacement applies to both bom-ref and dependsOn.
+                data = data.replace(ROOT.as_uri().encode(), b"file:./viafold")
+                manifest = json.loads(data)
+                if (
+                    manifest.get("bomFormat") != "CycloneDX"
+                    or not manifest["components"]
+                ):
+                    raise ValueError("Unexpected Rust dependency inventory")
+            for marker in (
+                str(ROOT).encode(),
+                str(CARGO).encode(),
+                str(Path.home()).encode(),
+                b"/Users/",
+                b"/private/tmp/",
+                b"/home/runner/",
+            ):
+                if marker in data:
+                    raise ValueError(f"Local build path found in {name}")
+            writer.writerow([name, digest(data), len(data)])
+            archive.writestr(entry, data)
+        writer.writerow([record, "", ""])
+        archive.writestr(source.getinfo(record), table.getvalue().encode())
+    verify(target)
+    return target
+
+
+def verify(wheel: Path) -> None:
+    with zipfile.ZipFile(wheel) as archive:
+        (record,) = (
+            name for name in archive.namelist() if name.endswith(".dist-info/RECORD")
+        )
+        remaining = set(archive.namelist())
+        for name, checksum, size in csv.reader(
+            io.StringIO(archive.read(record).decode())
+        ):
+            remaining.remove(name)
+            if name != record:
+                data = archive.read(name)
+                if checksum != digest(data) or size != str(len(data)):
+                    raise ValueError(f"Invalid digest or length for {name}")
+        if remaining:
+            raise ValueError("Missing wheel records")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--out-dir", type=Path, default=ROOT / "dist")
+    args = parser.parse_args()
+    output = args.out_dir.resolve()
+    output.mkdir(exist_ok=True, parents=True)
+    with tempfile.TemporaryDirectory(dir=output) as temp:
+        tmp = Path(temp)
+        result = package(build(tmp / "raw"), tmp)
+        checksum = hashlib.sha256(result.read_bytes()).hexdigest()
+        result.replace(output / result.name)
+        print(f"{checksum}  {result.name}")
+
+
+if __name__ == "__main__":
+    main()

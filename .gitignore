@@ -13,3 +13,8 @@ __pycache__/
 /*.zip
 /*.gtfs
 /*.ndjson
+/dist/
+/.venv/
+/build/
+*.whl
+*.egg-info/

@@ -2,6 +2,22 @@
 
 ## 2026-12-27
 
+### Installable client and verified builds
+
+Added a platform wheel containing a typed Python client and native
+executable. The installer preserves notices and the dependency inventory,
+remaps local paths, and checks wheel entries and hashes. The client
+streams results from one process and checks completion, framing and
+concurrent use. Added [installation](docs/installation.md), [Python](docs/python.md)
+and runnable examples. CI builds the wheel and exercises clean environments.
+Only manually requested builds on private main can retain wheel artifacts.
+
+Verified on macOS arm64 with Cargo installation into a fresh root,
+isolated uv tool and project installs, Python 3.11, 3.13 and 3.14,
+all protocol examples, loopback HTTP from the installed wheel and
+Rust/Python example agreement. Ruff, strict mypy, workspace checks
+and the demo passed. No public registry or Windows build was tested.
+
 ### Optional local HTTP interface
 
 Moved the CLI to src/bin/viafold and shared request parsing, dispatch and

@@ -1,0 +1,160 @@
+"""Black-box checks against the installed package and binary. Run Python with -I."""
+
+import importlib.metadata
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import viafold
+
+ROOT = Path(__file__).resolve().parents[1]
+SAMPLE = (ROOT / "examples/transfer.ndjson").read_bytes().splitlines()
+MATRIX, ROUTE, DEADLINE = [json.loads(line) for line in SAMPLE]
+for query in (MATRIX, ROUTE, DEADLINE):
+    del query["op"]
+
+
+class Wheel(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(tmp.cleanup)
+        cls.folder = Path(tmp.name)
+        cls.graph = cls.folder / "transit example.viafold"
+        for name in ("grid.osm.pbf", "fixture.zip"):
+            shutil.copyfile(ROOT / "tests/fixtures" / name, cls.folder / name)
+        viafold.build(cls.folder, cls.graph)
+
+    def test_isolated_wheel_and_preserved_file(self) -> None:
+        self.assertTrue(sys.flags.isolated)
+        self.assertFalse(Path(viafold.__file__).is_relative_to(ROOT / "python"))
+        version = importlib.metadata.version("viafold")
+        binary = viafold.executable()
+        output = subprocess.check_output([binary, "--version"], text=True).strip()
+        self.assertEqual(output, f"viafold {version}")
+        self.assertIn(b"viafold serve", subprocess.check_output([binary, "--help"]))
+        self.assertTrue((Path(viafold.__file__).parent / "py.typed").exists())
+        before = self.graph.read_bytes()
+        with self.assertRaises(viafold.ViafoldError):
+            viafold.build(self.folder, self.graph)
+        self.assertEqual(self.graph.read_bytes(), before)
+        with self.assertRaises(viafold.ViafoldError):
+            viafold.Network(self.folder / "does not exist")
+
+    def test_one_graph_for_all_operations(self) -> None:
+        with patch.dict(os.environ, PATH=""):
+            with viafold.Network(self.graph) as net:
+                child = net._child
+                inventory = net.info()
+                self.assertEqual(inventory["feeds"], ["fixture"])
+                self.assertGreater(inventory["linked_stops"], 0)
+                snap = net.snap([ROUTE["origin"], [0, 0]])
+                self.assertIsNotNone(snap[0])
+                self.assertIsNone(snap[1])
+                self.assertTrue(
+                    net.timetable(date=ROUTE["date"], feed="fixture", trip="T1")
+                )
+                self.assertEqual(net.route(**ROUTE)["arrival_s"], 30601)
+                self.assertEqual(net.route(**DEADLINE)["departure_s"], 28738)
+                self.assertTrue(net.plan(**ROUTE, max_options=2))
+                visit = {
+                    "point": [-77.04, 38.905],
+                    "stay_s": 210,
+                    "start_from_s": 29410,
+                    "start_by_s": 29420,
+                }
+                self.assertIsNotNone(net.via(**DEADLINE, visits=[visit]))
+                rows = list(net.matrix(**MATRIX))
+                self.assertEqual([r["minutes"] for r in rows], [[15, 35], [None, None]])
+                scores = list(
+                    net.accessibility(
+                        **MATRIX, opportunities=[[3, 5]], cutoffs=[16, 36]
+                    )
+                )
+                self.assertEqual(scores[0]["values"], [3, 8])
+                features = net.reach(
+                    date=ROUTE["date"],
+                    at_s=ROUTE["at_s"],
+                    origin=ROUTE["origin"],
+                    cutoffs=[10, 40],
+                    zoom=12,
+                )
+                self.assertEqual(features["collection"]["type"], "FeatureCollection")
+                self.assertEqual(list(net.records({"op": "info"})), [inventory])
+                self.assertIs(child, net._child)
+                self.assertIsNone(child.poll())
+        self.assertIsNotNone(child.poll())
+        self.assertTrue(net.closed)
+        net.close()
+        with self.assertRaises(viafold.ViafoldError):
+            net.info()
+
+    def test_public_example(self) -> None:
+        out = subprocess.check_output(
+            [sys.executable, "-IB", ROOT / "examples/transfer.py", self.graph],
+            text=True,
+            cwd=self.folder,
+            timeout=15,
+        )
+        self.assertEqual(
+            out.splitlines(), ["[15, 35]", "[null, null]", "28738 30601 False"]
+        )
+
+    def test_invalid_queries_can_recover(self) -> None:
+        with viafold.Network(self.graph) as net:
+            for request in [
+                {"op": "snap", "points": []},
+                {"op": "info", "a_private_field": 5},
+                {"op": "route", "date": float("nan")},
+                {"op": "missing"},
+                {"op": "info", "text": "a" * (1 << 20)},
+                {"op": "matrix", **MATRIX, "cell_budget": 1},
+            ]:
+                with self.assertRaises(viafold.QueryError) as error:
+                    list(net.records(request))
+                self.assertNotIn("a_private_field", str(error.exception))
+                self.assertTrue(net.info()["stops"])
+
+    def test_partial_read_or_child_exit_cannot_desynchronize_next_query(self) -> None:
+        with viafold.Network(self.graph) as net:
+            rows = net.matrix(**MATRIX)
+            self.assertEqual(next(rows)["minutes"], [15, 35])
+            with self.assertRaises(viafold.ViafoldError):
+                net.info()
+            rows.close()
+            self.assertTrue(net.closed)
+            self.assertIsNotNone(net._child.poll())
+        with viafold.Network(self.graph) as net:
+            net._child.terminate()
+            net._child.wait(timeout=3)
+            with self.assertRaises(viafold.ViafoldError):
+                net.info()
+            self.assertTrue(net.closed)
+
+    def test_all_manual_requests_match_installed_cli(self) -> None:
+        manual = (ROOT / "docs/protocol.md").read_text(encoding="utf-8")
+        with viafold.Network(self.graph) as net:
+            for block in manual.split("```json\n")[1:]:
+                for line in block.split("```", 1)[0].splitlines():
+                    request = json.loads(line)
+                    if "op" not in request:
+                        continue
+                    cli = subprocess.check_output(
+                        [viafold.executable(), "stream", self.graph],
+                        input=line.encode() + b"\n",
+                        timeout=15,
+                    )
+                    expected = [json.loads(record) for record in cli.splitlines()]
+                    if expected[-1]["type"] == "end":
+                        expected.pop()
+                    self.assertEqual(list(net.records(request)), expected)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,85 @@
+# Viafold for Python
+
+[Install a wheel](installation.md) to use the typed `viafold` module.
+One `Network` owns one child process running the native Rust stream.
+Open it outside your loop and use a context manager. A server, background
+daemon or Python extension toolchain is unnecessary.
+
+## First query
+
+Use the graph and `D` directory from [Your first network](installation.md#your-first-network).
+Run the [complete example](../examples/transfer.py) against the installed package.
+
+```sh
+uv run --no-project --python 3.13 --with ./dist/*.whl python -I examples/transfer.py "$D/demo.viafold"
+```
+
+The example prints two rows and the latest feasible departure, arrival
+and estimate flag. Unreachable times appear as JSON null in this output.
+
+```text
+[15, 35]
+[null, null]
+28738 30601 False
+```
+
+To build your own network in Python, place one PBF and the desired GTFS
+archives in a trusted directory. Use a fresh output name.
+
+```python
+import viafold
+
+warnings = viafold.build("input", "city.viafold")
+with viafold.Network("city.viafold") as network:
+    inventory = network.info()
+    print(inventory["linked_stops"], inventory["transfer_rules"])
+```
+
+Review build warnings before using a graph. They can identify your input
+files. For detailed diagnostics on trusted inputs run the CLI locally.
+
+## Methods
+
+All query parameters use the [protocol's units, defaults and limits](protocol.md).
+Coordinates are longitude first. The package ships a `py.typed` marker
+and [typed request and result fields](../python/viafold/_types.py).
+The detailed queries accept a date, an integer second, origin and destination
+as keyword arguments. Use `arrive_by=True` for an arrival deadline.
+
+| Method | Result |
+| --- | --- |
+| `network.info()` | Inventory, format revision and source diagnostics |
+| `network.snap(points, mode="walk")` | One projected point or `None` per input |
+| `network.timetable(date=…, feed=…, trip=…)` | Dated trip or frequency template, or `None` |
+| `network.route(**query)` | One candidate or `None` |
+| `network.plan(max_options=5, **query)` | List of alternatives |
+| `network.via(visits=stays, **query)` | Chain of journeys with visit times, or `None` |
+| `network.matrix(**matrix)` | Iterator of rows with `minutes` and percentile |
+| `network.accessibility(opportunities=columns, cutoffs=minutes, **matrix)` | Iterator of weighted scores |
+| `network.reach(date=…, at_s=…, origin=…, cutoffs=…)` | Grid metadata, projection and GeoJSON `collection` |
+| `network.records(request)` | Raw dictionaries from a complete protocol request, including `op` in the input |
+
+## Streams, errors and cancellation
+
+Consume a row iterator to completion before sending another query.
+The wrapper validates the final row count. Store partial results in a
+temporary output until the iterator finishes successfully. A `None`
+value for an unreachable destination has a different meaning from an
+exception during the calculation.
+
+- `QueryError` means the input was rejected. The same network can
+  accept a corrected query.
+- `ViafoldError` also covers process and framing failures. Close the
+  network and open a fresh one if the child has failed.
+- `rows.close()` during a partial matrix cancels the stream by terminating
+  its child. This closes the whole network. Reopen it before further use.
+- A live handle accepts one operation at a time. Never share an inherited
+  handle after `fork`. For concurrent programs use the [local HTTP service](http.md).
+- `viafold.executable()` returns the binary belonging to the installed
+  distribution. Only use the optional `binary=` override with a trusted,
+  compatible build. Paths are passed without invoking a shell.
+
+For many destinations, prefer one matrix query to many process launches.
+Choose accessibility when the required product is a score. Use a detailed
+query to check a tight deadline. Integer matrix minutes are rounded and
+cannot certify individual trips.

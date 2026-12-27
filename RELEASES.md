@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+Install the typed Python package and command together from a private
+platform wheel or use Cargo for the CLI. See [installation](docs/installation.md)
+and [Python](docs/python.md) for executable examples and cancellation.
+
 Use `viafold serve NETWORK.viafold` to share a graph locally. The CLI
 also supports `--version`. Embedded users may disable HTTP dependencies.
 See [HTTP](docs/http.md) and [operating limits](SECURITY.md).

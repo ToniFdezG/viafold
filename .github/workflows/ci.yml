@@ -2,6 +2,7 @@ name: Verify Viafold
 on:
   push:
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -42,4 +43,44 @@ jobs:
           mkdir "$RUNNER_TEMP/transfer"
           cp tests/fixtures/grid.osm.pbf tests/fixtures/fixture.zip "$RUNNER_TEMP/transfer/"
           target/debug/viafold build "$RUNNER_TEMP/transfer" "$RUNNER_TEMP/demo.viafold"
+          cargo run --locked --example transfer -- "$RUNNER_TEMP/demo.viafold"
           python3 scripts/measure.py "$RUNNER_TEMP/demo.viafold" examples/transfer.ndjson --binary target/debug/viafold --repeats 2
+
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ubuntu-latest","macos-15"]' || '["ubuntu-latest"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.12.24"
+          enable-cache: false
+      - name: Check typed Python client
+        run: ./scripts/check_python
+      - name: Build and verify the private platform wheel
+        run: |
+          ./scripts/package
+          cd dist
+          shasum -a 256 ./*.whl > SHA256SUMS
+      - name: Exercise installed copies outside the checkout
+        run: |
+          for version in 3.11 3.13 3.14; do
+            uv run --no-project --python "$version" --with dist/*.whl python -IB -W error::ResourceWarning scripts/check_install.py
+          done
+          uv run --no-project --python 3.13 --with dist/*.whl sh -ec 'python -IB scripts/check_http.py "$(command -v viafold)"'
+      - name: Retain verified internal wheels on manual private builds
+        if: github.event_name == 'workflow_dispatch' && github.event.repository.private && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: viafold-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
+          path: |
+            dist/*.whl
+            dist/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 7

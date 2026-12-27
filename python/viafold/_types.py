@@ -1,0 +1,136 @@
+"""Protocol types. Points are longitude and latitude. Query clocks use local seconds."""
+
+from collections.abc import Sequence
+from typing import Any, Literal, NotRequired, Required, TypedDict
+
+Point = tuple[float, float] | list[float]
+Mode = Literal["transit", "walk", "bike", "drive"]
+Interpolation = Literal["distance", "equal_stops"]
+Record = dict[str, Any]
+
+
+class Limits(TypedDict, total=False):
+    walk_minutes: int
+    trip_minutes: int
+    rides: int
+    walk_kmh: float
+    bike_kmh: float
+    bike_max_lts: int
+    max_snap_m: float
+    transit_modes: Sequence[str]
+    seed: int
+    threads: int
+
+
+class Policy(TypedDict, total=False):
+    interpolation: Interpolation
+    board_slack_s: int
+    transfer_slack_s: int
+    subway_access_s: int
+    walk_intersections: bool
+    osm_boarding_links: bool
+    direct_walk_s: int
+
+
+class Sampling(TypedDict, total=False):
+    window_minutes: int
+    draws_per_minute: int
+    percentiles: Sequence[int]
+
+
+class Visit(TypedDict, total=False):
+    point: Required[Point]
+    stay_s: int
+    start_from_s: int
+    start_by_s: int
+
+
+class Decay(TypedDict, total=False):
+    kind: Required[
+        Literal["step", "exponential", "fixed_exponential", "linear", "logistic"]
+    ]
+    rate: float
+    width_minutes: int
+    standard_deviation_minutes: float
+
+
+class Query(TypedDict):
+    date: int
+    mode: NotRequired[Mode]
+    limits: NotRequired[Limits]
+
+
+class RouteQuery(Query):
+    at_s: int
+    origin: Point
+    destination: Point
+    arrive_by: NotRequired[bool]
+    policy: NotRequired[Policy]
+    allow_estimates: NotRequired[bool]
+
+
+class MatrixQuery(Query):
+    departures_s: Sequence[int]
+    origins: Sequence[Point]
+    destinations: Sequence[Point]
+    cell_budget: NotRequired[int]
+    sampling: NotRequired[Sampling]
+
+
+class ReachQuery(Query):
+    at_s: int
+    origin: Point
+    cutoffs: Sequence[int]
+    zoom: NotRequired[int]
+    sampling: NotRequired[Sampling]
+
+
+class Projection(TypedDict):
+    street: list[float]
+    gap_m: float
+
+
+class Candidate(TypedDict):
+    departure_s: int
+    arrival_s: int
+    estimated: bool
+    omitted_walk_shapes: list[int]
+    snaps: list[Projection]
+    modes: list[str]
+    journey: Record
+
+
+class VisitTimes(TypedDict):
+    arrival_s: int
+    start_s: int
+    end_s: int
+    departure_s: int
+
+
+class Chain(TypedDict):
+    departure_s: int
+    arrival_s: int
+    estimated: bool
+    segments: list[Candidate]
+    visits: list[VisitTimes]
+
+
+class MatrixRow(TypedDict):
+    type: Literal["row"]
+    sample: int
+    departure_s: int
+    origin: int
+    percentile: int
+    network_has_frequencies: bool
+    minutes: list[int | None]
+
+
+class Score(TypedDict):
+    type: Literal["score"]
+    sample: int
+    departure_s: int
+    origin: int
+    opportunity: int
+    percentile: int
+    cutoffs: list[int]
+    values: list[float] | None

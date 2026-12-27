@@ -14,7 +14,9 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def verify(binary: Path, graph: Path, port: int) -> None:
-    def request(method: str, path: str, body: bytes = b"", status: int = 200, **headers: str) -> bytes:
+    def request(
+        method: str, path: str, body: bytes = b"", status: int = 200, **headers: str
+    ) -> bytes:
         connection = http.client.HTTPConnection("127.0.0.1", port, timeout=15)
         try:
             connection.request(method, path, body=body, headers=headers)
@@ -22,7 +24,9 @@ def verify(binary: Path, graph: Path, port: int) -> None:
             assert response.status == status, (path, response.status, status)
             assert response.getheader("Cache-Control") == "no-store"
             if status == 200:
-                expected = "application/json" if method == "GET" else "application/x-ndjson"
+                expected = (
+                    "application/json" if method == "GET" else "application/x-ndjson"
+                )
                 assert response.getheader("Content-Type") == expected
             return response.read()
         finally:
@@ -42,7 +46,9 @@ def verify(binary: Path, graph: Path, port: int) -> None:
     assert b"untrusted" not in bad and b"1234" not in bad
     request("POST", url, b"x" * ((1 << 20) + 1), 413, **content)
     for line in (ROOT / "examples/transfer.ndjson").read_bytes().splitlines():
-        fixed = subprocess.check_output([binary, "stream", graph], input=line + b"\n", timeout=15)
+        fixed = subprocess.check_output(
+            [binary, "stream", graph], input=line + b"\n", timeout=15
+        )
         assert fixed == request("POST", url, line, **content)
     many = json.dumps({"op": "snap", "points": [[-77.05, 38.9]] * 4096}).encode()
     assert len(json.loads(request("POST", url, many, **content))["projections"]) == 4096
@@ -52,7 +58,9 @@ def verify(binary: Path, graph: Path, port: int) -> None:
 def exercise(binary: Path, graph: Path) -> None:
     with subprocess.Popen(
         [binary, "serve", graph, "--port", "0", "--workers", "2"],
-        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
     ) as child:
         try:
             assert child.stderr is not None
@@ -60,7 +68,9 @@ def exercise(binary: Path, graph: Path) -> None:
                 selector.register(child.stderr, selectors.EVENT_READ)
                 if not selector.select(timeout=15):
                     raise TimeoutError("Server startup timed out")
-            address = re.fullmatch(rb"Listening on http://127\.0\.0\.1:(\d+)\n", child.stderr.readline())
+            address = re.fullmatch(
+                rb"Listening on http://127\.0\.0\.1:(\d+)\n", child.stderr.readline()
+            )
             if not address:
                 raise RuntimeError("Server did not start on IPv4 loopback")
             verify(binary, graph, int(address[1]))
