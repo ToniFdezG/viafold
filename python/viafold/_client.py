@@ -14,6 +14,7 @@ from ._types import (
     Candidate,
     Chain,
     Decay,
+    FeedCheck,
     Interpolation,
     MatrixQuery,
     MatrixRow,
@@ -56,6 +57,32 @@ def executable() -> Path:
 
 def _binary(override: PathLike | None) -> Path:
     return executable() if override is None else Path(override).resolve(strict=True)
+
+
+def validate_gtfs(source: PathLike, *, binary: PathLike | None = None) -> FeedCheck:
+    """Check one trusted ZIP without building a network.
+
+    A nonzero high count blocks compilation. An unreadable archive raises
+    ViafoldError. Further checks apply when building a network.
+    """
+    child = subprocess.run(
+        [_binary(binary), "validate", source],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        check=False,
+    )
+    if child.returncode not in {0, 2}:
+        raise ViafoldError("Could not inspect the GTFS archive.")
+    try:
+        report = json.loads(child.stdout)
+        if not isinstance(report, dict) or type(report.get("high")) is not int:
+            raise ValueError
+        if bool(report["high"]) != (child.returncode == 2):
+            raise ValueError
+    except ValueError as exc:
+        raise ViafoldError("Invalid GTFS check response.") from exc
+    return cast(FeedCheck, report)
 
 
 def build(

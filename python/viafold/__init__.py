@@ -1,10 +1,12 @@
 """Local multimodal routing and accessibility using a resident Rust graph."""
 
-from ._client import Network, QueryError, ViafoldError, build, executable
+from ._client import Network, QueryError, ViafoldError, build, executable, validate_gtfs
 from ._types import (
     Candidate,
     Chain,
     Decay,
+    FeedCheck,
+    FeedIssue,
     Interpolation,
     Limits,
     MatrixQuery,
@@ -26,6 +28,8 @@ __all__ = [
     "Candidate",
     "Chain",
     "Decay",
+    "FeedCheck",
+    "FeedIssue",
     "Interpolation",
     "Limits",
     "MatrixQuery",
@@ -46,4 +50,5 @@ __all__ = [
     "VisitTimes",
     "build",
     "executable",
+    "validate_gtfs",
 ]

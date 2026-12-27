@@ -31,6 +31,18 @@ class Wheel(unittest.TestCase):
             shutil.copyfile(ROOT / "tests/fixtures" / name, cls.folder / name)
         viafold.build(cls.folder, cls.graph)
 
+    def test_feed_check_precedes_graph_build(self) -> None:
+        fixtures = ROOT / "tests/fixtures"
+        self.assertEqual(viafold.validate_gtfs(fixtures / "weekday.zip")["high"], 0)
+        report = viafold.validate_gtfs(fixtures / "invalid_records.zip")
+        self.assertEqual(report["high"], 70)
+        self.assertEqual(report["medium"], 70)
+        self.assertEqual(len(report["issues"]), 64)
+        self.assertEqual(report["issues"][0]["field"], "stop_lat")
+        self.assertNotIn("private", json.dumps(report).lower())
+        with self.assertRaises(viafold.ViafoldError):
+            viafold.validate_gtfs(fixtures / "grid.osm.pbf")
+
     def test_isolated_wheel_and_preserved_file(self) -> None:
         self.assertTrue(sys.flags.isolated)
         self.assertFalse(Path(viafold.__file__).is_relative_to(ROOT / "python"))

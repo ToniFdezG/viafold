@@ -5,6 +5,21 @@ One `Network` owns one child process running the native Rust stream.
 Open it outside your loop and use a context manager. A server, background
 daemon or Python extension toolchain is unnecessary.
 
+## Checking feeds
+
+Inspect one trusted GTFS Schedule ZIP before you compile the streets.
+
+```python
+import viafold
+
+report = viafold.validate_gtfs("tests/fixtures/weekday.zip")
+if report["high"]:
+    raise ValueError(report["issues"])
+```
+
+A readable feed can have blocking issues. An unreadable archive raises
+`ViafoldError`. See [report fields and limits](installation.md#check-one-feed-before-building).
+
 ## First query
 
 Use the graph and `D` directory from [Your first network](installation.md#your-first-network).
