@@ -1,0 +1,2 @@
+{"op":"journey_matrix","date":20260715,"at_s":[30600,30601,30600],"arrive_by":true,"origins":[[-77.05,38.9],[-77.04,38.905]],"destinations":[[-77.04,38.905],[-77.03,38.91]],"limits":{"walk_minutes":5,"trip_minutes":60,"rides":2}}
+{"op":"journey_matrix","date":20260715,"at_s":[28500,28738,28739],"origins":[[-77.05,38.9]],"destinations":[[-77.04,38.905],[-77.03,38.91]],"limits":{"walk_minutes":5,"trip_minutes":60,"rides":2}}

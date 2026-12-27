@@ -47,6 +47,7 @@ jobs:
           target/debug/viafold build "$RUNNER_TEMP/transfer" "$RUNNER_TEMP/demo.viafold"
           cargo run --locked --example transfer -- "$RUNNER_TEMP/demo.viafold"
           python3 scripts/measure.py "$RUNNER_TEMP/demo.viafold" examples/transfer.ndjson --binary target/debug/viafold --repeats 2
+          python3 scripts/compare_journeys.py "$RUNNER_TEMP/demo.viafold" examples/deadlines.ndjson --binary target/debug/viafold --repeats 2
 
   coverage:
     runs-on: ubuntu-latest

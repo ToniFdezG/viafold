@@ -15,6 +15,31 @@ target/release/viafold build "$D/transfer" "$D/transfer.viafold"
 uv run --no-project --python 3.13 scripts/measure.py "$D/transfer.viafold" examples/transfer.ndjson
 ```
 
+## Compare journey matrices with single trips
+
+After building the graph above, use the [deadline workload](../examples/deadlines.ndjson)
+to compare the same 18 cells using both interfaces.
+
+```sh
+uv run --no-project --python 3.13 scripts/compare_journeys.py "$D/transfer.viafold" examples/deadlines.ndjson
+```
+
+Expect 12 trips and six missing cells. The [comparison](../scripts/compare_journeys.py)
+checks axis order, all status values, both clocks, duration, walking,
+boardings and estimates. It stops on the first differing row. It
+recognizes only the documented strict rejection as an estimated-only
+cell. Each other search error fails the comparison.
+
+To use another network, replace the example with one
+[journey matrix](protocol.md#journey-matrix) request per line. Use
+synthetic or public points on the same calendar. Each run starts a new
+process including graph loading. The order alternates over three pairs
+by default. Set `--repeats` for longer tests. Elapsed time includes
+the client and pipes. CPU and peak RSS refer to the engine child only.
+The tool keeps one digest per row without printing inputs or paths.
+Each method handles different response volumes. Compare times on the
+same host and check coverage before drawing conclusions.
+
 ## Historical measurements from 7c66584
 
 The initial import included a São Paulo sample. Current tests use
