@@ -677,13 +677,21 @@ impl JourneyScan<'_> {
     /// so repeat until every surviving path has been replayed. Each extra
     /// pass fixes a previously unknown directed arc. The finite table is
     /// shared by all deadline probes for one pair and cleared for the next.
-    fn arrivals(&self, search: &mut Search, dep: i32) -> Result<Vec<Arrival>, RouteError> {
+    fn arrivals(
+        &self,
+        search: &mut Search,
+        dep: i32,
+        deadline: Option<i32>,
+    ) -> Result<Vec<Arrival>, RouteError> {
         let (planner, sn) = (self.planner, self.sn);
         loop {
             planner.p.cancel.check()?;
             let results = search.run(
                 sn,
-                dep,
+                search::Probe {
+                    departure: dep,
+                    deadline,
+                },
                 self.access,
                 self.egress,
                 self.direct,
@@ -843,7 +851,7 @@ fn plan_pair(
             for k in 0..p.time_window {
                 p.cancel.check()?;
                 let dep = first + k * 60;
-                let arrivals = scan.arrivals(search, dep)?;
+                let arrivals = scan.arrivals(search, dep, p.arrive_by_s)?;
                 let arrivals = sn.coarse_frontier(&arrivals, p.walk_resolution, p.time_resolution);
                 for a in arrivals {
                     if p.arrive_by_s.is_some_and(|t| dep + a.total > t) {

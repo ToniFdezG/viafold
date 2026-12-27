@@ -442,7 +442,18 @@ mod tests {
                             for dep in [28499, 28738, 28739, 28859, 29401] {
                                 let mut solve = |sn: &Network| {
                                     let mut answers = search
-                                        .run(sn, dep, &[leg(i)], &[leg(j)], None, &bounds, &cancel)
+                                        .run(
+                                            sn,
+                                            crate::options::search::Probe {
+                                                departure: dep,
+                                                deadline: None,
+                                            },
+                                            &[leg(i)],
+                                            &[leg(j)],
+                                            None,
+                                            &bounds,
+                                            &cancel,
+                                        )
                                         .into_iter()
                                         .map(|a| (a.total, a.rides, a.walk))
                                         .collect::<Vec<_>>();
