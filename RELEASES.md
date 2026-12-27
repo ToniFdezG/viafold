@@ -2,8 +2,9 @@
 
 ## Unreleased
 
-Only the selected model, geographic routines and synthetic feeds ship
-in the source tree. The standalone demo no longer requires vendor data.
+Rebuild legacy graphs from the source PBF and GTFS archives. The new
+file records walking rules and transfers, and reconstructs last-mile
+distances on demand. The production library uses a focused Rust kernel. The standalone demo no longer requires vendor data.
 The model is available at `viafold::model`.
 
 Private Rust preview. Build a reusable graph from OSM and GTFS, then

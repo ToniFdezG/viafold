@@ -2,6 +2,18 @@
 
 ## 2026-12-27
 
+### Exact, bounded last-mile routing
+
+Adapted the selected kernel modules and introduced a distinct Viafold
+graph format. Build transfer lists one stop at a time and reconstruct
+last-mile distances from incoming edges on demand. Share a bounded
+cache across queries. Run a single worker inline. The reference stays
+a test-only dependency. The old-format size regression failed before
+the change. Check reverse distances against forward traversal at every
+synthetic vertex, including asymmetric edges, link restrictions and
+zero-length edges. Compare scheduled and headway matrices across seeds,
+speeds, percentiles and graph reloads. Run the workspace checks and demo.
+
 ### Focused source selection
 
 Removed both full upstream trees. Pinned Peabiru core by version and

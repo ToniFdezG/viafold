@@ -1,0 +1,84 @@
+// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+//! Internal routing algorithms for Viafold. See the repository architecture and license map.
+//! Matrices and itinerary reconstruction share the same street layer and timetable.
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
+mod cancel;
+mod elevation;
+mod error;
+mod fares;
+mod fastmath;
+mod fastmath_trig;
+mod fdlibm;
+mod gtfs;
+mod inspect;
+mod isochrone;
+mod itinerary;
+mod jcompat;
+mod network;
+mod options;
+mod osm;
+mod output;
+mod patterns;
+mod saved;
+mod shared;
+mod street;
+mod sys;
+mod transit;
+mod transit_scenario;
+
+pub use cancel::{CancelToken, RouteError};
+pub use elevation::Elevation;
+pub use error::NetworkError;
+pub use fares::{
+    read_fare_structure, write_fare_structure, FarePerRoute, FarePerTransfer, FarePerType,
+    FareStructure,
+};
+pub use gtfs::validate::{gtfs_errors, GtfsErrorPriority, GtfsFeedError};
+pub use inspect::{Snap, StreetVertices, TransitRoutes, TransitStops};
+pub use isochrone::{
+    isochrone_cutoffs, isochrone_lines, isochrone_polygons, isochrone_trip_limit, IsochroneLine,
+    IsochronePolygon, Polygon, StreetEdges, TravelTimeSurface, WebMercatorGrid,
+};
+pub use itinerary::{
+    write_itineraries_csv, write_itineraries_csv_with, Itinerary, ItineraryColumns, ItineraryLeg,
+    ItineraryNotes, ItineraryParams,
+};
+pub use network::{
+    apply_transit_scenario, arrival_travel_time_matrix, build_from_bytes,
+    build_from_bytes_with_elevation, build_from_dir, build_network, detailed_itineraries,
+    detailed_itineraries_noted, expanded_travel_time_matrix, find_snap, pareto_frontier,
+    setup_fare_structure, street_accessibility, street_edges, street_travel_time_matrix,
+    street_travel_time_surface, street_vertices, transit_accessibility, transit_patterns,
+    transit_routes, transit_scenario_summary, transit_service_dates, transit_stops,
+    transit_travel_time_matrix, transit_travel_time_surface, Network,
+};
+pub use options::{
+    trip_options, write_trip_options_csv, write_trip_options_csv_with, Criterion, TripOption,
+    TripOptionsParams,
+};
+pub use output::CsvOutput;
+pub use patterns::{
+    PatternFrequencies, PatternRows, PatternStopTimes, PatternStops, PatternTrips, TransitPatterns,
+};
+pub use street::{
+    BuildOptions, CarSpeeds, LtsChange, LtsLine, Mode, RouteParams, Scenario, SpeedPolygon,
+    StreetEngine, StreetMatrix, StreetNetwork,
+};
+pub use transit::accessibility::{
+    accessibility_trip_limits, Accessibility, AccessibilityParams, Destinations,
+};
+pub use transit::decay::DecayFunction;
+pub use transit::expanded::{arrival_departure, Breakdown, ExpandedMatrix, ExpandedRow};
+pub use transit::layer::{gtfs_files_in_dir, DroppedTrips, FeedReport, TransitLayer};
+pub use transit::matrix::{validate_date, validate_percentiles, TransitMatrix, TransitParams};
+pub use transit::pareto::{ParetoFrontier, ParetoRow};
+pub use transit::raptor::TransitMode;
+pub use transit_scenario::{
+    HeadwayPeriod, NewStop, StretchTimes, TransitChange, TransitModification,
+    TransitScenarioSummary,
+};
+
+/// Version of this crate, as published.
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");

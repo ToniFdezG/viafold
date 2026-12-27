@@ -13,6 +13,11 @@ for notice in licenses/peabiru/LICENSE-MIT licenses/peabiru/LICENSE-THIRD-PARTY 
     test -s "$notice"
     grep -Fq "$notice" THIRD_PARTY.md
 done
+grep -Fq 'viafold-kernel = { path = "crates/kernel" }' Cargo.toml
 grep -Fq 'peabiru-core = "=0.1.10"' Cargo.toml
+if cargo tree --locked -p viafold --edges normal | grep -Eq 'peabiru-core|vigo-(model|route)'; then
+    echo "Unexpected second routing dependency" >&2
+    exit 1
+fi
 grep -Fq 'VIGO contributors' src/model.rs
 grep -Fq 'VIGO contributors' src/shapes.rs

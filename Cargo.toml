@@ -7,8 +7,15 @@ publish = false
 description = "Transit matrices and detailed journeys on a shared network"
 repository = "https://github.com/ToniFdezG/viafold"
 
-[dependencies]
+[workspace]
+members = ["crates/kernel"]
+resolver = "3"
+
+[dev-dependencies]
 peabiru-core = "=0.1.10"
+
+[dependencies]
+viafold-kernel = { path = "crates/kernel" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 

@@ -5,7 +5,7 @@
 //! never a seeded sample from the percentile matrix.
 
 use crate::Limits;
-use peabiru_core::{
+use viafold_kernel::{
     Criterion, Itinerary, Network, TransitMode, TripOption, TripOptionsParams, trip_options,
     validate_date,
 };

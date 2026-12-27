@@ -13,8 +13,8 @@ required.
 | Depart at a given second | An earliest-arrival candidate with walks, waits, transit IDs and geometry quality |
 | Arrive by a given second | A latest-departure candidate checked by forward search |
 
-The Rust library uses Peabiru for network import and search. Viafold
-adapts journey types and geographic checks from VIGO. See the
+The routing kernel adapts selected algorithms from Peabiru and journey
+types and geographic checks from VIGO. See the
 [source map and license notices](THIRD_PARTY.md).
 
 ## Try a transfer

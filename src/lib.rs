@@ -6,10 +6,10 @@ mod matrix;
 mod search;
 mod shapes;
 
-use peabiru_core::{BuildOptions, Network};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::path::Path;
+use viafold_kernel::{BuildOptions, Network};
 pub mod model;
 pub use model::{Coordinate, Journey, Leg};
 
@@ -116,7 +116,7 @@ impl Engine {
     pub fn build(dir: impl AsRef<Path>) -> Result<Self, String> {
         let mut opts = BuildOptions::default();
         opts.n_threads = 1;
-        let net = peabiru_core::build_from_dir(dir, &opts).map_err(|e| e.to_string())?;
+        let net = viafold_kernel::build_from_dir(dir, &opts).map_err(|e| e.to_string())?;
         Self::new(net)
     }
 
@@ -137,7 +137,7 @@ impl Engine {
         Ok(Self { network })
     }
 
-    /// Load a trusted Peabiru file with its upstream identity and checksum checks.
+    /// Load a trusted Viafold network with format, bounds and checksum checks.
     pub fn load(path: impl AsRef<Path>) -> Result<Self, String> {
         Self::new(Network::load(path).map_err(|e| e.to_string())?)
     }

@@ -123,6 +123,14 @@ dependencies = [
  "peabiru-core",
  "serde",
  "serde_json",
+ "viafold-kernel",
+]
+
+[[package]]
+name = "viafold-kernel"
+version = "0.1.0"
+dependencies = [
+ "miniz_oxide",
 ]
 
 [[package]]

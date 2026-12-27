@@ -4,7 +4,7 @@ use crate::model::{
     Coordinate, Endpoint, Identifier, Journey, Leg, LineString, ScheduleQuality, StreetLeg,
     StreetQuality, StreetVerification, TransitLeg, TransitQuality, TransitRoute,
 };
-use peabiru_core::{Itinerary, TransitMode, validate_date};
+use viafold_kernel::{Itinerary, TransitMode, validate_date};
 
 /// Keep GTFS service hours above 23 on the original service date.
 fn clock(seconds: i64) -> String {

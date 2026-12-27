@@ -1,10 +1,10 @@
 //! Bound the size of matrix results and keep individual departure draws independent.
 use crate::{Coordinate, Engine, Limits, location};
-use peabiru_core::{
+use serde::{Deserialize, Serialize};
+use viafold_kernel::{
     Mode, RouteParams, StreetEngine, TransitParams, street_travel_time_matrix,
     transit_travel_time_matrix,
 };
-use serde::{Deserialize, Serialize};
 
 fn default_cells() -> usize {
     65_536
@@ -71,7 +71,7 @@ impl Engine {
         if q.mode == MatrixMode::Transit {
             self.check_service(q.date)?;
         } else {
-            peabiru_core::validate_date(q.date).map_err(|e| e.to_string())?;
+            viafold_kernel::validate_date(q.date).map_err(|e| e.to_string())?;
             if q.departures_s.len() != 1 {
                 return Err("a static walking matrix requires one timestamp".into());
             }
