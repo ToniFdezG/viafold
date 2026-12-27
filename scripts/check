@@ -1,0 +1,12 @@
+#!/bin/sh
+# Run from any working directory. Limit formatting to first-party code.
+set -eu
+cd "$(dirname "$0")/.."
+if ! command -v cargo >/dev/null 2>&1 && [ -f "$HOME/.cargo/env" ]; then
+    . "$HOME/.cargo/env"
+fi
+./scripts/verify-vendor
+cargo fmt -p viafold --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+RUSTDOCFLAGS="-D warnings" cargo doc --locked --no-deps
