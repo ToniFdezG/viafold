@@ -27,8 +27,7 @@ pub(crate) type Links = Arc<Vec<Option<Split>>>;
 /// Most linkages kept (R5's `LINKAGE_CACHE_SIZE`).
 const MAX_ENTRIES: usize = 9;
 
-/// Bytes the kept linkages may hold in all; the one used last is kept
-/// even when it alone is larger.
+/// Hard cap on retained cell linkages. Larger arrays live only for the active query.
 const MAX_BYTES: usize = 64 << 20;
 
 /// Bytes held by the links of `n` cells.
@@ -69,6 +68,9 @@ impl Cache {
     /// Keep `links` for `key` as the most recently used, dropping the
     /// least recently used linkages beyond the bounds.
     fn put(&self, key: Key, links: Links) {
+        if bytes_of(links.len()) > MAX_BYTES {
+            return;
+        }
         let mut k = self.lock();
         k.retain(|e| e.0 != key);
         k.insert(0, (key, links));
@@ -77,7 +79,7 @@ impl Cache {
         k.retain(|e| {
             total += bytes_of(e.1.len());
             kept += 1;
-            kept == 1 || (kept <= MAX_ENTRIES && total <= MAX_BYTES)
+            kept <= MAX_ENTRIES && total <= MAX_BYTES
         });
     }
 }

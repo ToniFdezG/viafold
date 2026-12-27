@@ -504,6 +504,8 @@ pub(crate) struct Query<'a> {
     /// Per destination, `(stop, egress walk seconds)` for the stops within
     /// the egress walk limit, in increasing stop order.
     egress: Vec<Vec<(u32, i32)>>,
+    /// For walk grids the schedule is settled before any tree is built.
+    walk_grid: Option<(crate::WebMercatorGrid, Links)>,
     /// `max_trip_duration` in seconds.
     max_t: i32,
     /// `(int)(walkSpeed * 1000)`, mm/s.
@@ -701,6 +703,7 @@ impl<'a> Query<'a> {
         // mode's speed, or seconds by car), stops at or beyond the mode's
         // egress limit skipped.
         let seconds = egress_seconds(p);
+        let mut walk_grid = None;
         let egress = match (p.egress_mode, destinations) {
             (Mode::Walk, Dests::Points(points)) => data
                 .last_mile
@@ -721,10 +724,9 @@ impl<'a> Query<'a> {
                         .collect()
                 })
                 .collect(),
-            // converted as they are found
             (Mode::Walk, Dests::Grid(g)) => {
-                walk::egress_tables_grid(layer, net, g, &egress_splits, seconds, &p.cancel)
-                    .ok_or(RouteError::Cancelled)?
+                walk_grid = Some((*g, egress_splits));
+                Vec::new()
             }
             (mode, dests) => {
                 let targets = match dests {
@@ -768,6 +770,7 @@ impl<'a> Query<'a> {
             access,
             dest_splits,
             egress,
+            walk_grid,
             max_t: p.max_trip_duration * 60,
             walk_mms,
             fares,
@@ -882,6 +885,24 @@ impl<'a> Query<'a> {
                 &p.cancel,
                 stop_times,
             );
+        }
+        if let (true, Some((grid, splits))) = (transit, &self.walk_grid) {
+            // Surface workers do not need street search labels while
+            // propagating egress. Free their graph-sized buffers first.
+            *search = None;
+            walk::GridPropagation {
+                layer,
+                net,
+                grid,
+                splits,
+                times: stop_times,
+                walk_mms: self.walk_mms,
+                max_walk_s: p.max_walk_time * 60,
+                max_trip_s: self.max_t,
+                cancel: &p.cancel,
+            }
+            .run(direct, per_destination);
+            return Ok(true);
         }
         let max_t = self.max_t;
         for (j, &d) in direct.iter().enumerate() {
