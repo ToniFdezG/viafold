@@ -25,6 +25,9 @@ pub struct RoutePolicy {
     pub transfer_slack_s: u16,
     /// Street connection time per dedicated metro stop.
     pub subway_access_s: u16,
+    /// Route walks with angle and traffic-signal delays. Verify selected
+    /// transfer paths on the streets before accepting a connection.
+    pub walk_intersections: bool,
     /// Shorten the direct walking limit independently of access and egress.
     /// A zero ceiling removes direct walks with positive durations.
     pub direct_walk_s: Option<u32>,
@@ -38,6 +41,7 @@ impl Default for RoutePolicy {
             board_slack_s: p.board_slack_s,
             transfer_slack_s: p.transfer_slack_s,
             subway_access_s: p.subway_access_s,
+            walk_intersections: false,
             direct_walk_s: None,
         }
     }
@@ -51,6 +55,7 @@ impl RoutePolicy {
             board_slack_s: self.board_slack_s,
             transfer_slack_s: self.transfer_slack_s,
             subway_access_s: self.subway_access_s,
+            walk_intersections: self.walk_intersections,
             direct_walk_s: self.direct_walk_s,
         }
     }

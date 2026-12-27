@@ -87,6 +87,7 @@ The optional route `policy` object changes detailed searches only.
 | `board_slack_s` | 61 | Minimum wait to the first scheduled departure, inclusive. |
 | `transfer_slack_s` | 61 | Minimum wait after reaching the next boarding stop. |
 | `subway_access_s` | 0 | Add this many walking seconds per street connection at dedicated metro stops, within the walking limit. |
+| `walk_intersections` | false | Route walks with angular delay and a 15-second signal allowance. Check transfer paths on the streets. |
 | `direct_walk_s` | unset | Tighten the direct walk limit without reducing transit access. |
 
 A non-exact frequency uses half the headway after readiness or the
@@ -94,6 +95,15 @@ period start, whichever is later. For compatibility the readiness
 threshold is one second before the inclusive schedule margin, never
 before the actual arrival. A same-stop change does not cross the street.
 A walk between metro stops has two street connections.
+
+With `walk_intersections`, the angular delay at a real street junction
+is the smaller turn in degrees divided by 20 and by walking speed in m/s,
+rounded to the nearest second. The signal allowance uses OSM
+`highway=traffic_signals` at street vertices. A stop connector has no
+turn angle. Transfer walks use the same path for timing and drawing,
+subject to the original 1 km transfer graph. The transfer time is at
+least the stored distance divided by walking speed. Matrix samples
+remain independent of these detailed rules.
 
 Return journeys use the same local service day. An arrival window extending
 before midnight or a departure window reaching the next day is unsupported.

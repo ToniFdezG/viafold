@@ -8,6 +8,9 @@ passenger names and service IDs. Use the optional [timing
 policy](docs/protocol.md#detailed-route) to control interpolation, boarding,
 transfers and metro access. Matrix clocks retain the original sampling rules.
 
+Set `policy.walk_intersections` to account for pedestrian turns, signals
+and the routed time of walking transfers in detailed searches.
+
 Detailed searches reuse a bounded schedule index without caching passenger
 coordinates. Deadline searches reuse street work and return the final second through
 forward replay. Seeded frequency matrices share one draw plan per query.

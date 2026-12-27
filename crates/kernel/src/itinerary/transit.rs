@@ -419,6 +419,19 @@ impl<'a> Planner<'a> {
     /// path replaces the line and gives the distance, the duration stays
     /// RAPTOR's.
     pub(super) fn route_transfer(&self, leg: &mut Leg, from: u32, to: u32, scratch: &mut Vec<u32>) {
+        if self.p.walk_intersections {
+            if let Some((r, last)) = self.transfer_path(from, to) {
+                leg.line = street_path_line(&r, last);
+                leg.distance = line_length_m(&leg.line);
+                if self.p.osm_link_ids {
+                    leg.links = links::compacted(self.net, &links::path_edges(&r, last));
+                }
+            } else {
+                leg.line.clear();
+                leg.distance = 0;
+            }
+            return;
+        }
         let (net, layer, p) = (self.net, self.layer, self.p);
         let (a, b) = (
             layer.stop_vertex[from as usize],
@@ -448,6 +461,18 @@ impl<'a> Planner<'a> {
         if p.osm_link_ids {
             leg.links = links::compacted(net, &links::path_edges(&r, last));
         }
+    }
+    /// Use the linked stop vertices in both timing and geometry.
+    pub(super) fn transfer_path(&self, from: u32, to: u32) -> Option<(Router<'_>, u32)> {
+        let a = u32::try_from(self.layer.stop_vertex[from as usize]).ok()?;
+        let b = u32::try_from(self.layer.stop_vertex[to as usize]).ok()?;
+        let mut r = Router::new(self.net, Mode::Walk, self.p.req(), false);
+        r.distance_limit_m = TRANSFER_DISTANCE_LIMIT_M;
+        r.set_origin_vertex(a);
+        r.target_vertex = Some(b);
+        r.route();
+        let last = r.state_at_vertex(b)?;
+        Some((r, last))
     }
 }
 

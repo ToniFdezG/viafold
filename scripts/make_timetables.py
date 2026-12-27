@@ -74,7 +74,17 @@ T2,08:18:00,08:18:00,X,1,0
 T2,08:30:00,08:30:00,B,2,1
 """,
     }
-    for name, tables in [("fixture", TABLES), ("headways", headways), ("evidence", evidence)]:
+    interchange = TABLES | {
+        "stops": TABLES["stops"] + "Y,South connection,38.906,-77.038\n",
+        "trips": TABLES["trips"] + "R2,WKD,T4,0\n",
+        "stop_times": TABLES["stop_times"].replace("08:15:00,08:15:00,X", "08:14:47,08:14:47,Y") + """T4,08:16:00,08:16:00,Y,1
+T4,08:35:00,08:35:00,B,2
+""",
+    }
+    for name, tables in [
+        ("fixture", TABLES), ("headways", headways),
+        ("evidence", evidence), ("interchange", interchange),
+    ]:
         with ZipFile(folder / f"{name}.zip", "x") as archive:
             for table, content in tables.items():
                 entry = ZipInfo(table + ".txt", (2026, 1, 1, 0, 0, 0))

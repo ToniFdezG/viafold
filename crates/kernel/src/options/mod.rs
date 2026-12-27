@@ -103,6 +103,8 @@ pub struct TimingPolicy {
     pub transfer_slack_s: u16,
     /// Extra seconds on each street connection to a dedicated metro stop.
     pub subway_access_s: u16,
+    /// Include turn delays in detailed walks and replay street transfers.
+    pub walk_intersections: bool,
     /// Optional independent ceiling for a direct walk, in seconds.
     pub direct_walk_s: Option<u32>,
 }
@@ -115,6 +117,7 @@ impl Default for TimingPolicy {
             board_slack_s: 61,
             transfer_slack_s: 61,
             subway_access_s: 0,
+            walk_intersections: false,
             direct_walk_s: None,
         }
     }
