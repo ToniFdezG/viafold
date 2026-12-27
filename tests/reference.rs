@@ -54,7 +54,7 @@ fn remove_resident_trees_without_trusting_corrupt_files() {
 #[test]
 fn compare_every_matrix_cell_at_different_speeds_loads_and_seeds() {
     let pts = points();
-    for feed in [TIMETABLE, HEADWAYS] {
+    for feed in [TIMETABLE, HEADWAYS, include_bytes!("fixtures/dense.zip")] {
         let (a, b) = networks(feed);
         let reopened = compact::Network::from_bytes(&a.to_bytes()).unwrap();
         for (i, (start, speed, walk)) in [
@@ -105,7 +105,7 @@ fn compare_every_matrix_cell_at_different_speeds_loads_and_seeds() {
 fn grid_walks_match_every_reference_cell_and_percentile() {
     let places = points();
     let places = &places[..5];
-    for feed in [TIMETABLE, HEADWAYS] {
+    for feed in [TIMETABLE, HEADWAYS, include_bytes!("fixtures/dense.zip")] {
         let (a, b) = networks(feed);
         for (start, minutes, speed, zoom) in [
             (28500, 5, 3.6, 12),

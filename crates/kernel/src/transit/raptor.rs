@@ -5,6 +5,8 @@
 //! frequency upper bounds, and Monte Carlo copies with random offsets drawn
 //! in R5's order so results are reproducible with a seed.
 
+mod grouped;
+
 use super::layer::{Pattern, TransitLayer};
 use crate::jcompat::{objects_hash_int_double_double, MersenneTwister, TroveIntKeys};
 use crate::CancelToken;
@@ -394,6 +396,7 @@ pub struct Filtered {
     /// greatest departure offset over the stops, and whether times never
     /// decrease along the trip.
     freq_bounds: Vec<Vec<(i32, i32, bool)>>,
+    groups: Vec<Vec<grouped::Group>>,
     running_scheduled: Vec<bool>,
     running_frequency: Vec<bool>,
 }
@@ -423,6 +426,7 @@ impl Filtered {
             patterns: Vec::with_capacity(layer.patterns.len()),
             tables: Vec::with_capacity(layer.patterns.len()),
             freq_bounds: Vec::with_capacity(layer.patterns.len()),
+            groups: Vec::new(),
             running_scheduled: vec![false; layer.patterns.len()],
             running_frequency: vec![false; layer.patterns.len()],
         };
@@ -504,6 +508,7 @@ impl Filtered {
         minutes: i32,
         max_secs: i32,
     ) {
+        self.groups.resize_with(layer.patterns.len(), Vec::new);
         let earliest = i64::from(start) + i64::from(MINIMUM_BOARD_WAIT_SEC);
         let latest = i64::from(start) + i64::from(minutes - 1) * 60 + i64::from(max_secs);
         for (pi, pat) in self.patterns.iter_mut().enumerate() {
@@ -537,6 +542,8 @@ impl Filtered {
             trips.truncate(retained);
             bounds.truncate(retained);
             self.running_frequency[pi] = retained != 0;
+            self.groups[pi] =
+                grouped::group(&layer.patterns[pi], trips, &self.draw_plan.starts[pi]);
         }
     }
 }
@@ -806,6 +813,19 @@ impl Worker<'_> {
                 continue;
             };
             let pattern = &self.layer.patterns[pi];
+            if !P
+                && mode != FreqMode::Expected
+                && states[r].departure >= 0
+                && states[r].departure < 1 << 27
+                && states[r].max_duration < 1 << 27
+            {
+                if let Some(groups) = self.filtered.groups.get(pi).filter(|g| !g.is_empty()) {
+                    for group in groups {
+                        group.scan(pattern, states, r, mode, offsets);
+                    }
+                    continue;
+                }
+            }
             // Every stop's earliest boarding is at least a minute after the
             // departure (states hold clock times from the departure on),
             // and alighting at or after departure + max duration is

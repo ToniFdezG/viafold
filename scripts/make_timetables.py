@@ -53,6 +53,24 @@ T1,21:30:00,21:31:00,600,0
 Early,04:30:00,04:30:00,X,2
 """
     headways["frequencies"] += "Early,04:00:00,04:45:00,190,0\n"
+    # Several templates share running times, sometimes differing by one
+    # second. Each period retains an independent random draw.
+    dense = TABLES | {
+        "frequencies": "trip_id,start_time,end_time,headway_secs,exact_times\n",
+        "stops": TABLES["stops"] + "M,Market,38.901,-77.050\n",
+    }
+    for i in range(24):
+        trip = f"F{i}"
+        dense["trips"] += f"R1,WKD,{trip},0\n"
+        dense["stop_times"] += (
+            f"{trip},07:00:00,07:00:00,A,1\n"
+            f"{trip},07:02:0{i%2},07:02:12,M,2\n"
+            f"{trip},07:09:0{i%3},07:09:0{i%3},X,3\n"
+        )
+        dense["frequencies"] += (
+            f"{trip},07:45:00,08:02:00,{300 + (i % 4) * 32},0\n"
+            f"{trip},08:15:00,08:15:12,600,0\n"
+        )
     # Deliberately unequal distances and an odd run time. The later
     # vehicle has complete times and can replace a faster estimated one.
     evidence = TABLES | {
@@ -82,7 +100,7 @@ T4,08:35:00,08:35:00,B,2
 """,
     }
     for name, tables in [
-        ("fixture", TABLES), ("headways", headways),
+        ("fixture", TABLES), ("headways", headways), ("dense", dense),
         ("evidence", evidence), ("interchange", interchange),
     ]:
         with ZipFile(folder / f"{name}.zip", "x") as archive:
