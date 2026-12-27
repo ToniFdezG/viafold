@@ -11,6 +11,9 @@ when available. The project requires no machine-wide configuration edits.
 
 ```sh
 ./scripts/check
+cargo build --locked
+uv run --no-project --python 3.13 python -IB scripts/check_http.py target/debug/viafold
+cargo check --locked --no-default-features
 ./scripts/demo
 ```
 

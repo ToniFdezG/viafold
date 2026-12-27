@@ -1,6 +1,7 @@
 # Viafold stream protocol
 
-The prototype uses UTF-8 NDJSON over standard input and output. Send one
+The [local HTTP service](http.md) and command-line stream share this
+schema. The stream uses UTF-8 NDJSON over standard input and output. Send one
 JSON object per line, at most 1 MiB including the newline. Keep the process
 alive between requests. Read through the terminal response before writing
 the next request. Responses are ordered. There is no request multiplexing.

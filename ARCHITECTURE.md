@@ -98,10 +98,15 @@ and directed paths.
   the hint and its successor, bisects any unresolved interval and replays
   the latest feasible second with full detail. Only the timetable labels
   change between probes. It never shifts a reconstructed itinerary.
-- [The stream](src/main.rs) reads one bounded line at a time, writes
+- [The stream](src/bin/viafold/wire.rs) reads one bounded line at a time, writes
   borrowed rows to a buffered sink and flushes at request boundaries.
   Backpressure limits output accumulation. Callers must bound the number
   of simultaneous library calls themselves. There is no global RSS cap.
+
+- [The HTTP server](src/bin/viafold/http.rs) shares one graph across
+  bounded blocking workers. It uses the same decoder, dispatch functions
+  and response writer as standard I/O. It serves only loopback programs.
+  See [HTTP and backpressure](docs/http.md) for admission limits.
 
 ## Accuracy contract
 

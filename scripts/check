@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 if [ -n "${GITHUB_ACTIONS:-}" ]; then
     python3 scripts/check_docs.py
 else
-    uv run --python 3.13 python -B scripts/check_docs.py
+    uv run --no-project --python 3.13 python -B scripts/check_docs.py
 fi
 cargo fmt --all --check
 cargo clippy --locked --workspace --all-targets -- -D warnings

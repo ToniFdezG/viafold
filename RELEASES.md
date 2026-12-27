@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+Use `viafold serve NETWORK.viafold` to share a graph locally. The CLI
+also supports `--version`. Embedded users may disable HTTP dependencies.
+See [HTTP](docs/http.md) and [operating limits](SECURITY.md).
+
 The build command now rejects an existing output even if another process
 creates it during compilation. Use a filesystem that supports hard links.
 

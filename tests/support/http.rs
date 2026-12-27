@@ -1,0 +1,208 @@
+//! Drive the real router over in-memory requests, including backpressure.
+use super::*;
+use serde_json::{Value, json};
+use tokio::runtime::Builder;
+use tower::ServiceExt;
+use viafold::kernel::{BuildOptions, build_from_bytes};
+
+fn graph() -> Engine {
+    Engine::new(
+        build_from_bytes(
+            include_bytes!("../fixtures/grid.osm.pbf"),
+            &[("fixture.zip", include_bytes!("../fixtures/fixture.zip"))],
+            &BuildOptions::default(),
+        )
+        .unwrap(),
+    )
+    .unwrap()
+}
+
+fn get(path: &str) -> Request {
+    Request::get(path)
+        .header("host", "localhost:8080")
+        .body(Body::empty())
+        .unwrap()
+}
+
+fn post_body(data: impl Into<Body>) -> Request {
+    Request::post("/v1/query")
+        .header("host", "127.0.0.1:8080")
+        .header("content-type", "application/json; charset=utf-8")
+        .body(data.into())
+        .unwrap()
+}
+
+async fn read(app: &Router, req: Request, status: StatusCode) -> Vec<u8> {
+    let resp = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), status);
+    assert_eq!(resp.headers()[header::CACHE_CONTROL], "no-store");
+    to_bytes(resp.into_body(), 1 << 20).await.unwrap().to_vec()
+}
+
+#[test]
+fn serve_flags_are_bounded_and_unambiguous() {
+    fn parse(flags: &str) -> Result<Config, String> {
+        Config::parse(
+            &flags
+                .split_ascii_whitespace()
+                .map(OsString::from)
+                .collect::<Vec<_>>(),
+        )
+    }
+    assert_eq!(
+        parse("").unwrap(),
+        Config {
+            port: 8787,
+            workers: 1
+        }
+    );
+    assert_eq!(
+        parse("--workers 8 --port 0").unwrap(),
+        Config {
+            port: 0,
+            workers: 8
+        }
+    );
+    for input in [
+        "--host any",
+        "--workers 0",
+        "--workers 9",
+        "--port -1",
+        "--port 65536",
+        "--port 3 --port 3",
+        "--port",
+        "--workers",
+        "--workers 1 --workers 2",
+    ] {
+        assert!(parse(input).is_err());
+    }
+}
+
+#[test]
+fn single_and_streamed_output_agree_with_the_cli() {
+    Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap()
+        .block_on(async {
+            let engine = graph();
+            let app = router(graph(), 1, 8080);
+            let health = read(&app, get("/healthz"), StatusCode::OK).await;
+            assert_eq!(
+                serde_json::from_slice::<Value>(&health).unwrap(),
+                json!({"status":"ok"})
+            );
+            let info = read(&app, get("/v1/info"), StatusCode::OK).await;
+            assert_eq!(
+                info,
+                read(&app, post_body(r#"{"op":"info"}"#), StatusCode::OK).await
+            );
+            for line in include_str!("../../examples/transfer.ndjson").lines() {
+                let mut reference = Vec::new();
+                wire::stream(&engine, line.as_bytes(), &mut reference).unwrap();
+                assert_eq!(reference, read(&app, post_body(line), StatusCode::OK).await);
+            }
+            let domain = read(
+                &app,
+                post_body(r#"{"op":"snap","points":[]}"#),
+                StatusCode::OK,
+            )
+            .await;
+            assert_eq!(
+                serde_json::from_slice::<Value>(&domain).unwrap()["type"],
+                "error"
+            );
+            let body = json!({"op":"snap","points":vec![[-77.05,38.9];4096]}).to_string();
+            let big = read(&app, post_body(body), StatusCode::OK).await;
+            assert!(big.len() > 4 * CHUNK);
+            assert_eq!(
+                serde_json::from_slice::<Value>(&big).unwrap()["projections"]
+                    .as_array()
+                    .unwrap()
+                    .len(),
+                4096
+            );
+        })
+}
+
+#[test]
+fn reservations_precede_body_reads_and_interrupted_outputs_release_slots() {
+    Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap()
+        .block_on(async {
+            let service = Arc::new(Service {
+                engine: graph(),
+                slots: Arc::new(Semaphore::new(1)),
+            });
+            let state = State(service.clone());
+            let slot = service.slots.clone().acquire_owned().await.unwrap();
+            assert_eq!(
+                info(state.clone()).await.status(),
+                StatusCode::SERVICE_UNAVAILABLE
+            );
+            assert_eq!(
+                query(state.clone(), post_body("{}")).await.status(),
+                StatusCode::SERVICE_UNAVAILABLE
+            );
+            drop(slot);
+            let data = json!({"op":"snap","points":vec![[-77.05,38.9];4096]}).to_string();
+            let reply = query(state.clone(), post_body(data)).await;
+            assert_eq!(reply.status(), StatusCode::OK);
+            drop(reply);
+            let permit = tokio::time::timeout(Duration::from_secs(5), service.slots.acquire())
+                .await
+                .unwrap()
+                .unwrap();
+            drop(permit);
+            assert_eq!(info(state).await.status(), StatusCode::OK);
+        })
+}
+
+#[test]
+fn reject_browser_hosts_oversize_malformed_and_slow_bodies() {
+    Builder::new_current_thread()
+        .enable_all()
+        .start_paused(true)
+        .build()
+        .unwrap()
+        .block_on(async {
+            let app = router(graph(), 1, 8080);
+            for host in ["example.org", "127.0.0.1:9999", "localhost", "[::1]:8080"] {
+                let req = Request::get("/healthz")
+                    .header("host", host)
+                    .body(Body::empty())
+                    .unwrap();
+                read(&app, req, StatusCode::FORBIDDEN).await;
+            }
+            let mut req = post_body("{}");
+            req.headers_mut()
+                .insert(header::ORIGIN, "null".parse().unwrap());
+            read(&app, req, StatusCode::FORBIDDEN).await;
+            read(&app, get("/healthz?x=1"), StatusCode::FORBIDDEN).await;
+            let mut req = post_body("{}");
+            req.headers_mut().remove(header::CONTENT_TYPE);
+            read(&app, req, StatusCode::UNSUPPORTED_MEDIA_TYPE).await;
+            let mut req = post_body("{}");
+            req.headers_mut()
+                .insert(header::CONTENT_ENCODING, "gzip".parse().unwrap());
+            read(&app, req, StatusCode::UNSUPPORTED_MEDIA_TYPE).await;
+            let bad = read(
+                &app,
+                post_body(r#"{"op":"info","untrusted":1234}"#),
+                StatusCode::BAD_REQUEST,
+            )
+            .await;
+            assert!(!String::from_utf8(bad).unwrap().contains("untrusted"));
+            read(
+                &app,
+                post_body(vec![b' '; (1 << 20) + 1]),
+                StatusCode::PAYLOAD_TOO_LARGE,
+            )
+            .await;
+            let (_sender, receiver) = mpsc::channel::<io::Result<Bytes>>(1);
+            let slow = Body::from_stream(ReceiverStream::new(receiver));
+            read(&app, post_body(slow), StatusCode::REQUEST_TIMEOUT).await;
+        })
+}

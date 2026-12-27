@@ -12,6 +12,10 @@ request logs.
   explicit process memory and CPU limits. Do not expose the stream as an
   unauthenticated service. Validate sizes, service calendars and allowed
   locations at the application boundary.
+- The optional [local service](docs/http.md) accepts unauthenticated
+  loopback clients. Other local users can read results and use query slots.
+  Never expose it via port forwarding. Use standard I/O or direct library
+  calls when other users on the machine cannot be trusted.
 - Only use trusted OSM, GTFS and saved graph files. Verify input provenance
   independently. A file checksum alone does not authenticate its sender.
 - Treat journey output as sensitive. The stream can include precise

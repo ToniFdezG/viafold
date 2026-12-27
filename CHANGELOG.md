@@ -2,6 +2,17 @@
 
 ## 2026-12-27
 
+### Optional local HTTP interface
+
+Moved the CLI to src/bin/viafold and shared request parsing, dispatch and
+NDJSON framing with a loopback-only server. One loaded graph serves a
+bounded pool. Blocking workers send bounded chunks outside the I/O loop.
+Added help and version commands. See [HTTP](docs/http.md) for admission
+and cancellation behavior. Ran all checks, the demo, a build check
+without HTTP and real loopback tests on macOS. In-process tests include
+paused time, bad requests, capacity, disconnects and large replies.
+The service has no authentication and is for trusted clients only.
+
 ### Atomic graph creation
 
 Added Engine::save_new and switched the CLI to publish a synced temporary

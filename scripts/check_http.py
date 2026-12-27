@@ -1,0 +1,95 @@
+"""Exercise an installed Viafold binary over IPv4 loopback on a disposable port."""
+
+import argparse
+import http.client
+import json
+import re
+import selectors
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def verify(binary: Path, graph: Path, port: int) -> None:
+    def request(method: str, path: str, body: bytes = b"", status: int = 200, **headers: str) -> bytes:
+        connection = http.client.HTTPConnection("127.0.0.1", port, timeout=15)
+        try:
+            connection.request(method, path, body=body, headers=headers)
+            response = connection.getresponse()
+            assert response.status == status, (path, response.status, status)
+            assert response.getheader("Cache-Control") == "no-store"
+            if status == 200:
+                expected = "application/json" if method == "GET" else "application/x-ndjson"
+                assert response.getheader("Content-Type") == expected
+            return response.read()
+        finally:
+            connection.close()
+
+    url = "/v1/query"
+    content = {"Content-Type": "application/json"}
+    health = request("GET", "/healthz")
+    assert json.loads(health) == {"status": "ok"}
+    inventory = request("GET", "/v1/info")
+    assert json.loads(inventory)["linked_stops"] > 0
+    assert inventory == request("POST", url, b'{"op":"info"}', **content)
+    request("GET", "/healthz", status=403, Host="example.org")
+    request("GET", "/healthz", status=403, Origin="null")
+    request("POST", url, b"{}", 415)
+    bad = request("POST", url, b'{"op":"info","untrusted":1234}', 400, **content)
+    assert b"untrusted" not in bad and b"1234" not in bad
+    request("POST", url, b"x" * ((1 << 20) + 1), 413, **content)
+    for line in (ROOT / "examples/transfer.ndjson").read_bytes().splitlines():
+        fixed = subprocess.check_output([binary, "stream", graph], input=line + b"\n", timeout=15)
+        assert fixed == request("POST", url, line, **content)
+    many = json.dumps({"op": "snap", "points": [[-77.05, 38.9]] * 4096}).encode()
+    assert len(json.loads(request("POST", url, many, **content))["projections"]) == 4096
+    assert request("GET", "/healthz") == health
+
+
+def exercise(binary: Path, graph: Path) -> None:
+    with subprocess.Popen(
+        [binary, "serve", graph, "--port", "0", "--workers", "2"],
+        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+    ) as child:
+        try:
+            assert child.stderr is not None
+            with selectors.DefaultSelector() as selector:
+                selector.register(child.stderr, selectors.EVENT_READ)
+                if not selector.select(timeout=15):
+                    raise TimeoutError("Server startup timed out")
+            address = re.fullmatch(rb"Listening on http://127\.0\.0\.1:(\d+)\n", child.stderr.readline())
+            if not address:
+                raise RuntimeError("Server did not start on IPv4 loopback")
+            verify(binary, graph, int(address[1]))
+        finally:
+            child.terminate()
+            try:
+                stdout, stderr = child.communicate(timeout=5)
+            except subprocess.TimeoutExpired:
+                child.kill()
+                child.communicate()
+                raise
+        if stdout or stderr:
+            raise RuntimeError("Server emitted unexpected output during requests")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("binary", type=Path)
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp)
+        for name in ("grid.osm.pbf", "fixture.zip"):
+            shutil.copyfile(ROOT / "tests/fixtures" / name, folder / name)
+        graph = folder / "test.viafold"
+        binary = args.binary.resolve(strict=True)
+        subprocess.run([binary, "build", folder, graph], check=True, timeout=15)
+        exercise(binary, graph)
+    print("Loopback service and CLI responses agree.")
+
+
+if __name__ == "__main__":
+    main()
