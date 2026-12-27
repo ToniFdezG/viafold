@@ -2,6 +2,19 @@
 
 ## 2026-12-27
 
+### Reproduce matrix and route comparisons
+
+Added [a comparison workload and a standalone verifier](docs/measurements.md#compare-journey-matrices-with-single-trips).
+It checks the axis order, terminal records and complete normalized rows
+from two fresh processes per repeat. Reports timing and status counts
+without printing request contents. Added the comparison to CI and
+included both measurement scripts in formatting and type checks.
+
+Replayed the synthetic transfer graph locally. Two requests produced
+nine rows, 12 journeys and six missing cells. All 18 cells matched in
+three passes. Checked the ordinary workload replay, Ruff and strict
+mypy. No timing threshold is applied to shared runners.
+
 ### Limit transfer history to affected stops
 
 Build a per-stop mask from GTFS transfer selectors, including parent
