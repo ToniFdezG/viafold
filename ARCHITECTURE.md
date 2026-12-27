@@ -49,6 +49,28 @@ only changes cost. It never removes a reachable pair. Dense grid surfaces
 stream a forward tree per stop instead. The file stores the walking
 model radius in place of citywide distance trees.
 
+## Walking to thousands of cells
+
+For a travel-time surface, run the timetable first. Each reachable stop
+has a lower bound equal to its best arrival among all draws. Skip stops
+that cannot improve the trip horizon. For each remaining stop, run a
+forward distance search bounded by the lesser of the walking budget,
+the time left after that best arrival and the original 2 km radius.
+The final egress and journey cutoffs still apply to every draw.
+
+A worker writes minima directly into a block of at most 8,388,608 integer
+seconds (32 MiB), or a single cell for larger native sample counts.
+Discard each stop tree after the update. A search crossing a block
+boundary can run twice. No complete stop-by-cell table is retained for
+walking. Cell links depend on mode and grid, with at most nine cached
+entries and 64 MiB of retained linkage payload per graph. Geometry,
+grid values, worker arrays and live references count separately.
+
+The compiler and surface reducer share a forward version of the
+two-label walk search used for point egress. Tests compare both
+directions against a separate per-edge implementation, including links
+and directed paths.
+
 ## Where resources go
 
 - [Build and load](src/lib.rs) use a single PBF reader and versioned

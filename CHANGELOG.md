@@ -2,6 +2,13 @@
 
 ## 2026-12-27
 
+### Bound surface propagation after timetable search
+
+Remove the complete stop-to-grid walking table. Share a directed two-state
+search between transfer compilation and point and grid egress. Tests
+compare full and tiled outputs, cancellation, all fixture cells and the
+per-edge reference. The full checks and CLI demo passed.
+
 ### Export cumulative travel-time contours
 
 Trace Web Mercator surfaces into GeoJSON with explicit winding and

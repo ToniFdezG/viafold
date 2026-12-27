@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+Walking isochrones now skip unusable stops and stream their improvements
+into bounded tiles, with a hard cap on retained cell linkages.
+
 Use `reach` to export cumulative GeoJSON isochrones for all four modes.
 One surface serves all requested cutoffs and percentiles.
 

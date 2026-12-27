@@ -18,7 +18,95 @@ const EGRESS_LIMIT_M: f64 = 2000.0;
 /// R5 `SphericalDistanceLibrary.EARTH_CIRCUMFERENCE_METERS`.
 const EARTH_CIRCUMFERENCE_M: f64 = 40_041.438_5 * 1000.0;
 
-/// Buffers for a walking distance tree, reused from tree to tree.
+/// Two distances per vertex, one per incoming LINK status. A shorter
+/// arrival over a non-link allows every continuation that a link allows.
+/// Keep the other label only if strictly faster. Forward trees serve
+/// transfers and grids, incoming trees serve point destinations.
+pub(super) struct WalkScratch {
+    best: Vec<[i32; 2]>,
+    touched: Vec<u32>,
+    heap: RadixHeap,
+}
+
+impl WalkScratch {
+    pub(super) fn new(net: &StreetNetwork) -> Self {
+        Self {
+            best: vec![[i32::MAX; 2]; net.n_vertices()],
+            touched: Vec::new(),
+            heap: RadixHeap::default(),
+        }
+    }
+
+    pub(super) fn search<const REVERSE: bool>(
+        &mut self,
+        net: &StreetNetwork,
+        vertex: u32,
+        radius: i32,
+    ) {
+        for v in self.touched.drain(..) {
+            self.best[v as usize] = [i32::MAX; 2];
+        }
+        // The reference collects distances from traversed edges. Do not
+        // seed the root as its own zero-distance stop. A cycle can reach it.
+        let mut state = Some((vertex as usize, 0_i32, false));
+        while let Some((v, d, link)) = state.take() {
+            for &edge in if REVERSE {
+                net.in_edges(v)
+            } else {
+                net.out_edges(v)
+            } {
+                let e = edge as usize;
+                let flags = net.edge_flags[e];
+                let is_link = flags & LINK != 0;
+                if flags & ALLOWS_PEDESTRIAN == 0 || (link && is_link) {
+                    continue;
+                }
+                let dist = d.saturating_add(net.pair_length_mm[e / 2].max(1));
+                if dist > radius {
+                    continue;
+                }
+                let u = if REVERSE {
+                    net.edge_from(e)
+                } else {
+                    net.edge_to(e)
+                };
+                let best = &mut self.best[u];
+                if dist >= best[is_link as usize] || dist >= best[0] {
+                    continue;
+                }
+                if *best == [i32::MAX; 2] {
+                    self.touched.push(u as u32);
+                }
+                best[is_link as usize] = dist;
+                self.heap.push(dist, edge);
+            }
+            while let Some((dist, edge)) = self.heap.pop() {
+                let e = edge as usize;
+                let u = if REVERSE {
+                    net.edge_from(e)
+                } else {
+                    net.edge_to(e)
+                };
+                let is_link = net.edge_flags[e] & LINK != 0;
+                let best = self.best[u];
+                if dist == best[is_link as usize] && (!is_link || dist < best[0]) {
+                    state = Some((u, dist, is_link));
+                    break;
+                }
+            }
+        }
+        self.heap.clear();
+    }
+    fn distance(&self, vertex: u32) -> i32 {
+        let [a, b] = self.best[vertex as usize];
+        a.min(b)
+    }
+    pub(super) fn reached(&self) -> impl Iterator<Item = (u32, i32)> + '_ {
+        self.touched.iter().map(|&v| (v, self.distance(v)))
+    }
+}
+
+/// Per-edge storage for cycling and for the independent walking oracle.
 pub(crate) struct TreeScratch {
     best_edge: Vec<i32>,
     touched_edges: Vec<u32>,
@@ -37,7 +125,8 @@ impl TreeScratch {
     }
 }
 
-/// a walking distance tree with reused buffers. The distances are shortest
+#[cfg(test)]
+/// A reference walking distance tree with reused buffers. The distances are shortest
 /// path lengths, so they do not depend on the order in which equal
 /// distances leave the queue.
 pub(crate) fn walk_distance_tree_with(
@@ -228,17 +317,17 @@ pub(crate) fn find_transfers_on(
     let mut hits: Vec<(u32, i32)> = Vec::new();
 
     let mut transfers = vec![Vec::new(); n];
-    let mut scratch = TreeScratch::new(net);
+    let mut scratch = WalkScratch::new(net);
     for (s, &v) in layer.stop_vertex.iter().enumerate() {
         if v < 0 {
             continue;
         }
-        let tree = walk_distance_tree_with(net, v as usize, TRANSFER_LIMIT_MM, &mut scratch);
+        scratch.search::<false>(net, v as u32, TRANSFER_LIMIT_MM);
         // getReachedStops: a TIntIntHashMap filled in stopForStreetVertex
         // order, i.e. the stop vertices of the tree within the limit, sorted
         // by their position in `vertex_order`.
         hits.clear();
-        hits.extend(tree.iter().filter_map(|&(v, d)| {
+        hits.extend(scratch.reached().filter_map(|(v, d)| {
             if d > TRANSFER_LIMIT_MM {
                 return None;
             }
@@ -295,55 +384,99 @@ pub(crate) fn find_transfers_on(
     transfers
 }
 
-/// A surface already covers a complete grid. Stream one forward stop
-/// tree at a time and distribute distances to intersecting grid cells.
-/// This avoids a reverse search at every vertex of a dense city grid.
-pub(crate) fn egress_tables_grid(
-    layer: &TransitLayer,
-    net: &StreetNetwork,
-    grid: &crate::WebMercatorGrid,
-    dest_splits: &[Option<Split>],
-    convert: impl Fn(i32) -> Option<i32>,
-    cancel: &crate::CancelToken,
-) -> Option<Vec<Vec<(u32, i32)>>> {
-    let mut out = vec![Vec::new(); grid.n_cells()];
-    let width = grid.width() as usize;
-    let mut scratch = TreeScratch::new(net);
-    let mut dist = vec![i32::MAX; net.n_vertices()];
-    for (s, &v) in layer.stop_vertex.iter().enumerate() {
-        if cancel.is_cancelled() {
-            return None;
+/// Walking from stops to grid cells for a single origin. Propagate
+/// only after the schedule search has settled the minimum at each stop.
+pub(super) struct GridPropagation<'a> {
+    pub layer: &'a TransitLayer,
+    pub net: &'a StreetNetwork,
+    pub grid: &'a crate::WebMercatorGrid,
+    pub splits: &'a [Option<Split>],
+    pub times: &'a super::raptor::StopTimes,
+    pub walk_mms: i32,
+    pub max_walk_s: i32,
+    pub max_trip_s: i32,
+    pub cancel: &'a crate::CancelToken,
+}
+
+impl GridPropagation<'_> {
+    /// Hold at most 32 MiB of sample durations per worker, or one
+    /// cell for unusually large sample counts in native queries.
+    pub fn run(&self, direct: &[i32], mut emit: impl FnMut(usize, &mut [i32])) {
+        self.run_blocks(direct, 8_388_608, &mut emit)
+    }
+
+    fn run_blocks(&self, direct: &[i32], budget: usize, emit: &mut impl FnMut(usize, &mut [i32])) {
+        let n = self.times.n_iterations();
+        if self.cancel.is_cancelled() || n == 0 {
+            return;
         }
-        if v < 0 {
-            continue;
-        }
-        let Some(((y0, y1), (x0, x1))) = grid.cells_in_envelope(stop_envelope(layer, net, s))
-        else {
-            continue;
-        };
-        let tree = walk_distance_tree_with(net, v as usize, EGRESS_LIMIT_MM, &mut scratch);
-        for &(vertex, d) in &tree {
-            dist[vertex as usize] = d;
-        }
-        for y in y0..=y1 {
-            for x in x0..=x1 {
-                let p = y * width + x;
-                let Some(sp) = dest_splits[p].as_ref() else {
+        let width = self.grid.width() as usize;
+        let block = (budget / n).max(1);
+        let mut values = Vec::with_capacity(direct.len().min(block) * n);
+        let mut scratch = WalkScratch::new(self.net);
+        for (i, cells) in direct.chunks(block).enumerate() {
+            let start = i * block;
+            let end = start + cells.len();
+            values.clear();
+            for &d in cells {
+                values.resize(values.len() + n, d);
+            }
+            for (s, &v) in self.layer.stop_vertex.iter().enumerate() {
+                if self.cancel.is_cancelled() {
+                    return;
+                }
+                let first = self.times.min(s);
+                if v < 0 || first >= self.max_trip_s {
+                    continue;
+                }
+                let Some(((y0, y1), (x0, x1))) = self
+                    .grid
+                    .cells_in_envelope(stop_envelope(self.layer, self.net, s))
+                else {
                     continue;
                 };
-                if let Some(c) =
-                    egress_cost(dist[sp.vertex0 as usize], dist[sp.vertex1 as usize], sp)
-                        .and_then(&convert)
-                {
-                    out[p].push((s as u32, c));
+                if y0 * width + x0 >= end || y1 * width + x1 < start {
+                    continue;
+                }
+                // Every iteration is at least 'first'. Even the earliest arrival
+                // cannot use an egress at or above either strict time bound.
+                let seconds = self.max_walk_s.min(self.max_trip_s - first);
+                let radius = seconds.saturating_mul(self.walk_mms).min(EGRESS_LIMIT_MM);
+                scratch.search::<false>(self.net, v as u32, radius);
+                let times = self.times.get(s);
+                for y in y0.max(start / width)..=y1.min((end - 1) / width) {
+                    let left = (y * width + x0).max(start);
+                    let right = (y * width + x1 + 1).min(end);
+                    for j in left..right {
+                        let Some(sp) = self.splits[j].as_ref() else {
+                            continue;
+                        };
+                        let Some(mm) = egress_cost(
+                            scratch.distance(sp.vertex0),
+                            scratch.distance(sp.vertex1),
+                            sp,
+                        ) else {
+                            continue;
+                        };
+                        let e = mm / self.walk_mms;
+                        if e >= seconds {
+                            continue;
+                        }
+                        let k = (j - start) * n;
+                        for (dst, &t) in values[k..k + n].iter_mut().zip(times) {
+                            let candidate = t.saturating_add(e);
+                            if candidate < self.max_trip_s && candidate < *dst {
+                                *dst = candidate;
+                            }
+                        }
+                    }
                 }
             }
-        }
-        for (vertex, _) in tree {
-            dist[vertex as usize] = i32::MAX;
+            for (j, tt) in values.chunks_exact_mut(n).enumerate() {
+                emit(start + j, tt);
+            }
         }
     }
-    (!cancel.is_cancelled()).then_some(out)
 }
 
 /// `(south, north, west, east)` in floating degrees.
@@ -397,4 +530,62 @@ pub(crate) fn egress_cost(d0: i32, d1: i32, sp: &Split) -> Option<i32> {
     };
     let c = via(d0, sp.distance0_mm).min(via(d1, sp.distance1_mm));
     (c != i32::MAX).then_some(c)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::GridPropagation;
+    use crate::isochrone::linkage::grid_links;
+    use crate::transit::raptor::{StopTimes, UNREACHED};
+    use crate::{build_from_bytes, BuildOptions, CancelToken, Mode, WebMercatorGrid};
+
+    #[test]
+    fn surface_tiles_do_not_change_order_horizons_or_unreachable_iterations() {
+        let network = build_from_bytes(
+            include_bytes!("../../../../tests/fixtures/grid.osm.pbf"),
+            &[(
+                "fixture.zip",
+                include_bytes!("../../../../tests/fixtures/fixture.zip"),
+            )],
+            &BuildOptions::default(),
+        )
+        .unwrap();
+        let cancel = CancelToken::default();
+        let layer = network.transit().unwrap();
+        let grid = WebMercatorGrid::for_network(&network, 10).unwrap();
+        let links = grid_links(network.street(), &grid, Mode::Walk, 1, &cancel).unwrap();
+        let mut times = StopTimes::default();
+        times.reset(layer.n_stops(), 3);
+        times.set_iteration(0, &vec![89; layer.n_stops()]);
+        times.set_iteration(2, &vec![599; layer.n_stops()]);
+        let propagation = GridPropagation {
+            layer,
+            net: network.street(),
+            grid: &grid,
+            splits: &links,
+            times: &times,
+            walk_mms: 1000,
+            max_walk_s: 300,
+            max_trip_s: 600,
+            cancel: &cancel,
+        };
+        let direct = vec![UNREACHED; grid.n_cells()];
+        let run = |budget| {
+            let mut rows = Vec::new();
+            propagation.run_blocks(&direct, budget, &mut |i, tt| {
+                assert_eq!(i, rows.len());
+                rows.push(tt.to_vec());
+            });
+            rows
+        };
+        let whole = run(usize::MAX);
+        assert!(whole.iter().any(|r| r[0] < UNREACHED));
+        assert!(whole.iter().all(|r| (r[0] < 389 || r[0] == UNREACHED)
+            && r[1] == UNREACHED
+            && (r[2] == 599 || r[2] == UNREACHED)));
+        assert_eq!(run(29), whole);
+        assert_eq!(run(2), whole);
+        cancel.cancel();
+        assert!(run(17).is_empty());
+    }
 }

@@ -11,11 +11,12 @@
 //! graph vertex. It is independent of request times, speeds and coordinates.
 //! No addresses, routes or queries are cached. Every network owns its index.
 
+use super::walk::WalkScratch as Scratch;
 use super::walk::{egress_cost, stop_envelope, Envelope, EGRESS_LIMIT_MM};
 use super::TransitLayer;
+#[cfg(test)]
 use crate::street::flags::{ALLOWS_PEDESTRIAN, LINK};
 use crate::street::link::Split;
-use crate::street::router::RadixHeap;
 use crate::street::StreetNetwork;
 use crate::CancelToken;
 use std::collections::{HashMap, VecDeque};
@@ -192,23 +193,7 @@ impl LastMile {
     }
 }
 
-/// Working storage is allocated on a cache miss, reused for the worker's
-/// remaining vertices and dropped before the RAPTOR phase.
-struct Scratch {
-    best: Vec<[i32; 2]>,
-    touched: Vec<u32>,
-    heap: RadixHeap,
-}
-
 impl Scratch {
-    fn new(net: &StreetNetwork) -> Self {
-        Self {
-            best: vec![[i32::MAX; 2]; net.n_vertices()],
-            touched: Vec::new(),
-            heap: RadixHeap::default(),
-        }
-    }
-
     fn reverse(
         &mut self,
         net: &StreetNetwork,
@@ -216,50 +201,12 @@ impl Scratch {
         vertex: u32,
         radius: i32,
     ) -> Stops {
-        // The reference collects distances from traversed edges. Do not
-        // seed the root as its own zero-distance stop. A cycle can reach it.
-        let mut state = Some((vertex as usize, 0_i32, false));
-        while let Some((v, d, link)) = state.take() {
-            for &edge in net.in_edges(v) {
-                let e = edge as usize;
-                let flags = net.edge_flags[e];
-                let is_link = flags & LINK != 0;
-                if flags & ALLOWS_PEDESTRIAN == 0 || (link && is_link) {
-                    continue;
-                }
-                let dist = d.saturating_add(net.pair_length_mm[e / 2].max(1));
-                if dist > radius {
-                    continue;
-                }
-                let u = net.edge_from(e);
-                let best = &mut self.best[u];
-                if dist >= best[is_link as usize] || dist >= best[0] {
-                    continue;
-                }
-                if *best == [i32::MAX; 2] {
-                    self.touched.push(u as u32);
-                }
-                best[is_link as usize] = dist;
-                self.heap.push(dist, edge);
-            }
-            while let Some((dist, edge)) = self.heap.pop() {
-                let e = edge as usize;
-                let u = net.edge_from(e);
-                let is_link = net.edge_flags[e] & LINK != 0;
-                let best = self.best[u];
-                if dist == best[is_link as usize] && (!is_link || dist < best[0]) {
-                    state = Some((u, dist, is_link));
-                    break;
-                }
-            }
-        }
-        self.heap.clear();
+        self.search::<true>(net, vertex, radius);
         let mut out = Vec::new();
-        for v in self.touched.drain(..) {
+        for (v, d) in self.reached() {
             let mut s = index.head[v as usize];
-            let [a, b] = std::mem::replace(&mut self.best[v as usize], [i32::MAX; 2]);
             while s != NONE {
-                out.push((s, a.min(b)));
+                out.push((s, d));
                 s = index.next[s as usize];
             }
         }
@@ -304,12 +251,17 @@ mod tests {
             let index = LastMile::new(&street, layer);
             let mut rows = vec![Vec::<Entry>::new(); street.n_vertices()];
             let mut forward = TreeScratch::new(&street);
+            let mut compact = Scratch::new(&street);
             for (s, &v) in layer.stop_vertex.iter().enumerate() {
                 if v < 0 {
                     continue;
                 }
                 let tree =
                     walk_distance_tree_with(&street, v as usize, EGRESS_LIMIT_MM, &mut forward);
+                compact.search::<false>(&street, v as u32, EGRESS_LIMIT_MM);
+                let mut measured = compact.reached().collect::<Vec<_>>();
+                measured.sort_unstable();
+                assert_eq!(measured, tree);
                 for (vertex, d) in tree {
                     rows[vertex as usize].push((s as u32, d));
                 }
