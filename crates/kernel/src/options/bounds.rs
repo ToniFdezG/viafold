@@ -460,4 +460,115 @@ mod tests {
         assert!(solve(Some(59)).is_empty());
         assert_eq!(solve(Some(60)), ordinary);
     }
+
+    #[test]
+    fn frequency_cutoffs_preserve_boarding_identity_and_expected_waits() {
+        let network = build_from_bytes(
+            include_bytes!("../../../../tests/fixtures/grid.osm.pbf"),
+            &[(
+                "mixed.zip",
+                include_bytes!("../../../../tests/fixtures/dense.zip"),
+            )],
+            &BuildOptions::default(),
+        )
+        .unwrap();
+        let (original, data) = network.transit_parts().unwrap();
+        let mut layer = original.clone();
+        let pat = layer
+            .patterns
+            .iter_mut()
+            .find(|p| p.trips.len() > 10)
+            .unwrap();
+        for (i, t) in pat.trips.iter_mut().enumerate() {
+            // Alternate exact and expected vehicles and change the
+            // fastest trip downstream, including ties at the first stop.
+            for f in &mut t.frequencies {
+                f.exact = i % 4 == 0;
+            }
+            if i == 0 {
+                t.arrivals[2] += 90;
+                t.departures[2] += 90;
+            }
+        }
+        let stops = pat.stops.clone();
+        let bounds = Bounds::none(layer.n_stops());
+        let leg = |stop| StopLeg {
+            stop,
+            secs: 1,
+            walk: 1,
+        };
+        let cancel = CancelToken::default();
+        for allow_estimates in [false, true] {
+            let config = Config {
+                timing: TimingPolicy {
+                    allow_estimates,
+                    ..Default::default()
+                },
+                max_rides: 1,
+                max_t: 7200,
+                walk_mms: 1000,
+                max_transfer_mm: 0,
+                criteria: Criteria {
+                    time: true,
+                    ..Default::default()
+                },
+                max_fare: i32::MAX,
+            };
+            let mut net = Network::new(
+                &layer,
+                &data.transfers,
+                &vec![true; layer.n_patterns()],
+                &vec![true; layer.n_services()],
+                None,
+                config,
+                &Cache::default(),
+            )
+            .unwrap();
+            let graph = net.graph.take().unwrap();
+            let mut search = Search::default();
+            let mut run = |net: &Network| {
+                let mut out = Vec::new();
+                for (&from, &to) in [(0, 1), (1, 2), (0, 2)].map(|(i, j)| (&stops[i], &stops[j])) {
+                    for departure in (27780..29900).step_by(19) {
+                        for margin in [121, 540, 601, 1800, 3900] {
+                            let probe = crate::options::search::Probe {
+                                departure,
+                                deadline: Some(departure + margin),
+                            };
+                            let answers = search.run(
+                                net,
+                                probe,
+                                &[leg(from)],
+                                &[leg(to)],
+                                None,
+                                &bounds,
+                                &cancel,
+                            );
+                            out.push(
+                                answers
+                                    .iter()
+                                    .map(|a| {
+                                        (
+                                            a.total,
+                                            a.rides,
+                                            a.walk,
+                                            search.arena[a.label as usize].step,
+                                        )
+                                    })
+                                    .collect::<Vec<_>>(),
+                            );
+                        }
+                    }
+                }
+                out
+            };
+            // Without the running-time proof the search keeps and scans
+            // every later candidate. Compare the chosen ride as well.
+            let expected = run(&net);
+            assert!(expected.iter().any(|r| !r.is_empty()));
+            assert!(expected.iter().any(|r| r.is_empty()));
+            net.graph = Some(graph);
+            assert_eq!(expected, run(&net));
+        }
+    }
 }

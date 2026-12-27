@@ -104,6 +104,8 @@ pub(crate) struct PatternRun {
     fifo: bool,
     /// All active trips permit the same published endpoints.
     strict_fifo: bool,
+    /// A strict search can skip a whole set of unscheduled periods.
+    any_exact_period: bool,
 }
 
 /// Only pattern/trip indices and admissible lower-bound edges survive a
@@ -290,7 +292,11 @@ impl<'a> Network<'a> {
                     }) && freq
                         .iter()
                         .all(|&t| p.trips[t as usize].frequencies.iter().all(|f| f.exact));
+                let any_exact_period = freq
+                    .iter()
+                    .any(|&t| p.trips[t as usize].frequencies.iter().any(|f| f.exact));
                 Some(PatternRun {
+                    any_exact_period,
                     sched,
                     freq,
                     fifo,
@@ -582,6 +588,8 @@ pub(crate) struct Search {
     marked_at: Vec<(u32, u32)>,
     marked_sorted: Vec<u32>,
     riding: Vec<Riding>,
+    /// Boarding time, trip, template offset, frequency and estimated flags.
+    candidates: Vec<(i32, u32, i32, bool, bool)>,
     pub(crate) stats: Stats,
 }
 
@@ -940,9 +948,15 @@ impl Search {
         let pattern = &net.layer.patterns[p as usize];
         let run = net.runs[p as usize].as_ref().expect("running pattern");
         let n = pattern.stops.len();
-        // (board time, trip, vs, frequency-based, at an expected time) of
-        // each vehicle that can be boarded
-        let mut cands: Vec<(i32, u32, i32, bool, bool)> = Vec::new();
+        let freq = if net.cfg.timing.allow_estimates || run.any_exact_period {
+            run.freq.as_slice()
+        } else {
+            &[]
+        };
+        if run.sched.is_empty() && freq.is_empty() {
+            return;
+        }
+        let mut cands = std::mem::take(&mut self.candidates);
         for pos in 0..n.saturating_sub(1) {
             if !pattern.pickups[pos] {
                 continue;
@@ -991,7 +1005,11 @@ impl Search {
                         cands.push((d, t, 0, false, false));
                     }
                 }
-                for &t in &run.freq {
+                // Graph construction proves nonnegative running and dwell
+                // times on the selected clocks. A normal template shift
+                // then gives a lower bound at every downstream stop.
+                let mut ordered = freq.is_empty() || net.graph.is_some();
+                for &t in freq {
                     let trip = &pattern.trips[t as usize];
                     if !net.cfg.timing.allow_estimates && !trip.published(pos, true) {
                         continue;
@@ -1010,7 +1028,15 @@ impl Search {
                             earliest.max(from.time)
                         };
                         if let Some(b) = frequency_board(f, tt, ready) {
-                            cands.push((b, t, b.saturating_sub(tt), true, !f.exact));
+                            let offset = match b.checked_sub(tt) {
+                                Some(_) if ordered && b >= ctx.horizon => continue,
+                                Some(offset) => offset,
+                                None => {
+                                    ordered = false;
+                                    b.saturating_sub(tt)
+                                }
+                            };
+                            cands.push((b, t, offset, true, !f.exact));
                         }
                     }
                 }
@@ -1052,10 +1078,10 @@ impl Search {
                         && net.layer.changes.depends_on_arrival(alight);
                     let mut best: Option<(i32, i32, bool, u32)> = None;
                     for &(b, t, vs, freq, expected) in &cands {
-                        // Timetable validation rules out negative ride
-                        // times. The candidates are ordered by boarding.
-                        // Wrapped frequency offsets need the full scan.
-                        if run.freq.is_empty() && best.is_some_and(|(ba, ..)| b >= ba) {
+                        // Later boardings cannot beat this arrival. Ties
+                        // keep the earlier boarding. When a selector needs
+                        // every vehicle, best stays empty for the full scan.
+                        if ordered && best.is_some_and(|(ba, ..)| b >= ba) {
                             break;
                         }
                         let trip = &pattern.trips[t as usize];
@@ -1083,6 +1109,7 @@ impl Search {
                 }
             }
         }
+        self.candidates = cands;
     }
 
     /// Put `l` in its stop's bag unless dominated or out of bounds; the
