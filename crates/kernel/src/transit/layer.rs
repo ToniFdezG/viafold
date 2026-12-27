@@ -213,6 +213,8 @@ pub struct TransitLayer {
     /// Only present on an ephemeral query view. Preserve static template
     /// draw order when the same trip operates on a neighbouring day.
     pub(super) window_draws: Vec<super::window::DrawSource>,
+    /// First pattern and offset in civil days for each appended calendar.
+    pub(super) window_days: Vec<(usize, i64)>,
     /// Trips of all feeds left out of the timetable, by reason.
     pub(crate) dropped_trips: DroppedTrips,
     /// What was found in each feed, in loading order (see
@@ -619,9 +621,14 @@ impl TransitLayer {
     pub fn n_transfer_rules(&self) -> usize {
         self.changes.len()
     }
-    /// In-seat and forced reboarding declarations not simulated by the router.
+    /// Number of scheduled (stay aboard, must reboard) pairs before day filtering.
+    pub fn trip_links(&self) -> (usize, usize) {
+        self.changes.links.counts()
+    }
+
+    /// Declared pairs referencing frequency templates without a vehicle identity.
     pub fn unsupported_trip_links(&self) -> u64 {
-        self.changes.linked
+        self.changes.links.unsupported
     }
 
     /// The id of each feed, in loading order: the `feed_id` of its
@@ -952,6 +959,10 @@ impl TransitLayer {
 
         let trips: BTreeMap<&str, &crate::gtfs::feed::Trip> =
             feed.trips.iter().map(|t| (t.trip_id.as_str(), t)).collect();
+        self.changes
+            .links
+            .add(feed, &stops, &stop_index, &trips, &times, &freqs)
+            .map_err(GtfsError::R5Fails)?;
         // gtfs-lib pattern key -> R5 pattern index
         let mut pattern_of: HashMap<PatternKey, usize> = HashMap::new();
         let first_pattern = self.patterns.len();

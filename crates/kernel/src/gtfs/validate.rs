@@ -973,18 +973,6 @@ fn load_all(f: &mut Feed, a: &Archive) -> Result<(), String> {
         }
     })?;
 
-    load_table(f, a, "transfers", false, |f, t| {
-        t.value(f, "from_stop_id", true);
-        t.value(f, "to_stop_id", true);
-        t.int(f, "transfer_type", true, 0, 5, 0);
-        t.int(f, "min_transfer_time", false, 0, i32::MAX, 0);
-        for c in ["from_route_id", "to_route_id", "from_trip_id", "to_trip_id"] {
-            t.value(f, c, false);
-        }
-        t.reference(f, "from_stop_id", true, |f, s| f.stops.contains_key(s));
-        t.reference(f, "to_stop_id", true, |f, s| f.stops.contains_key(s));
-    })?;
-
     load_table(f, a, "trips", true, |f, t| {
         t.double(f, "safe_duration_factor", false, 1.0, 10.0);
         t.double(f, "safe_duration_offset", false, 0.0, 3600.0);
@@ -1232,6 +1220,91 @@ fn load_all(f: &mut Feed, a: &Archive) -> Result<(), String> {
             f.flex_trips.insert(trip, ());
         } else {
             t.reference(f, "stop_id", true, |f, s| f.stops.contains_key(s));
+        }
+    })?;
+
+    let mut pairs = HashSet::default();
+    load_table(f, a, "transfers", false, |f, t| {
+        let kind = t.int(f, "transfer_type", false, 0, 5, 0);
+        t.int(f, "min_transfer_time", kind == 2, 0, i32::MAX, 0);
+        let mut ids = [None, None];
+        for (i, (stop, route, trip)) in [
+            ("from_stop_id", "from_route_id", "from_trip_id"),
+            ("to_stop_id", "to_route_id", "to_trip_id"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let s = t.reference(f, stop, kind < 4, |f, x| f.stops.contains_key(x));
+            let r = t.reference(f, route, false, |f, x| f.routes.contains(x));
+            let id = t.reference(f, trip, false, |f, x| f.trips.contains_key(x));
+            let Some(id) = id else {
+                if kind >= 4 {
+                    f.push(
+                        t.name,
+                        t.row,
+                        "MissingLinkedTrip",
+                        Some(trip),
+                        None,
+                        GtfsErrorPriority::High,
+                    );
+                }
+                continue;
+            };
+            if r.is_some() && f.trips.get(id).is_some_and(|x| x.route.as_deref() != r) {
+                f.push(
+                    t.name,
+                    t.row,
+                    "TransferRouteMismatch",
+                    Some(route),
+                    None,
+                    GtfsErrorPriority::High,
+                );
+            }
+            if kind < 4 {
+                continue;
+            }
+            ids[i] = Some(id.to_owned());
+            let end = f
+                .stop_times
+                .get(&ids[i])
+                .and_then(|calls| {
+                    if i == 0 {
+                        calls.last_key_value()
+                    } else {
+                        calls.first_key_value()
+                    }
+                })
+                .and_then(|(_, call)| call.stop)
+                .map(|pos| f.stop_names[pos as usize].as_str());
+            if end.is_none_or(|actual| {
+                s.is_some_and(|selected| {
+                    selected != actual
+                        && f.stops
+                            .get(actual)
+                            .and_then(|v| v.parent_station.as_deref())
+                            != Some(selected)
+                })
+            }) {
+                f.push(
+                    t.name,
+                    t.row,
+                    "LinkedTerminalMismatch",
+                    Some(stop),
+                    None,
+                    GtfsErrorPriority::High,
+                );
+            }
+        }
+        if ids.iter().all(Option::is_some) && !pairs.insert(ids) {
+            f.push(
+                t.name,
+                t.row,
+                "DuplicateLinkedPair",
+                Some("to_trip_id"),
+                None,
+                GtfsErrorPriority::High,
+            );
         }
     })?;
 

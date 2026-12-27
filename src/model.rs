@@ -45,8 +45,9 @@ pub struct Journey {
     pub arrival_time: String,
     pub duration_seconds: i64,
     pub walking_seconds: Option<i64>,
-    /// Gaps before and between legs. Not a reliability margin.
+    /// Off-vehicle gaps before boardings. Excludes through-service dwell time.
     pub waiting_seconds: Option<i64>,
+    /// Vehicle time including on-board gaps between linked trips.
     pub riding_seconds: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub driving_seconds: Option<i64>,
@@ -103,6 +104,12 @@ pub struct StreetLeg {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TransitLeg {
+    /// Stay on the previous vehicle when this trip starts.
+    #[serde(default)]
+    pub stay_seated: bool,
+    /// Gap before a through trip. Included in the journey's riding time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub onboard_dwell_seconds: Option<i64>,
     pub from: Endpoint,
     pub to: Endpoint,
     pub departure_time: Option<String>,

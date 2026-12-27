@@ -78,8 +78,7 @@ pub(crate) struct Call<'a> {
 pub(crate) struct Rules {
     rows: Vec<Rule>,
     parents: BTreeMap<u32, u32>,
-    /// Type 4 and 5 rules require block-aware in-seat routing.
-    pub(super) linked: u64,
+    pub(super) links: super::links::Links,
     from_trips: HashSet<u32>,
     to_trips: HashSet<u32>,
     from_routes: HashSet<u32>,
@@ -97,7 +96,7 @@ impl Rules {
         let needs_trips = feed
             .connections
             .iter()
-            .any(|r| r.trips.iter().any(|t| !t.is_empty()));
+            .any(|r| r.kind < 4 && r.trips.iter().any(|t| !t.is_empty()));
         let trips: HashMap<_, _> = if needs_trips {
             feed.trips
                 .iter()
@@ -110,7 +109,6 @@ impl Rules {
         let mut stations = HashSet::new();
         for row in &feed.connections {
             if matches!(row.kind, 4 | 5) {
-                self.linked += 1;
                 continue;
             }
             let mut ids = [Selector::Any, Selector::Any];
@@ -160,6 +158,7 @@ impl Rules {
     }
 
     pub(super) fn finish(&mut self) -> Result<(), String> {
+        self.links.finish()?;
         self.rows
             .sort_unstable_by(|a, b| (a.stops, &a.ids).cmp(&(b.stops, &b.ids)));
         if self
@@ -224,7 +223,7 @@ impl Rules {
     }
 
     pub(super) fn save(&self, to: &mut Sink) {
-        to.u64(self.linked);
+        self.links.save(to);
         to.column(self.parents.len(), self.parents.keys().copied());
         to.column(self.parents.len(), self.parents.values().copied());
         let n = self.rows.len();
@@ -237,9 +236,8 @@ impl Rules {
     }
 
     pub(super) fn load(src: &mut Source, ids: &[String]) -> Read<Self> {
-        let linked = src.u64()?;
         let mut rules = Self {
-            linked,
+            links: super::links::Links::load(src, ids)?,
             ..Default::default()
         };
         let children: Vec<u32> = src.vec()?;

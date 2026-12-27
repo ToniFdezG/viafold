@@ -62,6 +62,7 @@ use longitude first. The clock uses GTFS service seconds measured from local noo
 | Operation | Result |
 | --- | --- |
 | [Route](docs/protocol.md#detailed-route) | Walk, bicycle, drive or scheduled transit with legs, waits, scoped IDs and timing evidence |
+| [Through service](docs/protocol.md#staying-on-board) | Stay on board when a vehicle changes line, with the original trip IDs and service dates |
 | [Plan](docs/protocol.md#compare-alternatives) | A bounded set of alternatives across time, walking and transfers |
 | [Via](docs/protocol.md#visit-a-sequence) | A fixed sequence of activities with durations, time windows and a final deadline |
 | [Matrix](docs/protocol.md#matrix) | Independent departure windows, seeded headway draws, percentiles and explicit missing cells |

@@ -248,7 +248,10 @@ pub struct ItineraryLeg {
     pub duration_s: i32,
     #[allow(missing_docs)]
     pub segment_duration: f64,
-    /// Seconds waiting before a ride, and `wait` (minutes, one
+    /// True if this trip follows the previous trip on the same vehicle.
+    /// Its initial gap is on-board time and requires no new boarding.
+    pub stay_seated: bool,
+    /// Gap before a ride (waiting or remaining on board), and `wait` (minutes, one
     /// decimal place); 0 for street legs.
     pub wait_s: i32,
     #[allow(missing_docs)]
@@ -407,6 +410,7 @@ struct Leg {
 /// [`ItineraryLeg`] of the same names).
 #[derive(Debug, Clone, PartialEq)]
 struct RideRef {
+    stay_seated: bool,
     selected_trip: Option<usize>,
     board_stop_id: String,
     alight_stop_id: String,
@@ -432,6 +436,7 @@ impl RideRef {
         let selected_trip = trip;
         let trip = trip.and_then(|t| pat.trips.get(t));
         RideRef {
+            stay_seated: false,
             selected_trip,
             board_stop_id: layer.stop_ids[pat.stops[board_pos] as usize].clone(),
             alight_stop_id: layer.stop_ids[pat.stops[alight_pos] as usize].clone(),
@@ -506,6 +511,7 @@ impl Leg {
         let alight_stop_id = take(|r| &mut r.alight_stop_id);
         let trip_id = take(|r| &mut r.trip_id);
         ItineraryLeg {
+            stay_seated: ride.as_ref().is_some_and(|r| r.stay_seated),
             mode: self.mode,
             duration_s: self.duration,
             segment_duration: minutes_1dp(self.duration),

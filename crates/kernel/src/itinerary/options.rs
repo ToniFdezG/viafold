@@ -28,6 +28,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum PathLeg {
     Ride {
+        stay_seated: bool,
         trip: u32,
         pattern: u32,
         board_pos: u32,
@@ -76,6 +77,8 @@ pub(crate) fn path_of(s: &Search, a: &Arrival, egress: &[StopLeg], departure: i3
             } => {
                 let before = s.arena[l.back as usize].time;
                 legs.push(PathLeg::Ride {
+                    stay_seated: s.arena[l.back as usize].rides == l.rides
+                        && matches!(s.arena[l.back as usize].step, Step::Ride { .. }),
                     trip,
                     pattern,
                     board_pos,
@@ -116,11 +119,15 @@ impl Path {
             .iter()
             .filter_map(|l| match l {
                 PathLeg::Ride {
+                    stay_seated: false,
                     pattern,
                     board_time,
                     ..
                 } => Some((*pattern as i32, *board_time)),
-                PathLeg::Walk { .. } => None,
+                PathLeg::Walk { .. }
+                | PathLeg::Ride {
+                    stay_seated: true, ..
+                } => None,
             })
             .collect()
     }
@@ -850,10 +857,12 @@ fn build_trip(
                 alight_time,
                 wait,
                 expected,
+                stay_seated,
             } => {
-                n_rides += 1;
+                n_rides += usize::from(!stay_seated);
                 fare_now = sh.calc.map_or(0, |c| c.fare(&rides[..n_rides]).paid);
                 legs.push(RawLeg::Ride {
+                    stay_seated,
                     pattern,
                     board_pos,
                     alight_pos,

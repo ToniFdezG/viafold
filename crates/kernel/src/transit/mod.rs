@@ -8,6 +8,7 @@ pub(crate) mod egress;
 pub(crate) mod expanded;
 mod last_mile;
 pub(crate) mod layer;
+pub(crate) mod links;
 pub(crate) mod matrix;
 pub(crate) mod mcraptor;
 

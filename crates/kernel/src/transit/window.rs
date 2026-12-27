@@ -54,7 +54,7 @@ pub fn calendar_window(
 ) -> Result<CalendarWindow, RouteError> {
     let (base, _) = network.transit_parts()?;
     crate::validate_date(anchor)?;
-    if !base.window_draws.is_empty() {
+    if !base.window_days.is_empty() {
         return Err(invalid("expected a base timetable"));
     }
     if days.len() > 6 || !(0..=52 * 3600).contains(&through_s) {
@@ -108,6 +108,10 @@ pub fn calendar_window(
             &mut services,
         )?;
         if first < layer.patterns.len() {
+            use super::matrix::days_from_civil;
+            layer
+                .window_days
+                .push((first, days_from_civil(date) - days_from_civil(anchor)));
             origins.push((first, date, offset));
         }
     }

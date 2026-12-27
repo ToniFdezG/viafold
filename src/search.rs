@@ -91,7 +91,7 @@ pub(crate) fn search(
                 if i64::from(leg.duration_s) > i64::from(walk_s) {
                     return Err("reconstructed walk exceeds the requested limit".into());
                 }
-            } else if leg.pattern.is_some() {
+            } else if leg.pattern.is_some() && !leg.stay_seated {
                 rides += 1;
             }
             elapsed += i64::from(leg.wait_s) + i64::from(leg.duration_s);

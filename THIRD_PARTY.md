@@ -26,6 +26,13 @@ hooks, cache manager, bindings, benchmark data, upstream tests and apps.
 [Independent comparisons](tests/reference.rs) exercise the production
 code and the unmodified reference on the same small inputs.
 
+Viafold adds [explicit trip links](crates/kernel/src/transit/links.rs)
+and adapts [journey search](crates/kernel/src/options/search/linked.rs),
+[time matrices](crates/kernel/src/transit/raptor/through.rs) and
+[fare search](crates/kernel/src/transit/mcraptor/through.rs) to carry
+one boarding through multiple trips. The [linked trip tests](tests/linked.rs)
+use independent GTFS cases.
+
 The GTFS stop validator uses the compressed quarter-degree population
 mask from the upstream core. Attribution to CIESIN, Columbia University
 and the GPWv3 source is retained in

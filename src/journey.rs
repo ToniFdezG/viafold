@@ -44,8 +44,8 @@ fn line(points: Vec<[f64; 2]>) -> Result<Option<LineString>, String> {
     }))
 }
 
-/// Interpret the integer second fields. A wait precedes its ride and is never
-/// billed a second time as transit. The date anchors the entire service clock.
+/// Attribute each gap to waiting or to staying aboard exactly once.
+/// The date anchors the entire service clock.
 pub(crate) fn convert(
     it: Itinerary,
     date: u32,
@@ -83,7 +83,17 @@ pub(crate) fn convert(
         if cursor > end {
             return Err("leg exceeds journey end".into());
         }
-        waiting += wait;
+        if leg.stay_seated {
+            if !matches!(legs.last(), Some(Leg::Transit(_)))
+                || leg.pattern.is_none()
+                || leg.expected_wait
+            {
+                return Err("invalid through service".into());
+            }
+            riding += wait;
+        } else {
+            waiting += wait;
+        }
         let departure_time = Some(clock(departure));
         let arrival_time = Some(clock(cursor));
         let distance_meters = Some(i64::from(leg.distance));
@@ -164,7 +174,7 @@ pub(crate) fn convert(
         from.stop = Some(board);
         to.stop = Some(alight);
         riding += duration;
-        boardings += 1;
+        boardings += u32::from(!leg.stay_seated);
         let trip = (!leg.trip_id.is_empty()).then(|| Identifier {
             feed: feed.clone(),
             id: leg.trip_id,
@@ -179,6 +189,8 @@ pub(crate) fn convert(
             ScheduleQuality::Timetable
         };
         legs.push(Leg::Transit(Box::new(TransitLeg {
+            stay_seated: leg.stay_seated,
+            onboard_dwell_seconds: leg.stay_seated.then_some(wait),
             from,
             to,
             departure_time,

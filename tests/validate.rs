@@ -55,3 +55,22 @@ fn clean_and_partial_schedules_can_be_inspected_without_streets() {
         assert_eq!(report["issues"].as_array().unwrap().len(), all as usize);
     }
 }
+
+#[test]
+fn linked_trips_need_trip_ids_and_consistent_optional_stops() {
+    for good in ["through", "reboard", "split"] {
+        let v = validate(&format!("tests/fixtures/{good}.zip"));
+        assert!(v.status.success());
+        let report: serde_json::Value = serde_json::from_slice(&v.stdout).unwrap();
+        assert_eq!(report["high"], 0);
+        assert_eq!(report["medium"], 0);
+    }
+    for bad in ["missing_trip", "duplicate_link", "wrong_endpoint"] {
+        let v = validate(&format!("tests/fixtures/{bad}.zip"));
+        assert_eq!(v.status.code(), Some(2));
+        let report: serde_json::Value = serde_json::from_slice(&v.stdout).unwrap();
+        assert_eq!(report["high"], 1);
+        assert_eq!(report["issues"][0]["table"], "transfers");
+        assert!(!report.to_string().contains("A:2"));
+    }
+}

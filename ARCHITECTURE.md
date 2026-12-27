@@ -216,6 +216,17 @@ draw independently. Original slot order stays stable across horizons and
 workers. Tests use an independently written single-date equivalent for
 the same two-day service.
 
+The [linked trip index](crates/kernel/src/transit/links.rs) resolves
+feed-scoped terminals against active vehicles on each calendar view.
+It stores only direct edges. The three searches scan every eligible
+first boarding of a linked trip, including later vehicles on FIFO
+patterns. Branches propagate within the same round and each downstream
+vehicle is visited at most once per boarding. Detailed searches add
+reverse edges to their lower bounds and retain intermediate calls for
+path reconstruction only. Time-only matrices need no path history.
+[Tests](tests/linked.rs) compare fare frontiers, sampled and detailed
+times before and after a missed connection.
+
 Unsupported areas include automatic feed downloads, civil-time parsing
 and multi-zone routing. There is no automatic routing
 fallback. Compare complete days offline before switching an application.

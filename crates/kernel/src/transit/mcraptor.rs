@@ -30,6 +30,7 @@
 //! keeps only the last entry of the last trip and so does not ride those
 //! trips before their last period of the day.
 
+mod through;
 use super::layer::TransitLayer;
 use super::raptor::{route_type_mode, Offsets, TransitMode, UNREACHED};
 use crate::fares::{FareBounds, FareCalculator, FareProgress};
@@ -428,13 +429,17 @@ struct Timetable {
 /// `.arrivals`, copied stop by stop so that the trips at one stop are side
 /// by side (R5, and the search without a timetable, follow a pointer per
 /// trip). Made once per request and shared by its searches.
-pub(crate) struct Schedules(Vec<Option<Timetable>>);
+pub(crate) struct Schedules {
+    tables: Vec<Option<Timetable>>,
+    links: super::links::Runs,
+}
 
 impl Schedules {
     /// `allowed` and `active` as [`McRaptor::new`] takes them.
     pub(crate) fn new(layer: &TransitLayer, allowed: &[bool], active: &[bool]) -> Self {
-        Schedules(
-            layer
+        Schedules {
+            links: super::links::Runs::new(layer, allowed, active),
+            tables: layer
                 .patterns
                 .iter()
                 .enumerate()
@@ -491,7 +496,7 @@ impl Schedules {
                     })
                 })
                 .collect(),
-        )
+        }
     }
 }
 
@@ -530,6 +535,10 @@ impl<'a> McRaptor<'a> {
         let mut egress_time = Vec::new();
         let mut near_destination = Bits::new(layer.patterns.len());
         if let Some(e) = egress {
+            // The final boarding may continue into an egress pattern.
+            for p in schedules.links.sources() {
+                near_destination.set(p as usize);
+            }
             egress_time = vec![-1; n_stops];
             for &(s, t) in e {
                 egress_time[s as usize] = t;
@@ -962,7 +971,8 @@ impl<'a> McRaptor<'a> {
             }
             let pattern = &layer.patterns[pat];
             states.clear();
-            if let Some(table) = &self.schedules.0[pat] {
+            self.ride_through(pat, before)?;
+            if let Some(table) = &self.schedules.tables[pat] {
                 let mut riders = std::mem::take(&mut self.riders);
                 let done = self.ride_timetable(pat, table, before, &mut riders);
                 self.riders = riders;
