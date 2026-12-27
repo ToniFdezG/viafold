@@ -70,9 +70,6 @@ pub(crate) struct FareModel<'a> {
     /// rule.
     rule_from: Vec<bool>,
     same_route_matters: Vec<bool>,
-    /// Per pattern: an index of its `route_id` (the same-route rule compares
-    /// these strings).
-    route_class: Vec<u32>,
     /// Largest saving and largest loss of one discounted transfer against
     /// paying the second ride's full fare, cents, both >= 0.
     gain: i64,
@@ -92,15 +89,10 @@ impl<'a> FareModel<'a> {
         let n_types = calc.types.len();
         let mut lo = vec![i64::MAX; n_types];
         let mut hi = vec![i64::MIN; n_types];
-        let mut classes: std::collections::BTreeMap<Option<&str>, u32> = Default::default();
-        let mut route_class = Vec::with_capacity(calc.patterns.len());
-        for &(t, cents, k) in &calc.patterns {
+        for &(t, cents, _) in &calc.patterns {
             let t = t as usize;
             lo[t] = lo[t].min(i64::from(cents));
             hi[t] = hi[t].max(i64::from(cents));
-            let id = calc.route_ids[k as usize].as_deref();
-            let next = classes.len() as u32;
-            route_class.push(*classes.entry(id).or_insert(next));
         }
         let mut gain = 0i64;
         let mut loss = 0i64;
@@ -162,7 +154,6 @@ impl<'a> FareModel<'a> {
             never,
             rule_from,
             same_route_matters,
-            route_class,
             gain,
             loss,
             min_step,
@@ -327,7 +318,7 @@ impl<'a> FareModel<'a> {
             && self.rule_from[tt]
             && c.full(a.last) == c.full(b.last)
             && (!self.same_route_matters[tt]
-                || self.route_class[a.last as usize] == self.route_class[b.last as usize])
+                || self.calc.patterns[a.last as usize].2 == self.calc.patterns[b.last as usize].2)
     }
 
     /// The two states give the same fare increments on every continuation.
@@ -369,7 +360,7 @@ impl<'a> FareModel<'a> {
             return false;
         }
         if self.same_route_matters[tt]
-            && self.route_class[a.last as usize] != self.route_class[b.last as usize]
+            && self.calc.patterns[a.last as usize].2 != self.calc.patterns[b.last as usize].2
         {
             return false;
         }

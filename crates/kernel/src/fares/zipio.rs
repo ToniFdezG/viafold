@@ -39,9 +39,10 @@ impl FwriteColumn {
 
 /// `fwrite`'s text of a character field (`quote = "auto"`): quoted, with
 /// quotes doubled, when it holds a comma, a quote or a line end, or is
-/// empty (an empty string is `""`, `NA` nothing).
+/// empty. Viafold also quotes literal NA and surrounding whitespace so
+/// identifiers round-trip without being interpreted as missing or trimmed.
 fn fwrite_text(s: &str, out: &mut String) {
-    if s.is_empty() || s.contains([',', '"', '\n', '\r']) {
+    if s.is_empty() || s == "NA" || s.trim() != s || s.contains([',', '"', '\n', '\r']) {
         out.push('"');
         out.push_str(&s.replace('"', "\"\""));
         out.push('"');
@@ -487,13 +488,13 @@ impl Table {
             .collect())
     }
 
-    /// A character column: `NA` (unquoted) is missing, an empty field the
-    /// empty string.
+    /// Empty and NA are missing only when unquoted. A quoted empty string
+    /// is distinct from an absent field in the writer's format.
     fn text(&self, name: &str) -> Result<Vec<Option<String>>, RouteError> {
         Ok(self
             .column(name)?
             .into_iter()
-            .map(|(s, q)| (q || s != "NA").then(|| s.to_string()))
+            .map(|(s, q)| (q || (!s.is_empty() && s != "NA")).then(|| s.to_string()))
             .collect())
     }
 

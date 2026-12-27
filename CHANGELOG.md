@@ -2,6 +2,16 @@
 
 ## 2026-12-27
 
+### Boarding rules and fare identities
+
+A synthetic stop closed to passengers still allowed fare-constrained
+alighting. Applied pickup and drop-off flags in all three multi-criteria
+scans. Checked scheduled and headway service in both directions,
+including through rides. Matched route keys as pairs, dropped redundant
+per-pattern maps and tested duplicate rules, one-name GTFS routes,
+colon-bearing IDs, null names and literal text in a fare archive.
+Identical agency and route pairs across feeds share one fare policy.
+
 ### Adjacent service-day routing
 
 - Combined dated vehicles only on request, preserving the original graph

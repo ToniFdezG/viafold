@@ -54,6 +54,13 @@ Use `write_fare_structure` and `read_fare_structure` to keep the policy
 separate from the graph. Use `pareto_frontier` to retain travel-time
 improvements across distinct fare cutoffs.
 
+Fare searches apply the same boarding and alighting prohibitions as
+unpriced searches. A traveler may remain on board through a closed
+call. The lookup key is the pair of agency and route IDs. Both may
+contain punctuation. Supply one row per key and a short or long name.
+Identical keys in two feeds share one policy. If the operators charge
+different fares, namespace the input IDs before building the graph.
+
 The starting model is a configurable assumption. It does not derive
 a verified local tariff from the service calendar. Fare-aware search
 samples departure instants within the minute and uses cent-rounded

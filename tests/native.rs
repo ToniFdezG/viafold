@@ -219,3 +219,62 @@ fn public_inspection_matches_the_original_calendar_and_stop_ids() {
     );
     assert!(k::gtfs_errors("test.zip", b"bad zip").is_err());
 }
+
+#[test]
+fn fares_cannot_unlock_a_closed_stop_or_forbid_staying_aboard() {
+    let net = network(include_bytes!("fixtures/pass_through.zip"));
+    let mut p = query();
+    for priced in [false, true] {
+        if priced {
+            p.fare_structure = Some(Arc::new(
+                k::setup_fare_structure(&net, 2.5, "GENERIC").unwrap(),
+            ));
+            p.max_fare = 2.50;
+        }
+        let m = k::transit_travel_time_matrix(&net, &[A, B, X], &[A, B, X], &p).unwrap();
+        for (i, j) in [(0, 1), (1, 0)] {
+            assert!(m.row(i)[j].is_some(), "through ride {i}, priced={priced}");
+            assert!(m.row(i)[2].is_none(), "alighting from {i}, priced={priced}");
+            assert!(m.row(2)[j].is_none(), "boarding to {j}, priced={priced}");
+        }
+    }
+}
+
+#[test]
+fn fare_keys_preserve_punctuation_and_optional_display_names() {
+    let net = network(include_bytes!("fixtures/pass_through.zip"));
+    let mut fares = k::setup_fare_structure(&net, 2.50, "GENERIC").unwrap();
+    fares.validate_for(&net).unwrap();
+    fares.fares_per_route[0].agency_name = Some("NA".into());
+    fares.fares_per_route[1].agency_name = Some("  Reserved ! ".into());
+    assert_eq!(
+        k::read_fare_structure(&k::write_fare_structure(&fares).unwrap(), "UTF-8").unwrap(),
+        fares
+    );
+
+    // Both keys would serialize to ops:L:1 with a colon delimiter.
+    let mut other = fares
+        .fares_per_route
+        .iter()
+        .find(|f| f.route_id.as_deref() == Some("L:1"))
+        .unwrap()
+        .clone();
+    other.agency_id = Some("ops:L".into());
+    other.route_id = Some("1".into());
+    other.route_fare = 10.00;
+    fares.fares_per_route.push(other.clone());
+    fares.fares_per_type[0].use_route_fare = true;
+    fares.validate_for(&net).unwrap();
+    let mut p = query();
+    p.fare_structure = Some(Arc::new(fares.clone()));
+    p.max_fare = 2.50;
+    assert!(travel(&net, &p)[1].is_some());
+    other.route_fare = 0.01;
+    fares.fares_per_route.push(other);
+    assert!(fares.validate().is_err());
+    fares.fares_per_route.pop();
+    let r = &mut fares.fares_per_route[0];
+    r.route_long_name = None;
+    r.route_short_name = None;
+    assert!(fares.validate().is_err());
+}
