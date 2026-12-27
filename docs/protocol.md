@@ -219,6 +219,7 @@ can miss a narrow corridor. Use a point query for an individual address.
 
 ```json
 {"op":"info"}
+{"op":"alerts"}
 {"op":"timetable","date":20260715,"feed":"fixture","trip":"T1","interpolation":"distance"}
 ```
 
@@ -231,6 +232,26 @@ from one in travel order. For `service_day` the integer clocks are seconds from
 midnight and can exceed 86,399. For `template_offset` the times are
 offsets from the template's first arrival. Read `periods` before using
 a template. A non-exact period describes headways only.
+
+`info.profile` records the [access profile](stations.md#choose-a-profile).
+`pathways` counts declared edges, `station_connectors` counts inferred
+connections and `unpriced_pathways` counts excluded paths without a usable
+cost. Timetables include `wheelchair_accessible` for the vehicle and
+`wheelchair_boarding` on individual calls when declared. Transit legs
+also distinguish boarding and alighting. Missing declarations are unknown.
+
+### Find a station path
+
+```json
+{"op":"station_path","feed":"fixture","from":"A","to":"B","step_free":true}
+```
+
+This pair is connected by buses but has no indoor path. The result
+has `type: station_path` and `path: null`. The [station example](stations.md)
+shows a successful lookup, supported constraints and the `stationSteps`
+that appear on walking legs. A request can tighten station restrictions
+for a lookup. To apply a profile to complete trips or matrices, build
+with `--profile step_free` or `--profile wheelchair`.
 
 ### Check projections
 

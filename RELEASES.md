@@ -2,8 +2,20 @@
 
 ## Unreleased
 
-Fare searches honor closed stops. Fare tables accept routes with one
-display name and reject duplicate agency and route pairs.
+**Rebuild networks for file format 6.** The new [station guide](docs/stations.md)
+shows how to inspect a one-way entrance and plan a step-free trip.
+
+- Use `--profile step_free` or `--profile wheelchair` in the CLI, or
+  `viafold.build(..., profile="wheelchair")` in Python. The profile
+  applies to the entire graph, including time matrices.
+- Use `station_path` for signs, stair counts, width, gradient and
+  walking times. Journey legs include the actual `stationSteps`.
+  The time source distinguishes operator clocks from modeled costs.
+- The GTFS preflight checks station paths. Missing optional indoor
+  coordinates no longer produce population warnings.
+
+- Fare searches honor closed stops. Fare tables accept routes with one
+  display name and reject duplicate agency and route pairs.
 
 - Set [`limits.adjacent_days`](docs/protocol.md#overnight-trips) to
   route and analyze across service dates. Each ride carries its own
@@ -17,7 +29,7 @@ display name and reject duplicate agency and route pairs.
   detailed search. Downloads, incremental updates and new trips are
   outside this interface.
 
-**Rebuild networks for file format 5.** Timetable calls expose the original
+**Format 5 added realtime identity.** Timetable calls expose the original
 GTFS `stop_sequence` for repeated stops and nonconsecutive numbering.
 
 - [Write Parquet or CSV](docs/export.md) directly from a resident

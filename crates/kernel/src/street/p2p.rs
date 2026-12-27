@@ -405,7 +405,7 @@ impl<'a> Router<'a> {
         }
         let previous = before.back_edge as usize;
         let net = self.net;
-        if (net.edge_flags[edge] | net.edge_flags[previous]) & LINK != 0 {
+        if (net.edge_flags[edge] | net.edge_flags[previous]) & (LINK | PATHWAY) != 0 {
             return 0;
         }
         let (from, to) = if self.reverse {
@@ -862,6 +862,7 @@ impl<'a> Router<'a> {
             Mode::Car => cms_to_ms(net.edge_speed_cms[e]),
             m => req.speed(m),
         };
+        let fixed = station_seconds(flags, len, (speed * 1000.) as i32);
         let mut trav = (f64::from(len) / 1000.0 / f64::from(speed)).ceil() as i32;
         if mode != Mode::Car {
             if let Some(&k) = net.edge_slope.get(e) {
@@ -879,7 +880,9 @@ impl<'a> Router<'a> {
         } else {
             0
         };
-        if self.mode == Mode::Walk && req.walk_intersections {
+        if fixed > 0 {
+            (s1.dur, s1.credit) = ceiling(s0.millis() + i64::from(fixed) * 1000);
+        } else if self.mode == Mode::Walk && req.walk_intersections {
             let mut duration = walk_ms(len, speed);
             if let Some(&k) = net.edge_slope.get(e) {
                 duration = i64::from(crate::elevation::sloped_seconds(
@@ -895,7 +898,7 @@ impl<'a> Router<'a> {
             }
         }
         s1.dist = s1.dist.wrapping_add(len);
-        if s1.dist == s0.dist {
+        if s1.dist == s0.dist && flags & PATHWAY == 0 {
             s1.dist += 1;
         }
         Some(s1)

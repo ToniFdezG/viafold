@@ -410,7 +410,7 @@ impl<'a> Context<'a> {
                 destinations,
                 &egress_splits,
                 p.n_threads,
-                walk_mms.saturating_mul(p.max_walk_time * 60),
+                (walk_mms.saturating_mul(p.max_walk_time * 60), walk_mms),
                 &p.cancel,
             )
         } else {

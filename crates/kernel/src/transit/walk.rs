@@ -37,25 +37,29 @@ impl WalkScratch {
         }
     }
 
+    #[cfg(test)]
     pub(super) fn search<const REVERSE: bool>(
         &mut self,
         net: &StreetNetwork,
         vertex: u32,
         radius: i32,
     ) {
-        self.search_seeds::<REVERSE>(net, &[(vertex, 0)], radius);
+        self.walk_cost::<REVERSE>(net, &[(vertex, 0)], radius, radius, 1000);
     }
 
     /// Relax all virtual roots before popping a bucket. This is equivalent
     /// to a virtual source with one nonnegative incoming cost per endpoint.
     /// Each first expansion starts off-link. A root itself is not a result.
-    pub(super) fn search_seeds<const REVERSE: bool>(
+    pub(super) fn walk_cost<const REVERSE: bool>(
         &mut self,
         net: &StreetNetwork,
         seeds: &[(u32, i32)],
-        radius: i32,
-    ) {
+        physical_mm: i32,
+        max_cost: i32,
+        speed_mms: i32,
+    ) -> bool {
         self.reset();
+        let radius = physical_mm.min(max_cost);
         // The reference collects distances from traversed edges. Do not
         // seed the root as its own zero-distance stop. A cycle can reach it.
         let pending = seeds
@@ -63,7 +67,94 @@ impl WalkScratch {
             .copied()
             .filter(|&(_, d)| d < radius)
             .map(|(vertex, d)| (vertex as usize, d, false));
-        self.relax::<REVERSE>(net, pending, radius, |e| net.pair_length_mm[e / 2]);
+        let mut timed = false;
+        self.relax::<REVERSE>(net, pending, radius, |e| {
+            timed |= net.edge_flags[e] & crate::street::flags::PATHWAY != 0;
+            net.pair_length_mm[e / 2]
+        });
+        // The first timed edge must be reachable through a plain prefix.
+        // Leave the common case on the allocation-free distance search.
+        if timed {
+            self.station_costs::<REVERSE>(net, seeds, physical_mm, max_cost, speed_mms);
+        }
+        timed
+    }
+
+    /// Distinct labels for time and physical distance when a station charges
+    /// fixed or individually rounded seconds. At heap pop all previous labels have no greater cost.
+    /// Only a strictly shorter distance can still improve a continuation.
+    /// Keep charges as integer speed-scaled seconds until final reduction.
+    fn station_costs<const REVERSE: bool>(
+        &mut self,
+        net: &StreetNetwork,
+        seeds: &[(u32, i32)],
+        physical_mm: i32,
+        max_cost: i32,
+        speed_mms: i32,
+    ) {
+        use std::{
+            cmp::Reverse,
+            collections::{BinaryHeap, HashMap},
+        };
+        self.reset();
+        let mut settled = HashMap::<(usize, bool), i32>::new();
+        let mut heap = BinaryHeap::new();
+        // Virtual roots do not count as reached vertices in the R5 model.
+        for &(v, cost) in seeds {
+            if cost <= max_cost {
+                heap.push(Reverse((cost, 0, v as usize, false, true)));
+            }
+        }
+        while let Some(Reverse((cost, d, v, link, root))) = heap.pop() {
+            if !root {
+                let best = settled.entry((v, link)).or_insert(i32::MAX);
+                if *best <= d {
+                    continue;
+                }
+                *best = d;
+                let label = &mut self.best[v];
+                if *label == [i32::MAX; 2] {
+                    self.touched.push(v as u32);
+                }
+                label[usize::from(link)] = label[usize::from(link)].min(cost);
+            }
+            for &edge in if REVERSE {
+                net.in_edges(v)
+            } else {
+                net.out_edges(v)
+            } {
+                let e = edge as usize;
+                let flags = net.edge_flags[e];
+                let next_link = flags & LINK != 0;
+                if flags & ALLOWS_PEDESTRIAN == 0 || (link && next_link) {
+                    continue;
+                }
+                let u = if REVERSE {
+                    net.edge_from(e)
+                } else {
+                    net.edge_to(e)
+                };
+                let mm = net.pair_length_mm[e / 2];
+                let len = d.saturating_add(mm.max(0));
+                if len > physical_mm
+                    || settled
+                        .get(&(u, next_link))
+                        .is_some_and(|best| *best <= len)
+                {
+                    continue;
+                }
+                let seconds = crate::street::flags::station_seconds(flags, mm, speed_mms);
+                let expense = if seconds > 0 {
+                    seconds.saturating_mul(speed_mms)
+                } else {
+                    mm.max(1)
+                };
+                let time = cost.saturating_add(expense);
+                if time <= max_cost && time < i32::MAX {
+                    heap.push(Reverse((time, len, u, next_link, false)));
+                }
+            }
+        }
     }
 
     /// Access uses seconds, directional slope costs and an exclusive time
@@ -112,7 +203,7 @@ impl WalkScratch {
         net: &StreetNetwork,
         mut pending: impl Iterator<Item = (usize, i32, bool)>,
         radius: i32,
-        cost: impl Fn(usize) -> i32,
+        mut cost: impl FnMut(usize) -> i32,
     ) {
         let mut state = pending.next();
         while let Some((v, d, link)) = state.take() {
@@ -351,11 +442,25 @@ pub(crate) fn bike_distance_tree(
 /// Keep the nearest transfer per pattern within 1 km. Scenarios supply the
 /// layer's own list (a scenario leaves out the patterns it left without
 /// trips, which a build from the changed feeds would not have).
+pub(crate) type TransferRows = Vec<Vec<(u32, i32)>>;
+
+/// Compile at one metre per second and mark origins that can encounter
+/// fixed costs. Other speeds only recompute marked rows.
 pub(crate) fn find_transfers_on(
     layer: &TransitLayer,
     patterns_for_stop: &[Vec<u32>],
     net: &StreetNetwork,
-) -> Vec<Vec<(u32, i32)>> {
+) -> (TransferRows, Vec<bool>) {
+    transfer_costs(layer, patterns_for_stop, net, 1000, None)
+}
+
+pub(crate) fn transfer_costs(
+    layer: &TransitLayer,
+    patterns_for_stop: &[Vec<u32>],
+    net: &StreetNetwork,
+    speed_mms: i32,
+    reuse: Option<(&TransferRows, &[bool])>,
+) -> (TransferRows, Vec<bool>) {
     let n = layer.stop_ids.len();
     // stopForStreetVertex: TIntIntHashMap(nStops, 0.5), keys = stop vertices
     // inserted in stop order (unlinked stops put key -1, skipped later).
@@ -387,25 +492,37 @@ pub(crate) fn find_transfers_on(
     let mut hits: Vec<(u32, i32)> = Vec::new();
 
     let mut transfers = vec![Vec::new(); n];
+    let mut timed = vec![false; n];
     let mut scratch = WalkScratch::new(net);
     for (s, &v) in layer.stop_vertex.iter().enumerate() {
         if v < 0 {
             continue;
         }
-        scratch.search::<false>(net, v as u32, TRANSFER_LIMIT_MM);
+        if let Some((rows, changed)) = reuse {
+            if !changed[s] {
+                transfers[s].clone_from(&rows[s]);
+                continue;
+            }
+        }
+        timed[s] = scratch.walk_cost::<false>(
+            net,
+            &[(v as u32, 0)],
+            TRANSFER_LIMIT_MM,
+            i32::MAX - 1,
+            speed_mms,
+        );
         // getReachedStops: a TIntIntHashMap filled in stopForStreetVertex
         // order, i.e. the stop vertices of the tree within the limit, sorted
         // by their position in `vertex_order`.
         hits.clear();
-        hits.extend(scratch.reached().filter_map(|(v, d)| {
-            if d > TRANSFER_LIMIT_MM {
-                return None;
-            }
-            match pos_of_vertex.get(v as usize) {
-                Some(&k) if k != u32::MAX => Some((k, d)),
-                _ => None,
-            }
-        }));
+        hits.extend(
+            scratch
+                .reached()
+                .filter_map(|(v, d)| match pos_of_vertex.get(v as usize) {
+                    Some(&k) if k != u32::MAX => Some((k, d)),
+                    _ => None,
+                }),
+        );
         hits.sort_unstable();
         let mut reached = TroveIntKeys::new();
         for &(k, d) in &hits {
@@ -451,7 +568,7 @@ pub(crate) fn find_transfers_on(
             dist[order_stop[k as usize] as usize] = i32::MAX;
         }
     }
-    transfers
+    (transfers, timed)
 }
 
 /// Walking from stops to grid cells for a single origin. Propagate
@@ -511,8 +628,14 @@ impl GridPropagation<'_> {
                 // Every iteration is at least 'first'. Even the earliest arrival
                 // cannot use an egress at or above either strict time bound.
                 let seconds = self.max_walk_s.min(self.max_trip_s - first);
-                let radius = seconds.saturating_mul(self.walk_mms).min(EGRESS_LIMIT_MM);
-                scratch.search::<false>(self.net, v as u32, radius);
+                let radius = seconds.saturating_mul(self.walk_mms);
+                scratch.walk_cost::<false>(
+                    self.net,
+                    &[(v as u32, 0)],
+                    EGRESS_LIMIT_MM,
+                    radius,
+                    self.walk_mms,
+                );
                 let times = self.times.get(s);
                 for y in y0.max(start / width)..=y1.min((end - 1) / width) {
                     let left = (y * width + x0).max(start);
@@ -608,6 +731,55 @@ mod tests {
     use crate::isochrone::linkage::grid_links;
     use crate::transit::raptor::{StopTimes, UNREACHED};
     use crate::{build_from_bytes, BuildOptions, CancelToken, Mode, WebMercatorGrid};
+
+    #[test]
+    fn fixed_seconds_and_distance_prune_different_station_labels() {
+        use crate::street::{
+            build::build_adjacency,
+            parkride::{add_vertex_fixed, station_pair},
+        };
+        let mut street = crate::StreetNetwork::default();
+        for v in 0..3 {
+            add_vertex_fixed(&mut street, 0, v);
+        }
+        // Fast, long and slow, short prefixes share a final platform edge.
+        station_pair(&mut street, 0, 1, 900_000, 2, false, (0, false));
+        station_pair(&mut street, 0, 1, 200_000, 700, false, (1, false));
+        station_pair(&mut street, 1, 2, 150_000, 5, false, (2, false));
+        build_adjacency(&mut street);
+        let mut scratch = super::WalkScratch::new(&street);
+        for speed in [500, 1000, 2000] {
+            for (physical_mm, deadline, expected) in [
+                (349_999, 706, None),
+                (350_000, 704, None),
+                (350_000, 705, Some(705)),
+                (1_000_000, 705, Some(705)),
+                (1_049_999, 705, Some(705)),
+                (1_050_000, 7, Some(7)),
+                (1_050_000, 6, None),
+            ] {
+                let expected = expected.map_or(i32::MAX, |value| value * speed);
+                scratch.walk_cost::<false>(
+                    &street,
+                    &[(0, 0)],
+                    physical_mm,
+                    deadline * speed,
+                    speed,
+                );
+                assert_eq!(scratch.distance(2), expected);
+                scratch.walk_cost::<true>(&street, &[(2, 0)], physical_mm, deadline * speed, speed);
+                assert_eq!(scratch.distance(0), expected);
+                scratch.walk_cost::<false>(
+                    &street,
+                    &[(2, 0)],
+                    physical_mm,
+                    deadline * speed,
+                    speed,
+                );
+                assert_eq!(scratch.distance(0), i32::MAX);
+            }
+        }
+    }
 
     #[test]
     fn surface_tiles_do_not_change_order_horizons_or_unreachable_iterations() {

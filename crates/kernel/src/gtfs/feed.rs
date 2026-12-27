@@ -97,6 +97,10 @@ pub struct Stop {
     /// area; 0 when blank, [`INT_MISSING`] when not a number.
     pub location_type: i32,
     pub parent_station: String,
+    /// GTFS 0, 1 or 2. A child can inherit the parent's declaration.
+    pub wheelchair_boarding: i32,
+    /// -1 for no explicit policy, 0 via station, 1 directly from the street.
+    pub stop_access: i32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -127,6 +131,8 @@ pub struct Trip {
     pub block_id: Option<String>,
     /// Published passenger destination.
     pub headsign: Option<String>,
+    /// GTFS 0 unknown, 1 accessible or 2 inaccessible.
+    pub wheelchair_accessible: i32,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -196,6 +202,22 @@ pub struct Connection {
     pub minimum: i32,
 }
 
+/// One declared station connection before namespace and parent checks.
+#[derive(Clone, Debug)]
+pub struct Pathway {
+    pub id: String,
+    pub from: String,
+    pub to: String,
+    pub mode: i32,
+    pub both: i32,
+    pub length: Option<f64>,
+    pub time: Option<i32>,
+    pub steps: Option<i32>,
+    pub slope: Option<f64>,
+    pub width: Option<f64>,
+    pub signs: [String; 2],
+}
+
 /// The tables of one feed.
 #[derive(Debug, Clone, Default)]
 pub struct Feed {
@@ -213,6 +235,7 @@ pub struct Feed {
     pub agencies: Vec<(String, String)>,
     pub clocks: Vec<String>,
     pub connections: Vec<Connection>,
+    pub pathways: Vec<Pathway>,
     /// `shapes.txt`: the points of each shape as `(lon, lat)`, by
     /// `shape_pt_sequence` (a repeated sequence keeps the last row, as in
     /// gtfs-lib's map).
@@ -288,6 +311,49 @@ impl<'a> Fields<'a, '_> {
 }
 
 impl Feed {
+    // Viafold's standalone preflight reuses only these two tables. It
+    // never materializes a second stop_times.txt to check pathways.
+    pub(crate) fn station_tables(&mut self, a: &Archive) -> Result<(), GtfsError> {
+        table(a, "pathways.txt", |f| {
+            let float = |name| f.opt(name).map(|_| f.double(name));
+            let integer = |name| f.opt(name).map(|_| f.int(name, INT_MISSING));
+            self.pathways.push(Pathway {
+                id: f.string("pathway_id"),
+                from: f.string("from_stop_id"),
+                to: f.string("to_stop_id"),
+                mode: f.int("pathway_mode", -1),
+                both: f.int("is_bidirectional", -1),
+                length: float("length"),
+                time: integer("traversal_time"),
+                steps: integer("stair_count"),
+                slope: float("max_slope"),
+                width: float("min_width"),
+                signs: [
+                    f.string("signposted_as"),
+                    f.string("reversed_signposted_as"),
+                ],
+            });
+        })?;
+        table(a, "stops.txt", |f| {
+            if f.opt("stop_id").is_none() {
+                return; // MissingKeyError: not kept
+            }
+            self.stops.push(Stop {
+                stop_code: f.string("stop_code"),
+                stop_id: f.string("stop_id"),
+                stop_name: f.string("stop_name"),
+                lat: f.double("stop_lat"),
+                lon: f.double("stop_lon"),
+                location_type: f.int("location_type", 0),
+                parent_station: f.string("parent_station"),
+                wheelchair_boarding: f.int("wheelchair_boarding", 0),
+                stop_access: f.int("stop_access", -1),
+            });
+        })?;
+
+        Ok(())
+    }
+
     /// Read a feed from the bytes of a GTFS zip file, with bounds on how
     /// far the archive may expand, also saying how the archive is laid out
     /// (for the warnings about feeds with ignored errors). Errors name the
@@ -326,27 +392,13 @@ impl Feed {
                 minimum: f.int("min_transfer_time", -1),
             });
         })?;
+        feed.station_tables(a)?;
         let mut first_info = true;
         table(a, "feed_info.txt", |f| {
             // FeedInfo.Loader: the first record sets the feed id
             if std::mem::take(&mut first_info) {
                 feed.feed_id = f.opt("feed_id").map(str::to_string);
             }
-        })?;
-
-        table(a, "stops.txt", |f| {
-            if f.opt("stop_id").is_none() {
-                return; // MissingKeyError: not kept
-            }
-            feed.stops.push(Stop {
-                stop_code: f.string("stop_code"),
-                stop_id: f.string("stop_id"),
-                stop_name: f.string("stop_name"),
-                lat: f.double("stop_lat"),
-                lon: f.double("stop_lon"),
-                location_type: f.int("location_type", 0),
-                parent_station: f.string("parent_station"),
-            });
         })?;
 
         table(a, "routes.txt", |f| {
@@ -377,6 +429,7 @@ impl Feed {
                     .and_then(|d| u8::try_from(d).ok())
                     .filter(|&d| d <= 1),
                 headsign: f.opt("trip_headsign").map(str::to_string),
+                wheelchair_accessible: f.int("wheelchair_accessible", 0),
                 block_id: f.opt("block_id").map(str::to_string),
             });
         })?;
@@ -482,7 +535,8 @@ impl Feed {
 
 /// The tables looked up in a feed: `agency.txt` and those read into a
 /// [`Feed`].
-const TABLES: [&str; 11] = [
+const TABLES: [&str; 12] = [
+    "pathways.txt",
     "transfers.txt",
     "agency.txt",
     "feed_info.txt",

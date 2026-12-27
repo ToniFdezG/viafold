@@ -29,7 +29,7 @@ enum Root {
     Vertex(u32),
     Both([(u32, i32); 2]),
 }
-type Key = (Root, i32);
+type Key = (Root, i32, i32);
 type Stops = Arc<[Entry]>;
 const NONE: u32 = u32::MAX;
 const MAX_VERTICES: usize = 8192;
@@ -68,6 +68,7 @@ pub(crate) struct LastMile {
     head: Vec<u32>,
     next: Vec<u32>,
     envelopes: Vec<Envelope>,
+    speed_sensitive: bool,
     cache: Mutex<Cache>,
 }
 
@@ -87,6 +88,7 @@ impl LastMile {
             head,
             next,
             envelopes,
+            speed_sensitive: net.has_station_edges,
             cache: Mutex::default(),
         }
     }
@@ -95,7 +97,7 @@ impl LastMile {
         &self,
         net: &StreetNetwork,
         root: Root,
-        radius: i32,
+        (radius, speed): (i32, i32),
         scratch: &mut Option<Scratch>,
     ) -> Stops {
         if let Some(row) = self
@@ -103,16 +105,16 @@ impl LastMile {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .entries
-            .get(&(root, radius))
+            .get(&(root, radius, speed))
         {
             return Arc::clone(row);
         }
         // Never block a competing search on a cold miss.
         let row = scratch
             .get_or_insert_with(|| Scratch::new(net))
-            .reverse(net, self, root, radius);
+            .reverse(net, self, root, radius, speed);
         self.cache.lock().unwrap_or_else(|e| e.into_inner()).insert(
-            (root, radius),
+            (root, radius, speed),
             Arc::clone(&row),
             MAX_VERTICES,
             MAX_PAIRS,
@@ -125,7 +127,7 @@ impl LastMile {
         net: &StreetNetwork,
         sp: &Split,
         (lat, lon): (f64, f64),
-        radius: i32,
+        (radius, speed): (i32, i32),
         scratch: &mut Option<Scratch>,
     ) -> Vec<Entry> {
         let in_envelope = |s: u32| {
@@ -137,7 +139,7 @@ impl LastMile {
         // cutoff cannot reject the minimum after adding along-edge costs.
         if radius <= EGRESS_LIMIT_MM {
             let root = Root::Both([(sp.vertex0, sp.distance0_mm), (sp.vertex1, sp.distance1_mm)]);
-            let stops = self.stops(net, root, radius, scratch);
+            let stops = self.stops(net, root, (radius, speed), scratch);
             return stops
                 .iter()
                 .filter_map(|&(s, d)| {
@@ -148,8 +150,18 @@ impl LastMile {
                 })
                 .collect();
         }
-        let a = self.stops(net, Root::Vertex(sp.vertex0), EGRESS_LIMIT_MM, scratch);
-        let b = self.stops(net, Root::Vertex(sp.vertex1), EGRESS_LIMIT_MM, scratch);
+        let a = self.stops(
+            net,
+            Root::Vertex(sp.vertex0),
+            (i32::MAX - 1, speed),
+            scratch,
+        );
+        let b = self.stops(
+            net,
+            Root::Vertex(sp.vertex1),
+            (i32::MAX - 1, speed),
+            scratch,
+        );
         let mut out = Vec::with_capacity(a.len().max(b.len()));
         // Merge in stop order, including stops reachable from just one end.
         let (mut i, mut j) = (0, 0);
@@ -183,13 +195,14 @@ impl LastMile {
         points: &[(f64, f64)],
         splits: &[Option<Split>],
         threads: usize,
-        walk_limit_mm: i32,
+        (walk_limit_mm, speed): (i32, i32),
         cancel: &CancelToken,
     ) -> Option<Vec<Vec<Entry>>> {
         // The final point-to-edge and along-edge distances are nonnegative.
         // No path beyond the request budget can pass the seconds filter.
         // Round the search radius UP to 250 m for reuse across nearby speeds.
         // The original second-level filter still runs after the exact merge.
+        let speed = if self.speed_sensitive { speed } else { 1000 };
         let radius = if walk_limit_mm <= EGRESS_LIMIT_MM {
             (walk_limit_mm.max(0) as u32).next_multiple_of(250_000) as i32
         } else {
@@ -213,7 +226,7 @@ impl LastMile {
                     }
                     let i = batch * BATCH + offset;
                     if let Some(sp) = splits[i].as_ref() {
-                        *slot = self.cost_row(net, sp, points[i], radius, &mut scratch);
+                        *slot = self.cost_row(net, sp, points[i], (radius, speed), &mut scratch);
                     }
                 }
             }
@@ -223,11 +236,22 @@ impl LastMile {
 }
 
 impl Scratch {
-    fn reverse(&mut self, net: &StreetNetwork, index: &LastMile, root: Root, radius: i32) -> Stops {
+    fn reverse(
+        &mut self,
+        net: &StreetNetwork,
+        index: &LastMile,
+        root: Root,
+        radius: i32,
+        speed: i32,
+    ) -> Stops {
         match root {
-            Root::Vertex(v) => self.search::<true>(net, v, radius),
-            Root::Both(ref ends) => self.search_seeds::<true>(net, ends, radius),
-        }
+            Root::Vertex(v) => {
+                self.walk_cost::<true>(net, &[(v, 0)], EGRESS_LIMIT_MM, radius, speed)
+            }
+            Root::Both(ref ends) => {
+                self.walk_cost::<true>(net, ends, EGRESS_LIMIT_MM, radius, speed)
+            }
+        };
         let mut out = Vec::new();
         for (v, d) in self.reached() {
             let mut s = index.head[v as usize];
@@ -296,7 +320,13 @@ mod tests {
             for (v, want) in rows.iter().enumerate() {
                 assert_eq!(
                     reverse
-                        .reverse(&street, &index, Root::Vertex(v as u32), EGRESS_LIMIT_MM)
+                        .reverse(
+                            &street,
+                            &index,
+                            Root::Vertex(v as u32),
+                            EGRESS_LIMIT_MM,
+                            1000
+                        )
                         .as_ref(),
                     want,
                     "vertex {v}"
@@ -355,7 +385,7 @@ mod tests {
                             expected.iter().copied().filter(|e| e.1 < radius).collect();
                         observed += expect.len();
                         let result: Vec<_> = index
-                            .cost_row(&street, &sp, point, radius, &mut scratch)
+                            .cost_row(&street, &sp, point, (radius, 1000), &mut scratch)
                             .into_iter()
                             .filter(|e| e.1 < radius)
                             .collect();
@@ -371,15 +401,28 @@ mod tests {
     fn bounded_fifo_counts_empty_rows_and_does_not_duplicate_keys() {
         let mut c = Cache::default();
         for k in [0, 0, 1, 2] {
-            c.insert((Root::Vertex(k), 100), Arc::new([]), 2, 3);
+            c.insert((Root::Vertex(k), 100, 1000), Arc::new([]), 2, 3);
         }
-        assert_eq!(c.fifo, [(Root::Vertex(1), 100), (Root::Vertex(2), 100)]);
-        c.insert((Root::Vertex(3), 100), Arc::new([(1, 10), (2, 20)]), 2, 3);
-        c.insert((Root::Vertex(3), 100), Arc::new([(2, 10)]), 2, 3);
+        assert_eq!(
+            c.fifo,
+            [(Root::Vertex(1), 100, 1000), (Root::Vertex(2), 100, 1000)]
+        );
+        c.insert(
+            (Root::Vertex(3), 100, 1000),
+            Arc::new([(1, 10), (2, 20)]),
+            2,
+            3,
+        );
+        c.insert((Root::Vertex(3), 100, 1000), Arc::new([(2, 10)]), 2, 3);
         assert_eq!(c.pairs, 2);
-        c.insert((Root::Vertex(4), 100), Arc::new([(3, 20), (4, 30)]), 2, 3);
-        assert_eq!(c.fifo, [(Root::Vertex(4), 100)]);
-        c.insert((Root::Vertex(5), 100), Arc::new([(0, 2); 4]), 2, 3);
-        assert_eq!(c.fifo, [(Root::Vertex(4), 100)]);
+        c.insert(
+            (Root::Vertex(4), 100, 1000),
+            Arc::new([(3, 20), (4, 30)]),
+            2,
+            3,
+        );
+        assert_eq!(c.fifo, [(Root::Vertex(4), 100, 1000)]);
+        c.insert((Root::Vertex(5), 100, 1000), Arc::new([(0, 2); 4]), 2, 3);
+        assert_eq!(c.fifo, [(Root::Vertex(4), 100, 1000)]);
     }
 }

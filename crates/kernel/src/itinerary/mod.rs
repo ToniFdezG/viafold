@@ -238,6 +238,7 @@ impl ItineraryParams {
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct ItineraryLeg {
+    station: Option<Box<links::StationTrace>>,
     selected_trip: Option<usize>,
     /// `WALK`, `BICYCLE`, `CAR`, or the public transport mode of a ride
     /// (`BUS`, `RAIL`, `SUBWAY`, `TRAM`, ...).
@@ -317,6 +318,23 @@ pub struct ItineraryLeg {
 }
 
 impl ItineraryLeg {
+    /// Directed GTFS steps on this leg, including traversal clocks from
+    /// the actual path. Use the same transit layer that produced the trip.
+    pub fn station_steps<'a>(
+        &'a self,
+        layer: &'a crate::TransitLayer,
+    ) -> impl Iterator<Item = crate::StationStep<'a>> + 'a {
+        self.station
+            .iter()
+            .flat_map(|t| &t.steps)
+            .filter_map(move |&(key, seconds)| layer.station_step(key, seconds))
+    }
+
+    /// Whether this leg combines station edges with full street edges.
+    pub fn mixed_station_path(&self) -> bool {
+        self.station.as_ref().is_some_and(|t| t.mixed)
+    }
+
     /// The leg's line as WKT text (JTS 1.18.1's
     /// `LineString.toString()` on JDK 21): `LINESTRING (x y, ...)` with at
     /// most 16 fraction digits per ordinate, or `LINESTRING EMPTY`.
@@ -501,6 +519,7 @@ impl Leg {
             raw,
             osm_ids: self.links.osm,
             edge_ids: self.links.edges,
+            station: self.links.station,
             board_stop_id,
             alight_stop_id,
             trip_id,
@@ -596,6 +615,7 @@ fn direct_trip(
         Some(l) => a.dur < router.states[l as usize].dur,
         None => true,
     });
+    let path_end = last.filter(|_| along.is_none());
     let (line, dur, edges) = match along {
         Some(a) => (
             split_to_split_line(net, &os, &ds),
@@ -633,6 +653,11 @@ fn direct_trip(
         links::compacted(net, &edges)
     } else {
         links::Links::default()
+    };
+    let links = if let Some(last) = path_end {
+        links.with_station(&router, last, false)
+    } else {
+        links
     };
     Some(Trip {
         direct: true,

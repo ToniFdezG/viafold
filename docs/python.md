@@ -50,6 +50,21 @@ with viafold.Network("city.viafold") as network:
     print(inventory["linked_stops"], inventory["transfer_rules"])
 ```
 
+Pass `profile="step_free"` or `profile="wheelchair"` to `viafold.build`
+to apply [access restrictions](stations.md#choose-a-profile) to the
+entire graph. On the [station example](stations.md#reproduce-a-transfer),
+ask for directions from an entrance to the departure platform.
+
+```python
+with viafold.Network("example.viafold") as network:
+    path = network.station_path(
+        feed="pathways", origin="N", destination="A", step_free=True
+    )
+    if path is not None:
+        for step in path["steps"]:
+            print(step["sign"], step["seconds"], step["time_source"])
+```
+
 Review build warnings before using a graph. They can identify your input
 files. For detailed diagnostics on trusted inputs run the CLI locally.
 

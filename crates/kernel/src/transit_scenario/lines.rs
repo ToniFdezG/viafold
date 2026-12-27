@@ -502,6 +502,12 @@ pub(super) fn add_route(
     m: &TransitModification,
     label: &str,
 ) -> Result<Counts, RouteError> {
+    if layer.paths.profile == crate::AccessProfile::Wheelchair {
+        return Err(invalid(
+            label,
+            "scenario vehicles lack a wheelchair declaration".into(),
+        ));
+    }
     let TransitChange::AddRoute {
         stops,
         headways,
@@ -735,14 +741,17 @@ pub(super) fn add_route(
         .iter()
         .map(|e| departures(e.start, e.end, e.headway))
         .sum();
+    let allowed: std::sync::Arc<[bool]> =
+        stop_index.iter().map(|&s| layer.permits_call(s)).collect();
     let pattern = Pattern {
         route_id: route_id.clone(),
         route_type,
         stops: stop_index.into(),
-        pickups: vec![true; n].into(),
-        dropoffs: vec![true; n].into(),
+        pickups: allowed.clone(),
+        dropoffs: allowed,
         trips: vec![TripSchedule {
             trip_id,
+            wheelchair: 0,
             direction_id: m.direction_id,
             block_id: None,
             headsign: None,
@@ -856,9 +865,26 @@ pub(super) fn reroute(
         let mut stops: Vec<u32> = old.stops[..=a].to_vec();
         stops.extend_from_slice(via_index);
         stops.extend_from_slice(&old.stops[b..]);
+        // A scenario must not turn a closed trip into a boardable one.
+        let profile = layer.paths.profile;
+        let mut eligible = sel
+            .trips
+            .iter()
+            .map(|&t| profile.permits(old.trips[t].wheelchair));
+        let can_board = eligible.next().unwrap_or(false);
+        if !via_index.is_empty() && eligible.any(|ok| ok != can_board) {
+            return Err(invalid(
+                label,
+                "selected vehicles have incompatible access declarations".into(),
+            ));
+        }
         let flags = |f: &[bool]| -> Vec<bool> {
             let mut out = f[..=a].to_vec();
-            out.extend(std::iter::repeat_n(true, via_index.len()));
+            out.extend(
+                via_index
+                    .iter()
+                    .map(|&s| can_board && layer.permits_call(s)),
+            );
             out.extend_from_slice(&f[b..]);
             out
         };

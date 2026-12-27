@@ -11,6 +11,7 @@ enum Request {
     Info(Empty),
     Alerts(Empty),
     Snap(viafold::SnapRequest),
+    StationPath(viafold::StationRequest),
     Timetable(viafold::TimetableRequest),
     Route(RouteRequest),
     Plan(Plan),
@@ -46,6 +47,9 @@ enum Response<'a> {
     },
     Snap {
         projections: Vec<Option<viafold::Projection>>,
+    },
+    StationPath {
+        path: Option<viafold::StationPath>,
     },
     Timetable {
         schedule: Option<viafold::Timetable<'a>>,
@@ -112,6 +116,10 @@ pub(super) fn dispatch(
         Request::Info(_) => write(out, Response::Info(engine.info())),
         Request::Alerts(_) => match engine.alerts() {
             Ok(alerts) => write(out, Response::Alerts { alerts }),
+            Err(message) => write(out, Response::Error { message: &message }),
+        },
+        Request::StationPath(q) => match engine.station_path(&q) {
+            Ok(path) => write(out, Response::StationPath { path }),
             Err(message) => write(out, Response::Error { message: &message }),
         },
         Request::Timetable(q) => match engine.timetable(&q) {

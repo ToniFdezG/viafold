@@ -427,6 +427,14 @@ pub(crate) fn bicycle_end_mode(flags: u32, max_lts: i32) -> Mode {
 /// Cost of walking a whole permitted edge, including the optional slope.
 #[inline]
 pub(crate) fn walk_edge_seconds(net: &StreetNetwork, edge: usize, speed: f32) -> i32 {
+    let fixed = super::flags::station_seconds(
+        net.edge_flags[edge],
+        net.pair_length_mm[edge / 2],
+        (speed * 1000.) as i32,
+    );
+    if fixed != 0 {
+        return fixed;
+    }
     let base = traversal_seconds(net.pair_length_mm[edge / 2], speed);
     net.edge_slope
         .get(edge)
@@ -454,7 +462,7 @@ impl ModeGraph {
                 }
                 Mode::Bicycle => match bicycle_mode_on(flags, max_lts) {
                     Some(Mode::Bicycle) => sloped(f, traversal_seconds(len, sp.bike)),
-                    Some(_) => sloped(f, traversal_seconds(len, sp.walk)),
+                    Some(_) => walk_edge_seconds(net, f, sp.walk),
                     None => -1,
                 },
                 Mode::Car => {

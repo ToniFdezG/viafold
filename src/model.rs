@@ -89,6 +89,10 @@ pub struct StreetLeg {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub distance_meters: Option<i64>,
     pub quality: StreetQuality,
+    /// Directed station edges actually traversed, in journey order.
+    /// Their durations are already included in the walking leg.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub station_steps: Vec<crate::StationStep>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub endpoint_connector: Option<EndpointConnector>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -169,6 +173,15 @@ pub struct StreetQuality {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct TransitQuality {
+    /// Declared vehicle accessibility, absent when unknown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wheelchair_accessible: Option<bool>,
+    /// Effective declaration from the boarding platform or station.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wheelchair_boarding: Option<bool>,
+    /// Effective declaration from the alighting platform or station.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wheelchair_alighting: Option<bool>,
     /// Quality of the boarding clock, before the schedule was filled.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub board: Option<EventEvidence>,

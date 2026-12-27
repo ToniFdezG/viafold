@@ -312,6 +312,7 @@ mod tests {
     #[test]
     fn predicted_time_is_a_boundary_when_interpolating_the_next_gap() {
         let trip = TripSchedule {
+            wheelchair: 0,
             trip_id: "first".to_owned(),
             direction_id: None,
             block_id: None,

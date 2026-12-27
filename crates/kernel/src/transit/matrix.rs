@@ -438,14 +438,48 @@ pub fn weekday(date: u32) -> usize {
     ((days_from_civil(date) + 3).rem_euclid(7)) as usize
 }
 
+type Alternate = Arc<std::sync::Mutex<Option<(i32, Shared<walk::TransferRows>)>>>;
+
 /// Transfer lists and a graph-local, bounded last-mile index.
 #[derive(Debug, Clone)]
 pub struct TransitData {
-    pub(crate) transfers: Shared<Vec<Vec<(u32, i32)>>>,
+    pub(crate) transfers: Shared<walk::TransferRows>,
+    pub(crate) timed_origins: Shared<Vec<bool>>,
+    alternate: Option<Alternate>,
     pub(crate) last_mile: Arc<super::last_mile::LastMile>,
 }
 
 impl TransitData {
+    /// Recalculate only rows that could reach a station pathway. Keep
+    /// the static reference table and at most one alternate walking speed.
+    pub(crate) fn at_speed(
+        &self,
+        net: &StreetNetwork,
+        layer: &TransitLayer,
+        kmh: f64,
+    ) -> Option<Self> {
+        let alternate = self.alternate.as_ref()?;
+        let speed = (((kmh * 5.0 / 18.0) as f32) * 1000.) as i32;
+        if speed <= 0 || speed == 1000 {
+            return None;
+        }
+        let mut slot = alternate.lock().unwrap_or_else(|e| e.into_inner());
+        if slot.as_ref().is_none_or(|(s, _)| *s != speed) {
+            let rows = walk::transfer_costs(
+                layer,
+                &layer.patterns_for_stop,
+                net,
+                speed,
+                Some((&self.transfers, &self.timed_origins)),
+            )
+            .0;
+            *slot = Some((speed, rows.into()));
+        }
+        let mut next = self.clone();
+        next.transfers = slot.as_ref()?.1.clone();
+        Some(next)
+    }
+
     pub fn new(net: &StreetNetwork, layer: &TransitLayer) -> Self {
         let transfers = walk::find_transfers_on(layer, &layer.patterns_for_stop, net);
         Self::with_transfers(net, layer, transfers)
@@ -453,10 +487,12 @@ impl TransitData {
     pub(crate) fn with_transfers(
         net: &StreetNetwork,
         layer: &TransitLayer,
-        transfers: Vec<Vec<(u32, i32)>>,
+        (transfers, timed): (walk::TransferRows, Vec<bool>),
     ) -> Self {
         Self {
             transfers: transfers.into(),
+            alternate: timed.iter().any(|&v| v).then(Alternate::default),
+            timed_origins: timed.into(),
             last_mile: Arc::new(super::last_mile::LastMile::new(net, layer)),
         }
     }
@@ -743,7 +779,7 @@ impl<'a> Query<'a> {
                     points,
                     &egress_splits,
                     p.n_threads,
-                    walk_mms.saturating_mul(p.max_walk_time * 60),
+                    (walk_mms.saturating_mul(p.max_walk_time * 60), walk_mms),
                     &p.cancel,
                 )
                 .ok_or(RouteError::Cancelled)?

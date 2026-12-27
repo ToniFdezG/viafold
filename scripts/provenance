@@ -30,3 +30,6 @@ fi
 grep -Fq 'VIGO contributors' src/model.rs
 grep -Fq 'VIGO contributors' src/shapes.rs
 grep -Fq 'VIGO contributors' src/realtime/codec.rs
+for source in compile route; do
+    grep -Fq 'VIGO contributors' "crates/kernel/src/transit/station/$source.rs"
+done

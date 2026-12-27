@@ -108,6 +108,12 @@ graph available to current readers. To upgrade, build a new graph from
 source, check `info`, replay known queries, then switch your application
 and restart readers. See [graph migrations](../RELEASES.md).
 
+The [access profile](stations.md#choose-a-profile) defaults to
+`standard`. Set `viafold build input step-free.viafold --profile step_free`
+to avoid reported barriers, or `--profile wheelchair` to require
+positive GTFS declarations as well. Choose the profile before building.
+Check it later with `info`.
+
 ### Check one feed before building
 
 Run `viafold validate FEED.zip` on a trusted local GTFS Schedule archive.

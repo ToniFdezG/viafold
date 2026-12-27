@@ -71,7 +71,7 @@ impl<'a> Planner<'a> {
             .map_err(RouteError::Invalid)?;
         let mut vertex_stop = vec![-1i32; net.n_vertices()];
         for (s, &v) in layer.stop_vertex.iter().enumerate() {
-            if v >= 0 {
+            if v >= 0 && (!layer.mapped_station(s) || !layer.patterns_for_stop[s].is_empty()) {
                 vertex_stop[v as usize] = s as i32;
             }
         }
@@ -334,7 +334,7 @@ impl<'a> Planner<'a> {
                     route: String::new(),
                     line,
                     distance,
-                    links,
+                    links: links.with_station(&access, st, false),
                     ride: None,
                     expected_wait: false,
                 },
@@ -358,7 +358,7 @@ impl<'a> Planner<'a> {
                         route: String::new(),
                         line,
                         distance,
-                        links,
+                        links: links.with_station(&egress, st, true),
                         ride: None,
                         expected_wait: false,
                     });
@@ -419,13 +419,17 @@ impl<'a> Planner<'a> {
     /// path replaces the line and gives the distance, the duration stays
     /// RAPTOR's.
     pub(super) fn route_transfer(&self, leg: &mut Leg, from: u32, to: u32, scratch: &mut Vec<u32>) {
-        if self.p.walk_intersections {
+        if self.p.walk_intersections
+            || self.layer.mapped_station(from as usize)
+            || self.layer.mapped_station(to as usize)
+        {
             if let Some((r, last)) = self.transfer_path(from, to) {
                 leg.line = street_path_line(&r, last);
                 leg.distance = line_length_m(&leg.line);
                 if self.p.osm_link_ids {
                     leg.links = links::compacted(self.net, &links::path_edges(&r, last));
                 }
+                leg.links = std::mem::take(&mut leg.links).with_station(&r, last, false);
             } else {
                 leg.line.clear();
                 leg.distance = 0;

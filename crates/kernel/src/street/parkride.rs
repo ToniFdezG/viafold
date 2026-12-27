@@ -87,6 +87,32 @@ pub(crate) fn add_link_pair(net: &mut StreetNetwork, from: u32, to: u32, length_
     net.edge_flags[2 * k + 1] = f;
 }
 
+/// Add pedestrian station links after the last street split. They are
+/// absent from the spatial index and cannot attract a street projection.
+pub(crate) fn station_pair(
+    net: &mut StreetNetwork,
+    from: u32,
+    to: u32,
+    length_mm: i32,
+    seconds: i32,
+    both: bool,
+    (index, terminal): (u32, bool),
+) {
+    net.has_station_edges = true;
+    // OSM IDs are positive. Only a PATHWAY edge interprets a negative
+    // pair ID as an index, preserving parallel choices without another
+    // column on the much larger street graph.
+    let k = add_pair(net, from, to, length_mm, -1 - i64::from(index));
+    let flag = ALLOWS_PEDESTRIAN
+        | super::flags::PATHWAY
+        | ((seconds as u32) << 16)
+        | if terminal { LINK } else { 0 };
+    net.edge_flags[2 * k] = flag;
+    if both {
+        net.edge_flags[2 * k + 1] = flag;
+    }
+}
+
 /// Second half of a split pair: copies flags and speeds of both directions.
 fn add_second_half(
     net: &mut StreetNetwork,

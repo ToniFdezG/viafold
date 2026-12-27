@@ -28,6 +28,51 @@ use crate::street::{Mode, StreetNetwork};
 pub(crate) struct Links {
     pub(crate) osm: Vec<i64>,
     pub(crate) edges: Vec<u32>,
+    pub(super) station: Option<Box<StationTrace>>,
+}
+
+/// Ordered directed station edge IDs and the charged seconds in a
+/// detailed path. Allocate only for legs that use a station edge.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(super) struct StationTrace {
+    pub(super) steps: Vec<(u32, u32)>,
+    pub(super) mixed: bool,
+}
+
+impl Links {
+    pub(super) fn with_station(mut self, r: &Router, mut last: u32, reverse: bool) -> Self {
+        if !r.net.has_station_edges {
+            return self;
+        }
+        let mut steps = Vec::new();
+        let mut mixed = false;
+        while last != crate::street::p2p::NONE {
+            let at = &r.states[last as usize];
+            if at.back_edge >= 0 && at.back != crate::street::p2p::NONE {
+                let edge = at.back_edge as usize;
+                let id = r.net.pair_way[edge / 2];
+                if r.net.edge_flags[edge] & crate::street::flags::PATHWAY != 0 {
+                    let seconds =
+                        at.dur.saturating_sub(r.states[at.back as usize].dur).max(0) as u32;
+                    if let Ok(index) = u32::try_from(-1i64 - id) {
+                        if let Some(key) = index.checked_mul(2) {
+                            steps.push((key + (edge & 1) as u32, seconds));
+                        }
+                    }
+                } else if id > 0 {
+                    mixed = true;
+                }
+            }
+            last = at.back;
+        }
+        if !steps.is_empty() {
+            if !reverse {
+                steps.reverse();
+            }
+            self.station = Some(Box::new(StationTrace { steps, mixed }));
+        }
+        self
+    }
 }
 
 /// The edges of the path ending at state `last`, with the mode each was

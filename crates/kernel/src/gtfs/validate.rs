@@ -653,6 +653,12 @@ fn load_table(
 /// The errors gtfs-lib records loading the feed in `bytes` (see the module
 /// documentation).
 pub(crate) fn validate(bytes: &[u8]) -> Outcome {
+    // Graph compilation builds the station paths immediately after
+    // validation. Only standalone diagnostics need a separate check.
+    validate_archive(bytes, false)
+}
+
+fn validate_archive(bytes: &[u8], check_paths: bool) -> Outcome {
     let a = match Archive::with_limits(bytes, Limits::default()) {
         Ok(a) => a,
         Err(e) => return Outcome::Fails(e.to_string()),
@@ -662,7 +668,24 @@ pub(crate) fn validate(bytes: &[u8]) -> Outcome {
         Err(e) => Outcome::Fails(e),
         Ok(()) => match f.fail.take() {
             Some(why) => Outcome::Fails(why),
-            None => Outcome::Errors(f.errors),
+            None => {
+                if check_paths && a.find("pathways.txt").is_some() {
+                    let mut nodes = super::feed::Feed::default();
+                    if nodes.station_tables(&a).is_err()
+                        || !crate::transit::station::Paths::valid_feed(&nodes)
+                    {
+                        f.push(
+                            "pathways",
+                            0,
+                            "InvalidStationPaths",
+                            None,
+                            None,
+                            GtfsErrorPriority::High,
+                        );
+                    }
+                }
+                Outcome::Errors(f.errors)
+            }
         },
     }
 }
@@ -896,17 +919,28 @@ fn load_all(f: &mut Feed, a: &Archive) -> Result<(), String> {
     load_table(f, a, "stops", true, |f, t| {
         let id = t.field(f, "stop_id", true);
         t.value(f, "stop_code", false);
-        let named = t.value(f, "stop_name", true).is_some();
+        let location_type = t.int(f, "location_type", false, 0, 4, 0);
+        let named = t.value(f, "stop_name", location_type <= 2).is_some();
         t.value(f, "stop_desc", false);
         t.value(f, "zone_id", false);
         t.url(f, "stop_url", false);
-        let location_type = t.int(f, "location_type", false, 0, 4, 0);
         let coords_required = location_type <= 2;
         let lat = t.double(f, "stop_lat", coords_required, -90.0, 90.0);
         let lon = t.double(f, "stop_lon", coords_required, -180.0, 180.0);
         let parent_station = t.field(f, "parent_station", location_type >= 2);
         t.value(f, "stop_timezone", false);
-        t.value(f, "wheelchair_boarding", false);
+        t.int(f, "wheelchair_boarding", false, 0, 2, 0);
+        let access = t.int(f, "stop_access", false, 0, 1, -1);
+        if access != -1 && (location_type != 0 || parent_station.is_none()) {
+            f.push(
+                "stops",
+                t.row,
+                "InvalidStopAccess",
+                Some("stop_access"),
+                None,
+                GtfsErrorPriority::High,
+            );
+        }
         match id {
             None => f.push(
                 t.name,
@@ -1260,6 +1294,11 @@ fn post_load(f: &mut Feed) {
     let grid = super::population::Grid::earth();
     let mut suspect = Vec::new();
     for (id, s) in &f.stops {
+        // Generic indoor nodes and boarding areas need not have a
+        // position. An absent optional field cannot be in a sparse area.
+        if s.location_type >= 3 && s.lon.is_nan() && s.lat.is_nan() {
+            continue;
+        }
         if !grid.populated(s.lon, s.lat) {
             suspect.push((id.clone(), s.line));
         }
@@ -1432,7 +1471,7 @@ fn find_patterns_failure(f: &Feed) -> Option<String> {
 /// its errors, and for a `locations.geojson` (GTFS-Flex zones)
 /// that is not in UTF-8.
 pub fn gtfs_errors(name: &str, zip: &[u8]) -> Result<Vec<GtfsFeedError>, crate::NetworkError> {
-    match validate(zip) {
+    match validate_archive(zip, true) {
         Outcome::Errors(e) => Ok(e),
         Outcome::Fails(why) => Err(crate::NetworkError::gtfs(super::GtfsError::in_feed(
             std::path::Path::new(name),

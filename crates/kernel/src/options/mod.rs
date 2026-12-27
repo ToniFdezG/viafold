@@ -371,7 +371,12 @@ pub fn trip_options(
     destinations: &[(f64, f64)],
     p: &TripOptionsParams,
 ) -> Result<Vec<Vec<TripOption>>, RouteError> {
-    let (net, transit) = (network.street(), network.transit_pair());
+    let tuned = if p.transit_modes.is_empty() {
+        None
+    } else {
+        network.at_speed(p.walk_speed)
+    };
+    let (net, transit) = (network.street(), network.tuned_pair(&tuned));
     crate::itinerary::trip_options_impl(
         net,
         transit,

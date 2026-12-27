@@ -196,6 +196,11 @@ impl Network {
         &self.street
     }
 
+    /// Shared access rules used when the street and transit layers were built.
+    pub fn access_profile(&self) -> crate::AccessProfile {
+        self.layer.paths.profile
+    }
+
     /// The public transport layer, `None` when the network was built
     /// without GTFS feeds (then the functions that route by public
     /// transport return [`RouteError::Invalid`]).
@@ -227,6 +232,20 @@ impl Network {
         self.data.as_deref().map(|d| (&self.layer, d))
     }
 
+    /// Most networks have only distance-based connectors and need no view.
+    pub(crate) fn at_speed(&self, kmh: f64) -> Option<TransitData> {
+        self.data.as_ref()?.at_speed(&self.street, &self.layer, kmh)
+    }
+
+    pub(crate) fn tuned_pair<'a>(
+        &'a self,
+        data: &'a Option<TransitData>,
+    ) -> Option<(&'a TransitLayer, &'a TransitData)> {
+        data.as_ref()
+            .map(|d| (&self.layer, d))
+            .or_else(|| self.transit_pair())
+    }
+
     /// The layer and its data, an error without feeds.
     pub(crate) fn transit_parts(&self) -> Result<(&TransitLayer, &TransitData), RouteError> {
         self.transit_pair().ok_or_else(|| {
@@ -250,7 +269,9 @@ pub fn build_network(
     opts: &BuildOptions,
 ) -> Result<Network, NetworkError> {
     let street = crate::street::build::build_network(path, opts)?;
-    Ok(Network::new(street, TransitLayer::default()))
+    let mut layer = TransitLayer::default();
+    layer.paths.profile = opts.profile;
+    Ok(Network::new(street, layer))
 }
 
 /// Build a network from a directory holding one OpenStreetMap `.pbf` file
@@ -405,6 +426,8 @@ pub fn transit_travel_time_matrix(
     p: &TransitParams,
 ) -> Result<TransitMatrix, RouteError> {
     let (layer, data) = network.transit_parts()?;
+    let tuned = network.at_speed(p.walk_speed);
+    let data = tuned.as_ref().unwrap_or(data);
     crate::transit::matrix::transit_travel_time_matrix(
         &network.street,
         layer,
@@ -437,6 +460,8 @@ pub fn transit_accessibility(
     a: &AccessibilityParams,
 ) -> Result<Accessibility, RouteError> {
     let (layer, data) = network.transit_parts()?;
+    let tuned = network.at_speed(p.walk_speed);
+    let data = tuned.as_ref().unwrap_or(data);
     crate::transit::accessibility::transit_accessibility(
         &network.street,
         layer,
@@ -496,6 +521,8 @@ pub fn expanded_travel_time_matrix(
     p: &TransitParams,
 ) -> Result<ExpandedMatrix, RouteError> {
     let (layer, data) = network.transit_parts()?;
+    let tuned = network.at_speed(p.walk_speed);
+    let data = tuned.as_ref().unwrap_or(data);
     crate::transit::expanded::expanded_travel_time_matrix(
         &network.street,
         layer,
@@ -523,6 +550,8 @@ pub fn arrival_travel_time_matrix(
     p: &TransitParams,
 ) -> Result<ExpandedMatrix, RouteError> {
     let (layer, data) = network.transit_parts()?;
+    let tuned = network.at_speed(p.walk_speed);
+    let data = tuned.as_ref().unwrap_or(data);
     crate::transit::expanded::arrival_travel_time_matrix(
         &network.street,
         layer,
@@ -582,6 +611,8 @@ pub fn transit_travel_time_surface(
     zoom: i32,
 ) -> Result<TravelTimeSurface, RouteError> {
     let (layer, data) = network.transit_parts()?;
+    let tuned = network.at_speed(p.walk_speed);
+    let data = tuned.as_ref().unwrap_or(data);
     crate::isochrone::transit_travel_time_surface(&network.street, layer, data, origins, p, zoom)
 }
 
@@ -664,9 +695,14 @@ pub fn detailed_itineraries_noted(
     destinations: &[(f64, f64)],
     p: &ItineraryParams,
 ) -> Result<(Vec<Vec<Itinerary>>, ItineraryNotes), RouteError> {
+    let tuned = if p.transit_modes.is_empty() {
+        None
+    } else {
+        network.at_speed(p.walk_speed)
+    };
     crate::itinerary::detailed_itineraries_noted(
         &network.street,
-        network.transit_pair(),
+        network.tuned_pair(&tuned),
         origins,
         destinations,
         p,
@@ -695,10 +731,16 @@ pub fn pareto_frontier(
     p: &TransitParams,
     fare_cutoffs: &[f64],
 ) -> Result<ParetoFrontier, RouteError> {
+    let tuned = if p.transit_modes.is_empty() {
+        None
+    } else {
+        network.at_speed(p.walk_speed)
+    };
     let transit = if p.transit_modes.is_empty() {
         None
     } else {
-        Some(network.transit_parts()?)
+        let (layer, data) = network.transit_parts()?;
+        Some((layer, tuned.as_ref().unwrap_or(data)))
     };
     crate::transit::pareto::pareto_frontier(
         &network.street,

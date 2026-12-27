@@ -126,3 +126,46 @@ fn polygon_and_way_controls_are_isolated_and_obey_priority() {
         normal.as_slice()
     );
 }
+
+#[test]
+fn wheelchair_obstacles_change_pedestrian_access_only() {
+    let load = |profile| {
+        let mut opts = k::BuildOptions::default();
+        opts.profile = profile;
+        let net =
+            k::build_from_bytes(include_bytes!("fixtures/barriers.osm.pbf"), &[], &opts).unwrap();
+        let restored = Network::from_bytes(&net.to_bytes()).unwrap();
+        assert_eq!(restored.access_profile(), profile);
+        restored
+    };
+    let ordinary = load(k::AccessProfile::Standard);
+    for profile in [k::AccessProfile::StepFree, k::AccessProfile::Wheelchair] {
+        let net = load(profile);
+        for y in [1, 5, 7, 9] {
+            let lat = 38.900 + f64::from(y) * 0.001;
+            let points = [(lat, -77.046), (lat, -77.034)];
+            let mut p = RouteParams::default();
+            p.n_threads = 1;
+            p.walk_speed = 3.6;
+            for mode in [Mode::Walk, Mode::Car, Mode::Bicycle] {
+                p.engine = StreetEngine::Search;
+                let standard = table(&ordinary, mode, &points, &p);
+                let walk = table(&net, mode, &points, &p);
+                if mode == Mode::Walk {
+                    assert!(
+                        walk.get(0, 1).unwrap() > standard.get(0, 1).unwrap(),
+                        "row {y}"
+                    );
+                    assert!(
+                        walk.get(1, 0).unwrap() > standard.get(1, 0).unwrap(),
+                        "row {y}"
+                    );
+                } else {
+                    assert_eq!(standard.as_slice(), walk.as_slice(), "{mode:?} at {y}");
+                }
+                p.engine = StreetEngine::Hierarchy;
+                assert_eq!(walk.as_slice(), table(&net, mode, &points, &p).as_slice());
+            }
+        }
+    }
+}
