@@ -22,7 +22,7 @@ use crate::street::{Mode, StreetNetwork};
 use crate::transit::matrix::TransitData;
 use crate::transit::raptor::route_type_mode;
 use crate::{RouteError, TransitLayer};
-pub use clocks::{journey_times, JourneyTime, JourneyWindow};
+pub use clocks::{journey_times, JourneyOutcome, JourneyTime, JourneyWindow};
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -234,6 +234,15 @@ pub(crate) fn trip_options_impl(
 
 type Point = (f64, f64);
 
+/// Owned by one worker for one dispatch. Endpoints are valid only under
+/// its shared graph, timetable, speed, transfer policy and street modes.
+#[derive(Default)]
+struct Worker {
+    splits: Vec<u32>,
+    search: Search,
+    endpoints: clocks::Endpoints,
+}
+
 fn dispatch<R: Send>(
     net: &StreetNetwork,
     transit: Option<(&TransitLayer, &TransitData)>,
@@ -241,8 +250,7 @@ fn dispatch<R: Send>(
     destinations: &[Point],
     p: &TripOptionsParams,
     cache: &search::Cache,
-    compute: impl Fn(&Shared, usize, Point, Point, &mut Vec<u32>, &mut Search) -> Result<R, RouteError>
-        + Sync,
+    compute: impl Fn(&Shared, usize, Point, Point, &mut Worker) -> Result<R, RouteError> + Sync,
 ) -> Result<Vec<R>, RouteError> {
     if let Some(end) = p.arrive_by_s {
         if p.time_window != 1
@@ -346,21 +354,13 @@ fn dispatch<R: Send>(
     type Chunk<R> = Result<Vec<(usize, R)>, RouteError>;
     let chunks: Vec<Chunk<R>> = crate::sys::scoped(0..threads, |_| {
         let mut out = Vec::new();
-        let mut scratch = Vec::new();
-        let mut search = Search::default();
+        let mut worker = Worker::default();
         while !cancel.is_cancelled() {
             let i = next.fetch_add(1, Ordering::Relaxed);
             if i >= n {
                 break;
             }
-            let v = compute(
-                shared,
-                i,
-                origins[i],
-                destinations[i],
-                &mut scratch,
-                &mut search,
-            )?;
+            let v = compute(shared, i, origins[i], destinations[i], &mut worker)?;
             out.push((i, v));
         }
         Ok(out)
@@ -540,14 +540,14 @@ struct StopSearches<'a> {
     origin: (f64, f64),
 }
 
-fn stop_searches<'a>(
+fn access_stops<'a>(
     planner: &'a Planner<'a>,
-    o: (f64, f64),
-    d: (f64, f64),
+    sn: &search::Network,
+    o: Point,
     scratch: &mut Vec<u32>,
     via: &mut ViaOrders,
-) -> Result<StopSearches<'a>, RouteError> {
-    let (net, p, layer) = (planner.net, planner.p, planner.layer);
+) -> (Router<'a>, Vec<StopLeg>) {
+    let (net, p) = (planner.net, planner.p);
     let mut access = Router::new(net, p.mode, p.req(), false);
     access.stop_search(&planner.vertex_stop);
     access.time_limit = p
@@ -560,6 +560,31 @@ fn stop_searches<'a>(
         access.route();
     }
     via.collect(&mut access);
+    let mut access_legs: Vec<StopLeg> = Vec::new();
+    if access_split.is_some() {
+        for &s in &access.stops_order {
+            let secs = access.reached_stops()[&s];
+            access_legs.push(StopLeg {
+                stop: s,
+                secs,
+                walk: if p.mode == Mode::Walk { secs } else { 0 },
+            });
+        }
+    }
+    access_legs.sort_unstable_by_key(|l| l.stop);
+
+    station_times(sn, &mut access_legs, p.mode, p);
+    (access, access_legs)
+}
+
+fn egress_stops<'a>(
+    planner: &'a Planner<'a>,
+    sn: &search::Network,
+    d: Point,
+    scratch: &mut Vec<u32>,
+    via: &mut ViaOrders,
+) -> Result<(Router<'a>, Option<Split>, Vec<StopLeg>), RouteError> {
+    let (net, p, layer) = (planner.net, planner.p, planner.layer);
     let mut egress = Router::new(net, p.egress_mode, p.req(), true);
     egress.stop_search(&planner.vertex_stop);
     egress.time_limit = p.max_time_s(p.egress_mode).saturating_add(i32::from(
@@ -578,19 +603,6 @@ fn stop_searches<'a>(
             }
         }
     }
-    let on_foot = |m: Mode, secs: i32| if m == Mode::Walk { secs } else { 0 };
-    let mut access_legs: Vec<StopLeg> = Vec::new();
-    if access_split.is_some() {
-        for &s in &access.stops_order {
-            let secs = access.reached_stops()[&s];
-            access_legs.push(StopLeg {
-                stop: s,
-                secs,
-                walk: on_foot(p.mode, secs),
-            });
-        }
-    }
-    access_legs.sort_unstable_by_key(|l| l.stop);
     let mut egress_legs: Vec<StopLeg> = Vec::new();
     if let (true, Some(ds)) = (egress_ok, egress_split) {
         let mut stops: Vec<u32> = egress.stops_order.clone();
@@ -608,18 +620,25 @@ fn stop_searches<'a>(
             egress_legs.push(StopLeg {
                 stop: s,
                 secs,
-                walk: on_foot(p.egress_mode, secs),
+                walk: if p.egress_mode == Mode::Walk { secs } else { 0 },
             });
         }
     }
-    Ok(StopSearches {
-        access,
-        egress,
-        egress_split,
-        access_legs,
-        egress_legs,
-        origin: o,
-    })
+
+    station_times(sn, &mut egress_legs, p.egress_mode, p);
+    Ok((egress, egress_split, egress_legs))
+}
+
+fn station_times(sn: &search::Network, legs: &mut Vec<StopLeg>, mode: Mode, p: &ItineraryParams) {
+    if !sn.station.is_empty() {
+        legs.retain_mut(|leg| {
+            if mode == Mode::Walk {
+                leg.secs = leg.secs.saturating_add(sn.connection(leg.stop));
+                leg.walk = leg.secs;
+            }
+            leg.secs <= p.max_time_s(mode)
+        });
+    }
 }
 
 fn connected_stops<'a>(
@@ -630,23 +649,16 @@ fn connected_stops<'a>(
     scratch: &mut Vec<u32>,
     via: &mut ViaOrders,
 ) -> Result<StopSearches<'a>, RouteError> {
-    let p = planner.p;
-    let mut ss = stop_searches(planner, o, d, scratch, via)?;
-    if !sn.station.is_empty() {
-        for (legs, mode) in [
-            (&mut ss.access_legs, p.mode),
-            (&mut ss.egress_legs, p.egress_mode),
-        ] {
-            legs.retain_mut(|leg| {
-                if mode == Mode::Walk {
-                    leg.secs = leg.secs.saturating_add(sn.connection(leg.stop));
-                    leg.walk = leg.secs;
-                }
-                leg.secs <= p.max_time_s(mode)
-            });
-        }
-    }
-    Ok(ss)
+    let (access, access_legs) = access_stops(planner, sn, o, scratch, via);
+    let (egress, egress_split, egress_legs) = egress_stops(planner, sn, d, scratch, via)?;
+    Ok(StopSearches {
+        access,
+        egress,
+        egress_split,
+        access_legs,
+        egress_legs,
+        origin: o,
+    })
 }
 
 /// Street access, transfer replay and destination bounds for one pair.
@@ -654,21 +666,69 @@ fn connected_stops<'a>(
 struct JourneyScan<'a> {
     planner: &'a Planner<'a>,
     sn: &'a search::Network<'a>,
-    ss: &'a StopSearches<'a>,
+    access: &'a [StopLeg],
+    egress: &'a [StopLeg],
     direct: Option<(i32, i32)>,
     bounds: &'a crate::options::bounds::Bounds,
 }
 impl JourneyScan<'_> {
+    /// Start with distance lower bounds. Only transfers on a surviving path
+    /// need a street search. Raising their costs can reveal a new candidate,
+    /// so repeat until every surviving path has been replayed. Each extra
+    /// pass fixes a previously unknown directed arc. The finite table is
+    /// shared by all deadline probes for one pair and cleared for the next.
     fn arrivals(&self, search: &mut Search, dep: i32) -> Result<Vec<Arrival>, RouteError> {
-        resolve_transfers(
-            self.planner,
-            search,
-            self.sn,
-            dep,
-            self.ss,
-            self.direct,
-            self.bounds,
-        )
+        let (planner, sn) = (self.planner, self.sn);
+        loop {
+            planner.p.cancel.check()?;
+            let results = search.run(
+                sn,
+                dep,
+                self.access,
+                self.egress,
+                self.direct,
+                self.bounds,
+                &planner.p.cancel,
+            );
+            planner.p.cancel.check()?;
+            if !sn.cfg.timing.walk_intersections && !planner.layer.has_station_edges() {
+                return Ok(results);
+            }
+            let mut changed = false;
+            for result in &results {
+                let mut k = result.label;
+                while k != NONE {
+                    let current = search.arena[k as usize];
+                    if current.step == Step::Transfer {
+                        let before = search.arena[current.back as usize];
+                        let key = (before.stop, current.stop);
+                        if !sn.cfg.timing.walk_intersections
+                            && !planner.layer.mapped_station(key.0 as usize)
+                            && !planner.layer.mapped_station(key.1 as usize)
+                        {
+                            k = current.back;
+                            continue;
+                        }
+                        if let std::collections::hash_map::Entry::Vacant(slot) =
+                            search.transfer_times.entry(key)
+                        {
+                            let time = planner
+                                .transfer_path(key.0, key.1)
+                                .map_or(i32::MAX, |(r, last)| r.states[last as usize].dur);
+                            slot.insert(time);
+                            let actual = time
+                                .saturating_add(sn.connection(key.0))
+                                .saturating_add(sn.connection(key.1));
+                            changed |= actual > current.time - before.time;
+                        }
+                    }
+                    k = current.back;
+                }
+            }
+            if !changed {
+                return Ok(results);
+            }
+        }
     }
 
     fn latest(
@@ -698,9 +758,13 @@ fn plan_pair(
     pair: usize,
     o: (f64, f64),
     d: (f64, f64),
-    scratch: &mut Vec<u32>,
-    search: &mut Search,
+    worker: &mut Worker,
 ) -> Result<Vec<TripOption>, RouteError> {
+    let Worker {
+        splits: scratch,
+        search,
+        ..
+    } = worker;
     let p = sh.p;
     if ![o.0, o.1, d.0, d.1].iter().all(|v| v.is_finite()) {
         return Ok(Vec::new());
@@ -763,7 +827,8 @@ fn plan_pair(
             let scan = JourneyScan {
                 planner,
                 sn,
-                ss: &ss,
+                access: &ss.access_legs,
+                egress: &ss.egress_legs,
                 direct: direct_values,
                 bounds: &bounds,
             };
@@ -972,70 +1037,4 @@ fn build_trip(
         trip.duration = trip.legs.iter().map(|l| l.duration + l.wait).sum();
     }
     Ok(result)
-}
-
-/// Start with distance lower bounds. Only transfers on a surviving path
-/// need a street search. Raising their costs can reveal a new candidate,
-/// so repeat until every surviving path has been replayed. Each extra
-/// pass fixes a previously unknown directed arc. The finite table is
-/// shared by all deadline probes for one pair and cleared for the next.
-fn resolve_transfers(
-    planner: &Planner,
-    search: &mut Search,
-    sn: &search::Network,
-    dep: i32,
-    ss: &StopSearches,
-    direct: Option<(i32, i32)>,
-    bounds: &crate::options::bounds::Bounds,
-) -> Result<Vec<Arrival>, RouteError> {
-    loop {
-        planner.p.cancel.check()?;
-        let results = search.run(
-            sn,
-            dep,
-            &ss.access_legs,
-            &ss.egress_legs,
-            direct,
-            bounds,
-            &planner.p.cancel,
-        );
-        planner.p.cancel.check()?;
-        if !sn.cfg.timing.walk_intersections && !planner.layer.has_station_edges() {
-            return Ok(results);
-        }
-        let mut changed = false;
-        for result in &results {
-            let mut k = result.label;
-            while k != NONE {
-                let current = search.arena[k as usize];
-                if current.step == Step::Transfer {
-                    let before = search.arena[current.back as usize];
-                    let key = (before.stop, current.stop);
-                    if !sn.cfg.timing.walk_intersections
-                        && !planner.layer.mapped_station(key.0 as usize)
-                        && !planner.layer.mapped_station(key.1 as usize)
-                    {
-                        k = current.back;
-                        continue;
-                    }
-                    if let std::collections::hash_map::Entry::Vacant(slot) =
-                        search.transfer_times.entry(key)
-                    {
-                        let time = planner
-                            .transfer_path(key.0, key.1)
-                            .map_or(i32::MAX, |(r, last)| r.states[last as usize].dur);
-                        slot.insert(time);
-                        let actual = time
-                            .saturating_add(sn.connection(key.0))
-                            .saturating_add(sn.connection(key.1));
-                        changed |= actual > current.time - before.time;
-                    }
-                }
-                k = current.back;
-            }
-        }
-        if !changed {
-            return Ok(results);
-        }
-    }
 }

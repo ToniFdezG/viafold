@@ -48,8 +48,8 @@ pub use isochrone::{
 };
 pub use itinerary::{
     journey_times, write_itineraries_csv, write_itineraries_csv_with, Call, EventSource, Itinerary,
-    ItineraryColumns, ItineraryLeg, ItineraryNotes, ItineraryParams, JourneyTime, JourneyWindow,
-    RideSource, Vehicle,
+    ItineraryColumns, ItineraryLeg, ItineraryNotes, ItineraryParams, JourneyOutcome, JourneyTime,
+    JourneyWindow, RideSource, Vehicle,
 };
 pub use network::{
     apply_transit_scenario, arrival_travel_time_matrix, build_from_bytes,

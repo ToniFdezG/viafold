@@ -123,7 +123,15 @@ and directed paths.
   reuse street legs and reverse bounds across the clocks for one pair.
   The selected labels supply times and provenance without constructing
   geometry for each trip. Empty strict cells get a second pass that
-  distinguishes missing service from estimated-only journeys.
+  distinguishes missing service from estimated-only journeys. It changes
+  only which events can be used, sharing all street clocks, transfer
+  replays, timetable indices and bounds.
+  Each worker retains up to 1,024 origins and 512 KiB of access legs
+  plus hash keys and one destination's egress legs and reverse bounds.
+  Origin entries beyond either limit bypass the cache. A new destination
+  drops the previous entry before building bounds. Exact coordinate bits
+  identify endpoints within a dispatch. All entries expire with that
+  batch, so they cannot cross feeds, service dates, modes or policies.
 - [Sampled matrices](src/matrix.rs) turn a cell budget into whole origin chunks
   and move the engine's result vector into the row producer. Live result
   size scales with a chunk, independent of the number of departure times.

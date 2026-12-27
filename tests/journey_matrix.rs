@@ -295,3 +295,38 @@ fn predictions_do_not_displace_published_times_in_a_strict_batch() {
     ));
     verify(&updated, &q);
 }
+
+#[test]
+fn bounds_follow_the_destination_and_endpoint_clocks_are_scoped_to_the_request() {
+    let graph = network(include_bytes!("fixtures/fixture.zip"));
+    let mut q = query();
+    q.limits.threads = 1;
+    q.origins = vec![q.origins[0], q.origins[1], q.origins[0]];
+    q.destinations = vec![
+        q.destinations[1],
+        q.destinations[0],
+        q.destinations[1],
+        q.origins[0],
+    ];
+    let initial = run(&graph, &q);
+    verify(&graph, &q);
+    let mut alternate = q.clone();
+    alternate.allow_estimates = true;
+    alternate.arrive_by = true;
+    alternate.at_s = vec![30600, 30601, 31000];
+    alternate.policy.walk_intersections = true;
+    alternate.limits.walk_kmh = 4.5;
+    alternate.limits.threads = 3;
+    alternate.policy.board_slack_s = 0;
+    alternate.limits.walk_minutes = 20;
+    let other = run(&graph, &alternate);
+    verify(&graph, &alternate);
+    std::thread::scope(|s| {
+        let a = s.spawn(|| run(&graph, &alternate));
+        let b = s.spawn(|| run(&graph, &q));
+        assert_eq!(other, a.join().unwrap());
+        assert_eq!(initial, b.join().unwrap());
+    });
+    q.cell_budget = q.at_s.len() * q.destinations.len();
+    assert_eq!(run(&graph, &q), initial);
+}

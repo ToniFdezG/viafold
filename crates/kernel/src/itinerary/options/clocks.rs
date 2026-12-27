@@ -1,9 +1,10 @@
 //! Time-only output from the detailed search. One set of street searches
 //! and reverse lower bounds serves every clock requested for the pair.
-use super::{connected_stops, dispatch, JourneyScan, Point, Shared, ViaOrders};
+use super::{access_stops, dispatch, egress_stops, JourneyScan, Point, Shared, ViaOrders, Worker};
 use crate::options::bounds::Bounds;
-use crate::options::search::{Arrival, Search, Step, NONE};
+use crate::options::search::{Arrival, Search, Step, StopLeg, NONE};
 use crate::{Criterion, Mode, Network, RouteError, TransitLayer, TripOptionsParams};
+use std::collections::HashMap;
 
 /// One closed interval of service seconds on a single query clock.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -31,9 +32,20 @@ pub struct JourneyTime {
     pub estimated: bool,
 }
 
+/// A strict miss can be explained without returning a relaxed clock.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum JourneyOutcome {
+    /// A feasible trip under the requested event policy.
+    Found(JourneyTime),
+    /// No feasible trip, even when allowing estimates.
+    Unreachable,
+    /// Rejected by the event policy. No times are returned.
+    EstimatesRequired,
+}
+
 /// Query ordered pairs of (latitude, longitude) at multiple service clocks.
-/// Output is pair-major then window-major. An absent value means no
-/// solution with this timing policy. Like a detailed journey, this uses
+/// Output is pair-major then window-major. A strict miss is checked with
+/// estimates allowed for that cell alone. Like a detailed journey, this uses
 /// a deterministic expected wait for unscheduled frequencies when allowed.
 ///
 /// Only the time objective is used. Windows replace the ordinary departure,
@@ -46,7 +58,7 @@ pub fn journey_times(
     destinations: &[Point],
     windows: &[JourneyWindow],
     params: &TripOptionsParams,
-) -> Result<Vec<Vec<Option<JourneyTime>>>, RouteError> {
+) -> Result<Vec<Vec<JourneyOutcome>>, RouteError> {
     if windows.is_empty()
         || windows.iter().any(|w| {
             w.start_s < 0
@@ -82,8 +94,42 @@ pub fn journey_times(
         destinations,
         &p,
         &network.option_cache,
-        |sh, _, o, d, scratch, search| clocks(sh, o, d, windows, scratch, search),
+        |sh, _, o, d, worker| clocks(sh, o, d, windows, worker),
     )
+}
+
+type Key = (u64, u64);
+fn key(point: Point) -> Key {
+    (point.0.to_bits(), point.1.to_bits())
+}
+
+struct Destination {
+    key: Key,
+    legs: Vec<StopLeg>,
+    bounds: Bounds,
+}
+
+/// Keep only stop clocks, never full street search trees. The caller
+/// orders work by destination, so one set of bounds usually suffices.
+/// Exact input bits prevent reusing results across nearby projections.
+#[derive(Default)]
+pub(super) struct Endpoints {
+    access: HashMap<Key, Box<[StopLeg]>>,
+    bytes: usize,
+    last: Option<Destination>,
+}
+
+const MAX_ORIGINS: usize = 1024;
+const MAX_LEG_BYTES: usize = 512 * 1024;
+
+impl Endpoints {
+    fn retain_origin(&mut self, key: Key, legs: Vec<StopLeg>) {
+        let bytes = std::mem::size_of_val(legs.as_slice());
+        if self.access.len() < MAX_ORIGINS && bytes <= MAX_LEG_BYTES - self.bytes {
+            self.access.insert(key, legs.into_boxed_slice());
+            self.bytes += bytes;
+        }
+    }
 }
 
 fn clocks(
@@ -91,9 +137,13 @@ fn clocks(
     o: Point,
     d: Point,
     windows: &[JourneyWindow],
-    scratch: &mut Vec<u32>,
-    search: &mut Search,
-) -> Result<Vec<Option<JourneyTime>>, RouteError> {
+    worker: &mut Worker,
+) -> Result<Vec<JourneyOutcome>, RouteError> {
+    let Worker {
+        splits: scratch,
+        search,
+        endpoints,
+    } = worker;
     if ![o.0, o.1, d.0, d.1].iter().all(|v| v.is_finite()) {
         return Err(RouteError::Invalid("invalid journey endpoint".into()));
     }
@@ -122,38 +172,100 @@ fn clocks(
                     estimated: false,
                 })
             })
+            .map(|t| t.map_or(JourneyOutcome::Unreachable, JourneyOutcome::Found))
             .collect()
     };
     let (Some(planner), Some(sn)) = (&sh.planner, &sh.search_net) else {
         return Ok(street());
     };
-    let ss = connected_stops(planner, sn, o, d, scratch, &mut via)?;
-    if ss.access_legs.is_empty() || ss.egress_legs.is_empty() {
-        return Ok(street());
-    }
-    let bounds = Bounds::new(sn, &ss.egress_legs);
-    let scan = JourneyScan {
-        planner,
-        sn,
-        ss: &ss,
-        direct,
-        bounds: &bounds,
+    let mut fresh = None;
+    let access = match endpoints.access.get(&key(o)) {
+        Some(legs) => legs.as_ref(),
+        None => {
+            let (_, legs) = access_stops(planner, sn, o, scratch, &mut via);
+            fresh.insert(legs).as_slice()
+        }
     };
-    search.transfer_times.clear();
-    let mut out = Vec::with_capacity(windows.len());
-    for w in windows {
-        sh.p.cancel.check()?;
-        let time = if w.arrive_by {
-            scan.latest(search, w.start_s, w.deadline_s)?
+    let out = if access.is_empty() {
+        street()
+    } else {
+        if endpoints
+            .last
+            .as_ref()
+            .is_none_or(|last| last.key != key(d))
+        {
+            // Release old bounds before allocating the next reverse search.
+            endpoints.last.take();
+            let (_, _, legs) = egress_stops(planner, sn, d, scratch, &mut via)?;
+            let bounds = Bounds::new(sn, &legs);
+            endpoints.last = Some(Destination {
+                key: key(d),
+                legs,
+                bounds,
+            });
+        }
+        let dest = endpoints.last.as_ref().expect("destination prepared");
+        if dest.legs.is_empty() {
+            street()
         } else {
-            scan.fastest(search, w.start_s, w.deadline_s)?
-        };
-        out.push(time);
+            search.transfer_times.clear();
+            JourneyScan {
+                planner,
+                sn,
+                access,
+                egress: &dest.legs,
+                direct,
+                bounds: &dest.bounds,
+            }
+            .clocks(search, windows, &sh.p.cancel)?
+        }
+    };
+    if let Some(legs) = fresh {
+        endpoints.retain_origin(key(o), legs);
     }
     Ok(out)
 }
 
 impl JourneyScan<'_> {
+    fn clocks(
+        &self,
+        search: &mut Search,
+        windows: &[JourneyWindow],
+        cancel: &crate::CancelToken,
+    ) -> Result<Vec<JourneyOutcome>, RouteError> {
+        let relaxed = self.sn.with_estimates();
+        let fallback = relaxed.as_ref().map(|sn| JourneyScan { sn, ..*self });
+        let mut out = Vec::with_capacity(windows.len());
+        for w in windows {
+            cancel.check()?;
+            let result = if let Some(t) = self.query(search, w)? {
+                JourneyOutcome::Found(t)
+            } else if let Some(scan) = &fallback {
+                if scan.query(search, w)?.is_some() {
+                    JourneyOutcome::EstimatesRequired
+                } else {
+                    JourneyOutcome::Unreachable
+                }
+            } else {
+                JourneyOutcome::Unreachable
+            };
+            out.push(result);
+        }
+        Ok(out)
+    }
+
+    fn query(
+        &self,
+        search: &mut Search,
+        w: &JourneyWindow,
+    ) -> Result<Option<JourneyTime>, RouteError> {
+        if w.arrive_by {
+            self.latest(search, w.start_s, w.deadline_s)
+        } else {
+            self.fastest(search, w.start_s, w.deadline_s)
+        }
+    }
+
     pub(super) fn fastest(
         &self,
         search: &mut Search,
@@ -203,4 +315,32 @@ fn estimated(layer: &TransitLayer, search: &Search, arrival: Arrival) -> bool {
         i = l.back;
     }
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bypass_large_origins_and_keep_only_the_first_bounded_set() {
+        let mut endpoints = Endpoints::default();
+        let leg = StopLeg {
+            stop: 42,
+            walk: 17,
+            secs: 17,
+        };
+        let n = MAX_LEG_BYTES / size_of::<StopLeg>();
+        endpoints.retain_origin((1, 2), vec![leg; n + 1]);
+        assert!(endpoints.access.is_empty());
+        endpoints.retain_origin((1, 2), vec![leg; n]);
+        endpoints.retain_origin((3, 4), vec![leg; 1]);
+        assert_eq!(endpoints.access.len(), 1);
+        assert!(endpoints.bytes <= MAX_LEG_BYTES);
+        for i in 0..MAX_ORIGINS {
+            endpoints.retain_origin((5, i as u64), vec![]);
+        }
+        assert_eq!(endpoints.access.len(), MAX_ORIGINS);
+        assert_eq!(endpoints.access[&(1, 2)].len(), n);
+        assert!(!endpoints.access.contains_key(&(5, MAX_ORIGINS as u64 - 1)));
+    }
 }
