@@ -53,6 +53,9 @@ pub struct Limits {
     pub seed: u64,
     /// Maximum per-call parallelism. Zero would select all cores and is rejected.
     pub threads: usize,
+    /// Allow times through 47:59:59 on the specified GTFS service date.
+    /// No second calendar is implicitly activated.
+    pub extended_hours: bool,
 }
 
 impl Default for Limits {
@@ -68,11 +71,21 @@ impl Default for Limits {
             transit_modes: None,
             seed: 1729,
             threads: 1,
+            extended_hours: false,
         }
     }
 }
 
 impl Limits {
+    /// Exclusive bound for query clocks on the same GTFS schedule.
+    pub(crate) fn clock_end(&self) -> u32 {
+        if self.extended_hours {
+            48 * 3600
+        } else {
+            24 * 3600
+        }
+    }
+
     fn validate(&self) -> Result<(), String> {
         if !(1..=240).contains(&self.trip_minutes)
             || !(1..=self.trip_minutes).contains(&self.walk_minutes)
@@ -260,7 +273,7 @@ impl Engine {
         } else {
             viafold_kernel::validate_date(q.date).map_err(|e| e.to_string())?;
         }
-        search::window(q.at_s, q.arrive_by, q.limits.trip_minutes)?;
+        search::window(q.at_s, q.arrive_by, &q.limits)?;
         let origin = location(&q.origin)?;
         let destination = location(&q.destination)?;
         let projection = self.projections(&[origin, destination], q.mode)?;

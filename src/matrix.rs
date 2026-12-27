@@ -108,7 +108,7 @@ impl Engine {
         let last = (sampling.window_minutes - 1) * 60;
         if departures.is_empty()
             || departures.len() > 1440
-            || departures.iter().any(|&s| s >= 86400 - last)
+            || departures.iter().any(|&s| s >= limits.clock_end() - last)
         {
             return Err(
                 "expected 1..1440 departure windows with all samples on the service day".into(),

@@ -174,3 +174,61 @@ fn graph_carries_its_clock_and_rule_count_but_no_local_feed_directory() {
     assert!(copy.warnings().iter().any(|w| w.contains("transfers.txt")));
     assert!(build(&[("a.zip", WEEK), ("a.zip", SUN)]).is_err());
 }
+
+#[test]
+fn overnight_deadline_and_samples_use_the_original_service_date() {
+    let net = loaded(&build(&[("night.zip", include_bytes!("fixtures/night.zip"))]).unwrap());
+    let mut q = query();
+    q.date = 20260717; // Friday. No Saturday service.
+    q.at_s = 86100; // 23:55
+    assert!(net.route(&q).is_err());
+    let make = |enabled| {
+        serde_json::from_value::<viafold::MatrixRequest>(serde_json::json!({
+            "date":20260717,"departures_s":[86100,86400],
+            "origins":[[-77.05,38.9]],"destinations":[[-77.03,38.91]],
+            "limits":{"walk_minutes":5,"trip_minutes":60,"rides":2,"extended_hours":enabled}
+        }))
+    };
+    let mut rows = Vec::new();
+    let mut accept = |r: viafold::MatrixRow<'_>| {
+        rows.push(r.minutes[0]);
+        Ok(())
+    };
+    assert!(net.matrix(&make(false).unwrap(), &mut accept).is_err());
+    net.matrix(&make(true).unwrap(), &mut accept).unwrap();
+    assert_eq!(rows, [Some(35), None]);
+    q.limits = make(true).unwrap().limits;
+    let trip = net.route(&q).unwrap().unwrap();
+    assert_eq!(trip.arrival_s, 88201);
+    assert_eq!(trip.journey.clock_date, "2026-07-17");
+    assert_eq!(trip.journey.arrival_time, "24:30:01");
+    assert!(!trip.estimated);
+    q.at_s = trip.arrival_s;
+    q.arrive_by = true;
+    let latest = net.route(&q).unwrap().unwrap();
+    assert_eq!(latest.departure_s, 86338);
+    q.at_s -= 1;
+    assert!(net.route(&q).unwrap().is_none());
+    q.at_s = latest.departure_s + 1;
+    q.arrive_by = false;
+    assert!(net.route(&q).unwrap().is_none());
+    q.at_s = 86100;
+    let via = viafold::ViaRequest {
+        query: q.clone(),
+        visits: vec![viafold::Visit {
+            point: viafold::Coordinate::new(-77.04, 38.905),
+            stay_s: 120,
+            start_from_s: 87010,
+            start_by_s: Some(87020),
+        }],
+        endpoint_walk_s: None,
+    };
+    let chain = net.via(&via).unwrap().unwrap();
+    assert_eq!(chain.arrival_s, 88201);
+    assert_eq!(chain.visits[0].start_s, 87010);
+    q.date = 20260718;
+    assert!(net.route(&q).is_err());
+    q.date = 20260717;
+    q.at_s = 48 * 3600;
+    assert!(net.route(&q).is_err());
+}
