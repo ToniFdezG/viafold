@@ -246,6 +246,7 @@ pub(crate) struct Req {
     pub(crate) bike: f32,
     /// `bikeTrafficStress` (`max_lts`).
     pub(crate) lts: i32,
+    pub(crate) walk_intersections: bool,
 }
 
 impl Req {
@@ -254,6 +255,7 @@ impl Req {
             walk: (walk_speed * 5.0 / 18.0) as f32,
             bike: (bike_speed * 5.0 / 18.0) as f32,
             lts: max_lts,
+            walk_intersections: false,
         }
     }
 
@@ -314,6 +316,8 @@ pub(crate) struct Router<'a> {
     at_edge: EdgeMap<Vec<u32>>,
     queue: JavaQueue,
     dest: Option<Split>,
+    /// A time-ordered transfer search can stop at the first arrival here.
+    pub(crate) target_vertex: Option<u32>,
     best_at_dest: i32,
     pub(crate) origin_split: Option<Split>,
     max_abs_origin_lat: i32,
@@ -358,6 +362,31 @@ pub(crate) struct Router<'a> {
 }
 
 impl<'a> Router<'a> {
+    /// A signal and the absolute change in bearing affect the path that
+    /// wins. Synthetic stop links have no real bearing. At an endpoint
+    /// snapped exactly to a vertex there is no incoming street to turn from.
+    fn foot_turn(&self, before: &St, edge: usize) -> i32 {
+        if before.back_edge < 0 || (before.back == NONE && before.dur == 0) {
+            return 0;
+        }
+        let previous = before.back_edge as usize;
+        let net = self.net;
+        if (net.edge_flags[edge] | net.edge_flags[previous]) & LINK != 0 {
+            return 0;
+        }
+        let (from, to) = if self.reverse {
+            (edge, previous)
+        } else {
+            (previous, edge)
+        };
+        let delta = (net.in_angle(to) - net.out_angle(from) + 180).rem_euclid(360) - 180;
+        // The schedule clock is integral. Round the angular delay to
+        // the nearest second at each intersection, independent of direction.
+        let turn = (f64::from(delta.abs()) / (20.0 * f64::from(self.req.walk))).round() as i32;
+        let signal = net.v_flags[before.vertex as usize] & super::vertex_flags::TRAFFIC_SIGNAL != 0;
+        turn + if signal { 15 } else { 0 }
+    }
+
     pub(crate) fn new(net: &'a StreetNetwork, mode: Mode, req: Req, reverse: bool) -> Self {
         let mut reverse_starts = Vec::new();
         if reverse && mode == Mode::Car {
@@ -384,6 +413,7 @@ impl<'a> Router<'a> {
             at_edge: EdgeMap::default(),
             queue: JavaQueue::default(),
             dest: None,
+            target_vertex: None,
             best_at_dest: i32::MAX,
             origin_split: None,
             max_abs_origin_lat: i32::MIN,
@@ -800,6 +830,8 @@ impl<'a> Router<'a> {
                 (s0.back_edge as usize, e)
             };
             car_turn_cost(net.out_angle(from), net.in_angle(to))
+        } else if mode == Mode::Walk && req.walk_intersections {
+            self.foot_turn(s0, e)
         } else {
             0
         };
@@ -820,7 +852,8 @@ impl<'a> Router<'a> {
     /// keeps the first of them to reach the edge whatever its time.
     fn dominates(&self, a: &St, b: &St) -> bool {
         if a.tr == NONE && b.tr == NONE {
-            return a.dur <= b.dur;
+            // A faster but longer prefix can exhaust the transfer budget.
+            return a.dur <= b.dur && (self.target_vertex.is_none() || a.dist <= b.dist);
         }
         if a.tr != NONE && b.tr != NONE {
             return self.maps[a.tr as usize] == self.maps[b.tr as usize]
@@ -1001,6 +1034,9 @@ impl<'a> Router<'a> {
             } else if s0.dur > self.best_at_dest {
                 break;
             }
+            if self.target_vertex == Some(s0.vertex) {
+                break;
+            }
             if let Some((vertex_stop, min_time)) = self.stop_search {
                 let stop = vertex_stop[s0.vertex as usize];
                 if stop >= 0 && s0.dur >= min_time {
@@ -1109,6 +1145,8 @@ impl<'a> Router<'a> {
                             net.out_angle(s.back_edge as usize),
                             net.in_angle(edge as usize),
                         )
+                    } else if dist > 0 && s.mode == Mode::Walk && self.req.walk_intersections {
+                        self.foot_turn(&s, edge as usize)
                     } else {
                         0
                     };

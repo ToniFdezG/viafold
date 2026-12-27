@@ -24,10 +24,13 @@ jobs:
         run: |
           python3 scripts/make_grid.py "$RUNNER_TEMP/grid.osm.pbf"
           cmp "$RUNNER_TEMP/grid.osm.pbf" tests/fixtures/grid.osm.pbf
+          python3 scripts/make_grid.py --signal "$RUNNER_TEMP/junction.osm.pbf"
+          cmp "$RUNNER_TEMP/junction.osm.pbf" tests/fixtures/junction.osm.pbf
           python3 scripts/make_timetables.py "$RUNNER_TEMP"
           cmp "$RUNNER_TEMP/fixture.zip" tests/fixtures/fixture.zip
           cmp "$RUNNER_TEMP/headways.zip" tests/fixtures/headways.zip
           cmp "$RUNNER_TEMP/evidence.zip" tests/fixtures/evidence.zip
+          cmp "$RUNNER_TEMP/interchange.zip" tests/fixtures/interchange.zip
       - name: Exercise one mixed workload
         run: |
           cargo build --locked

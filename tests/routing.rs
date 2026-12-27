@@ -422,3 +422,46 @@ fn shared_preparation_does_not_mix_modes_calendars_or_policies() {
         }
     });
 }
+
+#[test]
+fn a_signal_or_a_corner_can_change_the_vehicle_that_is_feasible() {
+    let net = Engine::new(
+        build_from_bytes(
+            include_bytes!("fixtures/junction.osm.pbf"),
+            &[(
+                "interchange.zip",
+                include_bytes!("fixtures/interchange.zip"),
+            )],
+            &BuildOptions::default(),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let mut q = route(START, false);
+    q.limits.walk_minutes = 6;
+    q.policy.transfer_slack_s = 0;
+    assert_eq!(
+        net.route(&q).unwrap().unwrap().journey.arrival_time,
+        "08:30:01"
+    );
+    q.destination = point([-77.05, 38.902]);
+    let base = net.route(&q).unwrap().unwrap().journey.duration_seconds;
+    q.policy = serde_json::from_str(r#"{"walk_intersections":true,"transfer_slack_s":0}"#).unwrap();
+    let duration = net.route(&q).unwrap().unwrap().journey.duration_seconds;
+    assert_eq!(duration, base + 15);
+    q.destination = point(B);
+    let forward = net.route(&q).unwrap().unwrap().journey;
+    assert_eq!(forward.arrival_time, "08:35:01");
+    let Leg::Transit(last) = &forward.legs[3] else {
+        panic!("no connection")
+    };
+    assert_eq!(last.trip.as_ref().unwrap().id, "T4");
+    q.at_s = 8 * 3600 + 30 * 60 + 1;
+    q.arrive_by = true;
+    assert!(net.route(&q).unwrap().is_none());
+    q.at_s += 300;
+    assert_eq!(
+        net.route(&q).unwrap().unwrap().journey.arrival_time,
+        "08:35:01"
+    );
+}

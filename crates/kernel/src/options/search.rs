@@ -521,6 +521,8 @@ pub(crate) struct Stats {
 /// Reused buffers of one thread's searches.
 #[derive(Default)]
 pub(crate) struct Search {
+    /// Exact seconds on the transfer arcs examined for this pair only.
+    pub(crate) transfer_times: std::collections::HashMap<(u32, u32), i32>,
     pub(crate) arena: Vec<Label>,
     bags: Vec<Vec<u32>>,
     touched: Vec<u32>,
@@ -671,7 +673,17 @@ impl Search {
                         if mm >= net.cfg.max_transfer_mm {
                             continue;
                         }
-                        let secs = (mm / net.cfg.walk_mms)
+                        let optimistic = mm / net.cfg.walk_mms;
+                        let street = if net.cfg.timing.walk_intersections {
+                            self.transfer_times
+                                .get(&(from.stop, to))
+                                .copied()
+                                .unwrap_or(optimistic)
+                                .max(optimistic)
+                        } else {
+                            optimistic
+                        };
+                        let secs = street
                             .saturating_add(net.connection(from.stop))
                             .saturating_add(net.connection(to));
                         if secs > net.cfg.max_transfer_mm / net.cfg.walk_mms {

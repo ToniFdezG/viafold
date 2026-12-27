@@ -41,7 +41,7 @@ def block(name: bytes, content: bytes) -> bytes:
     return len(header).to_bytes(4, "big") + header + blob
 
 
-def grid() -> bytes:
+def grid(signal: bool = False) -> bytes:
     """Create connected residential streets with A, X and B on the diagonal."""
     rows: list[list[int]] = []
     nodes = bytearray()
@@ -55,6 +55,8 @@ def grid() -> bytes:
             lat = 389_000_000 + y * 10_000
             lon = -770_500_000 + x * 20_000
             node = field(1, signed(idx)) + field(8, signed(lat)) + field(9, signed(lon))
+            if signal and (x, y) == (0, 1):
+                node += field(2, varint(1)) + field(3, varint(3))
             nodes.extend(field(1, node))
         rows.append(row)
 
@@ -68,6 +70,8 @@ def grid() -> bytes:
         ways.extend(field(3, field(1, idx) + tags + field(8, bytes(refs))))
 
     strings = b"".join(field(1, item) for item in (b"", b"highway", b"residential"))
+    if signal:
+        strings += field(1, b"traffic_signals")
     data = field(1, strings) + field(2, bytes(nodes)) + field(2, bytes(ways))
     return block(b"OSMHeader", field(4, b"OsmSchema-V0.6")) + block(b"OSMData", data)
 
@@ -75,6 +79,7 @@ def grid() -> bytes:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path, help="New .osm.pbf file")
+    parser.add_argument("--signal", action="store_true", help="Add one signal at Market")
     args = parser.parse_args()
     with args.output.open("xb") as target:
-        target.write(grid())
+        target.write(grid(args.signal))

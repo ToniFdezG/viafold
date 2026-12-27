@@ -2,6 +2,14 @@
 
 ## 2026-12-27
 
+### Detailed pedestrian intersections
+
+Added opt-in street turn and signal delays. Replay transfer walks on
+the actual street graph and rerun timetable labels until no selected
+transfer is optimistic. A generated signal and a short connection show
+a missed vehicle, the later replacement and the rejected earlier deadline.
+Check both directions and preserve all original matrix regressions.
+
 ### Reuse a single bounded schedule index
 
 Detailed option searches no longer materialize a second set of RAPTOR

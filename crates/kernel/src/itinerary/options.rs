@@ -493,6 +493,7 @@ fn itinerary_params(p: &TripOptionsParams) -> ItineraryParams {
         osm_link_ids: p.osm_link_ids,
         scenario: p.scenario.clone(),
         fail_fast_raptor: false,
+        walk_intersections: p.timing.walk_intersections,
     }
 }
 
@@ -675,19 +676,13 @@ fn plan_pair(
                 }
             }
             let bounds = crate::options::bounds::Bounds::new(sn, &ss.egress_legs);
+            search.transfer_times.clear();
             // The costly street searches and lower bounds remain valid
             // for every probe of this pair. Only timetable labels change.
             let mut probe = |dep: i32| -> Result<Option<i32>, RouteError> {
                 p.cancel.check()?;
-                let arrivals = search.run(
-                    sn,
-                    dep,
-                    &ss.access_legs,
-                    &ss.egress_legs,
-                    direct_values,
-                    &bounds,
-                    &p.cancel,
-                );
+                let arrivals =
+                    resolve_transfers(planner, search, sn, dep, &ss, direct_values, &bounds)?;
                 p.cancel.check()?;
                 let earliest = arrivals.iter().map(|a| dep + a.total).min();
                 Ok(earliest.filter(|&t| t <= p.arrive_by_s.expect("deadline probe")))
@@ -710,15 +705,8 @@ fn plan_pair(
             for k in 0..p.time_window {
                 p.cancel.check()?;
                 let dep = first + k * 60;
-                let arrivals = search.run(
-                    sn,
-                    dep,
-                    &ss.access_legs,
-                    &ss.egress_legs,
-                    direct_values,
-                    &bounds,
-                    &p.cancel,
-                );
+                let arrivals =
+                    resolve_transfers(planner, search, sn, dep, &ss, direct_values, &bounds)?;
                 let arrivals = sn.coarse_frontier(
                     &arrivals,
                     p.walk_resolution,
@@ -914,4 +902,63 @@ fn build_trip(
         trip.duration = trip.legs.iter().map(|l| l.duration + l.wait).sum();
     }
     Ok(result)
+}
+
+/// Start with distance lower bounds. Only transfers on a surviving path
+/// need a street search. Raising their costs can reveal a new candidate,
+/// so repeat until every surviving path has been replayed. Each extra
+/// pass fixes a previously unknown directed arc. The finite table is
+/// shared by all deadline probes for one pair and cleared for the next.
+fn resolve_transfers(
+    planner: &Planner,
+    search: &mut Search,
+    sn: &search::Network,
+    dep: i32,
+    ss: &StopSearches,
+    direct: Option<(i32, i32)>,
+    bounds: &crate::options::bounds::Bounds,
+) -> Result<Vec<Arrival>, RouteError> {
+    loop {
+        planner.p.cancel.check()?;
+        let results = search.run(
+            sn,
+            dep,
+            &ss.access_legs,
+            &ss.egress_legs,
+            direct,
+            bounds,
+            &planner.p.cancel,
+        );
+        planner.p.cancel.check()?;
+        if !sn.cfg.timing.walk_intersections {
+            return Ok(results);
+        }
+        let mut changed = false;
+        for result in &results {
+            let mut k = result.label;
+            while k != NONE {
+                let current = search.arena[k as usize];
+                if current.step == Step::Transfer {
+                    let before = search.arena[current.back as usize];
+                    let key = (before.stop, current.stop);
+                    if let std::collections::hash_map::Entry::Vacant(slot) =
+                        search.transfer_times.entry(key)
+                    {
+                        let time = planner
+                            .transfer_path(key.0, key.1)
+                            .map_or(i32::MAX, |(r, last)| r.states[last as usize].dur);
+                        slot.insert(time);
+                        let actual = time
+                            .saturating_add(sn.connection(key.0))
+                            .saturating_add(sn.connection(key.1));
+                        changed |= actual > current.time - before.time;
+                    }
+                }
+                k = current.back;
+            }
+        }
+        if !changed {
+            return Ok(results);
+        }
+    }
 }
