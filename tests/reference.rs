@@ -100,3 +100,47 @@ fn compare_every_matrix_cell_at_different_speeds_loads_and_seeds() {
         }
     }
 }
+
+#[test]
+fn grid_walks_match_every_reference_cell_and_percentile() {
+    let places = points();
+    let places = &places[..5];
+    for feed in [TIMETABLE, HEADWAYS] {
+        let (a, b) = networks(feed);
+        for (start, minutes, speed, zoom) in [
+            (28500, 5, 3.6, 12),
+            (30000, 19, 4.52, 10),
+            (77400, 3, 1.3, 11),
+        ] {
+            macro_rules! surface {
+                ($c:ident,$net:expr) => {{
+                    let mut p = $c::TransitParams::default();
+                    p.date = 20260715;
+                    p.departure_time = start;
+                    p.time_window = 4;
+                    p.draws_per_minute = 3;
+                    p.percentiles = vec![90, 10, 50];
+                    p.max_walk_time = minutes;
+                    p.max_trip_duration = 60;
+                    p.walk_speed = speed;
+                    p.seed = Some(27);
+                    p.n_threads = 2;
+                    $c::transit_travel_time_surface($net, places, &p, zoom).unwrap()
+                }};
+            }
+            let expected = surface!(peabiru_core, &b);
+            let actual = surface!(compact, &a);
+            assert_eq!(actual.grid().n_cells(), expected.grid().n_cells());
+            assert_eq!(actual.percentiles(), expected.percentiles());
+            for i in 0..places.len() {
+                for k in 0..3 {
+                    assert_eq!(
+                        actual.minutes(i, k),
+                        expected.minutes(i, k),
+                        "origin {i}, percentile {k}, zoom {zoom}"
+                    );
+                }
+            }
+        }
+    }
+}

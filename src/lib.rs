@@ -15,7 +15,9 @@ pub type MatrixMode = TravelMode;
 pub use viafold_kernel as kernel;
 mod policy;
 pub use policy::{Interpolation, RoutePolicy};
+mod reach;
 mod search;
+pub use reach::{Band, Feature, FeatureCollection, MultiPolygon, Reach, ReachRequest};
 mod shapes;
 
 use serde::{Deserialize, Serialize};

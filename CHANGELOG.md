@@ -2,6 +2,14 @@
 
 ## 2026-12-27
 
+### Export cumulative travel-time contours
+
+Trace Web Mercator surfaces into GeoJSON with explicit winding and
+hole preservation. A street fixture exposed zero-area backtracking on
+a cutoff plateau. Remove these exact retracings and report their count.
+Check every cell on synthetic scheduled and headway networks against
+the pinned reference. The full checks and CLI demo passed.
+
 ### Accumulate weighted opportunities in the router
 
 Expose all five decay functions through the same query validation and

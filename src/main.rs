@@ -17,6 +17,7 @@ enum Request {
     Route(RouteRequest),
     Plan(Plan),
     Matrix(MatrixRequest),
+    Reach(viafold::ReachRequest),
     Accessibility(viafold::AccessibilityRequest),
 }
 
@@ -44,6 +45,7 @@ enum Response<'a> {
     Timetable {
         schedule: Option<viafold::Timetable<'a>>,
     },
+    Reach(viafold::Reach),
     Row(MatrixRow<'a>),
     Score(viafold::Score<'a>),
     End {
@@ -71,6 +73,10 @@ fn request(engine: &Engine, input: &[u8], out: &mut impl Write) -> io::Result<()
                 message: "invalid request or unknown field",
             },
         ),
+        Ok(Request::Reach(q)) => match engine.reach(&q) {
+            Ok(r) => write(out, Response::Reach(r)),
+            Err(message) => write(out, Response::Error { message: &message }),
+        },
         Ok(Request::Snap(q)) => match engine.snap(&q) {
             Ok(projections) => write(out, Response::Snap { projections }),
             Err(message) => write(out, Response::Error { message: &message }),

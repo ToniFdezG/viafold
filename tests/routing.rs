@@ -883,3 +883,62 @@ fn accessibility_rejects_bad_decay_and_preserves_groups_across_percentiles() {
     q.cutoffs = vec![16];
     assert!(engine().accessibility(&q, |_| panic!()).is_err());
 }
+
+#[test]
+fn reach_returns_nested_closed_geojson_with_direction_and_guards() {
+    let mut q = viafold::ReachRequest {
+        date: DAY,
+        mode: MatrixMode::Transit,
+        origin: point(A),
+        at_s: START,
+        cutoffs: vec![5, 40],
+        zoom: 12,
+        limits: limits(),
+        sampling: Default::default(),
+    };
+    q.sampling.percentiles = vec![90, 10];
+    let result = engine().reach(&q).unwrap();
+    let geo = serde_json::to_value(&result.collection).unwrap();
+    assert_eq!(geo["type"], "FeatureCollection");
+    let records = geo["features"].as_array().unwrap();
+    assert_eq!(records.len(), 4);
+    assert_eq!(records[0]["properties"]["percentile"], 10);
+    assert_eq!(records[0]["properties"]["cutoff_minutes"], 40);
+    for f in records {
+        assert_eq!(f["type"], "Feature");
+        assert_eq!(f["geometry"]["type"], "MultiPolygon");
+        let polygons = f["geometry"]["coordinates"].as_array().unwrap();
+        assert!(!polygons.is_empty());
+        for p in polygons {
+            for (i, r) in p.as_array().unwrap().iter().enumerate() {
+                let ring = r.as_array().unwrap();
+                assert!(ring.len() >= 4);
+                assert_eq!(ring.first(), ring.last());
+                let x = |p: &serde_json::Value| p[0].as_f64().unwrap() + 77.05;
+                let y = |p: &serde_json::Value| p[1].as_f64().unwrap() - 38.90;
+                assert!(ring.iter().all(|p| x(p).abs() < 0.03 && y(p).abs() < 0.02));
+                let area = ring
+                    .windows(2)
+                    .map(|p| x(&p[0]) * y(&p[1]) - x(&p[1]) * y(&p[0]))
+                    .sum::<f64>();
+                assert_eq!(area > 0., i == 0);
+                assert!(area != 0.);
+            }
+        }
+    }
+    q.sampling = Default::default();
+    q.cutoffs = vec![4];
+    for mode in [MatrixMode::Drive, MatrixMode::Walk, MatrixMode::Bike] {
+        q.mode = mode;
+        let area = engine().reach(&q).unwrap();
+        assert_eq!(area.collection.features.len(), 1);
+    }
+    q.zoom = 15;
+    assert!(engine().reach(&q).is_err());
+    q.zoom = 10;
+    q.cutoffs = vec![4, 4];
+    assert!(engine().reach(&q).is_err());
+    q.cutoffs = vec![1];
+    q.origin = point([0., 0.]);
+    assert!(engine().reach(&q).is_err());
+}
