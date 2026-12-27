@@ -26,6 +26,9 @@ impl TravelMode {
 
     pub(crate) fn check(self, limits: &Limits) -> Result<(), String> {
         limits.validate()?;
+        if self != Self::Transit && limits.adjacent_days {
+            return Err("adjacent_days requires transit routing".into());
+        }
         if self != Self::Transit && limits.transit_modes.is_some() {
             return Err("transit_modes requires transit routing".into());
         }

@@ -78,6 +78,10 @@ as keyword arguments. Use `arrive_by=True` for an arrival deadline.
 | `network.reach(date=…, at_s=…, origin=…, cutoffs=…)` | Grid metadata, projection and GeoJSON `collection` |
 | `network.records(request)` | Raw dictionaries from a complete protocol request, including `op` in the input |
 
+Use `limits={"adjacent_days": True}` for [overnight changes](protocol.md#overnight-trips).
+The journey clock keeps its anchor date. Each transit leg records the
+actual service date and, if different, its offset in seconds.
+
 ## Streams, errors and cancellation
 
 Consume a row iterator to completion before sending another query.

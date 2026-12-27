@@ -17,6 +17,7 @@ pub(crate) mod rules;
 pub(crate) mod saved;
 pub(crate) mod update;
 pub(crate) mod walk;
+pub(crate) mod window;
 
 pub(crate) use layer::{gtfs_files_in_dir, TransitLayer};
 

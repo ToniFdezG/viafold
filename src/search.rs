@@ -10,8 +10,8 @@ use viafold_kernel::{
 };
 
 /// Route one ordered pair of (latitude, longitude) points. All clocks are
-/// integer seconds on one GTFS service day. Adjacent calendars and civil
-/// time changes are outside this model.
+/// integer seconds on the query clock. Project adjacent service dates
+/// onto that axis before entering the search.
 pub(crate) fn search(
     net: &Network,
     origin: (f64, f64),

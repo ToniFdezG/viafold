@@ -559,7 +559,13 @@ struct DrawPlan {
 impl DrawPlan {
     fn new(layer: &TransitLayer) -> Self {
         let mut keys = TroveIntKeys::new();
-        for (pi, p) in layer.patterns.iter().enumerate() {
+        // Preserve the static Trove iteration order regardless of how many
+        // neighbouring dates are active. Extra instances are appended below.
+        let stop = layer
+            .window_draws
+            .first()
+            .map_or(layer.patterns.len(), |d| d.pattern);
+        for (pi, p) in layer.patterns[..stop].iter().enumerate() {
             if p.has_frequencies {
                 keys.insert(pi as i32);
             }
@@ -572,6 +578,25 @@ impl DrawPlan {
             for trip in layer.patterns[pi].trips.iter() {
                 starts[pi].push(headways.len());
                 headways.extend(trip.frequencies.iter().map(|f| f.headway));
+            }
+        }
+        let mut claimed = std::collections::HashSet::new();
+        for source in &layer.window_draws {
+            let pi = source.pattern;
+            let trips = &layer.patterns[pi].trips;
+            starts[pi].reserve(trips.len());
+            for (trip, old) in trips.iter().zip(&source.inactive) {
+                let first = match old {
+                    Some(ti) if claimed.insert((source.original, *ti)) => {
+                        starts[source.original][*ti]
+                    }
+                    _ => {
+                        let next = headways.len();
+                        headways.extend(trip.frequencies.iter().map(|f| f.headway));
+                        next
+                    }
+                };
+                starts[pi].push(first);
             }
         }
         Self { starts, headways }

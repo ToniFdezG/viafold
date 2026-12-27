@@ -193,6 +193,41 @@ class Wheel(unittest.TestCase):
                 self.assertEqual(trip["journey"]["clockDate"], "2026-07-17")
                 self.assertEqual(trip["journey"]["arrivalTime"], "24:30:01")
 
+    def test_combine_adjacent_service_dates(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            for name in ("grid.osm.pbf", "cross_calendar.zip"):
+                shutil.copyfile(ROOT / "tests/fixtures" / name, directory / name)
+            graph = directory / "service.viafold"
+            viafold.build(directory, graph)
+            with viafold.Network(graph) as net:
+                limits = {**ROUTE["limits"], "adjacent_days": True}
+                params = {**ROUTE, "date": 20260717, "limits": limits, "at_s": 85800}
+                trip = net.route(**params)
+                self.assertEqual(trip["arrival_s"], 87601)
+                rides = [
+                    leg for leg in trip["journey"]["legs"] if leg["type"] == "transit"
+                ]
+                self.assertEqual(
+                    [r["serviceDate"] for r in rides], ["2026-07-17", "2026-07-18"]
+                )
+                self.assertEqual(rides[1]["serviceOffsetS"], 86400)
+                self.assertEqual(
+                    net.route(**{**params, "arrive_by": True, "at_s": 87601})[
+                        "departure_s"
+                    ],
+                    86458,
+                )
+                matrix = {
+                    **MATRIX,
+                    "date": 20260717,
+                    "limits": limits,
+                    "departures_s": [85800, 86400, 86460],
+                }
+                self.assertEqual(
+                    [r["minutes"][1] for r in net.matrix(**matrix)], [30, 20, None]
+                )
+
     def test_public_example(self) -> None:
         out = subprocess.check_output(
             [sys.executable, "-IB", ROOT / "examples/transfer.py", self.graph],

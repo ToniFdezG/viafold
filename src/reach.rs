@@ -168,8 +168,7 @@ impl Engine {
         if q.limits.max_snap_m.is_some_and(|max| snap.gap_m > max) {
             return Err("origin exceeds max_snap_m".into());
         }
-        let grid =
-            WebMercatorGrid::for_network(&self.network, q.zoom).map_err(|e| e.to_string())?;
+        let grid = WebMercatorGrid::for_network(&params.view, q.zoom).map_err(|e| e.to_string())?;
         let cells = grid.n_cells();
         let np = q.sampling.percentiles.len();
         if cells > 1_048_576 || cells * np * cutoffs.len() > 8_388_608 {
@@ -177,10 +176,10 @@ impl Engine {
         }
         let surface = match q.mode {
             TravelMode::Transit => {
-                transit_travel_time_surface(&self.network, &origins, &params.transit, q.zoom)
+                transit_travel_time_surface(&params.view, &origins, &params.transit, q.zoom)
             }
             street => street_travel_time_surface(
-                &self.network,
+                &params.view,
                 &origins,
                 street.street(),
                 &params.street,

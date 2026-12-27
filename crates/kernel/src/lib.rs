@@ -81,6 +81,7 @@ pub use transit::matrix::{validate_date, validate_percentiles, TransitMatrix, Tr
 pub use transit::pareto::{ParetoFrontier, ParetoRow};
 pub use transit::raptor::TransitMode;
 pub use transit::update::{apply_trip_updates, CallChange, CallUpdate, Prediction, TripUpdate};
+pub use transit::window::{calendar_window, CalendarWindow};
 pub use transit_scenario::{
     HeadwayPeriod, NewStop, StretchTimes, TransitChange, TransitModification,
     TransitScenarioSummary,

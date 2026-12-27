@@ -23,8 +23,8 @@ Neither control accepts a path in the request. HTTP rejects `refresh`.
 Coordinates are WGS84 `[longitude, latitude]` in degrees. Dates are numbers
 in YYYYMMDD form. Query clocks are integer seconds on the GTFS service
 clock, from 0 to 86,399 by default. Resolve time zones and ambiguous civil times before
-calling the engine. Transit requires at least one active service on the
-given date. Walking matrices only require a valid calendar date.
+calling the engine. Transit requires active service on the selected calendar
+or in the requested adjacent-day view. Walking matrices only require a valid calendar date.
 Unexpected fields, misspelled modes and invalid ranges fail the request.
 
 | Optional field inside `limits` | Default | Meaning |
@@ -40,6 +40,7 @@ Unexpected fields, misspelled modes and invalid ranges fail the request.
 | `seed` | 1729 | Integer 0 to 2,147,483,647 for frequency draws in transit matrices. |
 | `threads` | 1 | Upper bound from 1 to 8. Single-pair queries always use one worker. |
 | `extended_hours` | false | Allow seconds through 172,799 on one service date. See [overnight trips](#overnight-trips). |
+| `adjacent_days` | false | Combine overlapping service dates for transit and enable the extended query clock. |
 
 ### Overnight trips
 
@@ -57,11 +58,29 @@ deadline gives a latest start of 23:58:58. A deadline one second earlier
 is unreachable. Saturday has no service. The [regression test](../tests/service.rs)
 also checks a timed stay after midnight.
 
-Only one calendar is active. A search does not combine Friday's late
-trips with Saturday's early ones. A deadline cannot search back before
-the selected clock starts. For civil time changes resolve the service
-clock explicitly, including the GTFS noon-minus-twelve-hours convention.
-No automatic daylight-saving conversion takes place.
+To change between vehicles on **different service dates**, use
+`"limits":{"adjacent_days":true}` on a transit request. This includes
+past-midnight vehicles from earlier service dates and early service on
+the following dates. It also enables extended query hours. The default
+keeps one service date. A deadline cannot search back before the anchor
+clock starts. For a deadline just after midnight, anchor on the previous
+date and include the elapsed seconds between service origins.
+
+In the [two-day fixture](../tests/fixtures/cross_calendar.zip), leave at
+23:50 on Friday 2026-07-17. Ride A:1 from 23:55 to 24:05, then Saturday
+B:1 from 00:10 to 00:20. The final walk takes one second. The journey
+returns `clockDate` Friday and `arrivalTime` 24:20:01. The second ride
+keeps Saturday as its `serviceDate` and 86,400 as `serviceOffsetS`.
+Subtract that signed offset from any ride clock to recover the original
+GTFS time. An absent offset means zero. Query a timetable with the actual
+vehicle date. Realtime changes follow that date too.
+
+All clocks are **elapsed service seconds** from local noon minus 12 hours
+in the network time zone. Day origins can be 23 or 25 hours apart.
+Resolve ambiguous civil times in the client. The adjacent-day view needs
+one recognized IANA zone and source vehicle clocks within 48 hours.
+[Regression tests](../tests/service.rs) compare it with equivalent
+single-date schedules for departures, deadlines, percentiles and contours.
 
 ### Calendars and transfer rules
 
@@ -335,7 +354,7 @@ before and after a stay are separate from in-journey waits. A null
 trip means this policy could not connect all visits. It does not rule
 out a solution with a different departure, a different order or
 discretionary waiting. No visit is reordered, dropped or shortened.
-Each individual route window must fit within the service day.
+Each individual route window must fit within the configured query clock.
 
 ### Errors
 

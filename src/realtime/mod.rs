@@ -97,7 +97,7 @@ pub(crate) fn installed(net: &Network) -> Result<Vec<SnapshotInfo>, String> {
 
 // GTFS counts seconds from local noon minus 12 hours. Resolving civil
 // midnight instead would shift absolute predictions on DST transition days.
-fn epoch(zone: &str, date: u32) -> Result<i64, String> {
+pub(crate) fn epoch(zone: &str, date: u32) -> Result<i64, String> {
     let tz = zone
         .parse::<Tz>()
         .map_err(|_| "unknown agency IANA time zone")?;

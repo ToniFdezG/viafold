@@ -2,6 +2,22 @@
 
 ## 2026-12-27
 
+### Adjacent service-day routing
+
+- Combined dated vehicles only on request, preserving the original graph
+  and GTFS IDs. Anchored service days at local noon minus 12 hours.
+  Tested year boundaries, New York's 23- and 25-hour transitions,
+  cancellation on the second date and an empty anchor calendar.
+- One comparison exposed five changed cells out of 72 because an inactive
+  frequency template consumed an extra random draw. Reused the original
+  slot and kept simultaneous dated instances independent. Matched 56
+  synthetic forward and deadline checks, 288 matrix values across two
+  seeds and all contours against equivalent single-date schedules.
+- Ran workspace checks, example, Python static checks, the 11 installed
+  checks on Python 3.11, 3.13 and 3.14 and loopback HTTP. The cached
+  calendar window shares streets and physical transfers. It may add
+  timetable memory and cannot mix time zones.
+
 ### Routing engine comparison
 
 - Compared journey planning, network analysis and interfaces across

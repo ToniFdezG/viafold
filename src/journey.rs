@@ -49,9 +49,10 @@ fn line(points: Vec<[f64; 2]>) -> Result<Option<LineString>, String> {
 pub(crate) fn convert(
     it: Itinerary,
     date: u32,
-    layer: Option<&viafold_kernel::TransitLayer>,
+    view: &crate::calendar::View<'_>,
     interpolation: crate::Interpolation,
 ) -> Result<Journey, String> {
+    let layer = view.transit();
     let evidence = |s| crate::model::EventEvidence::from_source(s, interpolation);
     validate_date(date).map_err(|e| e.to_string())?;
     if it.legs.is_empty() || it.departure_s < 0 || it.total_duration_s < 0 {
@@ -140,6 +141,7 @@ pub(crate) fn convert(
         }
         let feed = board.feed.clone();
         let src = source.ok_or("could not verify the selected ride on this graph")?;
+        let (source_date, offset) = view.source(date, leg.pattern.ok_or("missing pattern")?);
         from.name = src.board_name.map(str::to_owned);
         to.name = src.alight_name.map(str::to_owned);
         from.stop = Some(board);
@@ -179,7 +181,13 @@ pub(crate) fn convert(
                 long_name: src.long_name.map(str::to_owned),
                 color: None,
             },
-            service_date: Some(service_date.clone()),
+            service_date: Some(format!(
+                "{:04}-{:02}-{:02}",
+                source_date / 10000,
+                source_date / 100 % 100,
+                source_date % 100
+            )),
+            service_offset_s: (offset != 0).then_some(offset),
             direction_id: leg.direction_id.map(|x| x.to_string()),
             quality: TransitQuality {
                 geometry: if src.shape {

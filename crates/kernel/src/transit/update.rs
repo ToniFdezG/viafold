@@ -211,7 +211,7 @@ fn split_service(layer: &mut TransitLayer, s: u32, date: u32) -> (u32, u32) {
 
 // Keep each prediction in a one-vehicle pattern. A delayed departure may
 // overtake its neighbour and break the FIFO assumption of a pattern scan.
-fn append(layer: &mut TransitLayer, original: usize, mut derived: Pattern) {
+pub(super) fn append(layer: &mut TransitLayer, original: usize, mut derived: Pattern) {
     let index = layer.patterns.len() as u32;
     crate::transit_scenario::refresh(&mut derived);
     for &stop in derived.stops.iter() {
