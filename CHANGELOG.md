@@ -2,6 +2,16 @@
 
 ## 2026-12-27
 
+### Verify server answers with concurrent clients
+
+Added a repeatable [loopback comparison](docs/measurements.md#compare-one-client-with-four).
+With the generated transfer and deadline cases, 40 warm requests
+matched their serial responses at each of one and four clients.
+Tested mismatched inputs and responses and rejected a malformed
+request. The tool records request percentiles and process CPU and
+peak memory. CI checks the answers without enforcing timings on
+shared runners. Ran Ruff, strict mypy and the documentation checks.
+
 ### Cancel work when a client leaves or a search expires
 
 Added shared cancellation tokens to the Rust query methods, HTTP
