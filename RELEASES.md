@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Native CSV exports reject name collisions and shape mismatches before
+  writing files. Names must be unique ignoring ASCII case.
+
 - Enable `limits.extended_hours` for service after 24:00 on the given date.
   Default bounds remain unchanged.
 

@@ -40,38 +40,42 @@ pub(crate) fn id_file_name_problem(id: &str) -> Option<&'static str> {
 pub(crate) fn check_file_ids<'a>(
     ids: impl IntoIterator<Item = &'a str>,
 ) -> Result<(), crate::RouteError> {
-    let mut bad: Vec<String> = Vec::new();
-    let mut why = "";
     for id in ids {
-        if let Some(w) = id_file_name_problem(id) {
-            let shown = format!("{id:?}");
-            if !bad.contains(&shown) {
-                if bad.is_empty() {
-                    why = w;
-                }
-                bad.push(shown);
-            }
+        if let Some(why) = id_file_name_problem(id) {
+            return Err(crate::RouteError::Invalid(format!(
+                "a CSV file name cannot contain {why}"
+            )));
         }
     }
-    if bad.is_empty() {
-        return Ok(());
+    Ok(())
+}
+
+fn invalid(message: &str) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidInput, message)
+}
+
+// Check the final stem rather than the pair. Both IDs may contain '_to_'.
+// Use the same portable rule for ASCII file names on every supported OS.
+fn unique_names(names: impl Iterator<Item = String>) -> Result<(), crate::RouteError> {
+    let mut seen = std::collections::HashSet::with_capacity(names.size_hint().0);
+    for mut stem in names {
+        stem.make_ascii_lowercase();
+        if !seen.insert(stem) {
+            return Err(crate::RouteError::Invalid(
+                "duplicate CSV output name".into(),
+            ));
+        }
     }
-    Err(crate::RouteError::Invalid(format!(
-        "with output_dir the file names are built from the ids (from_<id>.csv), and {} cannot \
-         be part of a file name in the directory ({}{}): {}",
-        if bad.len() == 1 {
-            "this id"
-        } else {
-            "these ids"
-        },
-        why,
-        if bad.len() > 1 {
-            ", or another character not allowed"
-        } else {
-            ""
-        },
-        bad.join(", ")
-    )))
+    Ok(())
+}
+
+pub(crate) fn check_pairs(ids: &[(String, String)], points: usize, rows: usize) -> io::Result<()> {
+    if ids.len() != points || ids.len() != rows {
+        return Err(invalid("expected one ID pair and point pair per result"));
+    }
+    check_file_ids(ids.iter().flat_map(|(a, b)| [a.as_str(), b.as_str()]))
+        .and_then(|()| unique_names(ids.iter().map(|(a, b)| format!("{a}_to_{b}"))))
+        .map_err(|e| invalid(&e.to_string()))
 }
 
 /// Values (matrix cells, or rows of an expanded matrix) routed at a time
@@ -128,7 +132,9 @@ impl<'a> CsvOutput<'a> {
     /// part of a file name in `dir` (one holding a path separator `/` or
     /// `\`, or NUL; on Windows also `< > : " | ? *` or a control
     /// character) is [`RouteError::Invalid`](crate::RouteError::Invalid),
-    /// before anything is routed or written.
+    /// before anything is routed or written. Duplicate output names (ignoring
+    /// ASCII case) are rejected. Use a fresh directory, with distinct names
+    /// under the host filesystem's Unicode normalization rules.
     pub fn new(
         dir: &str,
         origin_ids: &'a [String],
@@ -136,6 +142,7 @@ impl<'a> CsvOutput<'a> {
         n_threads: usize,
     ) -> Result<Self, crate::RouteError> {
         check_file_ids(origin_ids.iter().map(String::as_str))?;
+        unique_names(origin_ids.iter().cloned())?;
         Ok(CsvOutput {
             dir: dir.to_owned(),
             origin_ids,
@@ -170,6 +177,8 @@ impl<'a> CsvOutput<'a> {
         m: &StreetMatrix,
         percentiles: &[i32],
     ) -> io::Result<()> {
+        crate::validate_percentiles(percentiles).map_err(|e| invalid(&e.to_string()))?;
+        self.check_destinations(m.n_destinations())?;
         let header = ttm_header(percentiles);
         self.write_origins(first_origin, m.n_origins(), &header, |i, out| {
             let from = &self.origin_ids[first_origin + i];
@@ -188,6 +197,7 @@ impl<'a> CsvOutput<'a> {
     /// `travel_time_pXX` column per percentile, one row per destination
     /// whose lowest percentile is reported, empty where there is no time.
     pub fn write_transit_matrix(&self, first_origin: usize, m: &TransitMatrix) -> io::Result<()> {
+        self.check_destinations(m.n_destinations())?;
         let np = m.percentiles().len();
         let header = ttm_header(m.percentiles());
         self.write_origins(first_origin, m.n_origins(), &header, |i, out| {
@@ -218,6 +228,7 @@ impl<'a> CsvOutput<'a> {
         m: &ExpandedMatrix,
         breakdown: bool,
     ) -> io::Result<()> {
+        self.check_destinations(m.n_destinations())?;
         let header = if breakdown {
             "from_id,to_id,departure_time,draw_number,access_time,wait_time,ride_time,\
              transfer_time,egress_time,routes,n_rides,total_time"
@@ -276,10 +287,13 @@ impl<'a> CsvOutput<'a> {
         a: &Accessibility,
         opportunities: &[String],
     ) -> io::Result<()> {
+        if opportunities.len() != a.n_opportunities() {
+            return Err(invalid("expected one name per opportunity column"));
+        }
         let header = "id,opportunity,percentile,cutoff,accessibility";
         self.write_origins(first_origin, a.n_origins(), header, |i, out| {
             let id = &self.origin_ids[first_origin + i];
-            for (k, name) in opportunities.iter().enumerate().take(a.n_opportunities()) {
+            for (k, name) in opportunities.iter().enumerate() {
                 for (p, pct) in a.percentiles().iter().enumerate() {
                     for (c, cutoff) in a.cutoffs().iter().enumerate() {
                         csv_field(id, out);
@@ -298,6 +312,13 @@ impl<'a> CsvOutput<'a> {
     /// `rows(i, buffer)` (`i` from 0) adds at least one line, on the
     /// writer's threads. The first error met is returned, after the
     /// threads have stopped.
+    fn check_destinations(&self, count: usize) -> io::Result<()> {
+        if count != self.destination_ids.len() {
+            return Err(invalid("expected one ID per destination"));
+        }
+        Ok(())
+    }
+
     fn write_origins(
         &self,
         first_origin: usize,
@@ -305,12 +326,12 @@ impl<'a> CsvOutput<'a> {
         header: &str,
         rows: impl Fn(usize, &mut String) + Sync,
     ) -> io::Result<()> {
-        assert!(
-            first_origin + n <= self.origin_ids.len(),
-            "origins {first_origin}..{} of {}",
-            first_origin + n,
-            self.origin_ids.len()
-        );
+        if first_origin
+            .checked_add(n)
+            .is_none_or(|end| end > self.origin_ids.len())
+        {
+            return Err(invalid("matrix rows exceed available origin IDs"));
+        }
         let next = AtomicUsize::new(0);
         let failed: Mutex<Option<io::Error>> = Mutex::new(None);
         let threads = crate::street::router::worker_threads(self.n_threads, n);

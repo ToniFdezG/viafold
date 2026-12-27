@@ -2,6 +2,16 @@
 
 ## 2026-12-27
 
+### CSV export integrity
+
+Reproduced acceptance of duplicate output names and audited the writers
+for mismatched counts. Check names and dimensions before entering worker
+threads, validate percentile columns and keep destination counts with
+expanded matrices. Verified CSV quoting, WKT, route IDs, minutes, sparse
+rows, chunks and errors in the new integration suite. Workspace checks,
+documentation links and the demo passed. Existing files can still be
+replaced, so each export needs its own directory.
+
 ### Street routing differential tests
 
 Compared every cell of a 47 × 47 table (including duplicates and a
