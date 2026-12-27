@@ -976,3 +976,70 @@ fn endpoint_walk_can_be_longer_without_extending_transit_connections() {
     q.limits.walk_minutes = 2;
     assert!(engine().route(&q).unwrap().is_some());
 }
+
+#[test]
+fn scheduled_visits_respect_stays_bounds_and_order_in_both_directions() {
+    // Split the connection at X into two independent journeys and a visit.
+    let mut q: viafold::ViaRequest = serde_json::from_value(serde_json::json!({
+        "query":{"origin":A,"destination":B,"date":DAY,"at_s":START,
+            "limits":{"walk_minutes":5,"trip_minutes":60,"rides":1}},
+        "visits":[{"point":X,"stay_s":210,"start_from_s":29410,"start_by_s":29420}]
+    }))
+    .unwrap();
+    let forward = engine().via(&q).unwrap().unwrap();
+    assert_eq!(forward.segments.len(), 2);
+    assert_eq!(forward.visits.len(), 1);
+    let at = &forward.visits[0];
+    assert_eq!(
+        (at.arrival_s, at.start_s, at.end_s, at.departure_s),
+        (29401, 29410, 29620, 29620)
+    );
+    assert_eq!((forward.departure_s, forward.arrival_s), (START, 30601));
+    assert!(!forward.estimated);
+    q.query.at_s = 30601;
+    q.query.arrive_by = true;
+    let back = engine().via(&q).unwrap().unwrap();
+    let v = &back.visits[0];
+    assert_eq!(
+        (v.arrival_s, v.start_s, v.end_s, v.departure_s),
+        (29401, 29420, 29630, 29638)
+    );
+    assert_eq!((back.departure_s, back.arrival_s), (28738, 30601));
+    assert_eq!(back.segments[0].arrival_s, v.arrival_s);
+    assert_eq!(back.segments[1].departure_s, v.departure_s);
+    q.visits[0].stay_s = 228;
+    assert!(engine().via(&q).unwrap().is_some());
+    q.visits[0].stay_s += 1;
+    assert!(engine().via(&q).unwrap().is_none());
+    q.query.arrive_by = false;
+    q.query.at_s = START;
+    assert!(engine().via(&q).unwrap().is_none());
+    q.visits[0].start_by_s = Some(29409);
+    assert!(engine().via(&q).is_err());
+    q.visits.clear();
+    assert!(engine().via(&q).is_err());
+}
+
+#[test]
+fn a_longer_endpoint_allowance_does_not_leak_into_intermediate_segments() {
+    let mut q: viafold::ViaRequest = serde_json::from_value(serde_json::json!({
+        "query":{"origin":A,"destination":B,"date":DAY,"at_s":START,"mode":"walk",
+        "limits":{"walk_minutes":3,"trip_minutes":60}},
+        "endpoint_walk_s":1500,
+        "visits":[{"point":[-77.05,38.909],"stay_s":30},{"point":[-77.04,38.909],"stay_s":60}]
+    }))
+    .unwrap();
+    assert!(engine().via(&q).unwrap().is_none());
+    q.query.limits.walk_minutes = 16;
+    let day = engine().via(&q).unwrap().unwrap();
+    assert_eq!(day.segments.len(), 3);
+    assert_eq!(day.visits[0].end_s - day.visits[0].start_s, 30);
+    assert_eq!(day.visits[1].end_s - day.visits[1].start_s, 60);
+    assert!(day.segments[0].journey.duration_seconds > 16 * 60);
+    q.query.arrive_by = true;
+    q.query.at_s = day.arrival_s;
+    let replay = engine().via(&q).unwrap().unwrap();
+    assert_eq!(replay.departure_s, START);
+    q.visits[1].point = point([0., 91.]);
+    assert!(engine().via(&q).is_err());
+}
