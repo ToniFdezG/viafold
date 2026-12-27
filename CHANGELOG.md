@@ -2,6 +2,14 @@
 
 ## 2026-12-27
 
+### Street routing differential tests
+
+Compared every cell of a 47 × 47 table (including duplicates and a
+disconnected point) for the full, hierarchy and automatic modes. Covered
+both directions, walking and cycling speed changes, car travel, cache
+eviction, cold load, cancellation and polygon priority. The two integration
+tests and instrumented Rust suite passed on the synthetic grid.
+
 ### Extended GTFS service clocks
 
 Reproduced rejection of a Friday trip ending after midnight. An explicit
