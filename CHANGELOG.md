@@ -2,6 +2,19 @@
 
 ## 2026-12-27
 
+### Engine comparison and journey evidence
+
+Updated the README with the approved logo and a comparison against the
+upstream projects' published interfaces. The [accuracy study](docs/accuracy.md)
+describes the private 72-query experiment, including coverage, timing
+outliers and the cost of excluding inferred events. Primary and secondary
+median absolute endpoint gaps fell from 335 to 33.5 and 279 to 30 seconds
+on 22 and 39 common requests when estimates and the explicit timing policy
+were enabled. These historical measurements concern a single network.
+Manually reviewed the time–stop plot, checked it against the GTFS calls
+and verified the examples, demo, links, Ruff and mypy. No input data,
+personal locations or decorative illustrations are included.
+
 ### Per-component coverage and export isolation
 
 Measured native lines with the pinned LLVM tools on macOS arm64.

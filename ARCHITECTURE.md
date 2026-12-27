@@ -1,18 +1,19 @@
 # One resident network
 
-```text
-OSM PBF + GTFS ZIP(s) --> Viafold build --> versioned network file
-                                                    |
-                                               Engine::load
-                                                    |
-                          +-------------------------+------------------+
-                          |                                            |
-                 borrowed matrix query                        borrowed trip search
-                 one time per sample                       seconds + replayed legs
-                          |                                            |
-                 bounded origin chunks                  VIGO model and shape checks
-                          |                                            |
-                 row callback + end                        candidate / empty / error
+```mermaid
+flowchart TD
+    OSM[OSM streets] --> Build
+    GTFS[GTFS schedules] --> Build
+    Build --> File[Versioned .viafold file]
+    File -->|load once| Engine
+    Engine -->|shared streets and timetable| Analysis
+    Engine -->|shared streets and timetable| Search[Journey search]
+    Analysis --> Rows[Matrix rows and accessibility scores]
+    Analysis --> Grid[Travel times on a grid]
+    Rows --> Export[Stream, Parquet or CSV]
+    Grid --> Contours[GeoJSON contours]
+    Search --> Replay[Replay clocks and check constraints]
+    Replay --> Legs[Legs, stops and timing evidence]
 ```
 
 [Engine](src/lib.rs) owns a single logical Viafold network for both
@@ -137,9 +138,9 @@ and directed paths.
 
 ## Accuracy contract
 
-A transit matrix uses an independent one-minute window, one seeded draw
-and P50 for each requested second. A longer percentile window would
-change the question. Missing pairs remain explicit. Matrix minutes are
+By default a transit matrix uses an independent one-minute window, one
+seeded draw and P50 for each requested second. Explicit sampling requests
+can widen each window and report up to five distinct percentiles. Missing pairs remain explicit. Matrix minutes are
 unsuitable for checking tight deadlines. Detailed journeys use seconds,
 expected waits for frequency service and exact timetable times where
 identified. A sampled duration can differ from a reconstructed journey.
@@ -162,9 +163,10 @@ changing any clock. Geometry is insufficient evidence of accessibility.
 
 ## Integration boundary
 
-Unsupported areas include real-time updates, fares, full alternative
-sets, simultaneous adjacent calendars, civil-clock transitions, multi-zone
-routing and end-to-end itinerary validation. There is no automatic routing
+The public stream returns bounded alternatives. Configurable fare
+analysis and network scenarios use the [native API](docs/advanced.md).
+Unsupported areas include live updates, simultaneous adjacent calendars,
+civil-clock transitions and multi-zone routing. There is no automatic routing
 fallback. Compare complete days offline before switching an application.
 Key caches by the exact engine, graph revision, feed order, service clock
 and all query options. Switch an entire revision together and retain a

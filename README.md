@@ -1,79 +1,120 @@
+<p align="center"><img src="docs/assets/viafold.png" width="116" height="116" alt="Viafold"></p>
+
 # Viafold
 
-**One transit graph for matrices and door-to-door journeys.** Viafold is
-a private Rust prototype for applications that need both travel-time
-profiles and detailed, time-constrained trips. It loads a single network
-into one process. No JVM, R installation or separate routing server is
-required.
+Viafold is a Rust routing engine for **travel-time analysis and detailed
+journeys on one network**. Build a graph from OpenStreetMap and optional
+GTFS schedules. Load it once to compute a matrix, inspect a transfer,
+find a departure that meets a deadline or map reachable destinations.
 
-| Operation | Output |
-| --- | --- |
-| Transit matrix at independent departure times | Streamed rows of integer P50 minutes, including explicit unreachable cells |
-| Walking matrix | Street travel times without building a retained hierarchy for each walking speed |
-| Depart at a given second | An earliest-arrival candidate with walks, waits, transit IDs and geometry quality |
-| Arrive by a given second | A latest-departure candidate checked by forward search |
+[Install](docs/installation.md) · [Python](docs/python.md) · [CLI](docs/protocol.md) · [HTTP](docs/http.md) · [Rust](examples/transfer.rs) · [Parquet and CSV](docs/export.md)
 
-The routing kernel adapts selected algorithms from Peabiru and journey
-types and geographic checks from VIGO. See the
-[source map and license notices](THIRD_PARTY.md).
+**Private development release.** The package is installable from this
+checkout. Its API and graph format can change. Check the
+[release notes](RELEASES.md) before upgrading.
 
-Use the [stream protocol](docs/protocol.md) for a single client or
-[local HTTP](docs/http.md) to share a loaded network across programs.
+## Try it
 
-[Install a wheel or the CLI](docs/installation.md) · [Python API](docs/python.md) ·
-[Rust example](examples/transfer.rs)
-
-## Try a transfer
-
-Install Rust through [rustup](https://rustup.rs/). The repository pins
-Rust 1.97.1. On macOS install Apple's Command Line Tools. From a POSIX
-shell in this checkout, run
+With [Rust](https://rustup.rs/) and a system linker, run from the checkout
 
 ```sh
 ./scripts/demo
 ```
 
-The demo builds a disposable graph from a synthetic grid and two scheduled
-bus trips. It feeds [three requests](examples/transfer.ndjson) through the
-same process. At 07:55 the first row is `[15,35]` minutes. At 08:00 the
-traveler has missed the first bus and the row is `[null,null]`. The detailed
-journey reaches the destination at 08:30:01. To arrive by that exact second,
-the last feasible departure is 07:58:58 under the model's boarding rule.
-The one-second walk at each end matters when checking deadlines.
+The [demo](examples/transfer.ndjson) builds a disposable graph and
+asks three questions in one process. At 07:55 the two destinations are
+15 and 35 whole minutes away. At 08:00 both cells are null because the
+first bus has already left by the time the traveler reaches its stop.
 
-## Use a local network
+![Time–stop diagram for routes R1 and R2, with a five-minute transfer](docs/assets/transfer.svg)
 
-Put one OSM PBF and the matching static GTFS ZIP files in an input
-directory. Supply service dates and seconds in a single local service clock.
-Choose a new output file for every build. The following example builds
-a network from the scheduled synthetic feed.
+The second bus reaches Bravo at 08:30. The final walk takes one second.
+To arrive by **08:30:01**, leave at **07:58:58** or earlier. The
+[worked example](docs/accuracy.md#check-a-scheduled-trip) explains the
+boarding margin and why a matrix cell cannot certify a deadline.
+
+## Choose an interface
+
+| Task | Start with |
+| --- | --- |
+| Use Python without a Rust installation | Install a [platform wheel](docs/installation.md#install-from-a-wheel) and open one `viafold.Network` per graph |
+| Run a local batch | `cargo install --locked --path .` and send one JSON object per line to `viafold stream` |
+| Write millions of travel times | [Export Parquet](docs/export.md) directly from Rust, the CLI or Python |
+| Share one graph between local processes | [Serve HTTP](docs/http.md) on loopback with bounded workers |
+| Embed search in Rust | [Load an Engine](docs/installation.md#embed-rust) and reuse it across calls |
+
+For a local network, place one `.osm.pbf` and the matching static GTFS
+archives in an input directory. Use a new graph path. Each query must
+use coordinates and a service day covered by your data.
 
 ```sh
-. ./scripts/env.sh
-cargo build --release --locked
-mkdir -p data
-mkdir -p data/input
-cp tests/fixtures/grid.osm.pbf tests/fixtures/fixture.zip data/input/
-target/release/viafold build data/input data/demo.viafold
-target/release/viafold stream data/demo.viafold < examples/transfer.ndjson
+viafold validate input/operator.zip
+viafold build input region.viafold
+echo '{"op":"info"}' | viafold stream region.viafold
+viafold export region.viafold times.parquet < matrix.json
 ```
 
-For embedded use, construct one `viafold::Engine` per network and call
-`matrix` or `route` by reference. Generate the Rust API docs with
-`cargo doc --locked --no-deps`.
+See [a complete matrix request](docs/protocol.md#matrix). Coordinates
+use longitude first. The clock uses seconds from local service midnight.
 
-## Read before integrating
+## What you can ask
 
-This is a candidate engine. It does not implement the r5r R API or OTP
-GraphQL, guarantee their answers on arbitrary feeds, or validate an entire
-day of activities. The native interface is a Rust library and a local
-NDJSON stream. Headway-based estimates require explicit consent for
-detailed journeys. Street connectors can be unverified. Keep a reference
-system until coverage, timing, transfer and resource checks pass.
+| Operation | Result |
+| --- | --- |
+| [Route](docs/protocol.md#detailed-route) | Walk, bicycle, drive or scheduled transit with legs, waits, scoped IDs and timing evidence |
+| [Plan](docs/protocol.md#compare-alternatives) | A bounded set of alternatives across time, walking and transfers |
+| [Via](docs/protocol.md#visit-a-sequence) | A fixed sequence of activities with durations, time windows and a final deadline |
+| [Matrix](docs/protocol.md#matrix) | Independent departure windows, seeded headway draws, percentiles and explicit missing cells |
+| [Accessibility](docs/protocol.md#accessibility) | Weighted opportunities by cutoff, using seconds before rounding |
+| [Reach](docs/protocol.md#reach) | Sampled travel-time contours as GeoJSON multipolygons |
+| [Inspect](docs/protocol.md#inspect-a-graph-or-a-trip) | Graph inventory, stop times, service evidence and [street projections](docs/protocol.md#check-projections) |
 
-- [Protocol and error handling](docs/protocol.md)
-- [Architecture and precision limits](ARCHITECTURE.md)
-- [Measurements and acceptance criteria](docs/measurements.md)
-- [Development and verification](CONTRIBUTING.md)
-- [Security](SECURITY.md), [ownership](LICENSE) and [upstream notices](THIRD_PARTY.md)
-- [Engineering log](CHANGELOG.md) and [release status](RELEASES.md)
+[Advanced Rust operations](docs/advanced.md) include transit scenarios,
+street speed and cycling stress changes, fare frontiers, elevation costs
+and per-departure breakdowns.
+
+## How Viafold compares
+
+These are documented use cases and integration choices as reviewed on
+2026-12-27. The project links lead to the primary documentation. This
+table is a feature guide. Performance measurements require the same
+inputs, hardware, policies and answer checks.
+
+| Engine | Typical workload | Analysis and journey features | Integration |
+| --- | --- | --- | --- |
+| **Viafold** | Local analysis followed by second-level trip checks | Percentile matrices, accessibility, contours, transfer evidence, deadlines and ordered visits | Rust, Python wheel, CLI, local HTTP, Parquet and CSV |
+| [r5r](https://github.com/ipea/r5r) and [R5](https://github.com/conveyal/r5) | Reproducible transport studies in R | Departure and arrival matrices, expanded times, accessibility and detailed itineraries | R package and JVM |
+| [OpenTripPlanner](https://docs.opentripplanner.org/en/latest/) | Passenger information and transit planning | Multimodal journeys, live updates, service alerts and mobility services | JVM server and [GraphQL](https://docs.opentripplanner.org/en/latest/apis/GTFS-GraphQL-API/) |
+| [Peabiru](https://github.com/StrategicProjects/peabiru-routing) | Multimodal research and planning | Matrices, fares, isochrones, facility location and network scenarios | Rust, R, Python, JavaScript and CLI |
+| [VIGO](https://github.com/hytangs/vigo) | Local routing, studies and desktop exploration | Journeys, matrices, reach, station paths and optional real-time updates | Rust engine, CLI, HTTP, Python and Studio |
+| [MOTIS](https://github.com/motis-project/motis) | Multimodal journey planning with several data standards | GTFS, NeTEx, real-time feeds, geocoding and map tiles | Standalone service with REST and OpenAPI |
+| [Valhalla](https://github.com/valhalla/valhalla) | Street routing on tiled OpenStreetMap networks | Directions, time and distance matrices, isochrones and map matching | C++ libraries, command line and HTTP |
+
+Viafold has its own [request model](docs/protocol.md). Existing r5r or
+OTP clients need an adapter. Use [the accuracy study](docs/accuracy.md)
+to understand disagreements over stop clocks and walks, and the
+[measurement guide](docs/measurements.md) to compare CPU, wall time,
+peak memory, disk use and results.
+
+## Limits that matter
+
+- Matrices and detailed journeys answer different questions. Verify tight
+  deadlines with a detailed search. Strict queries exclude estimated
+  events unless you opt in.
+- One network has one agency time zone. [Extended clocks](docs/protocol.md#overnight-trips)
+  support scheduled service past 24:00 on a single service day.
+- Street projections and contours can miss barriers. Inspect walking
+  geometry and transfer evidence before relying on a journey.
+- The [HTTP service](docs/http.md) is for trusted local programs.
+  Keep real inputs and passenger data outside the repository.
+
+## Development
+
+[Architecture](ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md) ·
+[Working agreements](AGENTS.md) · [Security](SECURITY.md) ·
+[Engineering log](CHANGELOG.md)
+
+Viafold adapts selected routing algorithms from Peabiru and journey
+types, geography and test data from VIGO. The
+[source map and notices](THIRD_PARTY.md) identify each revision.
+See [license status](LICENSE) before distribution.
