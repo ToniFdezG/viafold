@@ -67,7 +67,8 @@ directly with pip. From the repository root, run
 ```
 
 The check includes formatting, Clippy, workspace tests, documentation and
-source policy. For fixture changes reproduce the files from their generators.
+source policy. See [coverage](CONTRIBUTING.md#native-coverage) for the
+separate per-component checks. For fixture changes reproduce the files from their generators.
 For performance changes run release builds on identical inputs. Record
 host, tool versions, graph revision, workload, seeds, repetition count and
 the meaning of each metric. Keep previous measurements clearly dated.

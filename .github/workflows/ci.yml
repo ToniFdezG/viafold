@@ -46,6 +46,18 @@ jobs:
           cargo run --locked --example transfer -- "$RUNNER_TEMP/demo.viafold"
           python3 scripts/measure.py "$RUNNER_TEMP/demo.viafold" examples/transfer.ndjson --binary target/debug/viafold --repeats 2
 
+  coverage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Collect LLVM coverage and check component thresholds
+        run: |
+          rustup component add llvm-tools-preview
+          python3 -IB scripts/coverage.py
+
   package:
     strategy:
       fail-fast: false
