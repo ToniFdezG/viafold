@@ -1,0 +1,144 @@
+# Journey accuracy and transfer timing
+
+A trip can disagree with another planner even when both read every
+published clock correctly. An extra second reaching a platform can change
+the vehicle, the transfer and the destination arrival. Compare the
+physical path, stop events and routing objective separately.
+
+## Check a scheduled trip
+
+![Stop and time plot with two scheduled rides and a five-minute wait at Transfer](assets/transfer.svg)
+
+The [example](../examples/transfer.ndjson) uses three stops. Solid
+segments are scheduled rides. Dashed segments are time at a stop before
+boarding. The horizontal axis is local time and vertical spacing is
+categorical. Street connectors are excluded from the plot.
+
+| Event | Local clock | Constraint |
+| --- | --- | --- |
+| Latest feasible start | 07:58:58 | One second of access plus a 61-second boarding margin |
+| R1 boards at Alpha | 08:00:00 | An exact margin is allowed |
+| R1 arrives at Transfer | 08:10:00 | R2 uses the same stop |
+| R2 boards at Transfer | 08:15:00 | The five minutes include the transfer margin |
+| R2 reaches Bravo | 08:30:00 | One more second to the destination |
+| Deadline | 08:30:01 | Inclusive |
+
+Run `./scripts/demo`. Check both the forward result and the deadline.
+The [exhaustive test](../tests/routing.rs) tries every permitted starting
+second. The analysis matrix reports 35 whole minutes for a 07:55 start.
+That cell alone cannot prove this deadline.
+
+## Investigating differences with OpenTripPlanner
+
+On 2026-12-27 we compared static schedules on one private metropolitan
+network with a projected future calendar. These are synthetic origins,
+destinations and query times. The schedule and OSM extract were shared.
+OTP 2.10.0 ran locally with its GTFS GraphQL planner. We compared the
+earliest returned arrival for depart-at requests and the latest returned
+departure for arrive-by requests, after applying the same walking and
+journey filters. Use this as a diagnostic case study. The input snapshots
+and query coordinates are not distributed.
+
+**1. Compare clocks by trip and stop position.** In an initial sample of
+41 rides, all 64 published endpoint clocks matched. Of 18 missing clocks,
+16 differed after interpolation. OTP uses whole seconds per intermediate
+hop in its [interpolator](https://github.com/opentripplanner/OpenTripPlanner/blob/v2.10.0/application/src/main/java/org/opentripplanner/graph_builder/module/ValidateAndInterpolateStopTimesForEachTrip.java).
+Distance weighting can put the same vehicle at a different stop time.
+Viafold exposes both choices. Neither converts an inferred time into a
+published one. Use `timetable` and inspect the two event sources.
+
+**2. Hold the boarded trips fixed.** We routed 61 individual walks in OTP
+between the same points and stops. OTP took longer on 57, with a median
+signed difference of +151 seconds across all 61. Replacing only the
+interpolated clocks made 4 of 22 original paths infeasible. Replacing
+only the walking times made 20 infeasible, including all 13 paths whose
+endpoint gap exceeded five minutes. Substituting both affected 21. This
+counterfactual does not establish which replacement path either planner
+would choose.
+
+**3. Isolate station access.** In a second OTP graph built from the same
+inputs with [subway access](https://docs.opentripplanner.org/en/v2.10.0/BuildConfiguration/#subwayaccesstime)
+set to zero, 33 walks fell by exactly 120 seconds, four by 240 and 24
+stayed unchanged. Rounded distances were unchanged. The residual median
+was +34 seconds. OTP distinguishes [street links](https://github.com/opentripplanner/OpenTripPlanner/blob/v2.10.0/street/src/main/java/org/opentripplanner/street/model/edge/StreetTransitStopLink.java)
+from [boarding locations](https://github.com/opentripplanner/OpenTripPlanner/blob/v2.10.0/street/src/main/java/org/opentripplanner/street/model/edge/BoardingLocationToStopLink.java).
+A fixed allowance is an approximation. The experimental OSM reference
+match can waive the wrong allowance and stays off by default.
+
+**4. Check pedestrian turns and crossings.** On the zero-allowance
+graph, removing intersection delays reduced the median absolute
+residual to 17 seconds and changed 29 rounded distances. This changes
+path selection as well as time. See OTP's [intersection calculator](https://github.com/opentripplanner/OpenTripPlanner/blob/v2.10.0/street/src/main/java/org/opentripplanner/street/search/intersection_model/SimpleIntersectionTraversalCalculator.java)
+and [signal flags](https://github.com/opentripplanner/OpenTripPlanner/blob/v2.10.0/street/src/main/java/org/opentripplanner/street/model/vertex/IntersectionVertex.java). Viafold can
+include angular delay and signal time and carry fractional seconds
+to the end of each leg. Walks between platforms are verified on the
+street network when this option is enabled.
+
+## Matched requests and coverage
+
+The first set contained 12 origin–destination pairs queried in both
+directions of time. A second set used 24 additional pairs at other
+seconds on the same calendar. OTP returned a selected journey for 24/24
+and 41/48 requests. Viafold returned 22/24 and 40/48. Both returned one
+for 22 and 39 respectively. The table keeps these denominators fixed
+and shows the median absolute endpoint difference in **seconds**.
+
+| Detailed policy | First 22 | Other 39 | Over 5 min, first / other |
+| --- | ---: | ---: | ---: |
+| Default timing, estimates permitted | 335 | 279 | 13 / 19 |
+| Equal-stop interpolation | 334.5 | 244 | 13 / 18 |
+| Also change boarding and transfer margins | 333 | 279 | 12 / 19 |
+| Also charge 120 s for a metro connection | 55.5 | 116 | 3 / 10 |
+| Also route pedestrian turns and signals | 33.5 | 30 | 3 / 5 |
+| Also waive allowances for matched OSM references | 35.5 | 41 | 3 / 6 |
+| Turns and signals, published events only, no waiver | 278 | 138 | 10 / 17 |
+
+The fifth row used these **optional** fields on the detailed request.
+Speeds, boarding counts, duration and walking limits must still match
+the reference query. For this panel the walking speed was 3.6 km/h,
+walking limit 20 minutes per leg, ride count at most three and total
+horizon 120 minutes. See the [request reference](protocol.md#detailed-route)
+and OTP [routing defaults](https://docs.opentripplanner.org/en/v2.10.0/RouteRequest/).
+
+```json
+{
+  "allow_estimates": true,
+  "policy": {
+    "interpolation": "equal_stops",
+    "board_slack_s": 0,
+    "transfer_slack_s": 120,
+    "subway_access_s": 120,
+    "walk_intersections": true
+  }
+}
+```
+
+Across 62 returned journeys with this policy, 127 published and 99
+inferred boarding or alighting times matched the reference trip clocks.
+With estimates disabled all 218 checked events were published.
+For each policy we replayed 31 successful deadlines forward and tested
+one second later. The recorded starts met their deadlines and the later
+starts did not. This checks local feasibility, not global optimality.
+The same route IDs in order appeared in only 12/22 and 30/39 matched
+journeys under the fifth policy. Equal endpoints can hide different trips.
+
+## Interpreting a disagreement
+
+- Verify the input hashes, graph version, route mode, date, service
+  time zone, feed keys, walk speed and all time limits.
+- Inspect `snap` before comparing route times. A distant connection
+  deserves inspection even when the planner returns a journey.
+- Compare pickup, drop-off, the vehicle, stop position and service day.
+  Keep estimated clocks separate. Check every transfer against the
+  actual access and egress geometry.
+- Check candidate filtering, search windows and the cost objective.
+  A generalized cost ranking, an earliest arrival and a Pareto set
+  answer different questions.
+- Record misses on both sides, signed timing differences and outliers.
+  Inspect independent networks before selecting a default. OTP agreement
+  is not ground truth or evidence of physically accessible infrastructure.
+
+The experiment compares static trip planning, not live operations. The
+[reference matrix tests](../tests/reference.rs) are a separate comparison
+against the pinned upstream Rust package. They do not prove equality
+with every R5 release or every combination of assumptions.

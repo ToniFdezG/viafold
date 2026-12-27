@@ -1,13 +1,17 @@
 """Verify repository-local documentation links, headings and diagram metadata."""
 
+import csv
 import re
+from zipfile import ZipFile
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 from xml.etree import ElementTree
 
 ROOT = Path(__file__).resolve().parents[1]
 FENCES = re.compile(r"^~~~.*?^~~~|^```.*?^```", re.MULTILINE | re.DOTALL)
-LINK = re.compile(r"!?\[[^\]]*\]\(([^ )]+)(?: [^)]*)?\)|<(?:img|a) [^>]*(?:src|href)=\"([^\"]+)\"")
+LINK = re.compile(
+    r"!?\[[^\]]*\]\(([^ )]+)(?: [^)]*)?\)|<(?:img|a) [^>]*(?:src|href)=\"([^\"]+)\""
+)
 SVG = "{http://www.w3.org/2000/svg}"
 
 
@@ -34,10 +38,17 @@ def check_page(path: Path) -> int:
         if uri.scheme in ("https", "http", "mailto"):
             continue
         target = (path.parent / unquote(uri.path)).resolve() if uri.path else path
-        if uri.scheme or uri.netloc or not target.is_relative_to(ROOT) or not target.exists():
+        if (
+            uri.scheme
+            or uri.netloc
+            or not target.is_relative_to(ROOT)
+            or not target.exists()
+        ):
             raise ValueError(f"{path.name} has an invalid local link {value}")
         if uri.fragment and target.suffix == ".md":
-            if unquote(uri.fragment) not in headings(target.read_text(encoding="utf-8")):
+            if unquote(uri.fragment) not in headings(
+                target.read_text(encoding="utf-8")
+            ):
                 raise ValueError(f"{path.name} has an invalid heading link {value}")
         count += 1
     return count
@@ -64,13 +75,46 @@ def check_diagram(path: Path) -> None:
             raise ValueError(f"{path.name} is missing {ref}")
 
 
+def check_timetable() -> None:
+    """Check station rows, line labels and event x coordinates against the fixture."""
+    svg = ElementTree.parse(ROOT / "docs/assets/transfer.svg")
+    labels = {node.text: node for node in svg.iter(SVG + "text")}
+    times = {
+        label: node.attrib["x"]
+        for label, node in labels.items()
+        if label and re.fullmatch(r"[0-9]{2}:[0-9]{2}", label)
+    }
+    dots = {(n.attrib["cx"], int(n.attrib["cy"])) for n in svg.iter(SVG + "circle")}
+    with ZipFile(ROOT / "tests/fixtures/fixture.zip") as archive:
+
+        def table(name: str) -> csv.DictReader:
+            return csv.DictReader(archive.read(f"{name}.txt").decode().splitlines())
+
+        stops = {row["stop_id"]: row["stop_name"] for row in table("stops")}
+        for row in table("routes"):
+            if row["route_short_name"] not in labels:
+                raise ValueError("Missing route label in the transfer diagram")
+        expected = set()
+        for row in table("stop_times"):
+            station = labels[stops[row["stop_id"]]]
+            # The type baseline sits seven SVG units below the station line.
+            y = int(station.attrib["y"]) - 7
+            for key in ("arrival_time", "departure_time"):
+                expected.add((times[row[key][:5]], y))
+        if expected != dots:
+            raise ValueError("Diagram events and timetable disagree")
+
+
 def main() -> None:
+    check_timetable()
     pages = sorted([*ROOT.glob("*.md"), *(ROOT / "docs").rglob("*.md")])
     count = sum(check_page(page) for page in pages)
     diagrams = sorted((ROOT / "docs").rglob("*.svg"))
     for path in diagrams:
         check_diagram(path)
-    print(f"Checked {count} local links in {len(pages)} documents and {len(diagrams)} diagrams.")
+    print(
+        f"Checked {count} local links in {len(pages)} documents. Diagrams checked: {len(diagrams)}."
+    )
 
 
 if __name__ == "__main__":
