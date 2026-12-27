@@ -397,8 +397,14 @@ impl<'a> Context<'a> {
         // direct times, by the access mode
         let egress_splits = link(p.egress_mode)?;
         let egress = if p.egress_mode == Mode::Walk {
-            data.last_mile
-                .tables(net, destinations, &egress_splits, p.n_threads, &p.cancel)
+            data.last_mile.tables(
+                net,
+                destinations,
+                &egress_splits,
+                p.n_threads,
+                walk_mms.saturating_mul(p.max_walk_time * 60),
+                &p.cancel,
+            )
         } else {
             mode_egress_tables(
                 net,

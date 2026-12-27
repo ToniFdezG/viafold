@@ -48,7 +48,15 @@ impl Bounds {
         };
         let mut off = vec![[INF; 3]; n];
         let mut on = vec![[INF; 3]; n];
-        for k in 0..3 {
+        // Walking has no role in domination or trip limits unless it
+        // is an objective. A zero lower bound then saves a Dijkstra pass.
+        let dimensions = if net.cfg.criteria.walk { 3 } else { 2 };
+        if dimensions == 2 {
+            for pair in off.iter_mut().chain(&mut on) {
+                pair[2] = 0;
+            }
+        }
+        for k in 0..dimensions {
             let (o, b) = dijkstra(net, g, egress, k);
             for s in 0..n {
                 off[s][k] = o[s];

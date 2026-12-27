@@ -9,6 +9,7 @@
 //! (`fares::incremental`).
 
 pub(crate) mod bounds;
+pub(crate) mod deadline;
 
 pub(crate) mod search;
 
@@ -111,6 +112,10 @@ pub struct TripOptionsParams {
     /// Departure window in minutes (default 10): the trips are searched
     /// from each minute `departure_time`, `departure_time + 60`, ...
     pub time_window: i32,
+    /// Optional inclusive deadline. With one time sample, find the last
+    /// feasible second starting at departure_time. The entire interval
+    /// must fit the trip budget. Only static FIFO routing is supported.
+    pub arrive_by_s: Option<i32>,
     /// The criteria, in any order; empty (the default) for all four when
     /// there is a fare structure and all but [`Criterion::Fare`] otherwise.
     /// `Fare` needs a fare structure.
@@ -176,6 +181,7 @@ impl Default for TripOptionsParams {
             date: 0,
             departure_time: 0,
             time_window: 10,
+            arrive_by_s: None,
             criteria: Vec::new(),
             max_walk_time: 120,
             max_bike_time: 120,

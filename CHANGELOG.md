@@ -2,6 +2,16 @@
 
 ## 2026-12-27
 
+### Reuse work across seconds, origins and draws
+
+Reuse street access, egress and lower bounds for arrival probes. Compare
+against exhaustive forward seconds on the transfer fixture. Cap reverse
+walk search with a conservatively rounded radius. Replace per-template
+allocations with a shared headway index and keep RNG order for early,
+late, short and inactive periods. Verify multi-percentile rows and
+all workspace checks, Rust examples and the mixed stream demo.
+A cold destination set still incurs graph traversal before reuse.
+
 ### Exact, bounded last-mile routing
 
 Adapted the selected kernel modules and introduced a distinct Viafold

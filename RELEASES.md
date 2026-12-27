@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+Deadline searches reuse street work and return the final second through
+forward replay. Seeded frequency matrices share one draw plan per query.
+
 Rebuild legacy graphs from the source PBF and GTFS archives. The new
 file records walking rules and transfers, and reconstructs last-mile
 distances on demand. The production library uses a focused Rust kernel. The standalone demo no longer requires vendor data.

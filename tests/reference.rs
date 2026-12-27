@@ -59,6 +59,8 @@ fn compare_every_matrix_cell_at_different_speeds_loads_and_seeds() {
         let reopened = compact::Network::from_bytes(&a.to_bytes()).unwrap();
         for (i, (start, speed, walk)) in [
             (28500, 3.6, 5),
+            (14400, 3.6, 12),
+            (77400, 3.6, 12),
             (27900, 4.2, 12),
             (28739, 2.1, 10),
             (28500, 3.6, 5),

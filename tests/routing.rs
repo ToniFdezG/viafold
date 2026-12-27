@@ -232,3 +232,29 @@ fn seeded_frequency_matrices_are_invariant_to_chunking_and_threads() {
         Leg::Transit(t) if t.quality.schedule == viafold::model::ScheduleQuality::SourceTimeLimitations
     )));
 }
+
+#[test]
+fn latest_departure_matches_exhaustive_forward_probe() {
+    // All feasible departures are within this short interval. Cover the
+    // second before the deadline, the exact deadline and a looser one.
+    let engine = engine();
+    for deadline in [30600, 30601, 30659] {
+        let duration = 32 * 60;
+        let mut backward = route(deadline, true);
+        backward.limits.trip_minutes = 32;
+        let actual = engine.route(&backward).unwrap().map(|x| x.journey);
+        let mut expected = None;
+        // The known trip only boards at 08:00, limiting enumeration.
+        for at in (deadline - duration..=28800).rev() {
+            let mut forward = route(at, false);
+            forward.limits.trip_minutes = 32;
+            if let Some(result) = engine.route(&forward).unwrap()
+                && result.journey.duration_seconds + i64::from(at) <= i64::from(deadline)
+            {
+                expected = Some(result.journey);
+                break;
+            }
+        }
+        assert_eq!(actual, expected);
+    }
+}
