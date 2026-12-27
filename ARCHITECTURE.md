@@ -29,19 +29,30 @@ of each linked stop once and retains the nearest eligible stops by
 pattern. A destination lies on a street edge. Each endpoint can lead
 to it with a different final distance. The
 [reverse search](crates/kernel/src/transit/last_mile.rs) follows incoming
-pedestrian edges from each endpoint independently. It preserves directed
+pedestrian edges from the destination street. It preserves directed
 access, nonzero edge costs and the ban on consecutive stop connectors.
 The two states at a vertex distinguish whether the previous edge was a link.
-Both respect the inclusive 2,000,000 mm radius **before** adding the
-final distance along and away from the destination street. Merging
-sorted stop IDs preserves reference tie order. Off-street points still
-use their own connector, envelope, speed and walk budget.
 
-The matrix walk budget can only lower the search radius. Convert to
-millimeters with the same integer speed as the final seconds filter,
-round the radius **up** to the next 250 m bucket and cap it at 2 km.
-The exact final filter is unchanged. The cache key contains the graph
-vertex and bucket. A FIFO cache holds at most 8,192 vertex rows and 2,097,152 stop-distance
+For a total walk budget of at most 2 km, seed both endpoints in **one**
+search with their initial distances along the edge. For each stop, this
+computes the smaller of the two total distances. Every accepted path has
+a distance to its street endpoint no greater than its total distance.
+It must therefore already satisfy the independent 2 km endpoint cutoff.
+Relax both roots before extracting a minimum. Reaching a root requires
+at least one edge, just as in the forward search.
+
+For a larger walk budget, search each endpoint separately. Apply the
+inclusive 2,000,000 mm radius before adding the final distance along and
+away from the street. Otherwise a cheaper but ineligible path to a more
+distant endpoint could hide a feasible one. Merge by stop ID to preserve
+reference tie order. Each point still uses its own off-street connector
+and stop envelope.
+
+Convert the walk budget to millimeters using the same integer speed as
+the final filter. Round a combined search radius **up** to the next
+250 m bucket. The final time comparison is unchanged. The cache key
+identifies the graph vertex or endpoint pair with along-edge offsets
+and the radius bucket. A FIFO holds at most 8,192 rows and 2,097,152 stop-distance
 pairs per graph. At eight bytes per pair, the payload limit is 16 MiB.
 Row metadata, in-flight references and worker scratch are additional.
 A query with all misses does more work than a warm query. Cache eviction

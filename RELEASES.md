@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+Short-budget transit analyses can now use a single reverse walk search
+per projected destination. Exact walking filters remain in force.
+
 The [advanced analysis guide](docs/advanced.md) explains how to inspect
 a network, compare service changes and fares, and interpret arrival grids.
 
