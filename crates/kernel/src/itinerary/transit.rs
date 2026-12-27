@@ -118,7 +118,7 @@ impl<'a> Planner<'a> {
         if !egress.set_egress_origin(ds) {
             return Ok(None);
         }
-        egress.route();
+        egress.route(&p.cancel);
         via.collect(&mut egress);
         if let Some(why) = egress.unsupported {
             return Err(RouteError::Invalid(format!("not supported: {why}")));
@@ -142,7 +142,7 @@ impl<'a> Planner<'a> {
             return Ok(None);
         };
         access.set_origin_split(os);
-        access.route();
+        access.route(&p.cancel);
         via.collect(&mut access);
         let mut access_times: Vec<(u32, i32)> = access
             .reached_stops()
@@ -463,7 +463,7 @@ impl<'a> Planner<'a> {
         if let Some(ds) = dest {
             r.set_destination(ds);
         }
-        r.route();
+        r.route(&p.cancel);
         let Some(ds) = dest else { return };
         let Some(last) = r.final_state(&ds) else {
             return;
@@ -482,7 +482,7 @@ impl<'a> Planner<'a> {
         r.distance_limit_m = TRANSFER_DISTANCE_LIMIT_M;
         r.set_origin_vertex(a);
         r.target_vertex = Some(b);
-        r.route();
+        r.route(&self.p.cancel);
         let last = r.state_at_vertex(b)?;
         Some((r, last))
     }

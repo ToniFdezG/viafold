@@ -156,6 +156,14 @@ cargo doc --locked --workspace --no-deps
 
 `Engine::load` owns a graph. Reuse an `&Engine` or share
 `Arc<Engine>` across threads. Set explicit concurrency and memory limits.
+Use the `_with_cancel` variants of route, plan, via, matrix, journey
+matrix, accessibility and reach to stop an individual request. Keep
+one token per request. Clone it to signal cancellation from another
+thread. To bound work using a monotonic timer, pass
+`viafold::CancelToken::with_deadline(std::time::Instant::now() + budget)`
+with a `std::time::Duration`. A cancellation is an error. Discard any
+partial rows. See [the executable examples](../tests/cancellation.rs).
+
 The lower-level `viafold::kernel` API and `Engine::network()` give
 access to [advanced analysis](advanced.md) on the same graph.
 

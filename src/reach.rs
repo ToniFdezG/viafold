@@ -146,7 +146,19 @@ impl Engine {
     /// Compute one surface for all requested contours. The origin snap
     /// limit applies to the supplied point, not to generated cell centres.
     pub fn reach(&self, q: &ReachRequest) -> Result<Reach, String> {
-        let params = self.analysis(q.mode, q.date, &[q.at_s], &q.limits, &q.sampling, 1)?;
+        self.reach_with_cancel(q, &crate::CancelToken::new())
+    }
+
+    /// As [reach](Self::reach), with cancellation during surface routing
+    /// and between contours. A polygon in progress can finish first.
+    pub fn reach_with_cancel(
+        &self,
+        q: &ReachRequest,
+        cancel: &crate::CancelToken,
+    ) -> Result<Reach, String> {
+        crate::checkpoint(cancel)?;
+        let mut params = self.analysis(q.mode, q.date, &[q.at_s], &q.limits, &q.sampling, 1)?;
+        params.use_cancel(cancel);
         let mut cutoffs = q.cutoffs.clone();
         cutoffs.sort_unstable();
         let limit = if q.mode == TravelMode::Walk {
@@ -188,9 +200,11 @@ impl Engine {
             ),
         }
         .map_err(|e| e.to_string())?;
+        crate::checkpoint(cancel)?;
         let cutoffs = cutoffs.into_iter().map(f64::from).collect::<Vec<_>>();
         let mut features = Vec::with_capacity(np * cutoffs.len());
         for contour in isochrone_polygons(&surface, &cutoffs).map_err(|e| e.to_string())? {
+            crate::checkpoint(cancel)?;
             let mut coordinates = contour.polygons;
             let mut collapsed_rings = 0;
             for polygon in &mut coordinates {
@@ -216,6 +230,7 @@ impl Engine {
                 properties,
             });
         }
+        crate::checkpoint(cancel)?;
         Ok(Reach {
             snap,
             zoom: grid.zoom(),

@@ -726,7 +726,10 @@ impl Search {
             patterns.sort_unstable();
             patterns.dedup();
             let first_new = self.arena.len();
-            for p in patterns {
+            for (i, p) in patterns.into_iter().enumerate() {
+                if i.is_multiple_of(32) && cancel.is_cancelled() {
+                    return Vec::new();
+                }
                 if net.runs[p as usize].is_none() {
                     continue;
                 }
@@ -742,7 +745,10 @@ impl Search {
                 .collect();
             marked = rides_new.clone();
             if round < max_rides {
-                for id in rides_new {
+                for (i, id) in rides_new.into_iter().enumerate() {
+                    if i.is_multiple_of(128) && cancel.is_cancelled() {
+                        return Vec::new();
+                    }
                     if !self.arena[id as usize].alive {
                         continue;
                     }

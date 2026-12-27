@@ -3,6 +3,7 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::time::Instant;
 
 /// A flag that stops a running computation. Every routing parameter
 /// struct carries one ([`RouteParams::cancel`](crate::RouteParams::cancel),
@@ -14,7 +15,7 @@ use std::sync::Arc;
 /// and, from a transit origin, at every departure minute and Monte Carlo
 /// draw and between destinations; the call then returns
 /// [`RouteError::Cancelled`] instead of a partial result. The check is one
-/// relaxed atomic load.
+/// relaxed atomic load unless the caller also sets a monotonic deadline.
 ///
 /// Clones share the flag. Once cancelled, a token stays cancelled: every
 /// later call made with it returns `Cancelled` without routing a single
@@ -22,7 +23,10 @@ use std::sync::Arc;
 /// before the first origin (validating the parameters, linking the
 /// destinations to the streets) is not interrupted.
 #[derive(Debug, Clone, Default)]
-pub struct CancelToken(Arc<AtomicBool>);
+pub struct CancelToken {
+    cancelled: Arc<AtomicBool>,
+    deadline: Option<Instant>,
+}
 
 impl CancelToken {
     /// A token that has not been cancelled.
@@ -30,20 +34,29 @@ impl CancelToken {
         Self::default()
     }
 
+    /// Also stop at or after a monotonic deadline. This is a cooperative
+    /// limit on computation. It does not interrupt a blocking read or write.
+    pub fn with_deadline(deadline: Instant) -> Self {
+        Self {
+            deadline: Some(deadline),
+            ..Self::default()
+        }
+    }
+
     /// Ask the computations that hold this token to stop.
     pub fn cancel(&self) {
-        self.0.store(true, Ordering::Relaxed);
+        self.cancelled.store(true, Ordering::Relaxed);
     }
 
     /// Whether [`cancel`](CancelToken::cancel) was called on this token or
-    /// a clone of it.
+    /// a clone of it, or the shared deadline has passed.
     #[inline]
     pub fn is_cancelled(&self) -> bool {
-        self.0.load(Ordering::Relaxed)
+        self.cancelled.load(Ordering::Relaxed) || self.deadline.is_some_and(|d| Instant::now() >= d)
     }
 
     /// `Err(Cancelled)` once cancelled.
-    pub(crate) fn check(&self) -> Result<(), RouteError> {
+    pub fn check(&self) -> Result<(), RouteError> {
         if self.is_cancelled() {
             Err(RouteError::Cancelled)
         } else {

@@ -67,8 +67,11 @@ pub(crate) fn search(
     q: &RouteRequest,
     allow_estimates: bool,
     max_options: usize,
+    cancel: &crate::CancelToken,
 ) -> Result<Vec<Itinerary>, String> {
-    let (p, deadline) = parameters(q, allow_estimates, max_options)?;
+    crate::checkpoint(cancel)?;
+    let (mut p, deadline) = parameters(q, allow_estimates, max_options)?;
+    p.cancel = cancel.clone();
     let start = p.departure_time;
     let (arrive_by, limits) = (q.arrive_by, &q.limits);
     let choices = trip_options(net, &[origin], &[destination], &p)

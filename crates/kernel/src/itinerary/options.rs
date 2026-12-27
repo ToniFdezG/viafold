@@ -557,7 +557,7 @@ fn access_stops<'a>(
     let access_split = find_split(net, o.0, o.1, p.mode, scratch);
     if let Some(os) = access_split {
         access.set_origin_split(os);
-        access.route();
+        access.route(&p.cancel);
     }
     via.collect(&mut access);
     let mut access_legs: Vec<StopLeg> = Vec::new();
@@ -595,7 +595,7 @@ fn egress_stops<'a>(
     let mut egress_ok = false;
     if let Some(ds) = egress_split {
         if egress.set_egress_origin(ds) {
-            egress.route();
+            egress.route(&p.cancel);
             via.collect(&mut egress);
             egress_ok = true;
             if let Some(why) = egress.unsupported {

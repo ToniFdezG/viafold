@@ -100,14 +100,15 @@ pub(super) fn decode(input: &[u8]) -> Result<Query, &'static str> {
 pub(super) fn dispatch(
     engine: &Engine,
     Query(request): Query,
+    cancel: &viafold::CancelToken,
     out: &mut impl Write,
 ) -> io::Result<()> {
     match request {
-        Request::Via(q) => match engine.via(&q) {
+        Request::Via(q) => match engine.via_with_cancel(&q, cancel) {
             Ok(trip) => write(out, Response::Via { trip }),
             Err(message) => write(out, Response::Error { message: &message }),
         },
-        Request::Reach(q) => match engine.reach(&q) {
+        Request::Reach(q) => match engine.reach_with_cancel(&q, cancel) {
             Ok(r) => write(out, Response::Reach(r)),
             Err(message) => write(out, Response::Error { message: &message }),
         },
@@ -128,11 +129,11 @@ pub(super) fn dispatch(
             Ok(schedule) => write(out, Response::Timetable { schedule }),
             Err(message) => write(out, Response::Error { message: &message }),
         },
-        Request::Plan(q) => match engine.plan(&q.query, q.max_options) {
+        Request::Plan(q) => match engine.plan_with_cancel(&q.query, q.max_options, cancel) {
             Ok(candidates) => write(out, Response::Plan { candidates }),
             Err(message) => write(out, Response::Error { message: &message }),
         },
-        Request::Route(q) => match engine.route(&q) {
+        Request::Route(q) => match engine.route_with_cancel(&q, cancel) {
             Ok(candidate) => write(
                 out,
                 Response::Route {
@@ -141,12 +142,14 @@ pub(super) fn dispatch(
             ),
             Err(message) => write(out, Response::Error { message: &message }),
         },
-        Request::Matrix(q) => rows(out, |emit| engine.matrix(&q, |r| emit(Response::Row(r)))),
+        Request::Matrix(q) => rows(out, |emit| {
+            engine.matrix_with_cancel(&q, cancel, |r| emit(Response::Row(r)))
+        }),
         Request::JourneyMatrix(q) => rows(out, |emit| {
-            engine.journey_matrix(&q, |r| emit(Response::JourneyRow(r)))
+            engine.journey_matrix_with_cancel(&q, cancel, |r| emit(Response::JourneyRow(r)))
         }),
         Request::Accessibility(q) => rows(out, |emit| {
-            engine.accessibility(&q, |r| emit(Response::Score(r)))
+            engine.accessibility_with_cancel(&q, cancel, |r| emit(Response::Score(r)))
         }),
     }
 }
@@ -203,7 +206,7 @@ fn handle(
         Err(message) => return write(out, Response::Error { message: &message }),
     };
     match request {
-        Ok(q) => dispatch(&engine, q, out),
+        Ok(q) => dispatch(&engine, q, &viafold::CancelToken::new(), out),
         Err(_) if let Some(dir) = output => match super::files::local(&engine, line, dir) {
             Ok(done) => write(out, Response::Export(done)),
             Err(message) => write(out, Response::Error { message: &message }),

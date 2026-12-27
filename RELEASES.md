@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Set [`--query-timeout-s`](docs/http.md#capacity-and-privacy) to
+  limit HTTP search time. Closing the response also cancels pending
+  work. Rust callers can share a `CancelToken` with a query.
+
 - Use [journey matrices](docs/protocol.md#journey-matrix) to find the
   latest departure for each deadline or the earliest arrival for each
   departure. The new interface shares the detailed route policy and

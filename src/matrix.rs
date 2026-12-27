@@ -82,6 +82,13 @@ pub(crate) struct Analysis<'a> {
     pub(crate) frequencies: bool,
 }
 
+impl Analysis<'_> {
+    pub(crate) fn use_cancel(&mut self, cancel: &crate::CancelToken) {
+        self.transit.cancel = cancel.clone();
+        self.street.cancel = cancel.clone();
+    }
+}
+
 impl Engine {
     pub(crate) fn analysis(
         &self,
@@ -243,8 +250,20 @@ impl Engine {
     pub fn matrix(
         &self,
         q: &MatrixRequest,
+        emit: impl FnMut(MatrixRow<'_>) -> Result<(), String>,
+    ) -> Result<(), String> {
+        self.matrix_with_cancel(q, &crate::CancelToken::new(), emit)
+    }
+
+    /// As [matrix](Self::matrix), with cancellation during routing
+    /// and between rows. Discard all rows if this returns an error.
+    pub fn matrix_with_cancel(
+        &self,
+        q: &MatrixRequest,
+        cancel: &crate::CancelToken,
         mut emit: impl FnMut(MatrixRow<'_>) -> Result<(), String>,
     ) -> Result<(), String> {
+        crate::checkpoint(cancel)?;
         let Prepared {
             mut params,
             origins,
@@ -253,12 +272,14 @@ impl Engine {
             allowed_to,
             rows_per_chunk,
         } = self.prepare(q, q.destinations.len())?;
+        params.use_cancel(cancel);
         let p = &mut params.transit;
         let np = p.percentiles.len();
         let mut column = Vec::new();
         for (sample, &departure_s) in q.departures_s.iter().enumerate() {
             p.departure_time = departure_s as i32;
             for (chunk, points) in origins.chunks(rows_per_chunk).enumerate() {
+                crate::checkpoint(cancel)?;
                 let mut values = match q.mode {
                     MatrixMode::Transit => {
                         transit_travel_time_matrix(&params.view, points, &destinations, p)
@@ -295,6 +316,7 @@ impl Engine {
                             column.extend(row.iter().skip(i).step_by(np).copied());
                             &column
                         };
+                        crate::checkpoint(cancel)?;
                         emit(MatrixRow {
                             sample,
                             departure_s,
@@ -307,6 +329,6 @@ impl Engine {
                 }
             }
         }
-        Ok(())
+        crate::checkpoint(cancel)
     }
 }

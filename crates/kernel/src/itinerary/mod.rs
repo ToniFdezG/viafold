@@ -615,7 +615,7 @@ fn direct_path<'a>(
     router.set_origin_split(os);
     let ds = find_split(net, d.0, d.1, mode, scratch)?;
     router.set_destination(ds);
-    router.route();
+    router.route(&p.cancel);
     let last = router.final_state(&ds);
     via.collect(&mut router);
     // Both points on the same street segment: straight along it, when the

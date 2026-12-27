@@ -103,7 +103,18 @@ def exercise(binary: Path, graph: Path, updates: Path | None = None) -> None:
         else []
     )
     with subprocess.Popen(
-        [binary, "serve", graph, "--port", "0", "--workers", "2", *flags],
+        [
+            binary,
+            "serve",
+            graph,
+            "--port",
+            "0",
+            "--workers",
+            "2",
+            "--query-timeout-s",
+            "60",
+            *flags,
+        ],
         stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,

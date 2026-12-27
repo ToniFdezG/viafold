@@ -11,7 +11,7 @@ use the [local exporter](export.md).
 ## Start a server
 
 ```sh
-viafold serve demo.viafold --port 8787 --workers 1
+viafold serve demo.viafold --port 8787 --workers 1 --query-timeout-s 60
 ```
 
 The server reads the graph once, binds to IPv4 loopback and writes its
@@ -79,9 +79,23 @@ increasing either setting.
 
 The adapter buffers one 16 KiB block plus a queue of up to four blocks
 per producer, in addition to the graph, request, query results and
-transport buffers. An abandoned client or a queue blocked for 30 seconds
-stops production at a write boundary. A running search may continue until
-then. Only health checks bypass the query slots.
+transport buffers. Dropping the HTTP response signals its producer even
+before the first write. A queue blocked for 30 seconds fails the write.
+The slot stays reserved until the producer exits. Only health checks
+bypass the query slots.
+
+Use `--query-timeout-s` to bound routing work per request. Supply 1 to
+86,400 seconds. By default searches have no server time limit. The timer
+starts after the body is decoded and the graph is selected. It covers
+`route`, `plan`, `via`, `matrix`, `journey_matrix`, `accessibility` and
+`reach`. This is separate from the passenger's travel time budget.
+A cancelled query returns an error record if the connection still
+accepts data. Discard all rows from that query.
+
+Cancellation is cooperative. A setup step such as preparing the service
+calendar or building an index can finish before the next check. A long
+geometry operation or a blocked write can outlast the timer. A consumer
+should also set a connection timeout.
 
 Use a literal `127.0.0.1:PORT` or `localhost:PORT` Host header. Browser
 Origin headers and URL query strings are rejected. There is no CORS,
