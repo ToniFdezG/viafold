@@ -2,6 +2,14 @@
 
 ## 2026-12-27
 
+### Terrain and projected raster checks
+
+Added synthetic GeoTIFFs in geographic and projected coordinates. Verified
+strip truncation, invalid georeferencing, PackBits, asymmetric costs on
+foot and by bicycle, unchanged driving costs, hierarchy equivalence and
+reloading. The fixture uses 8 km/h cycling to expose differences after
+minute rounding. Targeted Clippy and both native integration tests passed.
+
 ### Inspect a schedule before building
 
 Added a single-feed GTFS check to Rust, Python and the CLI. Keep
