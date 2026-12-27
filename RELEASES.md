@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+The [advanced analysis guide](docs/advanced.md) explains how to inspect
+a network, compare service changes and fares, and interpret arrival grids.
+
 Install the typed Python package and command together from a private
 platform wheel or use Cargo for the CLI. See [installation](docs/installation.md)
 and [Python](docs/python.md) for executable examples and cancellation.

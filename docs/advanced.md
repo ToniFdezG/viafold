@@ -1,0 +1,81 @@
+# Advanced Rust analysis
+
+The public `viafold::kernel` module operates directly on `engine.network()`.
+It is intended for embedded research and planning applications. Check the
+[executable scenarios](../tests/native.rs) for full parameter settings.
+Run `cargo test --locked --test native` and
+`cargo doc --locked --workspace --no-deps` for the local reference.
+
+**Coordinate order changes at the kernel boundary.** High-level requests
+use `Coordinate::new(longitude, latitude)`. The low-level origin and
+destination tuples below use `(latitude, longitude)`. All clocks refer
+to a service date. The kernel exposes experimental operations that are
+not part of the JSON protocol.
+
+## Inspect a network
+
+`transit_stops`, `transit_routes`, `transit_patterns` and
+`transit_service_dates` enumerate the linked stops, route shapes, ordered
+calls and active dates. Set the second argument of `transit_patterns` to
+`false` to avoid collecting every stop time. A stop index and a position
+in a pattern are distinct. A trip can visit a stop more than once.
+Inspect `gtfs_errors` on each trusted ZIP before building a larger region.
+
+## Test a service change
+
+```rust
+use viafold::kernel::{apply_transit_scenario, transit_scenario_summary, TransitModification};
+
+let change = TransitModification::remove_trips(["R2"]);
+let changed = apply_transit_scenario(engine.network(), &[change])?;
+let report = transit_scenario_summary(&changed);
+assert_eq!(report.trips_after, [0]);
+```
+
+The example targets the [transfer fixture](../tests/fixtures). Only the
+first vehicle remains. Under a five-minute walking limit, the final
+destination becomes unreachable. The original matrix is unchanged.
+Adding a stop can require copying streets and rebuilding links and
+transfers. Budget for both networks while comparing scenarios.
+
+Scenario selectors currently use raw route IDs. A repeated route ID
+can match multiple feeds. Check the selection and summary before using
+a result. Stop IDs from an imported network include the feed prefix.
+A new route can use explicit seconds per stretch or an estimated road
+speed. Changed call times are scenario estimates. Save the derived graph
+to a new name to retain the modification history.
+
+## Compare time and fare
+
+Create a `FareStructure` with `setup_fare_structure`. Specify your
+own units, route fares, discounts and validity window. Validate the
+structure with `validate_for` before passing it to `TransitParams`.
+Use `write_fare_structure` and `read_fare_structure` to keep the policy
+separate from the graph. Use `pareto_frontier` to retain travel-time
+improvements across distinct fare cutoffs.
+
+The starting model is a configurable assumption. It does not derive
+a verified local tariff from the service calendar. Fare-aware search
+samples departure instants within the minute and uses cent-rounded
+cutoffs. Even a one-minute window can differ from a fixed-second query.
+The fixture checks the 2.49 and 2.50 boundaries, enables and removes a
+transfer discount, and tests serialization.
+
+## Inspect individual samples
+
+Use `expanded_travel_time_matrix` to examine access, wait, ride, transfer
+and egress durations in tenths of a minute, plus route IDs and draw
+order. Destinations without any record may be absent. Use
+`arrival_departure` to compute the start date and time for
+`arrival_travel_time_matrix` and set `time_window = max_trip_duration`.
+This operation searches a minute grid relative to the deadline.
+
+The fixture's latest sampled time is 28,681 seconds for a deadline of
+30,601. The [detailed search](protocol.md) can start at 28,738 on its
+one-second clock. An analysis result should never substitute for the
+final feasibility check. Fare, expanded and arrival matrices use the
+analysis transfer model described in [the protocol](protocol.md#calendars-and-transfer-rules).
+
+Expanded records and fare frontiers are materialized. Keep origin batches
+small, set `n_threads` and pass a `CancelToken` when cancellation matters.
+The high-level matrix and accessibility interfaces stream bounded rows.

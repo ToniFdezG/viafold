@@ -128,7 +128,7 @@ cargo doc --locked --workspace --no-deps
 `Engine::load` owns a graph. Reuse an `&Engine` or share
 `Arc<Engine>` across threads. Set explicit concurrency and memory limits.
 The lower-level `viafold::kernel` API and `Engine::network()` give
-access to advanced operations on the same graph.
+access to [advanced analysis](advanced.md) on the same graph.
 
 ## Platform scope
 

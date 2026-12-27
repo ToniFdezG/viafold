@@ -2,6 +2,15 @@
 
 ## 2026-12-27
 
+### Advanced Rust analysis
+
+[Public Rust scenarios](tests/native.rs) exercise isolated service changes,
+new stops, scheduled and headway routes, derived graph reloads, fares,
+discounts, archive handling, service calendars and minute-grid arrival
+queries. Added [analysis semantics](docs/advanced.md) with coordinate
+order and sampling differences. Workspace checks and demo passed.
+Synthetic prices do not establish local tariff correctness.
+
 ### Installable client and verified builds
 
 Added a platform wheel containing a typed Python client and native
