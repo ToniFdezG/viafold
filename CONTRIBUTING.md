@@ -64,6 +64,34 @@ version control and review transitive changes. Keep tests independent of
 large samples or a checkout of upstream repositories. Follow [upstream provenance](THIRD_PARTY.md)
 for upgrades.
 
+## Native coverage
+
+```sh
+. ./scripts/env.sh
+rustup component add llvm-tools-preview
+uv run --no-project --python 3.13 python -IB scripts/coverage.py --html
+```
+
+The [coverage script](scripts/coverage.py) runs a separate instrumented
+build of the workspace's unit, binary and integration tests. It uses
+the pinned compiler's LLVM tools to merge profiles from this run only.
+Read `target/coverage/summary.json` or open
+`target/coverage/html/index.html`. The CI job reports lines, functions
+and regions separately and fails below the following line floors.
+
+| Sources | Minimum |
+| --- | ---: |
+| Public routing library and analysis | 90% |
+| CLI and local HTTP | 75% |
+| Internal algorithms and data loaders | 70% |
+
+The counts include in-module tests in Rust source files. They exclude
+external dependencies, separate test files, Python, doctests and the
+installed-wheel checks. Those checks run independently. A passing
+percentage says nothing about a particular timetable or boundary.
+Keep independent oracles, malformed inputs and signed error distributions
+in the verification plan.
+
 ## Review
 
 - Name branches `type/short-description`. Use small Conventional Commits

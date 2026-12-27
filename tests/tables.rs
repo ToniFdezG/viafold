@@ -217,3 +217,55 @@ mod parquet_files {
         }
     }
 }
+
+#[test]
+fn stream_export_requires_an_explicit_directory_and_recovers_after_rejections() {
+    let c = Context::new("opt-in");
+    let graph = c.dir.join("demo.viafold");
+    c.engine.save_new(&graph).unwrap();
+    let run = |enabled: bool| {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_viafold"));
+        cmd.arg("stream").arg(&graph).current_dir(&c.dir);
+        if enabled {
+            cmd.arg("--output-dir").arg(&c.dir);
+        }
+        let mut child = cmd
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut input = child.stdin.take().unwrap();
+        for file in [
+            "../bad.csv",
+            "bad/dir.csv",
+            "-bad.csv",
+            "good.csv",
+            "good.csv",
+        ] {
+            let record = json!({"op":"export","file":file,"query":matrix()});
+            writeln!(input, "{record}").unwrap();
+        }
+        writeln!(input, "{}", json!({"op":"info"})).unwrap();
+        drop(input);
+        let result = child.wait_with_output().unwrap();
+        assert!(result.status.success());
+        String::from_utf8(result.stdout)
+            .unwrap()
+            .lines()
+            .map(|line| serde_json::from_str::<Value>(line).unwrap())
+            .collect::<Vec<_>>()
+    };
+    let rejected = run(false);
+    assert!(rejected[..5].iter().all(|r| r["type"] == "error"));
+    assert_eq!(fs::read_dir(&c.dir).unwrap().count(), 1);
+    let allowed = run(true);
+    assert!(allowed[..3].iter().all(|r| r["type"] == "error"));
+    assert_eq!(
+        allowed[3],
+        json!({"type":"export","format":"csv","rows":4,"nulls":2})
+    );
+    assert_eq!(allowed[4]["type"], "error");
+    assert_eq!(allowed[5], rejected[5]);
+    assert_eq!(allowed[5]["type"], "info");
+    assert_eq!(fs::read_dir(&c.dir).unwrap().count(), 2);
+}

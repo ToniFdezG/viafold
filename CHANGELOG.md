@@ -2,6 +2,16 @@
 
 ## 2026-12-27
 
+### Per-component coverage and export isolation
+
+Measured native lines with the pinned LLVM tools on macOS arm64.
+The public layer reached 94.12%, adapters 83.38% and the kernel 71.41%.
+CI now requires at least 90%, 75% and 70% respectively. The instrumented
+workspace passed, including disabled exports, filename containment,
+collisions and recovery. Clippy, Ruff, mypy and manual links passed.
+[Counting rules and exclusions](CONTRIBUTING.md#native-coverage) include
+in-module tests and exclude separate integration test sources.
+
 ### Native Parquet and CSV exports
 
 Added explicit local file output for analytical requests, including
