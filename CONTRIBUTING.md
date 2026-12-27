@@ -37,6 +37,8 @@ cmp "$D/grid.osm.pbf" tests/fixtures/grid.osm.pbf
 uv run --no-project --python 3.13 scripts/make_timetables.py "$D"
 cmp "$D/fixture.zip" tests/fixtures/fixture.zip
 cmp "$D/headways.zip" tests/fixtures/headways.zip
+uv run --no-project --python 3.13 scripts/make_network_cases.py "$D"
+for file in tests/fixtures/*.zip; do cmp "$D/${file##*/}" "$file"; done
 ```
 
 [CI](.github/workflows/ci.yml) repeats source, quality and integration

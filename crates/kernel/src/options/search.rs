@@ -458,6 +458,20 @@ pub(crate) struct Label {
 }
 
 impl Label {
+    /// Recover the last vehicle and its actual alighting clock even
+    /// after a walk. The predecessor of a transfer is always a ride.
+    fn alighted(self, arena: &[Label]) -> Option<(u32, i32, u32, u32)> {
+        let l = match self.step {
+            Step::Access => return None,
+            Step::Ride { .. } => self,
+            Step::Transfer => arena[self.back as usize],
+        };
+        match l.step {
+            Step::Ride { pattern, trip, .. } => Some((l.stop, l.time, pattern, trip)),
+            _ => unreachable!("a transfer follows a ride"),
+        }
+    }
+
     fn is_ride(&self) -> bool {
         matches!(self.step, Step::Ride { .. })
     }
@@ -754,7 +768,10 @@ impl Search {
         let pattern = &net.layer.patterns[p as usize];
         let run = net.runs[p as usize].as_ref().expect("running pattern");
         let timing = net.cfg.timing;
-        if !run.fifo || (!timing.allow_estimates && !run.strict_fifo) {
+        if !run.fifo
+            || (!timing.allow_estimates && !run.strict_fifo)
+            || net.layer.changes.needs_all_trips(&pattern.stops)
+        {
             return self.scan_general(ctx, p, round, egress);
         }
         let mut riding = std::mem::take(&mut self.riding);
@@ -797,7 +814,10 @@ impl Search {
                 if !from.alive || from.rides + 1 != round {
                     continue;
                 }
-                let earliest = net.cfg.earliest(&from);
+                // A trip-specific selector always goes through scan_general.
+                let Some(earliest) = ctx.ready(&from, &self.arena, p, None) else {
+                    continue;
+                };
                 let (trip, board_time, vs, expected) = if run.freq.is_empty() {
                     // departures never decrease from trip to trip here
                     let k = run.sched.partition_point(|&t| {
@@ -880,13 +900,15 @@ impl Search {
                 if !from.alive || from.rides + 1 != round {
                     continue;
                 }
-                let earliest = net.cfg.earliest(&from);
                 cands.clear();
                 for &t in &run.sched {
                     let trip = &pattern.trips[t as usize];
                     if !net.cfg.timing.allow_estimates && !trip.published(pos, true) {
                         continue;
                     }
+                    let Some(earliest) = ctx.ready(&from, &self.arena, p, Some(t)) else {
+                        continue;
+                    };
                     let d = trip.clock(pos, true, net.cfg.timing.equal_stops);
                     if d > earliest && d < ctx.horizon {
                         cands.push((d, t, 0, false, false));
@@ -897,6 +919,9 @@ impl Search {
                     if !net.cfg.timing.allow_estimates && !trip.published(pos, true) {
                         continue;
                     }
+                    let Some(earliest) = ctx.ready(&from, &self.arena, p, Some(t)) else {
+                        continue;
+                    };
                     let tt = trip.clock(pos, true, net.cfg.timing.equal_stops);
                     for f in &trip.frequencies {
                         if !f.exact && !net.cfg.timing.allow_estimates {
@@ -923,6 +948,31 @@ impl Search {
                         continue;
                     }
                     // (arrival, board time, at an expected time)
+                    let label = |arrival, board_time, expected, trip| {
+                        let fare = match &net.fare {
+                            Some(m) => m.step(&from.fare, p as i32, board_time),
+                            None => from.fare,
+                        };
+                        Label {
+                            time: arrival,
+                            walk: from.walk,
+                            fare,
+                            rides: round,
+                            stop: alight,
+                            back: id,
+                            step: Step::Ride {
+                                pattern: p,
+                                trip,
+                                board_pos: pos as u32,
+                                alight_pos: j as u32,
+                                board_time,
+                                expected,
+                            },
+                            alive: true,
+                        }
+                    };
+                    let retain_trips = round < net.cfg.max_rides as u32
+                        && net.layer.changes.depends_on_arrival(alight);
                     let mut best: Option<(i32, i32, bool, u32)> = None;
                     for &(b, t, vs, freq, expected) in &cands {
                         // Timetable validation rules out negative ride
@@ -941,34 +991,17 @@ impl Search {
                         } else {
                             clock
                         };
-                        if best.is_none_or(|(ba, ..)| a < ba) {
+                        if retain_trips {
+                            // A later arrival can be the only trip allowed to change.
+                            self.insert(ctx, label(a, b, expected, t), egress);
+                        } else if best.is_none_or(|(ba, ..)| a < ba) {
                             best = Some((a, b, expected, t));
                         }
                     }
                     let Some((arrival, board_time, expected, trip)) = best else {
                         continue;
                     };
-                    let fare = match &net.fare {
-                        Some(m) => m.step(&from.fare, p as i32, board_time),
-                        None => from.fare,
-                    };
-                    let l = Label {
-                        time: arrival,
-                        walk: from.walk,
-                        fare,
-                        rides: round,
-                        stop: alight,
-                        back: id,
-                        step: Step::Ride {
-                            pattern: p,
-                            trip,
-                            board_pos: pos as u32,
-                            alight_pos: j as u32,
-                            board_time,
-                            expected,
-                        },
-                        alive: true,
-                    };
+                    let l = label(arrival, board_time, expected, trip);
                     self.insert(ctx, l, egress);
                 }
             }
@@ -988,7 +1021,7 @@ impl Search {
         let s = l.stop as usize;
         let bag = &self.bags[s];
         for &id in bag {
-            if ctx.dominates(&self.arena[id as usize], &l) {
+            if ctx.dominates(&self.arena[id as usize], &l, &self.arena) {
                 return None;
             }
         }
@@ -998,7 +1031,7 @@ impl Search {
         }
         let arena = &mut self.arena;
         self.bags[s].retain(|&o| {
-            if ctx.dominates(&l, &arena[o as usize]) {
+            if ctx.dominates(&l, &arena[o as usize], arena) {
                 arena[o as usize].alive = false;
                 false
             } else {
@@ -1058,8 +1091,37 @@ impl Ctx<'_, '_> {
         }
     }
 
-    /// Label dominance (see the module documentation).
-    fn dominates(&self, a: &Label, b: &Label) -> bool {
+    /// Last forbidden boarding second. A transfer minimum is measured
+    /// from alighting. A route's own walking and slack rules remain in force.
+    fn ready(&self, from: &Label, arena: &[Label], p: u32, t: Option<u32>) -> Option<i32> {
+        use crate::transit::rules::Call;
+        let base = self.net.cfg.earliest(from);
+        let layer = self.net.layer;
+        if layer.changes.len() == 0 || from.rides == 0 {
+            return Some(base);
+        }
+        let (stop, arrival, pattern, trip) = from.alighted(arena)?;
+        let a = &layer.patterns[pattern as usize];
+        let b = &layer.patterns[p as usize];
+        let minimum = layer.changes.minimum(
+            Call {
+                stop,
+                route: &a.route_id,
+                trip: &a.trips[trip as usize].trip_id,
+            },
+            Call {
+                stop: from.stop,
+                route: &b.route_id,
+                trip: t.map_or("", |t| &b.trips[t as usize].trip_id),
+            },
+        );
+        (minimum != i32::MAX).then(|| base.max(arrival.saturating_add(minimum - 1)))
+    }
+
+    /// Label dominance must preserve future transfer eligibility. Only
+    /// equivalent incoming histories can dominate one another when the
+    /// network declares restrictions on the next vehicle.
+    fn dominates(&self, a: &Label, b: &Label, arena: &[Label]) -> bool {
         if b.is_ride() && !a.is_ride() {
             return false;
         }
@@ -1068,6 +1130,18 @@ impl Ctx<'_, '_> {
             || self.net.cfg.earliest(a) > self.net.cfg.earliest(b)
         {
             return false;
+        }
+        let changes = &self.net.layer.changes;
+        if changes.len() != 0 && a.rides > 0 && b.rides > 0 {
+            let (s, at, p, t) = a.alighted(arena).expect("a previous ride");
+            let (u, bt, q, r) = b.alighted(arena).expect("a previous ride");
+            if s != u
+                || at > bt
+                || (changes.depends_on_route(s) && p != q)
+                || (changes.depends_on_arrival(s) && (p, t) != (q, r))
+            {
+                return false;
+            }
         }
         let c = &self.net.cfg.criteria;
         if c.walk && a.walk > b.walk {

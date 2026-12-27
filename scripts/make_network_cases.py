@@ -1,0 +1,96 @@
+"""Generate independent small GTFS cases for identity, calendar and rule tests."""
+
+from pathlib import Path
+import sys
+from zipfile import ZipFile, ZipInfo
+
+
+def network(zone: str = "America/New_York") -> dict[str, str]:
+    """Two lines share an interchange. Both serve two departures."""
+    return {
+        "agency": f"""agency_id,agency_name,agency_url,agency_timezone
+ops,City Cooperative,https://example.test/ops,{zone}
+""",
+        "routes": """route_id,agency_id,route_short_name,route_type
+L:1,ops,1,3
+L:2,ops,2,2
+""",
+        "stops": """stop_id,stop_name,stop_lat,stop_lon,location_type,parent_station
+A,Αγορά,38.900,-77.050,0,
+H,Centro,38.905,-77.040,1,
+H:1,駅,38.905,-77.040,0,H
+B,Musée,38.910,-77.030,0,
+""",
+        "trips": """route_id,service_id,trip_id,trip_headsign
+L:1,S,A:1,駅
+L:1,S,A:2,駅
+L:2,S,B:1,Musée
+L:2,S,B:2,Musée
+""",
+        "stop_times": """trip_id,arrival_time,departure_time,stop_id,stop_sequence
+A:1,08:00:00,08:00:00,A,1
+A:1,08:10:00,08:10:00,H:1,2
+A:2,08:02:00,08:02:00,A,1
+A:2,08:12:00,08:12:00,H:1,2
+B:1,08:15:00,08:15:00,H:1,1
+B:1,08:30:00,08:30:00,B,2
+B:2,08:25:00,08:25:00,H:1,1
+B:2,08:40:00,08:40:00,B,2
+""",
+        "calendar": """service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date
+S,1,1,1,1,1,0,0,20260101,20261231
+""",
+        "calendar_dates": """service_id,date,exception_type
+S,20260716,2
+S,20260718,1
+""",
+    }
+
+
+def write(folder: Path, key: str, tables: dict[str, str]) -> None:
+    with ZipFile(folder / f"{key}.zip", "x") as archive:
+        for name, content in tables.items():
+            entry = ZipInfo(f"{name}.txt", (2026, 1, 1, 0, 0, 0))
+            entry.create_system = 3
+            archive.writestr(entry, content.encode("utf-8"))
+
+
+def generate(folder: Path) -> None:
+    base = network()
+    write(folder, "weekday", base)
+    write(folder, "mixed_clock", network("Asia/Tokyo"))
+    # Feed-local IDs are deliberately reused. This operator only runs Sundays.
+    other = {k: v for k, v in base.items() if not k.startswith("calendar")}
+    other["calendar_dates"] = "service_id,date,exception_type\nS,20260719,1\n"
+    other["stop_times"] = other["stop_times"].replace("08:", "09:")
+    write(folder, "sunday", other)
+    header = (
+        "from_stop_id,to_stop_id,transfer_type,min_transfer_time,"
+        "from_route_id,to_route_id,from_trip_id,to_trip_id\n"
+    )
+    for key, rows in {
+        "station_minimum": "H,H,2,301,,,,\n",
+        "station_closed": "H,H,3,,,,,\n",
+        "later_inbound": "H:1,H:1,3,,,,A:1,B:1\n",
+        "specific_change": "H,H,3,,,,,\nH:1,H:1,2,300,L:1,L:2,A:1,B:1\n",
+        "bad_change": "H,H,2,,,,,\n",
+    }.items():
+        write(folder, key, base | {"transfers": header + rows})
+    shifted = base["stops"] + "H:2,West,38.906,-77.038,0,H\n"
+    calls = base["stop_times"].replace("15:00,H:1", "15:00,H:2").replace("25:00,H:1", "25:00,H:2")
+    write(folder, "different_platforms", base | {
+        "stops": shifted,
+        "stop_times": calls,
+        "transfers": header + "H:1,H:2,2,300,,,,\nH:2,H:1,3,,,,,\n",
+    })
+    # Two starts five minutes apart, the end of the period is exclusive.
+    timed = base | {
+        "trips": base["trips"].split("L:1,S,A:2")[0],
+        "stop_times": base["stop_times"].split("A:2")[0],
+        "frequencies": "trip_id,start_time,end_time,headway_secs,exact_times\nA:1,08:00:00,08:10:00,300,1\n",
+    }
+    write(folder, "exact_frequency", timed)
+
+
+if __name__ == "__main__":
+    generate(Path(sys.argv[1]))

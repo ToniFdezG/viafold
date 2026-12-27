@@ -60,10 +60,17 @@ fn load_dropped(from: &mut Source) -> Read<DroppedTrips> {
 pub(crate) fn save_feeds(layer: &TransitLayer, to: &mut Sink) {
     let ids = &layer.feed_ids;
     to.strings(ids.len(), ids.iter().map(String::as_str));
+    to.strings(1, std::iter::once(layer.zone.as_str()));
     let reports = &layer.feed_reports;
     let paths: Vec<String> = reports
         .iter()
-        .map(|r| r.path.to_string_lossy().into_owned())
+        .map(|r| {
+            r.path
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned()
+        })
         .collect();
     to.strings(paths.len(), paths.iter().map(String::as_str));
     to.bools(reports.len(), reports.iter().map(|r| r.no_agency));
@@ -91,6 +98,7 @@ pub(crate) fn save_stops(layer: &TransitLayer, to: &mut Sink) {
         layer.stop_names.len(),
         layer.stop_names.iter().map(Option::as_deref),
     );
+    layer.changes.save(to);
 }
 
 /// The section of the services: their ids, calendars and exceptions (by
@@ -222,6 +230,7 @@ pub(crate) fn save_transfers(data: Option<&TransitData>, to: &mut Sink) {
 /// The feeds section as read.
 pub(crate) struct Feeds {
     feed_ids: Vec<String>,
+    zone: String,
     feed_reports: Vec<FeedReport>,
     dropped_trips: DroppedTrips,
 }
@@ -229,6 +238,12 @@ pub(crate) struct Feeds {
 /// Read the section of the feeds.
 pub(crate) fn load_feeds(from: &mut Source) -> Read<Feeds> {
     let feed_ids = from.strings_any("feed ids")?;
+    let zone = from.strings(1, "agency time zone")?.remove(0);
+    if (!feed_ids.is_empty() && !super::rules::valid_zone(&zone))
+        || (feed_ids.is_empty() && !zone.is_empty())
+    {
+        return Err("invalid agency time zone".into());
+    }
     let paths = from.strings_any("feed files")?;
     let n = paths.len();
     let no_agency = from.bools(n, "feeds")?;
@@ -247,6 +262,7 @@ pub(crate) fn load_feeds(from: &mut Source) -> Read<Feeds> {
     from.end()?;
     Ok(Feeds {
         feed_ids,
+        zone,
         feed_reports,
         dropped_trips,
     })
@@ -260,6 +276,7 @@ pub(crate) struct Stops {
     stop_vertex: Vec<i32>,
     metro_ref: Vec<i64>,
     stop_names: Vec<Option<String>>,
+    changes: super::rules::Rules,
 }
 
 impl Stops {
@@ -296,6 +313,7 @@ pub(crate) fn load_stops(from: &mut Source, n_vertices: usize) -> Read<Stops> {
         return Err("invalid metro reference".into());
     }
     let stop_names = from.opt_strings(n, "stop names")?;
+    let changes = super::rules::Rules::load(from, &stop_ids)?;
     from.end()?;
     Ok(Stops {
         stop_ids,
@@ -304,6 +322,7 @@ pub(crate) fn load_stops(from: &mut Source, n_vertices: usize) -> Read<Stops> {
         stop_vertex,
         metro_ref,
         stop_names,
+        changes,
     })
 }
 
@@ -609,6 +628,8 @@ pub(crate) fn load_layer(
     // Every field by name: a field added to the layer and not saved does
     // not compile here.
     Ok(TransitLayer {
+        zone: feeds.zone,
+        changes: stops.changes.into(),
         feed_ids: feeds.feed_ids,
         stop_ids: stops.stop_ids.into(),
         stop_lat: stops.stop_lat.into(),

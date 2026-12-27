@@ -208,7 +208,19 @@ impl Engine {
 
     /// Nonfatal diagnostics reported by the network builder.
     pub fn warnings(&self) -> Vec<String> {
-        self.network.build_warnings()
+        let mut warnings = self.network.build_warnings();
+        if let Some(layer) = self.network.transit() {
+            if layer.n_transfer_rules() > 0 {
+                warnings.push("transfers.txt restrictions apply to detailed journeys only. Sampled analysis uses physical transfer paths".into());
+            }
+            if layer.unsupported_trip_links() > 0 {
+                warnings.push(
+                    "linked trips in transfers.txt require unsupported in-seat or reboarding logic"
+                        .into(),
+                );
+            }
+        }
+        warnings
     }
 
     fn check_service(&self, date: u32) -> Result<(), String> {

@@ -186,6 +186,16 @@ pub struct Frequency {
     pub exact_times: bool,
 }
 
+/// An optional transfers.txt row before IDs have been scoped to the feed.
+#[derive(Clone, Debug)]
+pub struct Connection {
+    pub stops: [String; 2],
+    pub routes: [String; 2],
+    pub trips: [String; 2],
+    pub kind: i32,
+    pub minimum: i32,
+}
+
 /// The tables of one feed.
 #[derive(Debug, Clone, Default)]
 pub struct Feed {
@@ -201,6 +211,8 @@ pub struct Feed {
     /// `agency.txt` rows as `(agency_id, agency_name)`, both empty when
     /// blank.
     pub agencies: Vec<(String, String)>,
+    pub clocks: Vec<String>,
+    pub connections: Vec<Connection>,
     /// `shapes.txt`: the points of each shape as `(lon, lat)`, by
     /// `shape_pt_sequence` (a repeated sequence keeps the last row, as in
     /// gtfs-lib's map).
@@ -300,10 +312,20 @@ impl Feed {
         let mut feed = Feed::default();
 
         table(a, "agency.txt", |f| {
+            feed.clocks.push(f.string("agency_timezone"));
             feed.agencies
                 .push((f.string("agency_id"), f.string("agency_name")));
         })?;
 
+        table(a, "transfers.txt", |f| {
+            feed.connections.push(Connection {
+                stops: [f.string("from_stop_id"), f.string("to_stop_id")],
+                routes: [f.string("from_route_id"), f.string("to_route_id")],
+                trips: [f.string("from_trip_id"), f.string("to_trip_id")],
+                kind: f.int("transfer_type", 0),
+                minimum: f.int("min_transfer_time", -1),
+            });
+        })?;
         let mut first_info = true;
         table(a, "feed_info.txt", |f| {
             // FeedInfo.Loader: the first record sets the feed id
@@ -460,7 +482,8 @@ impl Feed {
 
 /// The tables looked up in a feed: `agency.txt` and those read into a
 /// [`Feed`].
-const TABLES: [&str; 10] = [
+const TABLES: [&str; 11] = [
+    "transfers.txt",
     "agency.txt",
     "feed_info.txt",
     "stops.txt",
