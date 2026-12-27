@@ -58,6 +58,16 @@ def write(folder: Path, key: str, tables: dict[str, str]) -> None:
 def generate(folder: Path) -> None:
     base = network()
     write(folder, "weekday", base)
+    loop = base | {
+        "trips": "route_id,service_id,trip_id,trip_headsign\nL:1,S,loop,Musée\n",
+        "stop_times": """trip_id,arrival_time,departure_time,stop_id,stop_sequence
+loop,08:08:00,08:08:30,A,42
+loop,08:00:00,08:00:00,A,0
+loop,08:04:00,08:04:00,H:1,15
+loop,08:20:00,08:20:00,B,100
+""",
+    }
+    write(folder, "loop", loop)
     # Force more diagnostics than fit in the public sample. Include sensitive
     # ids and values to verify that the report exposes only schema metadata.
     invalid = base["stops"] + "".join(

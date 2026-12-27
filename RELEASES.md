@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+**Rebuild networks for file format 5.** Timetable calls expose the original
+GTFS `stop_sequence` for repeated stops and nonconsecutive numbering.
+
 - [Write Parquet or CSV](docs/export.md) directly from a resident
   matrix or accessibility query. Use `--output-dir` to opt in on streams.
   Default builds include Parquet with Snappy. Disable default features
@@ -39,7 +42,7 @@ See [HTTP](docs/http.md) and [operating limits](SECURITY.md).
 The build command now rejects an existing output even if another process
 creates it during compilation. Use a filesystem that supports hard links.
 
-**Rebuild networks for file format 4.** Each transit graph has a single
+**Format 4 introduced transfer rules.** Each transit graph has a single
 declared agency clock. Detailed searches apply stop, platform, route
 and trip minimums and prohibitions. See [the scope of transfer
 rules](docs/protocol.md#calendars-and-transfer-rules) for unsupported

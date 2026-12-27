@@ -1016,6 +1016,7 @@ fn scale(
                 } else {
                     free_id(&from.trip_id, 's', &mut used)
                 },
+                sequence: from.sequence,
                 direction_id: from.direction_id,
                 headsign: from.headsign.clone(),
                 evidence: vec![32; from.arrivals.len()].into_boxed_slice(),
