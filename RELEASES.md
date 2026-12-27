@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+Use `reach` to export cumulative GeoJSON isochrones for all four modes.
+One surface serves all requested cutoffs and percentiles.
+
 Use `accessibility` to count or discount opportunities at multiple
 time thresholds in a single search.
 

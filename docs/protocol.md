@@ -109,6 +109,30 @@ and unrounded `values`. Unreachable or rejected destinations contribute
 zero. An origin rejected by `max_snap_m` gets null values. Wait for
 `end` with the row count, as for a matrix.
 
+### Reach
+
+```json
+{"op":"reach","mode":"transit","origin":[-77.05,38.9],"date":20260715,"at_s":28500,"cutoffs":[5,20,40],"zoom":12}
+```
+
+This departure query builds one travel-time surface, then traces cumulative
+contours. It accepts matrix `sampling` and `limits`. The snap limit applies
+only to the supplied origin. An unlinked or rejected origin is an error.
+Use 1–12 distinct, positive minute cutoffs within the mode's time limit.
+Zoom ranges from 9 to 12 and defaults to 10. The full street envelope
+must fit 1,048,576 cells and 8,388,608 cell–percentile–cutoff combinations.
+
+The response has `type: reach`, `snap`, `zoom`, grid `width` and `height`.
+Save `collection` as a GeoJSON FeatureCollection. Features use ascending
+percentiles then descending cutoffs. Each geometry is a MultiPolygon in
+longitude, latitude order, or null if empty. Shells wind counterclockwise
+and holes clockwise. `collapsed_rings` counts zero-area retracings removed
+on plateaus. Validate geometry before topological operations in a GIS.
+
+Contours interpolate between Web Mercator pixel centres in whole minutes,
+using values below each cutoff. The grid clips areas near the boundary and
+can miss a narrow corridor. Use a point query for an individual address.
+
 ### Inspect a graph or a trip
 
 ```json
