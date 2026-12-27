@@ -118,11 +118,7 @@ impl WalkScratch {
                 }
                 label[usize::from(link)] = label[usize::from(link)].min(cost);
             }
-            for &edge in if REVERSE {
-                net.in_edges(v)
-            } else {
-                net.out_edges(v)
-            } {
+            for edge in net.edges(v, REVERSE) {
                 let e = edge as usize;
                 let flags = net.edge_flags[e];
                 let next_link = flags & LINK != 0;
@@ -207,11 +203,7 @@ impl WalkScratch {
     ) {
         let mut state = pending.next();
         while let Some((v, d, link)) = state.take() {
-            for &edge in if REVERSE {
-                net.in_edges(v)
-            } else {
-                net.out_edges(v)
-            } {
+            for edge in net.edges(v, REVERSE) {
                 let e = edge as usize;
                 let flags = net.edge_flags[e];
                 let is_link = flags & LINK != 0;

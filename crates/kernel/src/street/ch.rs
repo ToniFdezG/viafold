@@ -454,7 +454,7 @@ impl Problem {
     /// The nodes whose least time is a vertex's time.
     fn vertex_nodes(&self, net: &StreetNetwork, v: usize, out: &mut Vec<u32>) {
         if self.car {
-            out.extend_from_slice(net.in_edges(v));
+            out.extend(net.in_edges(v));
         } else {
             out.push(v as u32);
             if self.link_node[v] != NONE {
@@ -726,7 +726,7 @@ impl<'a> Prepared<'a> {
         debug_assert!(self.e.problem.car);
         let v = self.vertices[i] as usize;
         let locals = &self.local[self.node_off[i] as usize..self.node_off[i + 1] as usize];
-        for (&e, &l) in self.net.in_edges(v).iter().zip(locals) {
+        for (e, &l) in self.net.in_edges(v).zip(locals) {
             let e = e as usize;
             f(e, edge_time(e, q.lanes[l as usize][lane], limit, starts));
         }
@@ -888,7 +888,7 @@ fn matrix(
                 }
                 for &v in &p.vertices {
                     if car {
-                        for &e in net.in_edges(v as usize) {
+                        for e in net.in_edges(v as usize) {
                             search.edge_time[e as usize] = i32::MAX;
                         }
                     } else {

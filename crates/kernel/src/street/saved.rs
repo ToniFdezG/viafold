@@ -267,8 +267,6 @@ pub(crate) fn load_network(
         edge_speed_cms,
         out_offsets: Vec::new(),
         out_edges: Vec::new(),
-        in_offsets: Vec::new(),
-        in_edges: Vec::new(),
         index,
         restrictions,
         reverse_restrictions,

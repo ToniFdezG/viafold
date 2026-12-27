@@ -2,6 +2,21 @@
 
 ## 2026-12-27
 
+### One adjacency index for forward and reverse streets
+
+Derive incoming edge IDs from a single ordered row, including loops
+and temporary endpoint changes. Reuse build storage after splitting
+streets. The [layout](ARCHITECTURE.md#street-directions) removes one
+32-bit edge vector and one offset per vertex plus a sentinel. Saved
+graphs are compatible.
+
+All 142 Rust checks passed. Synthetic tests build an independent index
+in each direction before and after splits. Three paired passes on two
+city networks returned byte-identical output on 2,048 cells and 128
+detailed requests across four modes. Five paired graph loads per
+network on three extracts produced the same inventories. Observed peak
+RSS fell on all three. Timing and allocator effects depend on the host.
+
 ### Frequency search within a deadline
 
 Use the timetable's monotonicity checks to exclude late frequency

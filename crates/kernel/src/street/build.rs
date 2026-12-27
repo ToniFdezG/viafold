@@ -463,32 +463,36 @@ impl Builder<'_> {
 pub(crate) fn build_adjacency(net: &mut StreetNetwork) {
     let nv = net.n_vertices();
     let ne = net.n_edges();
-    let mut out_deg = vec![0u32; nv + 1];
-    let mut in_deg = vec![0u32; nv + 1];
+    let mut offsets = std::mem::take(&mut net.out_offsets);
+    offsets.clear();
+    offsets.resize(nv + 1, 0);
     for e in 0..ne {
-        out_deg[net.edge_from(e) + 1] += 1;
-        in_deg[net.edge_to(e) + 1] += 1;
+        offsets[net.edge_from(e) + 1] += 1;
     }
-    for v in 0..nv {
-        out_deg[v + 1] += out_deg[v];
-        in_deg[v + 1] += in_deg[v];
+    for i in 1..=nv {
+        offsets[i] += offsets[i - 1];
     }
-    let mut out_edges = vec![0u32; ne];
-    let mut in_edges = vec![0u32; ne];
-    let mut oc = out_deg.clone();
-    let mut ic = in_deg.clone();
-    for e in 0..ne {
-        let f = net.edge_from(e);
-        out_edges[oc[f] as usize] = e as u32;
-        oc[f] += 1;
-        let t = net.edge_to(e);
-        in_edges[ic[t] as usize] = e as u32;
-        ic[t] += 1;
+    // Count backwards from the end of each row. Filling edges in reverse
+    // order leaves ascending IDs and turns the row ends into row starts,
+    // with no per-vertex cursor copy. Reuse storage after street splits.
+    let mut edges = std::mem::take(&mut net.out_edges);
+    edges.resize(ne, 0);
+    for e in (0..ne).rev() {
+        let cursor = &mut offsets[net.edge_from(e) + 1];
+        *cursor -= 1;
+        edges[*cursor as usize] = e as u32;
     }
-    net.out_offsets = out_deg;
-    net.out_edges = out_edges;
-    net.in_offsets = in_deg;
-    net.in_edges = in_edges;
+    offsets.copy_within(1.., 0);
+    offsets[nv] = ne as u32;
+    net.out_offsets = offsets;
+    net.out_edges = edges;
+}
+
+/// For an idempotent update the two directions of each incident pair
+/// can be visited together. A self-loop can be visited twice.
+fn incident<'a>(offsets: &[u32], edges: &'a [u32], v: usize) -> impl Iterator<Item = u32> + 'a {
+    let range = offsets[v] as usize..offsets[v + 1] as usize;
+    edges[range].iter().flat_map(|&e| [e, e ^ 1])
 }
 
 /// Spread the highest LTS at each unsignalled vertex to every edge touching
@@ -501,7 +505,7 @@ fn apply_intersection_lts(net: &mut StreetNetwork) {
             continue;
         }
         let mut max_lts = 1;
-        for &e in net.in_edges(v).iter().chain(net.out_edges(v)) {
+        for e in incident(&net.out_offsets, &net.out_edges, v) {
             let f = net.edge_flags[e as usize];
             if f & BIKE_LTS_2 != 0 {
                 max_lts = max_lts.max(2);
@@ -519,13 +523,7 @@ fn apply_intersection_lts(net: &mut StreetNetwork) {
         if s == 0 {
             continue;
         }
-        let incident: Vec<u32> = net
-            .in_edges(v)
-            .iter()
-            .chain(net.out_edges(v))
-            .copied()
-            .collect();
-        for e in incident {
+        for e in incident(&net.out_offsets, &net.out_edges, v) {
             let f = &mut net.edge_flags[e as usize];
             if *f & BIKE_LTS_EXPLICIT != 0 {
                 continue;
@@ -555,13 +553,7 @@ fn prune_islands(net: &mut StreetNetwork, mode_flag: u32, walk_counts: bool) {
     }
     for v in 0..net.n_vertices() {
         if size[comp[v] as usize] < MIN_SUBGRAPH_SIZE {
-            let incident: Vec<u32> = net
-                .out_edges(v)
-                .iter()
-                .chain(net.in_edges(v))
-                .copied()
-                .collect();
-            for e in incident {
+            for e in incident(&net.out_offsets, &net.out_edges, v) {
                 net.edge_flags[e as usize] &= !mode_flag;
             }
         }
@@ -640,4 +632,67 @@ fn strongly_connected_components(net: &StreetNetwork, usable: &dyn Fn(u32) -> bo
         }
     }
     comp
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn check_rows(net: &StreetNetwork) {
+        let n = net.n_vertices();
+        assert_eq!(net.out_offsets.len(), n + 1);
+        assert_eq!(net.out_edges.len(), net.n_edges());
+        for v in 0..n {
+            let expected = |reverse| {
+                (0..net.n_edges())
+                    .filter(|&e| {
+                        if reverse {
+                            net.edge_to(e) == v
+                        } else {
+                            net.edge_from(e) == v
+                        }
+                    })
+                    .map(|e| e as u32)
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(net.out_edges(v), expected(false));
+            assert_eq!(net.in_edges(v).collect::<Vec<_>>(), expected(true));
+            for reverse in [false, true] {
+                let edges = net.edges(v, reverse);
+                assert_eq!(edges.len(), expected(reverse).len());
+                assert_eq!(edges.collect::<Vec<_>>(), expected(reverse));
+            }
+        }
+    }
+
+    #[test]
+    fn both_orders_match_independently_indexed_edges_after_rebuilds() {
+        let mut net = StreetNetwork::default();
+        build_adjacency(&mut net);
+        check_rows(&net);
+        net.v_lat.resize(23, 0);
+        // Include parallel edges, asymmetric access masks, isolated
+        // vertices, consecutive self-loops and repeated street splits.
+        let mut seed = 103u32;
+        let mut next = || {
+            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            (seed >> 8) % 21
+        };
+        for pairs in [0, 1, 7, 80, 900] {
+            for i in 0..pairs {
+                let v = next();
+                net.pair_from.push(v);
+                net.pair_to.push(if i % 7 < 2 { v } else { next() });
+                net.edge_flags.extend([ALLOWS_CAR, ALLOWS_PEDESTRIAN]);
+            }
+            build_adjacency(&mut net);
+            check_rows(&net);
+        }
+        let v = net.pair_from[0] as usize;
+        let before = net.in_edges(v).collect::<Vec<_>>();
+        net.pair_to[0] = 22;
+        // The turn compiler can see an old adjacency just after a split.
+        assert_eq!(net.in_edges(v).collect::<Vec<_>>(), before);
+        build_adjacency(&mut net);
+        check_rows(&net);
+    }
 }

@@ -1121,12 +1121,7 @@ impl<'a> Router<'a> {
                 }
             }
             let v = s0.vertex as usize;
-            let edges = if self.reverse {
-                net.in_edges(v)
-            } else {
-                net.out_edges(v)
-            };
-            for &e in edges {
+            for e in net.edges(v, self.reverse) {
                 let Some(mut s1) = self.traverse_with(&s0, id, e as usize, self.req) else {
                     continue;
                 };
@@ -1160,13 +1155,8 @@ impl<'a> Router<'a> {
     /// reverse search), the least time, ties to the first edge.
     pub(crate) fn state_at_vertex(&self, v: u32) -> Option<u32> {
         let net = self.net;
-        let edges = if self.reverse {
-            net.out_edges(v as usize)
-        } else {
-            net.in_edges(v as usize)
-        };
         let mut ret: Option<u32> = None;
-        for &e in edges {
+        for e in net.edges(v as usize, !self.reverse) {
             let Some(id) = self.state_at_edge(e) else {
                 continue;
             };
@@ -1195,7 +1185,7 @@ impl<'a> Router<'a> {
             (split.edge, split.vertex0, split.distance0_mm),
             (split.edge + 1, split.vertex1, split.distance1_mm),
         ] {
-            for &inc in net.in_edges(from_v as usize) {
+            for inc in net.in_edges(from_v as usize) {
                 let Some(list) = self.at_edge.get(&inc).cloned() else {
                     continue;
                 };

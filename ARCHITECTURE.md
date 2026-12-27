@@ -14,6 +14,8 @@ flowchart TD
     Grid --> Contours[GeoJSON contours]
     Search --> Replay[Replay clocks and check constraints]
     Replay --> Legs[Legs, stops and timing evidence]
+    Replay --> Times[Journey times and status]
+    Times --> Export
 ```
 
 [Engine](src/lib.rs) owns a single logical Viafold network for both
@@ -22,6 +24,22 @@ does not spawn another service or load a VIGO City. It does not keep a
 second copy of the timetable for detailed journeys. Viafold adapts typed
 journeys and geographic calculations from VIGO. An exhaustive enumeration
 checks the tiny scheduled feed in [integration tests](tests/support/vigo.rs).
+
+## Street directions
+
+[Street construction](crates/kernel/src/street/build.rs) assigns two
+consecutive directed IDs to each segment, even when travel is allowed
+only one way. Each vertex stores a sorted row of outgoing IDs. Flipping
+the low bit gives the corresponding incoming edge with its own speed,
+permissions and turn restrictions. A loop places both IDs in the same
+row. Keep those IDs in ascending order to preserve tie breaking.
+Vertex splits can change endpoints before the next rebuild. The reverse
+iterator therefore checks membership in the row it is actually reading.
+
+Counting down from the end of each row builds sorted rows in place.
+For `V` vertices and `E` directed edges, one 32-bit adjacency index
+uses `4 × (V + 1 + E)` bytes of array payload. Both search directions
+share that index. The saved format already omits derived adjacency.
 
 ## Last-mile distances
 
