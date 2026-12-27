@@ -283,6 +283,7 @@ impl<'a> Network<'a> {
                 } else {
                     sched.is_empty() && freq.len() == 1
                 };
+                let fifo = fifo && !layer.changes.needs_all_trips(&p.stops);
                 let strict_fifo =
                     fifo && sched.windows(2).all(|w| {
                         p.trips[w[0] as usize].evidence == p.trips[w[1] as usize].evidence
@@ -804,10 +805,7 @@ impl Search {
         let pattern = &net.layer.patterns[p as usize];
         let run = net.runs[p as usize].as_ref().expect("running pattern");
         let timing = net.cfg.timing;
-        if !run.fifo
-            || (!timing.allow_estimates && !run.strict_fifo)
-            || net.layer.changes.needs_all_trips(&pattern.stops)
-        {
+        if !run.fifo || (!timing.allow_estimates && !run.strict_fifo) {
             return self.scan_general(ctx, p, round, egress);
         }
         let mut riding = std::mem::take(&mut self.riding);
@@ -936,13 +934,34 @@ impl Search {
                 if !from.alive || from.rides + 1 != round {
                     continue;
                 }
+                // A stop or route rule applies to the whole pattern.
+                // Only an outgoing trip selector can change the cutoff
+                // between two vehicles from this same boarding position.
+                let trip_rule = from.rides > 0 && net.layer.changes.depends_on_departure(stop);
+                let earliest = if trip_rule {
+                    net.cfg.earliest(&from)
+                } else if let Some(t) = ctx.ready(&from, &self.arena, p, None) {
+                    t
+                } else {
+                    continue;
+                };
+                if earliest >= ctx.horizon - 1 {
+                    continue;
+                }
+                let ready = |t| {
+                    if trip_rule {
+                        ctx.ready(&from, &self.arena, p, Some(t))
+                    } else {
+                        Some(earliest)
+                    }
+                };
                 cands.clear();
                 for &t in &run.sched {
                     let trip = &pattern.trips[t as usize];
                     if !net.cfg.timing.allow_estimates && !trip.published(pos, true) {
                         continue;
                     }
-                    let Some(earliest) = ctx.ready(&from, &self.arena, p, Some(t)) else {
+                    let Some(earliest) = ready(t) else {
                         continue;
                     };
                     let d = trip.clock(pos, true, net.cfg.timing.equal_stops);
@@ -955,7 +974,7 @@ impl Search {
                     if !net.cfg.timing.allow_estimates && !trip.published(pos, true) {
                         continue;
                     }
-                    let Some(earliest) = ctx.ready(&from, &self.arena, p, Some(t)) else {
+                    let Some(earliest) = ready(t) else {
                         continue;
                     };
                     let tt = trip.clock(pos, true, net.cfg.timing.equal_stops);
@@ -1133,10 +1152,13 @@ impl Ctx<'_, '_> {
         use crate::transit::rules::Call;
         let base = self.net.cfg.earliest(from);
         let layer = self.net.layer;
-        if layer.changes.len() == 0 || from.rides == 0 {
+        if from.rides == 0 || !layer.changes.applies_to(from.stop) {
             return Some(base);
         }
         let (stop, arrival, pattern, trip) = from.alighted(arena)?;
+        if !layer.changes.applies_from(stop) {
+            return Some(base);
+        }
         let a = &layer.patterns[pattern as usize];
         let b = &layer.patterns[p as usize];
         let minimum = layer.changes.minimum(
@@ -1171,10 +1193,14 @@ impl Ctx<'_, '_> {
         if changes.len() != 0 && a.rides > 0 && b.rides > 0 {
             let (s, at, p, t) = a.alighted(arena).expect("a previous ride");
             let (u, bt, q, r) = b.alighted(arena).expect("a previous ride");
-            if s != u
-                || at > bt
-                || (changes.depends_on_route(s) && p != q)
-                || (changes.depends_on_arrival(s) && (p, t) != (q, r))
+            // When neither alighting stop (including its parent) has an
+            // outgoing rule, all later boardings depend only on the current
+            // clock and configured slack. Different walks may then merge.
+            if (changes.applies_from(s) || changes.applies_from(u))
+                && (s != u
+                    || at > bt
+                    || (changes.depends_on_route(s) && p != q)
+                    || (changes.depends_on_arrival(s) && (p, t) != (q, r)))
             {
                 return false;
             }

@@ -2,6 +2,21 @@
 
 ## 2026-12-27
 
+### Limit transfer history to affected stops
+
+Build a per-stop mask from GTFS transfer selectors, including parent
+stations. Only compare previous stops on walks that can carry a
+restriction. Check route-wide cutoffs once per boarding label, retaining
+vehicle-specific checks. The index is derived and is absent from saved
+files. [Transfer rules](docs/protocol.md#calendars-and-transfer-rules)
+and their precedence are unchanged.
+
+Compared every stop pair on five synthetic networks with a conservative
+search retaining incoming stop identities and checking every departure
+individually. Tested both event policies, three transfer margins and five
+departure clocks. All 139 Rust checks passed, including reloaded and
+multi-feed graphs.
+
 ### Work shared across a journey matrix
 
 Keep bounded origin stop times and a single destination's bounds per

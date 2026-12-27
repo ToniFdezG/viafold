@@ -198,6 +198,16 @@ minute of internal trip-limit margin compensates for a strict upstream
 stop cutoff. The final candidate must still meet the original inclusive
 clock, boarding count, walking limit and total duration.
 
+[Transfer rules](crates/kernel/src/transit/rules.rs) rebuild a byte of
+selector flags per indexed stop when loading a graph. Flags include
+parent stations. If neither prior alighting stop has any outgoing rule,
+the current clock, boarding margin and ordinary criteria suffice to
+compare two walks at the same stop. Otherwise the search retains the
+previous stop, alighting time and required route or vehicle identity.
+A rule on a departure trip still forces an individual check of that
+vehicle. A stop or route minimum can be checked once for the whole
+pattern at that boarding position.
+
 [Conversion](src/journey.rs) checks the sum of legs and waits and preserves
 feed-scoped stop, route and trip IDs. [Shape checks](src/shapes.rs)
 trim a full access edge at the network's own snap when it lies on the
