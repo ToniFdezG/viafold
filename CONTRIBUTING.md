@@ -2,7 +2,7 @@
 
 Start with the [reader guide](README.md), [architecture](ARCHITECTURE.md)
 and [protocol](docs/protocol.md). Use the pinned Rust toolchain, Git and
-a POSIX shell. Run `. ./scripts/env.sh` in the repository root if Cargo
+a POSIX shell and [uv](https://docs.astral.sh/uv/) with Python 3.13. Run `. ./scripts/env.sh` in the repository root if Cargo
 is unavailable in the shell. On macOS the script honors an explicit
 `SDKROOT`, otherwise it selects the Command Line Tools' default SDK
 when available. The project requires no machine-wide configuration edits.
@@ -14,8 +14,12 @@ when available. The project requires no machine-wide configuration edits.
 ./scripts/demo
 ```
 
-The check script verifies the source selection and notices and checks first-party
-formatting, Clippy, tests and API documentation. Format with
+Read [the repository rules](AGENTS.md) before modifying a subsystem.
+The check script verifies selected sources, notices, formatting, Clippy,
+workspace tests, API documentation, local links and diagram metadata.
+[Executable manual tests](tests/examples.rs) run every example from the
+protocol reference on a freshly constructed network. Keep the examples
+and [their assertions](tests/examples.rs) in sync. Format with
 `cargo fmt --all`. Use
 `cargo test --locked --test routing` for transfer, clock, chunk and
 frequency regressions. Use `cargo test --locked --test stream` for
@@ -30,7 +34,7 @@ Verify reproducibility in a temporary directory.
 D=$(mktemp -d)
 uv run --no-project --python 3.13 scripts/make_grid.py "$D/grid.osm.pbf"
 cmp "$D/grid.osm.pbf" tests/fixtures/grid.osm.pbf
-uv run --no-cache --offline --no-sync --no-project --python 3.13 scripts/make_timetables.py "$D"
+uv run --no-project --python 3.13 scripts/make_timetables.py "$D"
 cmp "$D/fixture.zip" tests/fixtures/fixture.zip
 cmp "$D/headways.zip" tests/fixtures/headways.zip
 ```

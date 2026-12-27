@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+Local verification includes protocol examples and manual links. Use
+uv with Python 3.13 for the documentation check.
+
 Use `via` for ordered visits with full stays and inclusive start windows.
 All detailed candidates now include numeric departure and arrival seconds.
 

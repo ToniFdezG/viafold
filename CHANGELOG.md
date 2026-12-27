@@ -2,6 +2,14 @@
 
 ## 2026-12-27
 
+### Make the engineering contract executable
+
+Expanded AGENTS.md with area-specific checks and change, evidence and
+delivery rules. Exercise every operation in the protocol manual on a
+single synthetic graph and validate local links and diagram metadata.
+The full checks and demo passed locally. The previous revision passed
+the [Linux run](https://github.com/ToniFdezG/viafold/actions/runs/52158407187).
+
 ### Check ordered visits and their time windows
 
 Join independently validated journeys in either direction. A fixed start
