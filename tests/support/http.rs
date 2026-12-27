@@ -56,6 +56,7 @@ fn serve_flags_are_bounded_and_unambiguous() {
             port: 8787,
             workers: 1,
             refresh_s: None,
+            query_timeout: None,
         }
     );
     assert_eq!(
@@ -64,9 +65,18 @@ fn serve_flags_are_bounded_and_unambiguous() {
             port: 0,
             workers: 8,
             refresh_s: None,
+            query_timeout: None,
         }
     );
+    assert_eq!(
+        parse("--query-timeout-s 40").unwrap().query_timeout,
+        Some(Duration::from_secs(40))
+    );
     for input in [
+        "--query-timeout-s",
+        "--query-timeout-s 0",
+        "--query-timeout-s 86401",
+        "--query-timeout-s 5 --query-timeout-s 5",
         "--host any",
         "--workers 0",
         "--refresh-s 0",
@@ -91,7 +101,7 @@ fn single_and_streamed_output_agree_with_the_cli() {
         .unwrap()
         .block_on(async {
             let engine = Graph::from(graph());
-            let app = router(Arc::new(graph().into()), 1, 8080);
+            let app = router(Arc::new(graph().into()), 1, 8080, None);
             let health = read(&app, get("/healthz"), StatusCode::OK).await;
             assert_eq!(
                 serde_json::from_slice::<Value>(&health).unwrap(),
@@ -140,6 +150,7 @@ fn reservations_precede_body_reads_and_interrupted_outputs_release_slots() {
             let service = Arc::new(Service {
                 engine: Arc::new(graph().into()),
                 slots: Arc::new(Semaphore::new(1)),
+                query_timeout: None,
             });
             let state = State(service.clone());
             let slot = service.slots.clone().acquire_owned().await.unwrap();
@@ -173,7 +184,7 @@ fn reject_browser_hosts_oversize_malformed_and_slow_bodies() {
         .build()
         .unwrap()
         .block_on(async {
-            let app = router(Arc::new(graph().into()), 1, 8080);
+            let app = router(Arc::new(graph().into()), 1, 8080, None);
             for host in ["example.org", "127.0.0.1:9999", "localhost", "[::1]:8080"] {
                 let req = Request::get("/healthz")
                     .header("host", host)
@@ -210,4 +221,46 @@ fn reject_browser_hosts_oversize_malformed_and_slow_bodies() {
             let slow = Body::from_stream(ReceiverStream::new(receiver));
             read(&app, post_body(slow), StatusCode::REQUEST_TIMEOUT).await;
         })
+}
+
+#[test]
+fn abandoning_an_empty_body_signals_the_producer_before_the_first_write() {
+    let (writer, reader) = mpsc::channel(4);
+    let cancel = CancelToken::new();
+    let body = Body::from_stream(Results {
+        reader: ReceiverStream::new(reader),
+        cancel: cancel.clone(),
+    });
+    assert!(!cancel.is_cancelled() && !writer.is_closed());
+    drop(body);
+    assert!(cancel.is_cancelled() && writer.is_closed());
+}
+
+#[test]
+fn an_expired_search_returns_one_error_and_releases_capacity() {
+    Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap()
+        .block_on(async {
+            let engine = Arc::new(Graph::from(graph()));
+            let app = router(engine.clone(), 1, 8080, Some(Duration::ZERO));
+            let ordinary = router(engine, 1, 8080, Some(Duration::from_secs(60)));
+            for input in include_str!("../../examples/transfer.ndjson")
+                .lines()
+                .chain(include_str!("../../examples/deadlines.ndjson").lines())
+            {
+                let bytes = read(&app, post_body(input), StatusCode::OK).await;
+                let response: Value = serde_json::from_slice(&bytes).unwrap();
+                assert_eq!(response["type"], "error");
+                assert!(response["message"].as_str().unwrap().contains("cancelled"));
+                let complete = read(&ordinary, post_body(input), StatusCode::OK).await;
+                assert!(!String::from_utf8(complete).unwrap().contains("error"));
+            }
+            let health = read(&app, get("/healthz"), StatusCode::OK).await;
+            assert_eq!(
+                serde_json::from_slice::<Value>(&health).unwrap(),
+                json!({"status":"ok"})
+            );
+        });
 }

@@ -22,7 +22,7 @@ pub use modes::{Projection, SnapRequest, TravelMode};
 pub type MatrixMode = TravelMode;
 /// Advanced Rust operations on the same network.
 pub use viafold_kernel as kernel;
-pub use viafold_kernel::AccessProfile;
+pub use viafold_kernel::{AccessProfile, CancelToken};
 mod policy;
 pub use policy::{Interpolation, RoutePolicy};
 mod realtime;
@@ -187,6 +187,10 @@ pub struct Engine {
     calendar: calendar::Cache,
 }
 
+fn checkpoint(cancel: &CancelToken) -> Result<(), String> {
+    cancel.check().map_err(|e| e.to_string())
+}
+
 /// Convert from GeoJSON order once, at the edge of the routing core.
 fn location(point: &Coordinate) -> Result<(f64, f64), String> {
     let (lat, lon) = (point.latitude(), point.longitude());
@@ -290,13 +294,34 @@ impl Engine {
     /// Return a candidate or None if no feasible path was found.
     /// Invalid inputs, unsupported clocks and estimates without opt-in are errors.
     pub fn route(&self, q: &RouteRequest) -> Result<Option<Candidate>, String> {
-        Ok(self.plan(q, 1)?.pop())
+        self.route_with_cancel(q, &CancelToken::new())
+    }
+
+    /// As [route](Self::route), with cancellation for the entire query,
+    /// including the fallback used to explain a strict miss.
+    pub fn route_with_cancel(
+        &self,
+        q: &RouteRequest,
+        cancel: &CancelToken,
+    ) -> Result<Option<Candidate>, String> {
+        Ok(self.plan_with_cancel(q, 1, cancel)?.pop())
     }
 
     /// Return up to 16 nondominated options at a single departure
     /// second. On a deadline, use the latest feasible departure for all
     /// options. One option keeps the time-only search.
     pub fn plan(&self, q: &RouteRequest, max_options: usize) -> Result<Vec<Candidate>, String> {
+        self.plan_with_cancel(q, max_options, &CancelToken::new())
+    }
+
+    /// As [plan](Self::plan), with a caller-provided stop signal.
+    pub fn plan_with_cancel(
+        &self,
+        q: &RouteRequest,
+        max_options: usize,
+        cancel: &CancelToken,
+    ) -> Result<Vec<Candidate>, String> {
+        checkpoint(cancel)?;
         if !(1..=16).contains(&max_options) {
             return Err("max_options must be 1..16".into());
         }
@@ -306,6 +331,7 @@ impl Engine {
         let origin = location(&q.origin)?;
         let destination = location(&q.destination)?;
         let projection = self.projections(&[origin, destination], q.mode)?;
+        checkpoint(cancel)?;
         let [Some(a), Some(b)] = projection.as_slice() else {
             return Ok(Vec::new());
         };
@@ -322,18 +348,24 @@ impl Engine {
             q,
             q.allow_estimates,
             max_options,
+            cancel,
         )?;
         if options.is_empty()
             && q.mode == TravelMode::Transit
             && !q.allow_estimates
-            && !search::search(&view, origin, destination, q, true, 1)?.is_empty()
+            && !search::search(&view, origin, destination, q, true, 1, cancel)?.is_empty()
         {
             return Err("only estimated or conditional journeys found".into());
         }
-        options
+        let candidates = options
             .into_iter()
-            .map(|it| self.candidate(q, it, [*a, *b], &view))
-            .collect()
+            .map(|it| {
+                checkpoint(cancel)?;
+                self.candidate(q, it, [*a, *b], &view)
+            })
+            .collect();
+        checkpoint(cancel)?;
+        candidates
     }
 
     fn candidate(

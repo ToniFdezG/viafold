@@ -1017,7 +1017,10 @@ impl<'a> Router<'a> {
     /// estimate that never overstates the time left (see
     /// [`Router::car_estimate`]) and returns the fastest route, where R5's
     /// estimate (at 2.22 m/s for cars) does not.
-    pub(crate) fn route(&mut self) {
+    pub(crate) fn route(&mut self, cancel: &crate::CancelToken) {
+        if cancel.is_cancelled() {
+            return;
+        }
         let (plain, r5) = (false, false);
         if let (Some(d), Mode::Car, false) = (self.dest, self.mode, r5) {
             let net = self.net;
@@ -1071,7 +1074,14 @@ impl<'a> Router<'a> {
             i32::MAX
         };
         let net = self.net;
+        let mut polled = 0usize;
         while let Some((key, id)) = self.queue.poll() {
+            polled += 1;
+            // Do not consult the clock at every edge. The enclosing
+            // dispatch discards any partial route once cancelled.
+            if polled.is_multiple_of(1024) && cancel.is_cancelled() {
+                return;
+            }
             let s0 = self.states[id as usize].clone();
             if s0.back_edge >= 0
                 && !self

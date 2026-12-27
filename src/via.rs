@@ -76,6 +76,16 @@ impl Engine {
     /// No discretionary departure shifts, permutations or shortened visits.
     /// Returns None when this policy cannot connect the chain.
     pub fn via(&self, q: &ViaRequest) -> Result<Option<Chain>, String> {
+        self.via_with_cancel(q, &crate::CancelToken::new())
+    }
+
+    /// As [via](Self::via), with one stop signal shared by every segment.
+    pub fn via_with_cancel(
+        &self,
+        q: &ViaRequest,
+        cancel: &crate::CancelToken,
+    ) -> Result<Option<Chain>, String> {
+        crate::checkpoint(cancel)?;
         let n = q.visits.len();
         if !(1..=32).contains(&n) {
             return Err("expected 1..32 visits".into());
@@ -108,7 +118,7 @@ impl Engine {
             } else {
                 direct
             };
-            let Some(result) = self.route(&segment)? else {
+            let Some(result) = self.route_with_cancel(&segment, cancel)? else {
                 return Ok(None);
             };
             if back && i > 0 {

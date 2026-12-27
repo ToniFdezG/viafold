@@ -92,8 +92,20 @@ impl Engine {
     pub fn accessibility(
         &self,
         q: &AccessibilityRequest,
+        emit: impl FnMut(Score<'_>) -> Result<(), String>,
+    ) -> Result<(), String> {
+        self.accessibility_with_cancel(q, &crate::CancelToken::new(), emit)
+    }
+
+    /// As [accessibility](Self::accessibility), with cancellation during routing
+    /// and between rows. Discard all rows if this returns an error.
+    pub fn accessibility_with_cancel(
+        &self,
+        q: &AccessibilityRequest,
+        cancel: &crate::CancelToken,
         mut emit: impl FnMut(Score<'_>) -> Result<(), String>,
     ) -> Result<(), String> {
+        crate::checkpoint(cancel)?;
         let m = &q.query;
         if !(1..=16).contains(&q.opportunities.len())
             || q.opportunities.iter().any(|a| {
@@ -148,10 +160,12 @@ impl Engine {
             }
         }
         let dest = Destinations::new(&destinations, &weights);
+        params.use_cancel(cancel);
         let p = &mut params.transit;
         for (sample, &departure_s) in m.departures_s.iter().enumerate() {
             p.departure_time = departure_s as i32;
             for (chunk, pts) in origins.chunks(rows_per_chunk).enumerate() {
+                crate::checkpoint(cancel)?;
                 let result = match m.mode {
                     TravelMode::Transit => transit_accessibility(&params.view, pts, &dest, p, &a),
                     street => street_accessibility(
@@ -173,6 +187,7 @@ impl Engine {
                     let origin = chunk * rows_per_chunk + off;
                     let ok = allowed_from.as_ref().is_none_or(|a| a[origin]);
                     for (i, values) in row.chunks_exact(a.cutoffs.len()).enumerate() {
+                        crate::checkpoint(cancel)?;
                         emit(Score {
                             sample,
                             departure_s,
@@ -186,6 +201,6 @@ impl Engine {
                 }
             }
         }
-        Ok(())
+        crate::checkpoint(cancel)
     }
 }

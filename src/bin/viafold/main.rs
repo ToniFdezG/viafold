@@ -12,7 +12,7 @@ use viafold::Engine;
 
 fn usage() -> String {
     let extra = if cfg!(feature = "http") {
-        "\n       viafold serve NETWORK.viafold [--port PORT] [--workers N]\n\nServe listens on 127.0.0.1 only. Port defaults to 8787. Use 0 for an available port.\nSet 1 to 8 simultaneous queries per graph (default 1)."
+        "\n       viafold serve NETWORK.viafold [--port PORT] [--workers N] [--query-timeout-s SECONDS]\n\nServe listens on 127.0.0.1 only. Port defaults to 8787. Use 0 for an available port.\nSet 1 to 8 simultaneous queries per graph (default 1)."
     } else {
         ""
     };

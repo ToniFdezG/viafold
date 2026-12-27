@@ -167,14 +167,7 @@ impl Engine {
         cancel: &CancelToken,
         mut emit: impl FnMut(JourneyRow<'_>) -> Result<(), String>,
     ) -> Result<(), String> {
-        let check = || {
-            if cancel.is_cancelled() {
-                Err("journey matrix cancelled".to_owned())
-            } else {
-                Ok(())
-            }
-        };
-        check()?;
+        crate::checkpoint(cancel)?;
         let width = q.dimensions()?;
         q.mode.check(&q.limits)?;
         let windows = q.windows()?;
@@ -206,7 +199,7 @@ impl Engine {
         let columns = destinations.len();
         let chunk_size = q.cell_budget / width;
         for (block, chunk) in origins.chunks(chunk_size).enumerate() {
-            check()?;
+            crate::checkpoint(cancel)?;
             let mut cells = vec![JourneyCell::Unreachable; chunk.len() * width];
             let mut from = Vec::new();
             let mut to = Vec::new();
@@ -233,7 +226,7 @@ impl Engine {
             for (i, answers) in cells.chunks_exact(width).enumerate() {
                 let origin = block * chunk_size + i;
                 for (sample, values) in answers.chunks_exact(columns).enumerate() {
-                    check()?;
+                    crate::checkpoint(cancel)?;
                     emit(JourneyRow {
                         origin,
                         sample,
@@ -244,6 +237,6 @@ impl Engine {
                 }
             }
         }
-        Ok(())
+        crate::checkpoint(cancel)
     }
 }

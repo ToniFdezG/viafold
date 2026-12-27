@@ -189,7 +189,7 @@ impl Planner<'_> {
         let access_split = find_split(net, o.0, o.1, p.mode, scratch);
         if let Some(os) = access_split {
             access.set_origin_split(os);
-            access.route();
+            access.route(&p.cancel);
         }
         via.collect(&mut access);
         let mut egress = Router::new(net, p.egress_mode, p.req(), true);
@@ -200,7 +200,7 @@ impl Planner<'_> {
         let mut egress_ok = false;
         if let Some(ds) = egress_split {
             if egress.set_egress_origin(ds) {
-                egress.route();
+                egress.route(&p.cancel);
                 via.collect(&mut egress);
                 egress_ok = true;
                 if let Some(why) = egress.unsupported {

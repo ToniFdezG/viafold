@@ -2,6 +2,18 @@
 
 ## 2026-12-27
 
+### Cancel work when a client leaves or a search expires
+
+Added shared cancellation tokens to the Rust query methods, HTTP
+stream lifetimes and routing loops. The optional query timer starts
+after decoding. Polling is cooperative, so index setup, geometry
+and blocked writes can outlive it. Verified token sharing, expired
+queries, row and score interruption, early response drops, worker
+recovery and flag bounds. Also exercised three early TCP closes and
+three one-second expirations on a 1,024-cell workload with a single
+loopback worker. Every follow-up route matched the CLI. This is a
+recovery check, not a latency guarantee.
+
 ### One adjacency index for forward and reverse streets
 
 Derive incoming edge IDs from a single ordered row, including loops
