@@ -97,6 +97,13 @@ and directed paths.
   The routing engine can retain scratch and intermediate rows. Very small
   chunks increase repeated destination preparation. The walking search
   avoids retaining contraction hierarchies for multiple speed choices.
+- [Walking access](crates/kernel/src/transit/walk.rs) reads the street
+  adjacency directly for transit queries. With on-foot cost independent
+  of the preceding edge except for consecutive connectors, two arrival
+  states per vertex suffice. Full edges use the same second rounding,
+  directional slope and exclusive time limit. Initial and partial edges
+  keep their own rounding. Bicycle and car access still use per-edge
+  state, turn restrictions and a switch to walking.
 - [Frequency draws](crates/kernel/src/transit/raptor.rs) use a shared
   schedule of headways with one flat draw buffer per worker. Every
   original entry consumes its draw, even when it cannot supply a ride

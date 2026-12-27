@@ -424,6 +424,15 @@ pub(crate) fn bicycle_end_mode(flags: u32, max_lts: i32) -> Mode {
     bicycle_mode_on(flags, max_lts).unwrap_or(Mode::Bicycle)
 }
 
+/// Cost of walking a whole permitted edge, including the optional slope.
+#[inline]
+pub(crate) fn walk_edge_seconds(net: &StreetNetwork, edge: usize, speed: f32) -> i32 {
+    let base = traversal_seconds(net.pair_length_mm[edge / 2], speed);
+    net.edge_slope
+        .get(edge)
+        .map_or(base, |&k| crate::elevation::sloped_seconds(base, k))
+}
+
 impl ModeGraph {
     pub(super) fn new(net: &StreetNetwork, mode: Mode, sp: Speeds, max_lts: i32) -> Self {
         // slope costs on walking and cycling edges (R5 applies none to cars)
@@ -441,7 +450,7 @@ impl ModeGraph {
                     if flags & ALLOWS_PEDESTRIAN == 0 {
                         return -1;
                     }
-                    sloped(f, traversal_seconds(len, sp.walk))
+                    walk_edge_seconds(net, f, sp.walk)
                 }
                 Mode::Bicycle => match bicycle_mode_on(flags, max_lts) {
                     Some(Mode::Bicycle) => sloped(f, traversal_seconds(len, sp.bike)),
@@ -750,9 +759,6 @@ pub(super) fn start_states(
     origin: &Split,
 ) -> [(usize, i32); 2] {
     let (mode, sp) = (g.mode, &g.sp);
-    let fwd = origin.edge as usize;
-    let bwd = fwd + 1;
-    let off = origin.distance_to_edge_mm / sp.walk_mms;
     let start_speed = |e: usize| match mode {
         Mode::Walk => sp.walk,
         Mode::Bicycle => match bicycle_end_mode(net.edge_flags[e], g.max_lts) {
@@ -761,6 +767,19 @@ pub(super) fn start_states(
         },
         Mode::Car => cms_to_ms(net.edge_speed_cms[e]),
     };
+    split_starts(origin, sp.walk_mms, start_speed)
+}
+
+/// Both directions of the origin split, retaining the reference's separate
+/// rounding of the off-street distance and the whole meters along the edge.
+pub(crate) fn split_starts(
+    origin: &Split,
+    walk_mms: i32,
+    start_speed: impl Fn(usize) -> f32,
+) -> [(usize, i32); 2] {
+    let fwd = origin.edge as usize;
+    let bwd = fwd + 1;
+    let off = origin.distance_to_edge_mm / walk_mms;
     let t1 = ((origin.distance1_mm / 1000) as f32 / start_speed(fwd)) as i32 + off;
     let t0 = ((origin.distance0_mm / 1000) as f32 / start_speed(bwd)) as i32 + off;
     [(bwd, t0), (fwd, t1)]
@@ -1011,23 +1030,37 @@ pub(super) fn time_to_point(
     if g.mode == Mode::Bicycle {
         return bicycle_time_to_point(net, g, origin, dest, s);
     }
-    if dest.edge == origin.edge {
-        let on = match g.mode {
-            Mode::Car => (cms_to_ms(net.edge_speed_cms[dest.edge as usize]) * 1000.0f32) as i32,
-            _ => sp.on_street_mms,
-        };
-        let along = (origin.distance0_mm - dest.distance0_mm).abs();
-        return Some(i64::from(
-            origin.distance_to_edge_mm / off + along / on + dest.distance_to_edge_mm / off,
-        ));
-    }
-    let off_t = i64::from(dest.distance_to_edge_mm / off);
     if g.mode == Mode::Car {
+        if dest.edge == origin.edge {
+            let on = (cms_to_ms(net.edge_speed_cms[dest.edge as usize]) * 1000.0f32) as i32;
+            return Some(same_edge_seconds(origin, dest, off, on));
+        }
+        let off_t = i64::from(dest.distance_to_edge_mm / off);
         return car_time_at_split(net, dest, s).map(|t| t + off_t);
     }
-    let on = sp.on_street_mms;
-    let t0 = s.vertex_time[dest.vertex0 as usize];
-    let t1 = s.vertex_time[dest.vertex1 as usize];
+    walk_to_point(origin, dest, off, |v| s.vertex_time[v as usize])
+}
+
+fn same_edge_seconds(origin: &Split, dest: &Split, off: i32, on: i32) -> i64 {
+    let along = (origin.distance0_mm - dest.distance0_mm).abs();
+    i64::from(origin.distance_to_edge_mm / off)
+        + i64::from(along / on)
+        + i64::from(dest.distance_to_edge_mm / off)
+}
+
+/// Walking access and a standalone street search must agree on partial edges.
+pub(crate) fn walk_to_point(
+    origin: &Split,
+    dest: &Split,
+    on: i32,
+    time: impl Fn(u32) -> i32,
+) -> Option<i64> {
+    if dest.edge == origin.edge {
+        return Some(same_edge_seconds(origin, dest, on, on));
+    }
+    let off_t = i64::from(dest.distance_to_edge_mm / on);
+    let t0 = time(dest.vertex0);
+    let t1 = time(dest.vertex1);
     if t0 == i32::MAX && t1 == i32::MAX {
         return None;
     }
