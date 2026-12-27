@@ -47,6 +47,8 @@ head -n 1 examples/transfer.ndjson | curl -fsS -N \
 | `POST /v1/query` | One or more newline-delimited records for one JSON request | `application/x-ndjson` |
 
 For a matrix the example returns two rows followed by `{"type":"end","rows":2}`.
+For a [journey matrix](protocol.md#journey-matrix) expect one `journey_row`
+per origin and clock, followed by the same `end` record.
 Count the rows as they arrive. Reject the entire result if the response
 is truncated, the count differs or a record has `type: "error"`. Single
 queries such as `route` have one record. A valid null candidate means

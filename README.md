@@ -7,7 +7,7 @@ journeys on one network**. Build a graph from OpenStreetMap and optional
 GTFS schedules. Load it once to compute a matrix, inspect a transfer,
 find a departure that meets a deadline or map reachable destinations.
 
-[Install](docs/installation.md) · [Python](docs/python.md) · [CLI](docs/protocol.md) · [HTTP](docs/http.md) · [Rust](examples/transfer.rs) · [Parquet and CSV](docs/export.md)
+[Install](docs/installation.md) · [Python](docs/python.md) · [CLI](docs/protocol.md) · [HTTP](docs/http.md) · [Rust](examples/transfer.rs) · [Export](docs/export.md)
 
 **Private development release.** The package is installable from this
 checkout. Its API and graph format can change. Check the
@@ -31,7 +31,7 @@ first bus has already left by the time the traveler reaches its stop.
 The second bus reaches Bravo at 08:30. The final walk takes one second.
 To arrive by **08:30:01**, leave at **07:58:58** or earlier. The
 [worked example](docs/accuracy.md#check-a-scheduled-trip) explains the
-boarding margin and why a matrix cell cannot certify a deadline.
+boarding margin and why rounded minutes can hide a missed connection.
 
 ## Choose an interface
 
@@ -65,7 +65,8 @@ use longitude first. The clock uses GTFS service seconds measured from local noo
 | [Through service](docs/protocol.md#staying-on-board) | Stay on board when a vehicle changes line, with the original trip IDs and service dates |
 | [Plan](docs/protocol.md#compare-alternatives) | A bounded set of alternatives across time, walking and transfers |
 | [Via](docs/protocol.md#visit-a-sequence) | A fixed sequence of activities with durations, time windows and a final deadline |
-| [Matrix](docs/protocol.md#matrix) | Independent departure windows, seeded headway draws, percentiles and explicit missing cells |
+| [Journey matrix](docs/protocol.md#journey-matrix) | Departure and arrival times, walking, boardings and timing evidence for each pair and deadline |
+| [Sampled matrix](docs/protocol.md#matrix) | Independent departure windows, seeded headway draws, percentiles and explicit missing cells |
 | [Accessibility](docs/protocol.md#accessibility) | Weighted opportunities by cutoff, using seconds before rounding |
 | [Reach](docs/protocol.md#reach) | Sampled travel-time contours as GeoJSON multipolygons |
 | [GTFS Realtime](docs/realtime.md) | Dated delays, skipped stops, cancellations and translated alerts from local snapshots |
@@ -80,7 +81,7 @@ and per-departure breakdowns.
 
 | Engine | Journey planning | Network analysis | Interfaces |
 | --- | --- | --- | --- |
-| **Viafold** | Multimodal routes, arrival deadlines, ordered visits, step-free access and real-time updates | Percentile travel-time matrices, isochrones and access to opportunities | Rust, Python, CLI, HTTP |
+| **Viafold** | Multimodal routes, arrival deadlines, ordered visits, step-free access and real-time updates | Departure and arrival matrices, travel-time percentiles, isochrones and access to opportunities | Rust, Python, CLI, HTTP |
 | [OpenTripPlanner 2](https://docs.opentripplanner.org/en/latest/) | Multimodal routes, shared mobility, real-time updates and alerts | [Recommends R5 for travel-time analysis](https://docs.opentripplanner.org/en/latest/Analysis/) | [GraphQL](https://docs.opentripplanner.org/en/latest/apis/GTFS-GraphQL-API/) |
 | [r5r](https://github.com/ipea/r5r) ([R5](https://github.com/conveyal/r5)) | Detailed itineraries, transfers and fares | Departure and arrival matrices, travel-time breakdowns and access to opportunities | R |
 | [Peabiru](https://github.com/StrategicProjects/peabiru-routing) | Multimodal routes and fare constraints | Matrices, isochrones, facility location and network scenarios | Rust, R, Python, JavaScript, CLI |
@@ -95,9 +96,8 @@ and [how to measure CPU and memory use](docs/measurements.md).
 
 ## Limits that matter
 
-- Matrices and detailed journeys answer different questions. Verify tight
-  deadlines with a detailed search. Strict queries exclude estimated
-  events unless you opt in.
+- Use `journey_matrix` or `route` for deadlines. Both exclude estimated
+  events by default. `matrix` samples travel times in whole minutes.
 - One network has one agency time zone. For [overnight trips](docs/protocol.md#overnight-trips),
   select extended service hours or combine adjacent service dates.
 - Street projections and contours can miss barriers. Inspect walking

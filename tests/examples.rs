@@ -72,7 +72,7 @@ fn protocol_examples_work_against_one_loaded_graph() {
             let r = records.next().expect("missing response");
             let ty = r["type"].as_str().unwrap();
             assert_ne!(ty, "error", "example {i}: {}", r["message"]);
-            let partial = matches!(ty, "row" | "score" | "connection");
+            let partial = matches!(ty, "row" | "journey_row" | "score" | "connection");
             if !partial {
                 if ty == "end" {
                     assert_eq!(r["rows"], results.len());
@@ -98,6 +98,17 @@ fn protocol_examples_work_against_one_loaded_graph() {
             "via" => assert_eq!(first["trip"]["visits"][0]["start_s"], 29420),
             "accessibility" => assert_eq!(first["values"], json!([0.0, 3.0, 3.0, 8.0])),
             "reach" => assert_eq!(first["collection"]["features"].as_array().unwrap().len(), 3),
+            "journey_matrix" => {
+                assert_eq!(results.len(), 3);
+                assert_eq!(first["cells"][0], json!({"status":"unreachable"}));
+                assert_eq!(
+                    results[1]["cells"][0],
+                    json!({
+                        "status":"found", "departure_s":28738,"arrival_s":30601,
+                        "duration_s":1863, "walking_s":2,"boardings":2,"estimated":false
+                    })
+                );
+            }
             "route" => assert_eq!(first["candidate"]["departure_s"], 28738),
             "plan" => assert!(!first["candidates"].as_array().unwrap().is_empty()),
             "snap" => {
@@ -117,6 +128,7 @@ fn protocol_examples_work_against_one_loaded_graph() {
         "plan",
         "via",
         "matrix",
+        "journey_matrix",
         "accessibility",
         "reach",
     ] {

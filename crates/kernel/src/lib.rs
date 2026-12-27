@@ -47,8 +47,9 @@ pub use isochrone::{
     IsochronePolygon, Polygon, StreetEdges, TravelTimeSurface, WebMercatorGrid,
 };
 pub use itinerary::{
-    write_itineraries_csv, write_itineraries_csv_with, Call, EventSource, Itinerary,
-    ItineraryColumns, ItineraryLeg, ItineraryNotes, ItineraryParams, RideSource, Vehicle,
+    journey_times, write_itineraries_csv, write_itineraries_csv_with, Call, EventSource, Itinerary,
+    ItineraryColumns, ItineraryLeg, ItineraryNotes, ItineraryParams, JourneyTime, JourneyWindow,
+    RideSource, Vehicle,
 };
 pub use network::{
     apply_transit_scenario, arrival_travel_time_matrix, build_from_bytes,

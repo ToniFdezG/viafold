@@ -190,6 +190,45 @@ percentile. Both cell limits count all percentiles. A separate 64 MiB
 budget bounds the array of stop durations across concurrent origins.
 Reduce the number of threads, minutes or draws if this check fails.
 
+### Journey matrix
+
+Use `journey_matrix` for travel times at fixed departures or for the
+latest departures that meet a set of deadlines. Each cell uses the same
+search, transfer rules, clock, street limits and `policy` as a
+[detailed route](#detailed-route). Choose [matrix](#matrix) for sampled
+departure windows or percentiles. Use `route` to inspect the legs of a
+particular result.
+
+```json
+{"op":"journey_matrix","date":20260715,"at_s":[30600,30601],"arrive_by":true,"origins":[[-77.05,38.9]],"destinations":[[-77.03,38.91]],"limits":{"walk_minutes":5,"trip_minutes":60,"rides":2}}
+```
+
+The example has one origin and two deadlines. The first is too early
+for the final walk. For the second, the latest departure is 28,738
+(07:58:58), arrival is 30,601 (08:30:01) and duration is 1,863 seconds.
+
+- `at_s` holds 1–64 service seconds. Use `arrive_by: true` for
+  deadlines or omit it to fix each departure. Order and duplicates are
+  preserved. Each search window must fit the configured clock.
+- `mode` can be `transit` (default), `walk`, `bike` or `drive`.
+  Each axis takes 1–4,096 points. Origins × destinations × clocks
+  must fit 65,536 cells. The `cell_budget` defaults to 4,096, must hold
+  all destinations and clocks for one origin and cannot exceed 65,536.
+- Expect one `journey_row` per `origin` and then per `sample` (both
+  zero-based). Each row echoes `at_s` and `arrive_by`. Its `cells` follow
+  destination order. A final `end` counts rows, including empty results.
+
+| Cell status | Meaning |
+| --- | --- |
+| `found` | Includes `departure_s`, `arrival_s`, `duration_s`, `walking_s`, `boardings` and `estimated`. Duration includes waiting en route and ends at actual arrival. |
+| `estimates_required` | No strict journey exists. Allowing estimates would produce a result. |
+| `unreachable` | No journey meets the constraints, including projection limits, even with estimates. |
+
+The two missing statuses carry no times. Set `allow_estimates` to true
+to include predicted and other qualified events in the search. Check
+`estimated` on each result. A stay-seated change keeps the same boarding.
+The [table exporter](export.md#journey-times) preserves every status.
+
 ### Accessibility
 
 ```json

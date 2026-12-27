@@ -1,0 +1,297 @@
+//! Second-resolution clocks must be the same as the full itinerary search.
+use viafold::kernel::{self as k, BuildOptions};
+use viafold::{Engine, JourneyCell, JourneyMatrixRequest, RouteRequest, TravelMode};
+
+fn network(file: &[u8]) -> Engine {
+    let base = k::build_from_bytes(
+        include_bytes!("fixtures/grid.osm.pbf"),
+        &[("line.zip", file)],
+        &BuildOptions::default(),
+    )
+    .unwrap();
+    Engine::new(k::Network::from_bytes(&base.to_bytes()).unwrap()).unwrap()
+}
+fn query() -> JourneyMatrixRequest {
+    serde_json::from_str(
+        r#"{
+        "origins":[[-77.05,38.9],[-77.04,38.905]],
+        "destinations":[[-77.04,38.905],[-77.03,38.91],[0,0]],
+        "at_s":[28500,28738,28739,28500],"date":20260715,
+        "limits":{"walk_minutes":5,"trip_minutes":60,"rides":2,"threads":2}
+    }"#,
+    )
+    .unwrap()
+}
+
+fn run(net: &Engine, q: &JourneyMatrixRequest) -> Vec<Vec<JourneyCell>> {
+    let mut rows = vec![];
+    net.journey_matrix(q, |r| {
+        assert_eq!(r.origin, rows.len() / q.at_s.len());
+        assert_eq!(r.sample, rows.len() % q.at_s.len());
+        assert_eq!(r.at_s, q.at_s[r.sample]);
+        assert_eq!(r.arrive_by, q.arrive_by);
+        assert_eq!(r.cells.len(), q.destinations.len());
+        rows.push(r.cells.to_vec());
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(rows.len(), q.origins.len() * q.at_s.len());
+    rows
+}
+
+fn verify(net: &Engine, q: &JourneyMatrixRequest) {
+    let rows = run(net, q);
+    for (i, &origin) in q.origins.iter().enumerate() {
+        for (sample, &at_s) in q.at_s.iter().enumerate() {
+            let row = &rows[i * q.at_s.len() + sample];
+            for (j, &destination) in q.destinations.iter().enumerate() {
+                let single = RouteRequest {
+                    mode: q.mode,
+                    date: q.date,
+                    origin,
+                    destination,
+                    at_s,
+                    arrive_by: q.arrive_by,
+                    allow_estimates: q.allow_estimates,
+                    policy: q.policy.clone(),
+                    limits: q.limits.clone(),
+                };
+                let expected = match net.route(&single) {
+                    Ok(Some(c)) => JourneyCell::Found {
+                        departure_s: c.departure_s,
+                        arrival_s: c.arrival_s,
+                        duration_s: c.arrival_s - c.departure_s,
+                        walking_s: c.journey.walking_seconds.unwrap() as u32,
+                        boardings: c.journey.boardings,
+                        estimated: c.estimated,
+                    },
+                    Ok(None) => JourneyCell::Unreachable,
+                    Err(m) if m.contains("only estimated") => JourneyCell::EstimatesRequired,
+                    Err(m) => panic!("{m}"),
+                };
+                assert_eq!(row[j], expected, "origin {i} destination {j} clock {at_s}");
+            }
+        }
+    }
+}
+
+#[test]
+fn same_clocks_at_boarding_and_arrival_boundaries() {
+    let net = network(include_bytes!("fixtures/fixture.zip"));
+    let mut q = query();
+    let rows = run(&net, &q);
+    assert_eq!(
+        rows[0][1],
+        JourneyCell::Found {
+            departure_s: 28500,
+            arrival_s: 30601,
+            duration_s: 2101,
+            walking_s: 2,
+            boardings: 2,
+            estimated: false
+        }
+    );
+    assert_eq!(rows[2][1], JourneyCell::Unreachable);
+    assert_eq!(rows[0], rows[3]);
+    verify(&net, &q);
+    q.at_s = vec![30600, 30601, 30602, 30601];
+    q.arrive_by = true;
+    let full = run(&net, &q);
+    assert_eq!(full[0][1], JourneyCell::Unreachable);
+    assert_eq!(
+        full[1][1],
+        JourneyCell::Found {
+            departure_s: 28738,
+            arrival_s: 30601,
+            duration_s: 1863,
+            walking_s: 2,
+            boardings: 2,
+            estimated: false
+        }
+    );
+    verify(&net, &q);
+    q.cell_budget = q.destinations.len() * q.at_s.len();
+    q.limits.threads = 1;
+    assert_eq!(full, run(&net, &q));
+    q.policy.walk_intersections = true;
+    q.policy.board_slack_s = 0;
+    q.policy.transfer_slack_s = 120;
+    q.limits.max_snap_m = Some(5.);
+    verify(&net, &q);
+}
+
+#[test]
+fn estimates_access_rules_and_through_trips_follow_the_same_policy() {
+    for feed in [
+        include_bytes!("fixtures/headways.zip").as_slice(),
+        include_bytes!("fixtures/split.zip"),
+        include_bytes!("fixtures/station_closed.zip"),
+        include_bytes!("fixtures/pathways.zip"),
+        include_bytes!("fixtures/evidence.zip"),
+        include_bytes!("fixtures/dense.zip"),
+    ] {
+        let net = network(feed);
+        for allow in [true, false] {
+            let mut q = query();
+            q.allow_estimates = allow;
+            verify(&net, &q);
+            q.at_s = vec![30600, 30601, 31201];
+            q.arrive_by = true;
+            verify(&net, &q);
+        }
+    }
+}
+
+#[test]
+fn across_service_dates_and_with_static_street_modes() {
+    let net = network(include_bytes!("fixtures/through_night.zip"));
+    let mut q = query();
+    q.date = 20260717;
+    q.at_s = vec![85800, 86100, 86400, 86460];
+    q.limits.adjacent_days = true;
+    verify(&net, &q);
+    q.at_s = vec![87599, 87600, 87601, 89999];
+    q.arrive_by = true;
+    verify(&net, &q);
+    q.limits.adjacent_days = false;
+    q.limits.walk_minutes = 40;
+    q.policy.direct_walk_s = Some(2300);
+    for mode in [TravelMode::Walk, TravelMode::Drive, TravelMode::Bike] {
+        q.mode = mode;
+
+        for arrive_by in [false, true] {
+            q.arrive_by = arrive_by;
+            q.at_s = if arrive_by {
+                vec![3600, 4500, 4800, 86399]
+            } else {
+                vec![0, 899, 1200, 82799]
+            };
+            verify(&net, &q);
+        }
+    }
+}
+
+#[test]
+fn validate_the_whole_request_before_emitting_any_rows_and_respect_cancellation() {
+    let net = network(include_bytes!("fixtures/fixture.zip"));
+    for change in 0..7 {
+        let mut q = query();
+        match change {
+            0 => q.at_s.push(86400),
+            1 => q.destinations.clear(),
+            2 => q.cell_budget = 11,
+            3 => q.limits.threads = 9,
+            4 => q.at_s = vec![30000; 65],
+            5 => q.at_s.clear(),
+            _ => q.origins.push(viafold::Coordinate::new(0., 91.)),
+        }
+        assert!(
+            net.journey_matrix(&q, |_| panic!("partial output"))
+                .is_err()
+        );
+    }
+    let mut seen = 0;
+    let stopped = net.journey_matrix(&query(), |_| {
+        seen += 1;
+        Err("reader gone".into())
+    });
+    assert_eq!(seen, 1);
+    assert_eq!(stopped.unwrap_err(), "reader gone");
+    for already_cancelled in [false, true] {
+        let token = k::CancelToken::new();
+        if already_cancelled {
+            token.cancel();
+        }
+        let mut count = 0;
+        let error = net
+            .journey_matrix_with_cancel(&query(), &token, |_| {
+                token.cancel();
+                count += 1;
+                Ok(())
+            })
+            .unwrap_err();
+        assert!(error.contains("cancelled"));
+        assert_eq!(count, usize::from(!already_cancelled));
+    }
+    assert_eq!(run(&net, &query()).len(), 8);
+}
+
+#[test]
+fn kernel_rejects_malformed_pairs_inconsistent_windows_and_unavailable_fares() {
+    use k::{JourneyWindow, TripOptionsParams, journey_times};
+    let graph = network(include_bytes!("fixtures/fixture.zip"));
+    let one = [(38.9, -77.05)];
+    let default = TripOptionsParams::default();
+    let run = |to: &[(f64, f64)], clocks: &[JourneyWindow], options: &TripOptionsParams| {
+        journey_times(graph.network(), &one, to, clocks, options)
+    };
+    let clock = JourneyWindow {
+        start_s: 28500,
+        deadline_s: 32100,
+        arrive_by: false,
+    };
+    assert!(run(&[], &[clock], &default).is_err());
+    assert!(run(&one, &[], &default).is_err());
+    for (start_s, deadline_s) in [(-1, 5), (100, 99), (0, 172800), (0, 172799)] {
+        assert!(
+            run(
+                &one,
+                &[JourneyWindow {
+                    start_s,
+                    deadline_s,
+                    ..clock
+                }],
+                &default
+            )
+            .is_err()
+        );
+    }
+    let mut fare = default;
+    fare.max_fare = 1.5;
+    assert!(
+        run(&one, &[clock], &fare)
+            .unwrap_err()
+            .to_string()
+            .contains("fare")
+    );
+}
+
+#[test]
+fn predictions_do_not_displace_published_times_in_a_strict_batch() {
+    let graph = network(include_bytes!("fixtures/fixture.zip"));
+    let changed = k::apply_trip_updates(
+        graph.network(),
+        "line",
+        20260715,
+        &[k::TripUpdate {
+            trip: "T2".into(),
+            delay_s: Some(60),
+            ..Default::default()
+        }],
+    )
+    .unwrap();
+    let updated = Engine::new(changed).unwrap();
+    let mut q = query();
+    let strict = run(&updated, &q);
+    assert!(matches!(
+        strict[0][0],
+        JourneyCell::Found {
+            estimated: false,
+            ..
+        }
+    ));
+    assert_eq!(strict[0][1], JourneyCell::EstimatesRequired);
+    assert_eq!(strict[2][1], JourneyCell::Unreachable);
+    verify(&updated, &q);
+    q.allow_estimates = true;
+    let permissive = run(&updated, &q);
+    assert!(matches!(
+        permissive[0][1],
+        JourneyCell::Found {
+            estimated: true,
+            arrival_s: 30661,
+            ..
+        }
+    ));
+    verify(&updated, &q);
+}

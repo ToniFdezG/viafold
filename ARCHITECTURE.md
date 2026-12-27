@@ -118,7 +118,13 @@ and directed paths.
   library's `save` method explicitly replaces its target atomically. Do not assume compatibility between
   format revisions. Rebuild legacy Peabiru graphs. Preserve the feed filenames and loading
   order, which can affect ties, with the input manifest.
-- [Matrices](src/matrix.rs) turn a cell budget into whole origin chunks
+- [Journey matrices](src/journey_matrix.rs) batch fixed departures or
+  deadlines by origin. [Clock searches](crates/kernel/src/itinerary/options/clocks.rs)
+  reuse street legs and reverse bounds across the clocks for one pair.
+  The selected labels supply times and provenance without constructing
+  geometry for each trip. Empty strict cells get a second pass that
+  distinguishes missing service from estimated-only journeys.
+- [Sampled matrices](src/matrix.rs) turn a cell budget into whole origin chunks
   and move the engine's result vector into the row producer. Live result
   size scales with a chunk, independent of the number of departure times.
   The routing engine can retain scratch and intermediate rows. Very small
@@ -168,9 +174,9 @@ and directed paths.
 
 ## Accuracy contract
 
-By default a transit matrix uses an independent one-minute window, one
+By default a sampled transit matrix uses an independent one-minute window, one
 seeded draw and P50 for each requested second. Explicit sampling requests
-can widen each window and report up to five distinct percentiles. Missing pairs remain explicit. Matrix minutes are
+can widen each window and report up to five distinct percentiles. Missing pairs remain explicit. Rounded matrix minutes are
 unsuitable for checking tight deadlines. Detailed journeys use seconds,
 expected waits for frequency service and exact timetable times where
 identified. A sampled duration can differ from a reconstructed journey.

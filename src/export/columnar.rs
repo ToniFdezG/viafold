@@ -33,7 +33,18 @@ pub(super) fn parquet(
     run: impl for<'a> FnOnce(&'a mut Sink<'a>) -> io::Result<()>,
 ) -> io::Result<()> {
     let source = format!("{PREFIX} {}", if schema.matrix { MATRIX } else { SCORE });
-    let fields = parse_message_type(&source).map_err(io::Error::other)?;
+    write_groups(file, &source, run, |writer, rows| {
+        group(writer, schema, rows)
+    })
+}
+
+pub(super) fn write_groups<T>(
+    file: &mut File,
+    source: &str,
+    run: impl for<'a> FnOnce(&'a mut Sink<'a, T>) -> io::Result<()>,
+    write: impl Fn(&mut SerializedFileWriter<&mut File>, &[T]) -> Result<()>,
+) -> io::Result<()> {
+    let fields = parse_message_type(source).map_err(io::Error::other)?;
     let props = WriterProperties::builder()
         .set_compression(Compression::SNAPPY)
         .set_statistics_enabled(EnabledStatistics::Chunk)
@@ -50,19 +61,19 @@ pub(super) fn parquet(
     run(&mut |record| {
         rows.push(record);
         if rows.len() == GROUP {
-            group(&mut writer, schema, &rows).map_err(io::Error::other)?;
+            write(&mut writer, &rows).map_err(io::Error::other)?;
             rows.clear();
         }
         Ok(())
     })?;
     if !rows.is_empty() {
-        group(&mut writer, schema, &rows).map_err(io::Error::other)?;
+        write(&mut writer, &rows).map_err(io::Error::other)?;
     }
     writer.close().map_err(io::Error::other)?;
     Ok(())
 }
 
-fn column<T: DataType>(
+pub(super) fn column<T: DataType>(
     group: &mut SerializedRowGroupWriter<'_, &mut File>,
     values: &[T::T],
     levels: Option<&[i16]>,
@@ -122,8 +133,12 @@ fn group(writer: &mut SerializedFileWriter<&mut File>, schema: Schema, rows: &[R
         column::<Int32Type>(&mut g, &ints, None)?;
         column::<DoubleType>(&mut g, &scores, Some(&present))?;
     }
+    check_group(g, rows.len())
+}
+
+pub(super) fn check_group(g: SerializedRowGroupWriter<'_, &mut File>, n: usize) -> Result<()> {
     let metadata = g.close()?;
-    if metadata.num_rows() != rows.len() as i64 {
+    if metadata.num_rows() != n as i64 {
         return Err(ParquetError::General("incomplete row group".into()));
     }
     Ok(())

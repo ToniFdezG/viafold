@@ -2,6 +2,25 @@
 
 ## 2026-12-27
 
+### Matrices of individual journey times
+
+Added [journey matrices](docs/protocol.md#journey-matrix) in Rust,
+Python, the stream and HTTP. Reuse street searches and lower bounds
+across a pair's clocks. Report arrival, departure, walking, boardings
+and provenance from the selected labels. Guard the full request and
+each output chunk. Preserve estimated-only and unreachable cells in
+[typed and text tables](docs/export.md#journey-times). The sampled
+matrix retains its own clock and transfer model.
+
+Compared cells to complete itineraries for deadlines, adjacent dates,
+frequencies, delays, station access, through trips and street modes.
+Checked cancellation, repeated clocks, invalid requests and nulls.
+All 135 Rust tests and examples passed. The installed package passed
+14 checks on each of Python 3.11, 3.13 and 3.14 and the loopback test.
+DuckDB matched both table encodings including 12 deadline cells and
+1,048,576 sampled cells. Local LLVM line coverage was 93.60% in the
+library, 83.36% in adapters and 74.41% in the kernel.
+
 ### Bound reverse searches with the passenger budget
 
 Reused the kernel's monotone radix queue and one distance buffer
