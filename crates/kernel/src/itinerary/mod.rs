@@ -567,7 +567,7 @@ fn direct_trip(
         limit = limit.min(p.max_time_s(mode));
     }
     let mut router = Router::new(net, mode, p.req(), false);
-    router.time_limit = limit;
+    router.time_limit = limit.saturating_add(i32::from(p.walk_intersections && mode == Mode::Walk));
     via.prepare(&mut router);
     let os = find_split(net, o.0, o.1, mode, scratch)?;
     router.set_origin_split(os);
@@ -614,7 +614,12 @@ fn direct_trip(
     // speed, so that the direct trip counts the off-street stretch at both
     // ends, as the travel-time matrices do. The distance counts both
     // stretches as well (the line itself runs along the streets only).
-    let duration = dur.saturating_add(off_street_s(&ds, p.req().walk));
+    // The precise walker already included both connectors before rounding.
+    let duration = if mode == Mode::Walk && p.walk_intersections {
+        dur
+    } else {
+        dur.saturating_add(off_street_s(&ds, p.req().walk))
+    };
     let distance =
         java_round(line_length_raw(&line) + off_street_m(&os, o) + off_street_m(&ds, d)) as i32;
     let links = if p.osm_link_ids {
