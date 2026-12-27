@@ -1,0 +1,88 @@
+# Viafold stream protocol
+
+The prototype uses UTF-8 NDJSON over standard input and output. Send one
+JSON object per line, at most 1 MiB including the newline. Keep the process
+alive between requests. Read through the terminal response before writing
+the next request. Responses are ordered. There is no request multiplexing.
+Diagnostic output goes to standard error. The schema may change before a
+stable version.
+
+## Inputs
+
+Coordinates are WGS84 `[longitude, latitude]` in degrees. Dates are numbers
+in YYYYMMDD form. All query clocks are integer seconds since local midnight,
+from 0 to 86,399. Resolve time zones and ambiguous civil times before
+calling the engine. Transit requires at least one active service on the
+given date. Walking matrices only require a valid calendar date.
+Unexpected fields, misspelled modes and invalid ranges fail the request.
+
+| Optional field inside `limits` | Default | Meaning |
+| --- | ---: | --- |
+| `walk_minutes` | 20 | Integer 1 to `trip_minutes`. Maximum walk per leg. Also the total limit for a walking matrix. |
+| `trip_minutes` | 120 | Integer 1 to 240. Total journey horizon, including waits. |
+| `rides` | 3 | Integer 1 to 8. Boarding a second vehicle counts as the second ride. |
+| `walk_kmh` | 3.6 | Walking speed from 0.1 to 12 km/h. |
+| `seed` | 1729 | Integer 0 to 2,147,483,647 for frequency draws in transit matrices. |
+| `threads` | 1 | Upper bound from 1 to 8. Single-pair queries always use one worker. |
+
+### Matrix
+
+```json
+{"op":"matrix","date":20260715,"departures_s":[28500,28800],"origins":[[-77.05,38.9]],"destinations":[[-77.04,38.905],[-77.03,38.91]],"limits":{"walk_minutes":5,"trip_minutes":60,"rides":2}}
+```
+
+The optional `mode` is `transit` by default, including walking. For a
+static `walk` matrix send exactly one timestamp. Provide 1–4,096 points
+per axis, 1–1,440 departures and at most 16 million cells in total.
+`cell_budget` defaults to 65,536. It must fit one row and cannot exceed
+262,144. The budget limits the logical output chunk. Resident network,
+routing scratch space, temporary row copies and client memory are separate.
+
+```json
+{"type":"row","sample":0,"departure_s":28500,"origin":0,"network_has_frequencies":false,"minutes":[15,35]}
+{"type":"row","sample":1,"departure_s":28800,"origin":0,"network_has_frequencies":false,"minutes":[null,null]}
+{"type":"end","rows":2}
+```
+
+Rows preserve departure order, including repeated times. `sample` and
+`origin` are zero-based. Columns stay in destination order. One P50 draw
+in a one-minute window yields whole minutes. `null` means unreachable
+under the selected search. Zero is a valid duration. The frequency flag
+applies to the whole network. Accept results only after an `end` with
+the expected row count. Discard all rows of an interrupted or failed
+request. A sink can abort library execution by returning an error.
+
+### Detailed route
+
+```json
+{"op":"route","date":20260715,"at_s":30601,"arrive_by":true,"origin":[-77.05,38.9],"destination":[-77.03,38.91],"limits":{"walk_minutes":5,"trip_minutes":60,"rides":2}}
+```
+
+`arrive_by` defaults to false. A successful response has `type` equal to
+`route`. A null `candidate` means the search found no journey. Otherwise
+the object contains
+
+- `journey`, the [typed VIGO journey](../vendor/vigo/crates/vigo-model/src/journey.rs)
+  with clock date, departure and arrival strings, integer seconds and
+  ordered legs. A wait precedes its ride. Optional fields without evidence
+  remain absent or null. Use scoped IDs to disambiguate feeds.
+- `estimated`, set for expected frequency waits or missing trip IDs.
+  Such a result is rejected unless `allow_estimates` is true. This flag
+  describes schedule evidence only.
+- `modes`, the ordered original mode names.
+- `omitted_walk_shapes`, zero-based leg indices with missing or inconsistent
+  walking shapes. Distance may be absent after clipping. Treat all walk
+  shapes as unverified, including any separately reported endpoint connector.
+
+Return journeys use the same local service day. An arrival window extending
+before midnight or a departure window reaching the next day is unsupported.
+Transit matrices follow Peabiru's service-day semantics for late departures
+and can include trips beyond midnight. Do not equate that matrix reachability
+with a supported detailed return.
+
+### Errors
+
+`{"type":"error","message":"invalid request or unknown field"}` ends
+one failed request. The process continues after a bad line. Do not parse
+message text as a stable error code. A malformed graph, build failure or
+broken output pipe terminates the process with a nonzero exit status.

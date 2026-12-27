@@ -7,3 +7,9 @@
 .env.*
 .DS_Store
 *.log
+__pycache__/
+*.pyc
+/*.osm.pbf
+/*.zip
+/*.gtfs
+/*.ndjson
