@@ -70,6 +70,7 @@ pub(crate) fn convert(
     let mut legs = Vec::with_capacity(it.legs.len());
     let mut boardings = 0u32;
     let (mut walking, mut riding, mut waiting) = (0, 0, 0);
+    let (mut cycling, mut driving) = (None, None);
     for leg in it.legs {
         if leg.duration_s < 0 || leg.wait_s < 0 || leg.distance < 0 {
             return Err("negative leg duration, wait or distance".into());
@@ -94,11 +95,10 @@ pub(crate) fn convert(
             to.coordinate = shape.coordinates.last().copied();
         }
         if leg.pattern.is_none() {
-            if leg.mode != "WALK" || leg.expected_wait || wait != 0 {
-                return Err("expected a walking leg without a wait".into());
+            if leg.expected_wait || wait != 0 {
+                return Err("expected a street leg without a wait".into());
             }
-            walking += duration;
-            legs.push(Leg::Walk(Box::new(StreetLeg {
+            let street = Box::new(StreetLeg {
                 from,
                 to,
                 departure_time,
@@ -112,7 +112,22 @@ pub(crate) fn convert(
                     geometry_source: "unknown".into(),
                 },
                 endpoint_connector: None,
-            })));
+            });
+            legs.push(match leg.mode.as_str() {
+                "WALK" => {
+                    walking += duration;
+                    Leg::Walk(street)
+                }
+                "BICYCLE" => {
+                    *cycling.get_or_insert(0) += duration;
+                    Leg::Bike(street)
+                }
+                "CAR" => {
+                    *driving.get_or_insert(0) += duration;
+                    Leg::Drive(street)
+                }
+                _ => return Err("unknown street leg".into()),
+            });
             continue;
         }
         if TransitMode::from_name(&leg.mode).is_none() || leg.route.trim().is_empty() {
@@ -198,8 +213,8 @@ pub(crate) fn convert(
         walking_seconds: Some(walking),
         waiting_seconds: Some(waiting),
         riding_seconds: Some(riding),
-        driving_seconds: None,
-        cycling_seconds: None,
+        driving_seconds: driving,
+        cycling_seconds: cycling,
         boardings,
         transfers: Some(boardings.saturating_sub(1)),
         legs,

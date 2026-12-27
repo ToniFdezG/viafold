@@ -1,24 +1,12 @@
 //! Bound the size of matrix results and keep individual departure draws independent.
-use crate::{Coordinate, Engine, Limits, location};
+use crate::{Coordinate, Engine, Limits, MatrixMode, location};
 use serde::{Deserialize, Serialize};
 use viafold_kernel::{
-    Mode, RouteParams, StreetEngine, TransitParams, street_travel_time_matrix,
-    transit_travel_time_matrix,
+    RouteParams, StreetEngine, TransitParams, street_travel_time_matrix, transit_travel_time_matrix,
 };
 
 fn default_cells() -> usize {
     65_536
-}
-
-/// Walking is static and needs only one timestamp.
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum MatrixMode {
-    /// Transit with walking access, transfer, egress and direct walk.
-    #[default]
-    Transit,
-    /// Street-only walking within the walking limit.
-    Walk,
 }
 
 /// A rectangular matrix at one or more independent departure seconds.
@@ -67,13 +55,13 @@ impl Engine {
         q: &MatrixRequest,
         mut emit: impl FnMut(MatrixRow<'_>) -> Result<(), String>,
     ) -> Result<(), String> {
-        q.limits.validate()?;
+        q.mode.check(&q.limits)?;
         if q.mode == MatrixMode::Transit {
             self.check_service(q.date)?;
         } else {
             viafold_kernel::validate_date(q.date).map_err(|e| e.to_string())?;
             if q.departures_s.len() != 1 {
-                return Err("a static walking matrix requires one timestamp".into());
+                return Err("a static street matrix requires one timestamp".into());
             }
         }
         if q.origins.is_empty() || q.destinations.is_empty() || q.departures_s.is_empty() {
@@ -103,9 +91,14 @@ impl Engine {
             .iter()
             .map(location)
             .collect::<Result<Vec<_>, _>>()?;
+        let allowed_from = self.permitted(&origins, q.mode, &q.limits)?;
+        let allowed_to = self.permitted(&destinations, q.mode, &q.limits)?;
         let network_has_frequencies = self.network.transit().is_some_and(|t| t.has_frequencies());
         let mut p = TransitParams::default();
         p.date = q.date;
+        if q.mode == MatrixMode::Transit {
+            p.transit_modes = q.limits.services()?;
+        }
         p.time_window = 1;
         p.draws_per_minute = 1;
         p.percentiles = vec![50];
@@ -117,7 +110,13 @@ impl Engine {
         p.n_threads = q.limits.threads;
         let mut walk = RouteParams::default();
         walk.walk_speed = p.walk_speed;
-        walk.max_trip_duration = p.max_walk_time;
+        walk.max_trip_duration = if q.mode == MatrixMode::Walk {
+            p.max_walk_time
+        } else {
+            p.max_trip_duration
+        };
+        walk.bike_speed = q.limits.bike_kmh;
+        walk.max_lts = q.limits.bike_max_lts.into();
         walk.n_threads = p.n_threads;
         // Avoid retaining a separate contraction hierarchy per walking speed.
         walk.engine = StreetEngine::Search;
@@ -125,27 +124,37 @@ impl Engine {
         for (sample, &departure_s) in q.departures_s.iter().enumerate() {
             p.departure_time = departure_s as i32;
             for (chunk, points) in origins.chunks(rows_per_chunk).enumerate() {
-                let values = match q.mode {
+                let mut values = match q.mode {
                     MatrixMode::Transit => {
                         transit_travel_time_matrix(&self.network, points, &destinations, &p)
                             .map_err(|e| e.to_string())?
                             .into_vec()
                     }
-                    MatrixMode::Walk => street_travel_time_matrix(
+                    street => street_travel_time_matrix(
                         &self.network,
                         points,
                         &destinations,
-                        Mode::Walk,
+                        street.street(),
                         &walk,
                     )
                     .map_err(|e| e.to_string())?
                     .into_vec(),
                 };
-                for (offset, minutes) in values.chunks_exact(destinations.len()).enumerate() {
+                for (offset, minutes) in values.chunks_exact_mut(destinations.len()).enumerate() {
+                    let origin = chunk * rows_per_chunk + offset;
+                    if allowed_from.as_ref().is_some_and(|a| !a[origin]) {
+                        minutes.fill(None);
+                    } else if let Some(cols) = &allowed_to {
+                        for (v, &ok) in minutes.iter_mut().zip(cols) {
+                            if !ok {
+                                *v = None;
+                            }
+                        }
+                    }
                     emit(MatrixRow {
                         sample,
                         departure_s,
-                        origin: chunk * rows_per_chunk + offset,
+                        origin,
                         network_has_frequencies,
                         minutes,
                     })?;

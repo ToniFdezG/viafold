@@ -40,6 +40,7 @@ fn limits() -> Limits {
 }
 fn route(at_s: u32, arrive_by: bool) -> RouteRequest {
     RouteRequest {
+        mode: Default::default(),
         origin: point(A),
         destination: point(B),
         date: DAY,
@@ -217,6 +218,7 @@ fn seeded_frequency_matrices_are_invariant_to_chunking_and_threads() {
     // This pair uses a frequency template. A matrix draw cannot certify
     // the exact boarding time of a vehicle on a headway-based service.
     let mut r = RouteRequest {
+        mode: Default::default(),
         origin: point(A),
         destination: point(X),
         date: q.date,
@@ -563,4 +565,115 @@ fn explicit_metro_reference_only_affects_opted_in_detailed_walks() {
         r.policy.osm_boarding_links = false;
         assert!(net.route(&r).unwrap().is_none());
     }
+}
+
+#[test]
+fn streets_do_not_depend_on_service_and_modes_are_explicit() {
+    let net = Engine::new(
+        build_from_bytes(
+            include_bytes!("fixtures/grid.osm.pbf"),
+            &[],
+            &BuildOptions::default(),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    assert!(net.info().feeds.is_empty());
+    assert!(net.route(&route(START, false)).is_err());
+    for (mode, wire) in [("walk", "WALK"), ("bike", "BICYCLE"), ("drive", "CAR")] {
+        let q:RouteRequest=serde_json::from_value(serde_json::json!({
+            "date":20260718,"mode":mode,"at_s":START,"origin":A,"destination":X,"limits":{"walk_minutes":30}
+        })).unwrap();
+        let trip = net.route(&q).unwrap().unwrap();
+        assert_eq!(trip.modes, [wire]);
+        let j = trip.journey;
+        assert_eq!(j.boardings, 0);
+        assert!(j.duration_seconds > 0);
+        assert_eq!(
+            j.walking_seconds.unwrap()
+                + j.cycling_seconds.unwrap_or(0)
+                + j.driving_seconds.unwrap_or(0),
+            j.duration_seconds
+        );
+        let mut m = matrix();
+        m.mode = serde_json::from_value(serde_json::json!(mode)).unwrap();
+        m.limits.walk_minutes = 30;
+        m.date = q.date;
+        m.departures_s.truncate(1);
+        assert!(collect(&net, &m)[0][0].is_some());
+        let latest = RouteRequest {
+            at_s: q.at_s + j.duration_seconds as u32,
+            arrive_by: true,
+            ..q
+        };
+        assert_eq!(net.route(&latest).unwrap().unwrap().journey, j);
+    }
+}
+
+#[test]
+fn endpoint_distance_and_vehicle_filters_apply_to_both_apis() {
+    let bad = point([-77.051, 38.9]);
+    let q = viafold::SnapRequest {
+        mode: MatrixMode::Transit,
+        points: vec![bad, point(A), bad, point([0., 0.])],
+    };
+    let projections = engine().snap(&q).unwrap();
+    assert!(projections[0].unwrap().gap_m > 70.);
+    assert_eq!(projections[0].unwrap().gap_m, projections[2].unwrap().gap_m);
+    assert!(projections[3].is_none());
+    let mut r = route(START, false);
+    r.origin = bad;
+    let trip = engine().route(&r).unwrap().unwrap();
+    assert!(trip.snaps[0].gap_m > 70.);
+    r.limits.max_snap_m = Some(20.);
+    assert!(engine().route(&r).unwrap().is_none());
+    let mut m = matrix();
+    m.origins[1] = bad;
+    m.limits = r.limits.clone();
+    assert_eq!(collect(engine(), &m)[1], [None, None]);
+    m.origins[1] = point(A);
+    m.destinations[0] = bad;
+    assert_eq!(collect(engine(), &m)[0], [None, Some(35)]);
+    r.origin = point(A);
+    r.limits.transit_modes = Some(vec!["RAIL".into()]);
+    assert!(engine().route(&r).unwrap().is_none());
+    m.limits = r.limits.clone();
+    assert_eq!(collect(engine(), &m)[0], [None, None]);
+    r.limits.transit_modes = Some(vec!["BUS".into()]);
+    assert!(engine().route(&r).unwrap().is_some());
+    r.limits.transit_modes = Some(vec!["NOT_A_MODE".into()]);
+    assert!(engine().route(&r).is_err());
+    r.limits.transit_modes = None;
+    r.limits.max_snap_m = Some(f64::NAN);
+    assert!(engine().route(&r).is_err());
+}
+
+#[test]
+fn plans_keep_only_real_time_walk_and_transfer_tradeoffs() {
+    let mut q = route(START, false);
+    q.limits.walk_minutes = 60;
+    let options = engine().plan(&q, 8).unwrap();
+    assert!(options.len() >= 2);
+    assert_eq!(
+        options[0].journey,
+        engine().route(&q).unwrap().unwrap().journey
+    );
+    assert!(options.iter().any(|o| o.journey.transfers == Some(0)));
+    for (i, c) in options.iter().enumerate() {
+        let a = &c.journey;
+        for b in options.iter().skip(i + 1).map(|o| &o.journey) {
+            assert!(a.duration_seconds <= b.duration_seconds);
+            assert!(b.walking_seconds < a.walking_seconds || b.transfers < a.transfers);
+        }
+    }
+    assert!(engine().plan(&q, 0).is_err());
+    assert!(engine().plan(&q, 17).is_err());
+    q.arrive_by = true;
+    q.at_s = 30601;
+    let options = engine().plan(&q, 8).unwrap();
+    let latest = engine().route(&q).unwrap().unwrap().journey.departure_time;
+    assert!(!options.is_empty());
+    assert!(options.iter().all(
+        |c| c.journey.departure_time == latest && c.journey.arrival_time.as_str() <= "08:30:01"
+    ));
 }
