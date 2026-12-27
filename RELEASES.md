@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+Matrix rows include a percentile. Use optional sampling windows to
+report several percentiles without separate searches.
+
 Turn-aware walks keep milliseconds until a complete leg reaches
 the timetable. Dense stop areas now use the full walking budget in
 this mode.

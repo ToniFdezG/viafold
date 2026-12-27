@@ -60,6 +60,7 @@ fn matrix() -> MatrixRequest {
         departures_s: vec![START, 28800, START],
         limits: limits(),
         cell_budget: 4,
+        sampling: Default::default(),
     }
 }
 fn collect(engine: &Engine, q: &MatrixRequest) -> Vec<Vec<Option<u32>>> {
@@ -702,4 +703,89 @@ fn detailed_street_clock_rounds_at_the_leg_boundary() {
     q.arrive_by = true;
     q.at_s += j.duration_seconds as u32;
     assert_eq!(engine().route(&q).unwrap().unwrap().journey, j);
+}
+
+#[test]
+fn sampling_orders_percentiles_and_accounts_for_every_cell() {
+    let mut q = matrix();
+    q.sampling = viafold::Sampling {
+        window_minutes: 4,
+        draws_per_minute: 3,
+        percentiles: vec![90, 10, 50],
+    };
+    assert!(engine().matrix(&q, |_| panic!()).is_err());
+    q.cell_budget = 6;
+    let run = |q: &MatrixRequest| {
+        let mut rows = Vec::new();
+        engine()
+            .matrix(q, |r| {
+                rows.push((r.sample, r.origin, r.percentile, r.minutes.to_vec()));
+                Ok(())
+            })
+            .unwrap();
+        rows
+    };
+    let rows = run(&q);
+    assert_eq!(rows.len(), 18);
+    assert_eq!(rows[0], (0, 0, 10, vec![Some(12), Some(32)]));
+    for part in rows.chunks(3) {
+        assert_eq!(part.iter().map(|r| r.2).collect::<Vec<_>>(), [10, 50, 90]);
+        for j in 0..2 {
+            let time = |k: usize| part[k].3[j].unwrap_or(u32::MAX);
+            assert!(time(0) <= time(1) && time(1) <= time(2));
+        }
+    }
+    q.cell_budget = 12;
+    q.limits.threads = 2;
+    assert_eq!(rows, run(&q));
+    q.sampling.percentiles = vec![50, 50];
+    assert!(engine().matrix(&q, |_| panic!()).is_err());
+    q.sampling.percentiles = vec![0];
+    assert!(engine().matrix(&q, |_| panic!()).is_err());
+    q.sampling.percentiles = vec![50];
+    q.departures_s = vec![86399];
+    assert!(engine().matrix(&q, |_| panic!()).is_err());
+    q.mode = MatrixMode::Bike;
+    q.departures_s = vec![0];
+    assert!(engine().matrix(&q, |_| panic!()).is_err());
+}
+
+#[test]
+fn frequency_percentiles_are_reproducible_across_stream_chunks() {
+    let net = Engine::new(
+        build_from_bytes(
+            include_bytes!("fixtures/grid.osm.pbf"),
+            &[("headways.zip", include_bytes!("fixtures/headways.zip"))],
+            &BuildOptions::default(),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let mut q = matrix();
+    q.sampling = viafold::Sampling {
+        window_minutes: 10,
+        draws_per_minute: 6,
+        percentiles: vec![10, 50, 90],
+    };
+    q.cell_budget = 6;
+    let run = |q: &MatrixRequest| {
+        let mut rows = Vec::new();
+        net.matrix(q, |r| {
+            assert!(r.network_has_frequencies);
+            rows.push((r.origin, r.percentile, r.minutes.to_vec()));
+            Ok(())
+        })
+        .unwrap();
+        rows
+    };
+    let reference = run(&q);
+    assert_eq!(reference.len(), 18);
+    assert_eq!(reference[..6], reference[12..]);
+    assert!(reference.chunks(3).any(|p| p[0].2 != p[2].2));
+    q.cell_budget = 12;
+    q.limits.threads = 2;
+    assert_eq!(reference, run(&q));
+    q.limits.max_snap_m = Some(0.);
+    q.destinations[0] = point([0.0, 0.0]);
+    assert!(run(&q).iter().all(|r| r.2[0].is_none()));
 }

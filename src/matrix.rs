@@ -27,12 +27,15 @@ pub struct MatrixRequest {
     /// Bound for each returned matrix chunk, in cells. Excludes graph and scratch.
     #[serde(default = "default_cells")]
     pub cell_budget: usize,
+    /// Departure windows and percentiles. Omit for a single P50.
+    #[serde(default)]
+    pub sampling: Sampling,
     /// Shared resource and travel constraints.
     #[serde(default)]
     pub limits: Limits,
 }
 
-/// A borrowed P50 result. Unreachable destinations are None, never a zero sentinel.
+/// A single borrowed percentile. Unreachable destinations are None, never a zero sentinel.
 #[derive(Debug, Serialize)]
 pub struct MatrixRow<'a> {
     /// Zero-based index of the requested departure.
@@ -41,46 +44,172 @@ pub struct MatrixRow<'a> {
     pub departure_s: u32,
     /// Zero-based origin index.
     pub origin: usize,
+    /// Selected percentile in 1..=99.
+    pub percentile: i32,
     /// True if the network includes any frequency-based service.
     pub network_has_frequencies: bool,
-    /// Integer minutes in destination order. One draw per minute.
+    /// Integer minutes in destination order.
     pub minutes: &'a [Option<u32>],
 }
 
+/// Sampling of each transit departure window. A scheduled-only network
+/// runs once per minute even when more frequency draws are requested.
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[serde(default, deny_unknown_fields)]
+pub struct Sampling {
+    /// Number of departure instants, one minute apart.
+    pub window_minutes: u32,
+    /// Random frequency starts per minute in networks with headways.
+    pub draws_per_minute: u32,
+    /// Up to five unique percentiles. Results use ascending order.
+    pub percentiles: Vec<i32>,
+}
+
+impl Default for Sampling {
+    fn default() -> Self {
+        Self {
+            window_minutes: 1,
+            draws_per_minute: 1,
+            percentiles: vec![50],
+        }
+    }
+}
+
+pub(crate) struct Analysis {
+    pub(crate) transit: TransitParams,
+    pub(crate) street: RouteParams,
+    pub(crate) frequencies: bool,
+}
+
 impl Engine {
-    /// Emit rows in departure-major order without materializing a time cube.
-    /// Stop immediately on sink failure. Discard a partial request on any error.
-    pub fn matrix(
+    pub(crate) fn analysis(
         &self,
-        q: &MatrixRequest,
-        mut emit: impl FnMut(MatrixRow<'_>) -> Result<(), String>,
-    ) -> Result<(), String> {
-        q.mode.check(&q.limits)?;
-        if q.mode == MatrixMode::Transit {
-            self.check_service(q.date)?;
+        mode: MatrixMode,
+        date: u32,
+        departures: &[u32],
+        limits: &Limits,
+        sampling: &Sampling,
+        workers: usize,
+    ) -> Result<Analysis, String> {
+        mode.check(limits)?;
+        if mode == MatrixMode::Transit {
+            self.check_service(date)?;
         } else {
-            viafold_kernel::validate_date(q.date).map_err(|e| e.to_string())?;
-            if q.departures_s.len() != 1 {
-                return Err("a static street matrix requires one timestamp".into());
+            viafold_kernel::validate_date(date).map_err(|e| e.to_string())?;
+            if departures.len() != 1 || *sampling != Sampling::default() {
+                return Err("static streets require one timestamp and default sampling".into());
             }
         }
-        if q.origins.is_empty() || q.destinations.is_empty() || q.departures_s.is_empty() {
-            return Err("origins, destinations and departures_s must be nonempty".into());
+        if !(1..=180).contains(&sampling.window_minutes)
+            || !(1..=60).contains(&sampling.draws_per_minute)
+        {
+            return Err("require 1..180 minutes per window and 1..60 draws per minute".into());
         }
-        if q.cell_budget < q.destinations.len() || q.cell_budget > 262_144 {
-            return Err("cell_budget must fit one row and cannot exceed 262144".into());
+        let last = (sampling.window_minutes - 1) * 60;
+        if departures.is_empty()
+            || departures.len() > 1440
+            || departures.iter().any(|&s| s >= 86400 - last)
+        {
+            return Err(
+                "expected 1..1440 departure windows with all samples on the service day".into(),
+            );
         }
-        if q.departures_s.len() > 1440 || q.departures_s.iter().any(|&s| s >= 86400) {
-            return Err("expected at most 1440 departure times within the service day".into());
+        viafold_kernel::validate_percentiles(&sampling.percentiles).map_err(|e| e.to_string())?;
+        let mut p = TransitParams::default();
+        p.percentiles = sampling.percentiles.clone();
+        p.percentiles.sort_unstable();
+        if p.percentiles.windows(2).any(|x| x[0] == x[1]) {
+            return Err("percentiles must be unique".into());
+        }
+        let layer = self.network.transit();
+        let frequencies = layer.is_some_and(|l| l.has_frequencies());
+        p.date = date;
+        if mode == MatrixMode::Transit {
+            p.transit_modes = limits.services()?;
+            // One i32 per stop and effective iteration, per concurrent origin.
+            let draws = if frequencies {
+                sampling.draws_per_minute
+            } else {
+                1
+            };
+            let iterations = (draws * sampling.window_minutes) as usize;
+            let states = layer
+                .map_or(0, |l| l.n_stops())
+                .saturating_mul(iterations)
+                .saturating_mul(workers.min(limits.threads));
+            if states > 16_777_216 {
+                return Err(
+                    "reduce threads, sampling window or draws to fit the 64 MiB stop clock budget"
+                        .into(),
+                );
+            }
+        }
+        p.departure_time = departures[0] as i32;
+        p.time_window = sampling.window_minutes as i32;
+        p.draws_per_minute = sampling.draws_per_minute as i32;
+        p.seed = Some(limits.seed as i32);
+        p.walk_speed = limits.walk_kmh;
+        p.max_walk_time = limits.walk_minutes as i32;
+        p.max_trip_duration = limits.trip_minutes as i32;
+        p.max_rides = limits.rides as usize;
+        p.n_threads = limits.threads;
+        let mut street = RouteParams::default();
+        street.walk_speed = p.walk_speed;
+        street.max_trip_duration = if mode == MatrixMode::Walk {
+            p.max_walk_time
+        } else {
+            p.max_trip_duration
+        };
+        street.bike_speed = limits.bike_kmh;
+        street.max_lts = limits.bike_max_lts.into();
+        street.n_threads = p.n_threads;
+        // Avoid retaining a separate contraction hierarchy per walking speed.
+        street.engine = StreetEngine::Search;
+        Ok(Analysis {
+            transit: p,
+            street,
+            frequencies,
+        })
+    }
+}
+
+pub(crate) struct Prepared {
+    pub(crate) params: Analysis,
+    pub(crate) origins: Vec<(f64, f64)>,
+    pub(crate) destinations: Vec<(f64, f64)>,
+    pub(crate) allowed_from: Option<Vec<bool>>,
+    pub(crate) allowed_to: Option<Vec<bool>>,
+    pub(crate) rows_per_chunk: usize,
+}
+
+impl Engine {
+    pub(crate) fn prepare(&self, q: &MatrixRequest, columns: usize) -> Result<Prepared, String> {
+        if q.origins.is_empty() || q.destinations.is_empty() {
+            return Err("origins and destinations must be nonempty".into());
+        }
+        let width = columns.saturating_mul(q.sampling.percentiles.len());
+        if width == 0 || q.cell_budget < width || q.cell_budget > 262_144 {
+            return Err(
+                "cell_budget must fit one row across percentiles and cannot exceed 262144".into(),
+            );
         }
         let cells = q
             .origins
             .len()
-            .saturating_mul(q.destinations.len())
+            .saturating_mul(width.max(q.destinations.len()))
             .saturating_mul(q.departures_s.len());
         if cells > 16_000_000 || q.origins.len().max(q.destinations.len()) > 4096 {
             return Err("split requests above 4096 points per axis or 16 million cells".into());
         }
+        let rows_per_chunk = q.cell_budget / width;
+        let params = self.analysis(
+            q.mode,
+            q.date,
+            &q.departures_s,
+            &q.limits,
+            &q.sampling,
+            rows_per_chunk.min(q.origins.len()),
+        )?;
         let origins = q
             .origins
             .iter()
@@ -93,40 +222,40 @@ impl Engine {
             .collect::<Result<Vec<_>, _>>()?;
         let allowed_from = self.permitted(&origins, q.mode, &q.limits)?;
         let allowed_to = self.permitted(&destinations, q.mode, &q.limits)?;
-        let network_has_frequencies = self.network.transit().is_some_and(|t| t.has_frequencies());
-        let mut p = TransitParams::default();
-        p.date = q.date;
-        if q.mode == MatrixMode::Transit {
-            p.transit_modes = q.limits.services()?;
-        }
-        p.time_window = 1;
-        p.draws_per_minute = 1;
-        p.percentiles = vec![50];
-        p.seed = Some(q.limits.seed as i32);
-        p.walk_speed = q.limits.walk_kmh;
-        p.max_walk_time = q.limits.walk_minutes as i32;
-        p.max_trip_duration = q.limits.trip_minutes as i32;
-        p.max_rides = q.limits.rides as usize;
-        p.n_threads = q.limits.threads;
-        let mut walk = RouteParams::default();
-        walk.walk_speed = p.walk_speed;
-        walk.max_trip_duration = if q.mode == MatrixMode::Walk {
-            p.max_walk_time
-        } else {
-            p.max_trip_duration
-        };
-        walk.bike_speed = q.limits.bike_kmh;
-        walk.max_lts = q.limits.bike_max_lts.into();
-        walk.n_threads = p.n_threads;
-        // Avoid retaining a separate contraction hierarchy per walking speed.
-        walk.engine = StreetEngine::Search;
-        let rows_per_chunk = q.cell_budget / destinations.len();
+        Ok(Prepared {
+            params,
+            origins,
+            destinations,
+            allowed_from,
+            allowed_to,
+            rows_per_chunk,
+        })
+    }
+
+    /// Emit rows in departure, origin, then ascending percentile order.
+    /// Stop immediately on sink failure. Discard a partial request on any error.
+    pub fn matrix(
+        &self,
+        q: &MatrixRequest,
+        mut emit: impl FnMut(MatrixRow<'_>) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let Prepared {
+            mut params,
+            origins,
+            destinations,
+            allowed_from,
+            allowed_to,
+            rows_per_chunk,
+        } = self.prepare(q, q.destinations.len())?;
+        let p = &mut params.transit;
+        let np = p.percentiles.len();
+        let mut column = Vec::new();
         for (sample, &departure_s) in q.departures_s.iter().enumerate() {
             p.departure_time = departure_s as i32;
             for (chunk, points) in origins.chunks(rows_per_chunk).enumerate() {
                 let mut values = match q.mode {
                     MatrixMode::Transit => {
-                        transit_travel_time_matrix(&self.network, points, &destinations, &p)
+                        transit_travel_time_matrix(&self.network, points, &destinations, p)
                             .map_err(|e| e.to_string())?
                             .into_vec()
                     }
@@ -135,29 +264,40 @@ impl Engine {
                         points,
                         &destinations,
                         street.street(),
-                        &walk,
+                        &params.street,
                     )
                     .map_err(|e| e.to_string())?
                     .into_vec(),
                 };
-                for (offset, minutes) in values.chunks_exact_mut(destinations.len()).enumerate() {
+                for (offset, row) in values.chunks_exact_mut(destinations.len() * np).enumerate() {
                     let origin = chunk * rows_per_chunk + offset;
                     if allowed_from.as_ref().is_some_and(|a| !a[origin]) {
-                        minutes.fill(None);
+                        row.fill(None);
                     } else if let Some(cols) = &allowed_to {
-                        for (v, &ok) in minutes.iter_mut().zip(cols) {
+                        for (v, &ok) in row.chunks_exact_mut(np).zip(cols) {
                             if !ok {
-                                *v = None;
+                                v.fill(None);
                             }
                         }
                     }
-                    emit(MatrixRow {
-                        sample,
-                        departure_s,
-                        origin,
-                        network_has_frequencies,
-                        minutes,
-                    })?;
+                    for (i, &percentile) in p.percentiles.iter().enumerate() {
+                        let minutes: &[_] = if np == 1 {
+                            row
+                        } else {
+                            // The kernel stores adjacent percentiles together per destination.
+                            column.clear();
+                            column.extend(row.iter().skip(i).step_by(np).copied());
+                            &column
+                        };
+                        emit(MatrixRow {
+                            sample,
+                            departure_s,
+                            origin,
+                            percentile,
+                            network_has_frequencies: params.frequencies,
+                            minutes,
+                        })?;
+                    }
                 }
             }
         }

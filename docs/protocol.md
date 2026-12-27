@@ -43,18 +43,37 @@ per axis, 1–1,440 departures and at most 16 million cells in total.
 routing scratch space, temporary row copies and client memory are separate.
 
 ```json
-{"type":"row","sample":0,"departure_s":28500,"origin":0,"network_has_frequencies":false,"minutes":[15,35]}
-{"type":"row","sample":1,"departure_s":28800,"origin":0,"network_has_frequencies":false,"minutes":[null,null]}
+{"type":"row","sample":0,"departure_s":28500,"origin":0,"percentile":50,"network_has_frequencies":false,"minutes":[15,35]}
+{"type":"row","sample":1,"departure_s":28800,"origin":0,"percentile":50,"network_has_frequencies":false,"minutes":[null,null]}
 {"type":"end","rows":2}
 ```
 
 Rows preserve departure order, including repeated times. `sample` and
-`origin` are zero-based. Columns stay in destination order. One P50 draw
-in a one-minute window yields whole minutes. `null` means unreachable
+`origin` are zero-based. Columns stay in destination order. By default a single instant
+with one draw yields P50 in whole minutes. `null` means unreachable
 under the selected search. Zero is a valid duration. The frequency flag
 applies to the whole network. Accept results only after an `end` with
 the expected row count. Discard all rows of an interrupted or failed
 request. A sink can abort library execution by returning an error.
+
+#### Departure windows
+
+```json
+{"op":"matrix","date":20260715,"departures_s":[28500],"origins":[[-77.05,38.9]],"destinations":[[-77.03,38.91]],"sampling":{"window_minutes":10,"draws_per_minute":3,"percentiles":[10,50,90]}}
+```
+
+Each departure starts an independent window of 1–180 minutes. Samples
+start at that exact second and advance by 60 s within the same day.
+On a network with headways, use 1–60 seeded draws per minute. Timetables
+use one iteration per minute. Defaults are one minute, one draw and
+`[50]`. Static modes require those defaults.
+
+Ask for 1–5 distinct percentiles in 1–99. Rows are ordered by sample,
+origin and ascending percentile. The row above produces three records
+before `end`. Unreachable draws sort last and can produce a null upper
+percentile. Both cell limits count all percentiles. A separate 64 MiB
+budget bounds the array of stop durations across concurrent origins.
+Reduce the number of threads, minutes or draws if this check fails.
 
 ### Inspect a graph or a trip
 
