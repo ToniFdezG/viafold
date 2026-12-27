@@ -1,12 +1,9 @@
-//! One newline-delimited request at a time. Never log locations or input payloads.
+//! Shared request decoding, query dispatch and streaming response frames.
 use serde::{Deserialize, Serialize};
 use std::io::{self, BufRead, Read, Write};
-use std::path::Path;
-use std::process::ExitCode;
 use viafold::{Candidate, Engine, MatrixRequest, MatrixRow, RouteRequest};
 
-const USAGE: &str = "Usage: viafold build INPUT_DIRECTORY NETWORK.viafold\n       viafold stream NETWORK.viafold < requests.ndjson";
-const MAX_LINE: u64 = 1 << 20;
+pub(super) const MAX_LINE: u64 = 1 << 20;
 
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
@@ -68,37 +65,52 @@ fn write(out: &mut impl Write, response: Response<'_>) -> io::Result<()> {
     out.write_all(b"\n")
 }
 
-fn request(engine: &Engine, input: &[u8], out: &mut impl Write) -> io::Result<()> {
-    // Parse errors may include attacker-controlled text, including coordinates.
-    match serde_json::from_slice::<Request>(input) {
-        Err(_) => write(
-            out,
-            Response::Error {
-                message: "invalid request or unknown field",
-            },
-        ),
-        Ok(Request::Via(q)) => match engine.via(&q) {
+/// Keep wire types private. Parse errors may include supplied data.
+pub(super) struct Query(Request);
+
+#[cfg(feature = "http")]
+impl Query {
+    pub(super) fn info() -> Self {
+        Self(Request::Info(Empty {}))
+    }
+}
+
+const INVALID: &str = "invalid request or unknown field";
+
+pub(super) fn decode(input: &[u8]) -> Result<Query, &'static str> {
+    serde_json::from_slice::<Request>(input)
+        .map(Query)
+        .map_err(|_| INVALID)
+}
+
+pub(super) fn dispatch(
+    engine: &Engine,
+    Query(request): Query,
+    out: &mut impl Write,
+) -> io::Result<()> {
+    match request {
+        Request::Via(q) => match engine.via(&q) {
             Ok(trip) => write(out, Response::Via { trip }),
             Err(message) => write(out, Response::Error { message: &message }),
         },
-        Ok(Request::Reach(q)) => match engine.reach(&q) {
+        Request::Reach(q) => match engine.reach(&q) {
             Ok(r) => write(out, Response::Reach(r)),
             Err(message) => write(out, Response::Error { message: &message }),
         },
-        Ok(Request::Snap(q)) => match engine.snap(&q) {
+        Request::Snap(q) => match engine.snap(&q) {
             Ok(projections) => write(out, Response::Snap { projections }),
             Err(message) => write(out, Response::Error { message: &message }),
         },
-        Ok(Request::Info(_)) => write(out, Response::Info(engine.info())),
-        Ok(Request::Timetable(q)) => match engine.timetable(&q) {
+        Request::Info(_) => write(out, Response::Info(engine.info())),
+        Request::Timetable(q) => match engine.timetable(&q) {
             Ok(schedule) => write(out, Response::Timetable { schedule }),
             Err(message) => write(out, Response::Error { message: &message }),
         },
-        Ok(Request::Plan(q)) => match engine.plan(&q.query, q.max_options) {
+        Request::Plan(q) => match engine.plan(&q.query, q.max_options) {
             Ok(candidates) => write(out, Response::Plan { candidates }),
             Err(message) => write(out, Response::Error { message: &message }),
         },
-        Ok(Request::Route(q)) => match engine.route(&q) {
+        Request::Route(q) => match engine.route(&q) {
             Ok(candidate) => write(
                 out,
                 Response::Route {
@@ -107,8 +119,8 @@ fn request(engine: &Engine, input: &[u8], out: &mut impl Write) -> io::Result<()
             ),
             Err(message) => write(out, Response::Error { message: &message }),
         },
-        Ok(Request::Matrix(q)) => rows(out, |emit| engine.matrix(&q, |r| emit(Response::Row(r)))),
-        Ok(Request::Accessibility(q)) => rows(out, |emit| {
+        Request::Matrix(q) => rows(out, |emit| engine.matrix(&q, |r| emit(Response::Row(r)))),
+        Request::Accessibility(q) => rows(out, |emit| {
             engine.accessibility(&q, |r| emit(Response::Score(r)))
         }),
     }
@@ -137,7 +149,11 @@ fn rows(
     }
 }
 
-fn stream(engine: &Engine, mut input: impl BufRead, mut out: impl Write) -> io::Result<()> {
+pub(super) fn stream(
+    engine: &Engine,
+    mut input: impl BufRead,
+    mut out: impl Write,
+) -> io::Result<()> {
     let mut line = Vec::new();
     loop {
         line.clear();
@@ -159,50 +175,11 @@ fn stream(engine: &Engine, mut input: impl BufRead, mut out: impl Write) -> io::
                 },
             )?;
         } else {
-            request(engine, &line, &mut out)?;
+            match decode(&line) {
+                Ok(q) => dispatch(engine, q, &mut out)?,
+                Err(message) => write(&mut out, Response::Error { message })?,
+            }
         }
         out.flush()?;
-    }
-}
-
-fn run() -> Result<(), String> {
-    let args: Vec<_> = std::env::args_os().skip(1).collect();
-    match args.as_slice() {
-        [cmd] if cmd == "--help" || cmd == "-h" => {
-            println!("{USAGE}");
-            Ok(())
-        }
-        [cmd, dir, file] if cmd == "build" => {
-            if Path::new(file).extension().is_none_or(|x| x != "viafold")
-                || Path::new(file).try_exists().map_err(|e| e.to_string())?
-            {
-                return Err("choose a new output file ending in .viafold".into());
-            }
-            let engine = Engine::build(dir)?;
-            for w in engine.warnings() {
-                eprintln!("network warning: {w}");
-            }
-            engine.save_new(file)
-        }
-        [cmd, file] if cmd == "stream" => {
-            let engine = Engine::load(file)?;
-            stream(
-                &engine,
-                io::stdin().lock(),
-                io::BufWriter::new(io::stdout().lock()),
-            )
-            .map_err(|e| e.to_string())
-        }
-        _ => Err(USAGE.to_owned()),
-    }
-}
-
-fn main() -> ExitCode {
-    match run() {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(message) => {
-            eprintln!("{message}");
-            ExitCode::FAILURE
-        }
     }
 }

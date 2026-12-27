@@ -1,0 +1,80 @@
+# Local HTTP API
+
+Use `viafold serve` to share a loaded graph across programs running on
+one trusted computer. It uses the same queries and response records as the
+[stream protocol](protocol.md). This API has no authentication. Use
+`stream` when you only need one client or want to avoid a listening port.
+
+## Start a server
+
+```sh
+viafold serve demo.viafold --port 8787 --workers 1
+```
+
+The server reads the graph once, binds to IPv4 loopback and writes its
+listening URL to standard error. Use `--port 0` to let the OS choose an
+available port. The default is 8787. Stop the process with Ctrl-C.
+A graph update requires a restart. In-flight work is lost on shutdown.
+
+## Send one query
+
+With the [transfer fixture](../examples/transfer.ndjson) and a second
+terminal in the repository root, try
+
+```sh
+curl -fsS http://127.0.0.1:8787/healthz
+curl -fsS http://127.0.0.1:8787/v1/info
+head -n 1 examples/transfer.ndjson | curl -fsS -N \
+  -H 'Content-Type: application/json' --data-binary @- \
+  http://127.0.0.1:8787/v1/query
+```
+
+| Method and path | Success body | Media type |
+| --- | --- | --- |
+| `GET /healthz` | `{"status":"ok"}` when listening, including during saturation | `application/json` |
+| `GET /v1/info` | The inventory record, equivalent to `{"op":"info"}` | `application/json` |
+| `POST /v1/query` | One or more newline-delimited records for one JSON request | `application/x-ndjson` |
+
+For a matrix the example returns two rows followed by `{"type":"end","rows":2}`.
+Count the rows as they arrive. Reject the entire result if the response
+is truncated, the count differs or a record has `type: "error"`. Single
+queries such as `route` have one record. A valid null candidate means
+the search found no journey under the supplied limits.
+
+## Handle failures
+
+- A non-2xx response indicates a transport or decoding error. The client
+  may inspect the `error` field when present. A malformed message or
+  unknown field returns 400. A disallowed host, origin or query string
+  returns 403. The body read deadline is 10 seconds (408). A request
+  above 1 MiB or an unreadable body returns 413. Send uncompressed
+  `application/json` (415 for other formats).
+- A full worker pool returns 503 immediately. Retry with bounded backoff.
+  Limit the total work in your application.
+- After decoding, the response can already have started. The HTTP status
+  is 200 even if validation or routing produces an error record. Inspect
+  the records before accepting the result. A connection failure can
+  prevent delivery of that record.
+
+## Capacity and privacy
+
+Set `--workers` from 1 to 8. The default admits one query at a time,
+including its body read. Each active query has separate scratch space.
+A matrix can use up to `limits.threads` routing threads within a worker.
+Use one thread per request to start. Measure peak memory and CPU before
+increasing either setting.
+
+The adapter buffers one 16 KiB block plus a queue of up to four blocks
+per producer, in addition to the graph, request, query results and
+transport buffers. An abandoned client or a queue blocked for 30 seconds
+stops production at a write boundary. A running search may continue until
+then. Only health checks bypass the query slots.
+
+Use a literal `127.0.0.1:PORT` or `localhost:PORT` Host header. Browser
+Origin headers and URL query strings are rejected. There is no CORS,
+TLS, authentication or tenant isolation. Never forward the port to an
+untrusted network. Keep coordinates in the request body and out of logs.
+Review the [operating boundary](../SECURITY.md) before deployment.
+
+For an embedded build without HTTP dependencies use
+`cargo build --locked --release --no-default-features`.

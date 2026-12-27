@@ -17,6 +17,9 @@ The routing kernel adapts selected algorithms from Peabiru and journey
 types and geographic checks from VIGO. See the
 [source map and license notices](THIRD_PARTY.md).
 
+Use the [stream protocol](docs/protocol.md) for a single client or
+[local HTTP](docs/http.md) to share a loaded network across programs.
+
 ## Try a transfer
 
 Install Rust through [rustup](https://rustup.rs/). The repository pins
