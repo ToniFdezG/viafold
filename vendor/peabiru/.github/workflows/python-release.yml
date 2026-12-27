@@ -1,0 +1,181 @@
+# Builds the Python package for every platform, tests the wheels, and, when a
+# GitHub release is published, uploads them to PyPI. The release tag must be
+# "v" followed by the package version (the workspace version in Cargo.toml),
+# or the run stops before building; a release marked as a pre-release is
+# built and tested but not uploaded.
+#
+# Run by hand (Actions > python-release > Run workflow) it only builds and
+# tests: nothing is uploaded, unless the "publish" box is ticked, which uploads
+# the version in the repository after the same approval in the pypi
+# environment (for a version whose release already exists).
+#
+# The upload uses PyPI's trusted publishing, with no API token. The publisher
+# registered on PyPI must match this file:
+#   project      peabiru
+#   owner        StrategicProjects
+#   repository   peabiru-routing
+#   workflow     python-release.yml
+#   environment  pypi
+# Give the pypi environment protection rules on GitHub (Settings >
+# Environments > pypi: required reviewers, and deployments only from tags
+# v*), so that publishing a release cannot upload without an approval.
+#
+# Actions are pinned to commit hashes; Dependabot proposes the updates
+# (.github/dependabot.yml).
+name: python-release
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Upload the version in the repository to PyPI (needs approval)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: python-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  version:
+    name: release tag matches the version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Compare the tag with the package version
+        if: github.event_name == 'release'
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 |
+            jq -r '.packages[] | select(.name == "peabiru-python") | .version')
+          if [ "$TAG" != "v$version" ]; then
+            echo "::error::release tag '$TAG' is not 'v$version', the package version"
+            exit 1
+          fi
+          echo "tag $TAG matches version $version"
+
+  wheels:
+    name: wheel ${{ matrix.name }}
+    needs: version
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux-x86_64, os: ubuntu-latest, target: x86_64 }
+          # cross-compiled: built here, not run by the test job
+          - { name: linux-aarch64, os: ubuntu-latest, target: aarch64 }
+          - { name: macos-arm64, os: macos-latest, target: aarch64 }
+          # cross-compiled: built here, not run by the test job
+          - { name: macos-x86_64, os: macos-latest, target: x86_64 }
+          - { name: windows-x64, os: windows-latest, target: x64 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
+        with:
+          working-directory: python
+          target: ${{ matrix.target }}
+          manylinux: auto
+          args: --release --out dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-${{ matrix.name }}
+          path: python/dist/*.whl
+          if-no-files-found: error
+
+  sdist:
+    name: sdist
+    needs: version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
+        with:
+          working-directory: python
+          command: sdist
+          args: --out dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-sdist
+          path: python/dist/*.tar.gz
+          if-no-files-found: error
+
+  test:
+    name: test ${{ matrix.os }} py${{ matrix.python }}
+    needs: wheels
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # ubuntu-24.04, not ubuntu-latest: setup-python has no Python 3.9
+        # for the newer image
+        os: [ubuntu-24.04, macos-latest, windows-latest]
+        # the wheels are abi3: one file serves 3.9 and everything after it
+        python: ["3.9", "3.13"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: dist-*
+          merge-multiple: true
+          path: dist
+      - name: Install the test dependencies, then the wheel built for this platform
+        # the dependencies and the "test" extra of python/pyproject.toml are
+        # installed first, so that the wheel can come from dist alone: with
+        # PyPI as an index, pip could pick a published peabiru instead.
+        # bash, which stops at the first failing command, on every platform
+        shell: bash
+        run: |
+          python -m pip install "pandas>=1.5" "pytest>=7" "geopandas>=0.12"
+          python -m pip install --no-index --only-binary peabiru --find-links dist peabiru
+      - name: Run the tests against the installed wheel
+        # from the repository root, so that `import peabiru` finds the
+        # installed wheel and not the source directory
+        run: pytest python/tests
+
+  sdist-build:
+    name: build from the sdist
+    needs: sdist
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist-sdist
+          path: dist
+      - name: Compile and import
+        shell: bash
+        run: |
+          python -m pip install dist/*.tar.gz
+          python -c "import peabiru; print(peabiru.__version__, peabiru.core_version())"
+
+  publish:
+    name: upload to PyPI
+    # a pre-release is built and tested, but not uploaded
+    if: (github.event_name == 'release' && !github.event.release.prerelease) || inputs.publish
+    needs: [wheels, sdist, test, sdist-build]
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: dist-*
+          merge-multiple: true
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3

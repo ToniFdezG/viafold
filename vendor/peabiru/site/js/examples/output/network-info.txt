@@ -1,0 +1,13 @@
+{
+  vertices: 2609,
+  edges: 5518,
+  elevation: 'NONE',
+  feeds: [ 'spo_gtfs' ],
+  stops: 654,
+  patterns: 36,
+  services: 6,
+  frequencies: true
+}
+{ services: 6, active: 3 }
+warnings of the build: 0
+workers: 0

@@ -1,0 +1,53 @@
+/target/
+.DS_Store
+.idea/
+.vscode/
+__pycache__/
+*.so
+*.pyd
+.venv/
+/python/dist/
+/python/site/
+.pytest_cache/
+
+# R build products
+/r/src/*.o
+/r/src/*.so
+/r/src/*.dll
+/r/src/rust/target/
+/r/src/rust/vendor/
+/r/..Rcheck/
+/r/*.tar.gz
+.Rproj.user/
+.Rhistory
+
+# Benchmark data and results (downloaded/regenerated)
+/bench/data/
+/bench/results/
+
+# Local agent scaffolding, plans, decisions and memory: kept local, never published
+.claude/
+CLAUDE.md
+AGENTS.md
+plan.md
+plano.md
+PLAN*.md
+PLANO*.md
+DECISIONS*.md
+DECISOES*.md
+decisions/
+decisoes/
+memory/
+memoria/
+
+# npm package build products (js/build.sh) and dependencies
+/js/pkg/
+/js/target/
+/js/node_modules/
+/js/*.tgz
+
+# Documentation sites (site/build.sh)
+/_site/
+/site/rust/theme/favicon.svg
+# copied from site/assets/ and site/rust/theme/ by site/build.sh
+/site/js/theme/

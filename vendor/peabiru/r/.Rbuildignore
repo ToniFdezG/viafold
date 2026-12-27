@@ -1,0 +1,11 @@
+^src/\.cargo$
+^src/rust/vendor$
+^src/vendor$
+^src/rust/target$
+^src/Makevars$
+^src/Makevars\.win$
+^_pkgdown\.yml$
+^pkgdown$
+^docs$
+^vignettes/articles$
+^cran-comments\.md$
