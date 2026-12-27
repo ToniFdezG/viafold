@@ -291,4 +291,4 @@ impl Engine {
     }
 }
 
-pub use matrix::{MatrixRequest, MatrixRow};
+pub use matrix::{MatrixRequest, MatrixRow, Sampling};

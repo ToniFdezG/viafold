@@ -2,6 +2,13 @@
 
 ## 2026-12-27
 
+### Report departure-window percentiles
+
+Added bounded, seeded sampling, with one result row per percentile.
+The default still uses one draw per instant. On the synthetic scheduled
+and frequency feeds, change chunk size and worker count and compare all
+rows including nulls. The full checks and CLI demo passed.
+
 ### Accumulate walking time across intersections
 
 A ten-edge straight walk took 1,120 s for about 1,112 m at 1 m/s.
