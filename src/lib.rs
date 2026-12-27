@@ -206,6 +206,12 @@ impl Engine {
         self.network.save(path).map_err(|e| e.to_string())
     }
 
+    /// Publish a complete graph without clobbering an existing entry.
+    /// Concurrent writers need a filesystem with same-directory hard links.
+    pub fn save_new(&self, path: impl AsRef<Path>) -> Result<(), String> {
+        self.network.save_new(path).map_err(|e| e.to_string())
+    }
+
     /// Nonfatal diagnostics reported by the network builder.
     pub fn warnings(&self) -> Vec<String> {
         let mut warnings = self.network.build_warnings();

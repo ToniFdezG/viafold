@@ -76,3 +76,41 @@ fn one_process_handles_mixed_requests_and_recovers_from_bad_lines() {
     );
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn simultaneous_publication_has_one_winner_and_keeps_the_complete_file() {
+    use viafold::Engine;
+    use viafold::kernel::{BuildOptions, build_from_bytes};
+    let dir = std::env::temp_dir().join(format!("viafold-race-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let graph = dir.join("city.viafold");
+    let net = Engine::new(
+        build_from_bytes(
+            include_bytes!("fixtures/grid.osm.pbf"),
+            &[],
+            &BuildOptions::default(),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let gate = std::sync::Barrier::new(4);
+    let writes = std::thread::scope(|s| {
+        let jobs: Vec<_> = (0..4)
+            .map(|_| {
+                s.spawn(|| {
+                    gate.wait();
+                    net.save_new(&graph).is_ok()
+                })
+            })
+            .collect();
+        jobs.into_iter()
+            .filter_map(|j| j.join().unwrap().then_some(()))
+            .count()
+    });
+    assert_eq!(writes, 1);
+    assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+    assert_eq!(fs::read(&graph).unwrap(), net.network().to_bytes());
+    assert_eq!(Engine::load(&graph).unwrap().info().stops, 0);
+    net.save(&graph).unwrap();
+    fs::remove_dir_all(dir).unwrap();
+}

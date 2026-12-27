@@ -182,7 +182,7 @@ fn run() -> Result<(), String> {
             for w in engine.warnings() {
                 eprintln!("network warning: {w}");
             }
-            engine.save(file)
+            engine.save_new(file)
         }
         [cmd, file] if cmd == "stream" => {
             let engine = Engine::load(file)?;

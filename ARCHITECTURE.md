@@ -75,8 +75,9 @@ and directed paths.
 
 - [Build and load](src/lib.rs) use a single PBF reader and versioned
   section storage. Build once on trusted data. The CLI requires
-  a fresh file name. The library's save method replaces its target
-  atomically. Use a single writer. Do not assume compatibility between
+  a fresh file name. It calls `save_new`, which uses a same-directory
+  hard link so only one concurrent writer can publish the name. The
+  library's `save` method explicitly replaces its target atomically. Do not assume compatibility between
   format revisions. Rebuild legacy Peabiru graphs. Preserve the feed filenames and loading
   order, which can affect ties, with the input manifest.
 - [Matrices](src/matrix.rs) turn a cell budget into whole origin chunks
