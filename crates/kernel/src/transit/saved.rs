@@ -162,6 +162,10 @@ pub(crate) fn save_patterns(layer: &TransitLayer, to: &mut Sink) {
     // -1 for a trip without a direction
     to.column(n, trips().map(|t| t.direction_id.map_or(-1i32, i32::from)));
     to.opt_strings(n, trips().map(|t| t.block_id.as_deref()));
+    to.opt_strings(n, trips().map(|t| t.headsign.as_deref()));
+    to.offsets(n, trips().map(|t| t.evidence.len()));
+    let evidence = trips().flat_map(|t| t.evidence.iter().copied());
+    to.column(evidence.clone().count(), evidence);
     let arr = trips().flat_map(|t| t.arrivals.iter().copied());
     to.column(arr.clone().count(), arr);
     let dep = trips().flat_map(|t| t.departures.iter().copied());
@@ -412,8 +416,23 @@ pub(crate) fn load_patterns(
         return Err(format!("trip directions: {d} is not 0, 1 or none"));
     }
     let mut trip_blocks = from.opt_strings(n_trips, "trip blocks")?.into_iter();
-    let arrivals: Vec<i32> = from.vec()?;
-    let departures: Vec<i32> = from.vec_of(arrivals.len(), "stop times")?;
+    let mut headsigns = from.opt_strings(n_trips, "trip headsigns")?.into_iter();
+    let evidence_off = from.offsets(n_trips, "event evidence")?;
+    let flags = from.column::<u8>(evidence_off.total(), "event evidence")?;
+    // The section is already resident. Decode each pair of slices directly
+    // into the final trip vectors instead of allocating two city-size copies.
+    let n_times = (0..n)
+        .try_fold(0usize, |sum, p| {
+            sum.checked_add(
+                stop_off
+                    .range(p)
+                    .len()
+                    .checked_mul(trip_off.range(p).len())?,
+            )
+        })
+        .ok_or("stop time count overflow")?;
+    let arrivals = from.column::<i32>(n_times, "arrivals")?;
+    let departures = from.column::<i32>(n_times, "departures")?;
     let freq_off = from.offsets(n_trips, "frequencies")?;
     let n_freq = freq_off.total();
     let start: Vec<i32> = from.vec_of(n_freq, "frequencies")?;
@@ -435,7 +454,7 @@ pub(crate) fn load_patterns(
             let at = times
                 ..times
                     .checked_add(n_calls)
-                    .filter(|&e| e <= arrivals.len())
+                    .filter(|&e| e <= n_times)
                     .ok_or("stop times: fewer than the trips have stops")?;
             times = at.end;
             trips.push(TripSchedule {
@@ -443,8 +462,23 @@ pub(crate) fn load_patterns(
                 service: trip_service[t],
                 direction_id: u8::try_from(trip_direction[t]).ok(),
                 block_id: trip_blocks.next().ok_or("trips: a block missing")?,
-                arrivals: arrivals[at.clone()].to_vec(),
-                departures: departures[at].to_vec(),
+                headsign: headsigns.next().ok_or("trips: a headsign missing")?,
+                evidence: {
+                    let r = evidence_off.range(t);
+                    if !r.is_empty() && r.len() != n_calls {
+                        return Err("event evidence length does not match trip".into());
+                    }
+                    let data: Box<[u8]> = flags.slice(r).collect();
+                    if data.iter().any(|&v| v > 63)
+                        || data.first().is_some_and(|v| v & 3 == 3)
+                        || data.last().is_some_and(|v| v & 3 == 3)
+                    {
+                        return Err("invalid event evidence".into());
+                    }
+                    data
+                },
+                arrivals: arrivals.slice(at.clone()).collect(),
+                departures: departures.slice(at).collect(),
                 frequencies: freq_off
                     .range(t)
                     .map(|k| FrequencyEntry {
@@ -479,7 +513,7 @@ pub(crate) fn load_patterns(
         }
         patterns.push(pattern);
     }
-    if times != arrivals.len() {
+    if times != n_times {
         return Err("stop times: more than the trips have stops".to_string());
     }
     if has_frequencies != patterns.iter().any(|p| p.has_frequencies)

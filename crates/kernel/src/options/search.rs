@@ -56,11 +56,21 @@ use crate::CancelToken;
 /// No label.
 pub(crate) const NONE: u32 = u32::MAX;
 
-/// R5's minimum wait before boarding.
-const BOARD_SLACK: i32 = 60;
+impl Config {
+    // Scheduled departures must be strictly later than this instant.
+    fn earliest(&self, from: &Label) -> i32 {
+        let delay = if from.rides == 0 {
+            self.timing.board_slack_s
+        } else {
+            self.timing.transfer_slack_s
+        };
+        from.time.saturating_add(i32::from(delay) - 1)
+    }
+}
 
 /// What a search needs besides the access, egress and departure.
 pub(crate) struct Config {
+    pub(crate) timing: super::TimingPolicy,
     pub(crate) max_rides: usize,
     /// Trip limit, seconds: no stop is reached at or after `departure +
     /// max_t`, and no trip arrives after it (as in R5's RAPTOR and in the
@@ -95,6 +105,8 @@ pub(crate) struct Network<'a> {
     pub(crate) transfers: &'a [Vec<(u32, i32)>],
     pub(crate) fare: Option<FareModel<'a>>,
     pub(crate) runs: Vec<Option<PatternRun>>,
+    /// Indexed by stop only when the caller requests station times.
+    pub(crate) station: Vec<i32>,
     pub(crate) cfg: Config,
     /// The graph of the lower bounds (`None`: no bounds).
     pub(crate) graph: Option<super::bounds::Graph>,
@@ -141,19 +153,49 @@ impl<'a> Network<'a> {
                 if sched.is_empty() && freq.is_empty() {
                     return None;
                 }
-                let fifo = if freq.is_empty() {
-                    sched.windows(2).all(|w| {
-                        let (a, b) = (&p.trips[w[0] as usize], &p.trips[w[1] as usize]);
-                        a.departures.iter().zip(&b.departures).all(|(x, y)| x <= y)
-                            && a.arrivals.iter().zip(&b.arrivals).all(|(x, y)| x <= y)
-                    })
-                } else {
-                    sched.is_empty() && freq.len() == 1
-                };
+                // Changing the clocks can break FIFO. When a boarding
+                // or alighting may be disallowed by its source, retaining
+                // just the first vehicle can lose a valid later one.
+                let restricted = sched.iter().chain(&freq).any(|&i| {
+                    let t = &p.trips[i as usize];
+                    (!t.evidence.is_empty()
+                        && (!cfg.timing.allow_estimates || cfg.timing.equal_stops))
+                        || (!cfg.timing.allow_estimates && t.frequencies.iter().any(|f| !f.exact))
+                });
+                let fifo = !restricted
+                    && if freq.is_empty() {
+                        sched.windows(2).all(|w| {
+                            let (a, b) = (&p.trips[w[0] as usize], &p.trips[w[1] as usize]);
+                            a.departures.iter().zip(&b.departures).all(|(x, y)| x <= y)
+                                && a.arrivals.iter().zip(&b.arrivals).all(|(x, y)| x <= y)
+                        })
+                    } else {
+                        sched.is_empty() && freq.len() == 1
+                    };
                 Some(PatternRun { sched, freq, fifo })
             })
             .collect();
+        let station = if cfg.timing.subway_access_s == 0 {
+            Vec::new()
+        } else {
+            layer
+                .patterns_for_stop
+                .iter()
+                .map(|patterns| {
+                    if !patterns.is_empty()
+                        && patterns
+                            .iter()
+                            .all(|&p| layer.patterns[p as usize].route_type == 1)
+                    {
+                        i32::from(cfg.timing.subway_access_s)
+                    } else {
+                        0
+                    }
+                })
+                .collect()
+        };
         let mut net = Network {
+            station,
             layer,
             transfers,
             fare,
@@ -163,6 +205,10 @@ impl<'a> Network<'a> {
         };
         net.graph = super::bounds::Graph::new(&net);
         Ok(net)
+    }
+
+    pub(crate) fn connection(&self, stop: u32) -> i32 {
+        self.station.get(stop as usize).copied().unwrap_or(0)
     }
 
     fn track_fare(&self) -> bool {
@@ -267,10 +313,26 @@ pub(crate) fn frequency_board(f: &FrequencyEntry, tt: i32, earliest: i32) -> Opt
 /// and whether it is an expected time (an entry without `exact_times`)
 /// rather than a scheduled departure; of an expected and a scheduled
 /// boarding at the same time, the scheduled one.
-fn trip_board(entries: &[FrequencyEntry], tt: i32, earliest: i32) -> Option<(i32, bool)> {
+fn trip_board(
+    entries: &[FrequencyEntry],
+    tt: i32,
+    earliest: i32,
+    reached: i32,
+) -> Option<(i32, bool)> {
     entries
         .iter()
-        .filter_map(|f| frequency_board(f, tt, earliest).map(|b| (b, !f.exact)))
+        .filter_map(|f| {
+            frequency_board(
+                f,
+                tt,
+                if f.exact {
+                    earliest
+                } else {
+                    earliest.max(reached)
+                },
+            )
+            .map(|b| (b, !f.exact))
+        })
         .min()
 }
 
@@ -284,6 +346,7 @@ pub(crate) enum Step {
     /// on a frequency-based vehicle without `exact_times`, whose
     /// `board_time` is an expected time, not a scheduled departure.
     Ride {
+        trip: u32,
         pattern: u32,
         board_pos: u32,
         alight_pos: u32,
@@ -523,7 +586,12 @@ impl Search {
                         if mm >= net.cfg.max_transfer_mm {
                             continue;
                         }
-                        let secs = mm / net.cfg.walk_mms;
+                        let secs = (mm / net.cfg.walk_mms)
+                            .saturating_add(net.connection(from.stop))
+                            .saturating_add(net.connection(to));
+                        if secs > net.cfg.max_transfer_mm / net.cfg.walk_mms {
+                            continue;
+                        }
                         let l = Label {
                             time: from.time.saturating_add(secs),
                             walk: from.walk.saturating_add(secs),
@@ -609,6 +677,7 @@ impl Search {
                         back: r.src,
                         step: Step::Ride {
                             pattern: p,
+                            trip: r.trip,
                             board_pos: r.board_pos,
                             alight_pos: pos as u32,
                             board_time: r.board_time,
@@ -628,7 +697,7 @@ impl Search {
                 if !from.alive || from.rides + 1 != round {
                     continue;
                 }
-                let earliest = from.time.saturating_add(BOARD_SLACK);
+                let earliest = net.cfg.earliest(&from);
                 let (trip, board_time, vs, expected) = if run.freq.is_empty() {
                     // departures never decrease from trip to trip here
                     let k = run.sched.partition_point(|&t| {
@@ -640,7 +709,9 @@ impl Search {
                     let t = run.freq[0];
                     let trip = &pattern.trips[t as usize];
                     let tt = trip.departures[pos];
-                    let Some((b, expected)) = trip_board(&trip.frequencies, tt, earliest) else {
+                    let Some((b, expected)) =
+                        trip_board(&trip.frequencies, tt, earliest, from.time)
+                    else {
                         continue;
                     };
                     (t, b, b.saturating_sub(tt), expected)
@@ -701,19 +772,34 @@ impl Search {
                 if !from.alive || from.rides + 1 != round {
                     continue;
                 }
-                let earliest = from.time.saturating_add(BOARD_SLACK);
+                let earliest = net.cfg.earliest(&from);
                 cands.clear();
                 for &t in &run.sched {
-                    let d = pattern.trips[t as usize].departures[pos];
+                    let trip = &pattern.trips[t as usize];
+                    if !net.cfg.timing.allow_estimates && !trip.published(pos, true) {
+                        continue;
+                    }
+                    let d = trip.clock(pos, true, net.cfg.timing.equal_stops);
                     if d > earliest {
                         cands.push((d, t, 0, false, false));
                     }
                 }
                 for &t in &run.freq {
                     let trip = &pattern.trips[t as usize];
-                    let tt = trip.departures[pos];
+                    if !net.cfg.timing.allow_estimates && !trip.published(pos, true) {
+                        continue;
+                    }
+                    let tt = trip.clock(pos, true, net.cfg.timing.equal_stops);
                     for f in &trip.frequencies {
-                        if let Some(b) = frequency_board(f, tt, earliest) {
+                        if !f.exact && !net.cfg.timing.allow_estimates {
+                            continue;
+                        }
+                        let ready = if f.exact {
+                            earliest
+                        } else {
+                            earliest.max(from.time)
+                        };
+                        if let Some(b) = frequency_board(f, tt, ready) {
                             cands.push((b, t, b.saturating_sub(tt), true, !f.exact));
                         }
                     }
@@ -729,19 +815,23 @@ impl Search {
                         continue;
                     }
                     // (arrival, board time, at an expected time)
-                    let mut best: Option<(i32, i32, bool)> = None;
+                    let mut best: Option<(i32, i32, bool, u32)> = None;
                     for &(b, t, vs, freq, expected) in &cands {
                         let trip = &pattern.trips[t as usize];
+                        if !net.cfg.timing.allow_estimates && !trip.published(j, false) {
+                            continue;
+                        }
+                        let clock = trip.clock(j, false, net.cfg.timing.equal_stops);
                         let a = if freq {
-                            vs.saturating_add(trip.arrivals[j])
+                            vs.saturating_add(clock)
                         } else {
-                            trip.arrivals[j]
+                            clock
                         };
-                        if best.is_none_or(|(ba, _, _)| a < ba) {
-                            best = Some((a, b, expected));
+                        if best.is_none_or(|(ba, ..)| a < ba) {
+                            best = Some((a, b, expected, t));
                         }
                     }
-                    let Some((arrival, board_time, expected)) = best else {
+                    let Some((arrival, board_time, expected, trip)) = best else {
                         continue;
                     };
                     let fare = match &net.fare {
@@ -757,6 +847,7 @@ impl Search {
                         back: id,
                         step: Step::Ride {
                             pattern: p,
+                            trip,
                             board_pos: pos as u32,
                             alight_pos: j as u32,
                             board_time,
@@ -858,7 +949,10 @@ impl Ctx<'_, '_> {
         if b.is_ride() && !a.is_ride() {
             return false;
         }
-        if a.time > b.time || a.rides > b.rides {
+        if a.time > b.time
+            || a.rides > b.rides
+            || self.net.cfg.earliest(a) > self.net.cfg.earliest(b)
+        {
             return false;
         }
         let c = &self.net.cfg.criteria;

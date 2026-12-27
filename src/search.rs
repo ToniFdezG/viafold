@@ -4,7 +4,7 @@
 //! boarding margin. Headway-based rides without a timetable use expected waits,
 //! never a seeded sample from the percentile matrix.
 
-use crate::Limits;
+use crate::RouteRequest;
 use viafold_kernel::{
     Criterion, Itinerary, Network, TransitMode, TripOptionsParams, trip_options, validate_date,
 };
@@ -16,15 +16,15 @@ pub(crate) fn search(
     net: &Network,
     origin: (f64, f64),
     destination: (f64, f64),
-    date: u32,
-    at: u32,
-    arrive_by: bool,
-    limits: &Limits,
+    q: &RouteRequest,
+    allow_estimates: bool,
 ) -> Result<Option<Itinerary>, String> {
+    let (date, at, arrive_by, limits) = (q.date, q.at_s, q.arrive_by, &q.limits);
     validate_date(date).map_err(|e| e.to_string())?;
     let (start, deadline) = window(at, arrive_by, limits.trip_minutes)?;
     let mut p = TripOptionsParams::default();
     p.date = date;
+    p.timing = q.policy.timing(allow_estimates);
     p.n_threads = 1; // One pair. More worker threads cannot help this query.
     p.max_walk_time = limits
         .walk_minutes

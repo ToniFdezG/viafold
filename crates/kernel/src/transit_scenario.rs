@@ -1017,6 +1017,8 @@ fn scale(
                     free_id(&from.trip_id, 's', &mut used)
                 },
                 direction_id: from.direction_id,
+                headsign: from.headsign.clone(),
+                evidence: vec![32; from.arrivals.len()].into_boxed_slice(),
                 block_id: if kept { from.block_id.clone() } else { None },
                 service: from.service,
                 arrivals: moved(&from.arrivals)?,
@@ -1130,6 +1132,7 @@ fn speed(
             counts.trips_before += 1;
             counts.trips_after += 1;
             out.push(TripSchedule {
+                evidence: vec![32; arrivals.len()].into_boxed_slice(),
                 arrivals,
                 departures: departures_,
                 ..trip.clone()
@@ -1169,6 +1172,7 @@ fn speed(
         counts.departures_after += count(&inside);
         if outside.is_empty() {
             out.push(TripSchedule {
+                evidence: vec![32; arrivals.len()].into_boxed_slice(),
                 arrivals,
                 departures: departures_,
                 ..trip.clone()
@@ -1181,6 +1185,7 @@ fn speed(
         });
         out.push(TripSchedule {
             trip_id: free_id(&trip.trip_id, 'a', &mut used),
+            evidence: vec![32; arrivals.len()].into_boxed_slice(),
             arrivals,
             departures: departures_,
             frequencies: inside,

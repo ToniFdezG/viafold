@@ -63,7 +63,7 @@ use std::path::Path;
 const MAGIC: [u8; 8] = *b"\x89VIAFOLD";
 /// The version of the format this crate writes, and the only one it
 /// reads.
-const FORMAT: u32 = 1;
+const FORMAT: u32 = 2;
 const HEADER: usize = 64;
 const SECTION_HEADER: usize = 16;
 /// Bytes of the header kept for the version of the crate.

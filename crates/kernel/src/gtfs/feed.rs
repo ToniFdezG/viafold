@@ -124,6 +124,8 @@ pub struct Trip {
     /// `block_id`: the vehicle block of the trip; `None` when blank
     /// (reported by `transit_vehicles()`, never routed on).
     pub block_id: Option<String>,
+    /// Published passenger destination.
+    pub headsign: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -138,6 +140,7 @@ pub struct StopTime {
     pub stop_sequence: i32,
     /// 0 regular, 1 none, 2 phone, 3 coordinate with driver; 0 when blank,
     /// other numbers as given.
+    pub approximate: bool,
     pub pickup_type: i32,
     pub drop_off_type: i32,
     /// `shape_dist_traveled`, NaN when blank or missing (gtfs-lib's
@@ -349,6 +352,7 @@ impl Feed {
                     .and_then(parse_int)
                     .and_then(|d| u8::try_from(d).ok())
                     .filter(|&d| d <= 1),
+                headsign: f.opt("trip_headsign").map(str::to_string),
                 block_id: f.opt("block_id").map(str::to_string),
             });
         })?;
@@ -378,6 +382,7 @@ impl Feed {
                 departure: f.time("departure_time"),
                 stop_id: f.string("stop_id"),
                 stop_sequence: f.int("stop_sequence", 0),
+                approximate: f.int("timepoint", 1) != 1,
                 pickup_type: f.int("pickup_type", 0),
                 drop_off_type: f.int("drop_off_type", 0),
                 shape_dist: f.double("shape_dist_traveled"),

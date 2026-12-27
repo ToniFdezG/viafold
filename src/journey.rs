@@ -46,7 +46,19 @@ fn line(points: Vec<[f64; 2]>) -> Result<Option<LineString>, String> {
 
 /// Interpret the integer second fields. A wait precedes its ride and is never
 /// billed a second time as transit. The date anchors the entire service clock.
-pub(crate) fn convert(it: Itinerary, date: u32) -> Result<Journey, String> {
+pub(crate) fn convert(
+    it: Itinerary,
+    date: u32,
+    layer: Option<&viafold_kernel::TransitLayer>,
+    interpolation: crate::Interpolation,
+) -> Result<Journey, String> {
+    let evidence = |s: viafold_kernel::EventSource| crate::model::EventEvidence {
+        missing: s.missing,
+        interpolation: s.interpolated.then_some(interpolation),
+        approximate: s.approximate,
+        conditional: s.conditional,
+        scenario: s.scenario,
+    };
     validate_date(date).map_err(|e| e.to_string())?;
     if it.legs.is_empty() || it.departure_s < 0 || it.total_duration_s < 0 {
         return Err("missing legs or invalid journey times".into());
@@ -79,6 +91,7 @@ pub(crate) fn convert(it: Itinerary, date: u32) -> Result<Journey, String> {
         let departure_time = Some(clock(departure));
         let arrival_time = Some(clock(cursor));
         let distance_meters = Some(i64::from(leg.distance));
+        let source = layer.and_then(|l| leg.source(l));
         let geometry = line(leg.geometry)?;
         let mut from = Endpoint::default();
         let mut to = Endpoint::default();
@@ -117,6 +130,9 @@ pub(crate) fn convert(it: Itinerary, date: u32) -> Result<Journey, String> {
             return Err("one ride cannot span two feeds".into());
         }
         let feed = board.feed.clone();
+        let src = source.ok_or("could not verify the selected ride on this graph")?;
+        from.name = src.board_name.map(str::to_owned);
+        to.name = src.alight_name.map(str::to_owned);
         from.stop = Some(board);
         to.stop = Some(alight);
         riding += duration;
@@ -125,7 +141,11 @@ pub(crate) fn convert(it: Itinerary, date: u32) -> Result<Journey, String> {
             feed: feed.clone(),
             id: leg.trip_id,
         });
-        let schedule = if leg.expected_wait || trip.is_none() {
+        let schedule = if leg.expected_wait
+            || trip.is_none()
+            || !src.board.published()
+            || !src.alight.published()
+        {
             ScheduleQuality::SourceTimeLimitations
         } else {
             ScheduleQuality::Timetable
@@ -141,24 +161,34 @@ pub(crate) fn convert(it: Itinerary, date: u32) -> Result<Journey, String> {
             trip,
             route: TransitRoute {
                 id: Some(Identifier {
-                    feed,
+                    feed: feed.clone(),
                     id: leg.route,
                 }),
-                // Several GTFS route types can yield the same Peabiru mode.
-                route_type: None,
-                name: None,
-                short_name: None,
-                long_name: None,
+                route_type: Some(i64::from(src.route_type)),
+                name: src.short_name.or(src.long_name).map(str::to_owned),
+                short_name: src.short_name.map(str::to_owned),
+                long_name: src.long_name.map(str::to_owned),
                 color: None,
             },
             service_date: Some(service_date.clone()),
             direction_id: leg.direction_id.map(|x| x.to_string()),
             quality: TransitQuality {
-                geometry: "unknown".into(),
+                geometry: if src.shape {
+                    "gtfs_shape"
+                } else {
+                    "stop_sequence"
+                }
+                .into(),
                 schedule,
+                board: Some(evidence(src.board)),
+                alight: Some(evidence(src.alight)),
+                expected_wait: leg.expected_wait,
             },
-            service: None,
-            headsign: None,
+            service: Some(Identifier {
+                feed,
+                id: src.service_id.into(),
+            }),
+            headsign: src.headsign.map(str::to_owned),
             trip_short_name: None,
             endpoint_connector: None,
         })));

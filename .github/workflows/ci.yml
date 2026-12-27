@@ -27,6 +27,7 @@ jobs:
           python3 scripts/make_timetables.py "$RUNNER_TEMP"
           cmp "$RUNNER_TEMP/fixture.zip" tests/fixtures/fixture.zip
           cmp "$RUNNER_TEMP/headways.zip" tests/fixtures/headways.zip
+          cmp "$RUNNER_TEMP/evidence.zip" tests/fixtures/evidence.zip
       - name: Exercise one mixed workload
         run: |
           cargo build --locked

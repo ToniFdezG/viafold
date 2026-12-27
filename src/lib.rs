@@ -3,6 +3,8 @@
 //! The service clock is local to the feed. Coordinates are WGS84 [longitude, latitude].
 mod journey;
 mod matrix;
+mod policy;
+pub use policy::{Interpolation, RoutePolicy};
 mod search;
 mod shapes;
 
@@ -76,7 +78,10 @@ pub struct RouteRequest {
     pub origin: Coordinate,
     /// WGS84 arrival point.
     pub destination: Coordinate,
-    /// Explicit opt-in for frequency waits and incomplete trip identities.
+    /// Explicit schedule and station rules.
+    #[serde(default)]
+    pub policy: RoutePolicy,
+    /// Opt in to estimates or conditional boarding and alighting.
     #[serde(default)]
     pub allow_estimates: bool,
     /// Resource and travel constraints.
@@ -87,7 +92,7 @@ pub struct RouteRequest {
 /// A candidate needing application-level feasibility checks.
 #[derive(Debug, Serialize)]
 pub struct Candidate {
-    /// The chosen journey uses expected waits or incomplete trip identities.
+    /// One or more ride endpoints use qualified or missing source times.
     pub estimated: bool,
     /// Zero-based walk legs whose returned shapes fail the endpoint checks.
     pub omitted_walk_shapes: Vec<usize>,
@@ -172,27 +177,24 @@ impl Engine {
             return Err("at_s must be within the service day".into());
         }
         self.check_service(q.date)?;
-        let Some(it) = search::search(
-            &self.network,
-            location(&q.origin)?,
-            location(&q.destination)?,
-            q.date,
-            q.at_s,
-            q.arrive_by,
-            &q.limits,
-        )?
-        else {
+        let origin = location(&q.origin)?;
+        let destination = location(&q.destination)?;
+        let plan = |allow| search::search(&self.network, origin, destination, q, allow);
+        let Some(it) = plan(q.allow_estimates)? else {
+            // Distinguish no service from an estimate-only result without
+            // letting the latter hide a slower published alternative.
+            if !q.allow_estimates && plan(true)?.is_some() {
+                return Err("only estimated or conditional journeys found".into());
+            }
             return Ok(None);
         };
-        let estimated = it
-            .legs
-            .iter()
-            .any(|leg| leg.expected_wait || (leg.pattern.is_some() && leg.trip_id.is_empty()));
-        if estimated && !q.allow_estimates {
-            return Err("candidate uses an estimated schedule or missing trip ID".into());
-        }
         let modes = it.legs.iter().map(|l| l.mode.clone()).collect();
-        let mut journey = journey::convert(it, q.date)?;
+        let mut journey =
+            journey::convert(it, q.date, self.network.transit(), q.policy.interpolation)?;
+        let estimated = journey.legs.iter().any(|l| matches!(l, Leg::Transit(t) if t.quality.schedule != model::ScheduleQuality::Timetable));
+        if estimated && !q.allow_estimates {
+            return Err("strict search returned an estimated journey".into());
+        }
         let omitted_walk_shapes =
             shapes::check_endpoints(&self.network, &mut journey, q.origin, q.destination)?;
         Ok(Some(Candidate {
