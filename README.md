@@ -13,10 +13,9 @@ required.
 | Depart at a given second | An earliest-arrival candidate with walks, waits, transit IDs and geometry quality |
 | Arrive by a given second | A latest-departure candidate checked by forward search |
 
-Viafold uses [Peabiru](vendor/peabiru/README.md) for graph storage and
-routing, and [VIGO](vendor/vigo/README.md) for typed journeys, geographic
-checks and an independent timetable calculation in tests. Both upstream
-sources are pinned in [THIRD_PARTY.md](THIRD_PARTY.md).
+The Rust library uses Peabiru for network import and search. Viafold
+adapts journey types and geographic checks from VIGO. See the
+[source map and license notices](THIRD_PARTY.md).
 
 ## Try a transfer
 
@@ -40,15 +39,17 @@ The one-second walk at each end matters when checking deadlines.
 
 Put one OSM PBF and the matching static GTFS ZIP files in an input
 directory. Supply service dates and seconds in a single local service clock.
-Choose a new output file for every build. The following example uses the
-bundled São Paulo sample.
+Choose a new output file for every build. The following example builds
+a network from the scheduled synthetic feed.
 
 ```sh
 . ./scripts/env.sh
 cargo build --release --locked
 mkdir -p data
-target/release/viafold build vendor/peabiru/r/inst/extdata/spo data/spo.viafold
-target/release/viafold stream data/spo.viafold < examples/spo.ndjson
+mkdir -p data/input
+cp tests/fixtures/grid.osm.pbf tests/fixtures/fixture.zip data/input/
+target/release/viafold build data/input data/demo.viafold
+target/release/viafold stream data/demo.viafold < examples/transfer.ndjson
 ```
 
 For embedded use, construct one `viafold::Engine` per network and call

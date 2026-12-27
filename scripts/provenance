@@ -1,0 +1,18 @@
+#!/bin/sh
+# A checkout needs only the audited sources. Reject wholesale reimports.
+set -eu
+cd "$(dirname "$0")/.."
+for path in vendor/peabiru vendor/vigo; do
+    if [ -e "$path" ]; then
+        echo "Unexpected upstream tree at $path" >&2
+        exit 1
+    fi
+done
+for notice in licenses/peabiru/LICENSE-MIT licenses/peabiru/LICENSE-THIRD-PARTY \
+    licenses/vigo/LICENSE licenses/vigo/NOTICE licenses/vigo/cch/LICENSE licenses/vigo/cch/NOTICE; do
+    test -s "$notice"
+    grep -Fq "$notice" THIRD_PARTY.md
+done
+grep -Fq 'peabiru-core = "=0.1.10"' Cargo.toml
+grep -Fq 'VIGO contributors' src/model.rs
+grep -Fq 'VIGO contributors' src/shapes.rs

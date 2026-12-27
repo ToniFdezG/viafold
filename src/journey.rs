@@ -1,10 +1,10 @@
-//! Translate a Peabiru path into VIGO's typed output without another routing pass.
+//! Translate a Peabiru path into a typed journey without another routing pass.
 
-use peabiru_core::{Itinerary, TransitMode, validate_date};
-use vigo_model::{
-    Coordinate, Endpoint, Identifier, Journey, Leg, LineString, Maybe, ScheduleQuality, StreetLeg,
+use crate::model::{
+    Coordinate, Endpoint, Identifier, Journey, Leg, LineString, ScheduleQuality, StreetLeg,
     StreetQuality, StreetVerification, TransitLeg, TransitQuality, TransitRoute,
 };
+use peabiru_core::{Itinerary, TransitMode, validate_date};
 
 /// Keep GTFS service hours above 23 on the original service date.
 fn clock(seconds: i64) -> String {
@@ -91,7 +91,7 @@ pub(crate) fn convert(it: Itinerary, date: u32) -> Result<Journey, String> {
                 return Err("expected a walking leg without a wait".into());
             }
             walking += duration;
-            legs.push(Leg::Walk(StreetLeg {
+            legs.push(Leg::Walk(Box::new(StreetLeg {
                 from,
                 to,
                 departure_time,
@@ -103,12 +103,9 @@ pub(crate) fn convert(it: Itinerary, date: u32) -> Result<Journey, String> {
                 quality: StreetQuality {
                     street_geometry: StreetVerification::Unverified,
                     geometry_source: "unknown".into(),
-                    station_path: None,
-                    station_time: None,
                 },
-                components: None,
                 endpoint_connector: None,
-            }));
+            })));
             continue;
         }
         if TransitMode::from_name(&leg.mode).is_none() || leg.route.trim().is_empty() {
@@ -159,15 +156,10 @@ pub(crate) fn convert(it: Itinerary, date: u32) -> Result<Journey, String> {
             quality: TransitQuality {
                 geometry: "unknown".into(),
                 schedule,
-                flex: None,
             },
             service: None,
             headsign: None,
             trip_short_name: None,
-            continuation: None,
-            intermediate_stops: None,
-            fare: None,
-            alerts: None,
             endpoint_connector: None,
         })));
     }
@@ -175,8 +167,7 @@ pub(crate) fn convert(it: Itinerary, date: u32) -> Result<Journey, String> {
         return Err("legs and waits do not cover the journey duration".into());
     }
     Ok(Journey {
-        expanded_walking_limit_km: None,
-        clock_date: Maybe::Value(service_date),
+        clock_date: service_date,
         departure_time: clock(start),
         arrival_time: clock(end),
         duration_seconds,

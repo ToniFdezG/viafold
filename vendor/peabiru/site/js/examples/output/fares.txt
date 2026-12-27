@@ -1,8 +1,0 @@
-fare types: SUBWAY, BUS, RAIL
-routes: 19
-729 pairs within 6.60
-1040 rows; cutoffs as the router reads them: 0, 4.400000095367432, 6.599999904632568
-  at 0.00: 729 rows
-  at 4.40: 262 rows
-  at 6.60: 49 rows
-read back the same: true

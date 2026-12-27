@@ -1,8 +1,22 @@
 //! Link an access walk to the same street projection used for routing.
 //! A connector has no evidence of a walkable path and stays separate.
+use crate::model::{Coordinate, EndpointConnector, Journey, Leg, StreetLeg};
 use peabiru_core::{Mode, Network, find_snap};
-use vigo_model::{Coordinate, EndpointConnector, Journey, Leg, StreetLeg};
-use vigo_route::geo::haversine_m;
+// Adapted from VIGO 1.1.0 geo.rs, Copyright 2026 VIGO contributors.
+// Apache-2.0. Keep distances in meters and constrain rounding near antipodes.
+const EARTH_RADIUS_M: f64 = 6_371_008.8;
+fn haversine_m(a: [f64; 2], b: [f64; 2]) -> f64 {
+    let value = ((b[1] - a[1]).to_radians() / 2.0).sin().powi(2)
+        + a[1].to_radians().cos()
+            * b[1].to_radians().cos()
+            * ((b[0] - a[0]).to_radians() / 2.0).sin().powi(2);
+    EARTH_RADIUS_M
+        * 2.0
+        * value
+            .clamp(0.0, 1.0)
+            .sqrt()
+            .atan2((1.0 - value).max(0.0).sqrt())
+}
 
 fn xy(p: Coordinate) -> [f64; 2] {
     [p.longitude(), p.latitude()]
@@ -66,7 +80,7 @@ fn align_access(net: &Network, walk: &mut StreetLeg, origin: Coordinate) -> Resu
             source: "coordinate-snap".into(),
             street_path_verified: false,
             coordinates: Some([origin, snap]),
-            distance_km: (gap / 1000.).into(),
+            distance_km: gap / 1000.,
         });
     }
     // Length of the original unclipped line would now be misleading.

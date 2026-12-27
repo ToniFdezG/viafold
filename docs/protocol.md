@@ -62,7 +62,7 @@ request. A sink can abort library execution by returning an error.
 `route`. A null `candidate` means the search found no journey. Otherwise
 the object contains
 
-- `journey`, the [typed VIGO journey](../vendor/vigo/crates/vigo-model/src/journey.rs)
+- `journey`, the [typed journey](../src/model.rs)
   with clock date, departure and arrival strings, integer seconds and
   ordered legs. A wait precedes its ride. Optional fields without evidence
   remain absent or null. Use scoped IDs to disambiguate feeds.

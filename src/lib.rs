@@ -10,7 +10,8 @@ use peabiru_core::{BuildOptions, Network};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::path::Path;
-pub use vigo_model::{Coordinate, Journey};
+pub mod model;
+pub use model::{Coordinate, Journey, Leg};
 
 /// Limits shared by the matrix and path queries. The seed affects sampled matrices only.
 #[derive(Clone, Debug, Deserialize)]
@@ -92,7 +93,7 @@ pub struct Candidate {
     pub omitted_walk_shapes: Vec<usize>,
     /// Original Peabiru mode for each leg, in order, including walking.
     pub modes: Vec<String>,
-    /// VIGO's typed, second-resolution journey with scoped IDs and geometry provenance.
+    /// A typed, second-resolution journey with scoped IDs and geometry provenance.
     pub journey: Journey,
 }
 

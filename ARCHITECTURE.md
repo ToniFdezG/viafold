@@ -18,9 +18,9 @@ OSM PBF + GTFS ZIP(s) --> Peabiru build --> versioned network file
 [Engine](src/lib.rs) owns a single immutable Peabiru network for both
 operations. The application can share the engine by reference. The CLI
 does not spawn another service or load a VIGO City. It does not keep a
-second copy of the timetable for detailed journeys. VIGO supplies typed
-journeys and geographic calculations at runtime. Its connection scan
-provides a separate timetable reference in [integration tests](tests/support/vigo.rs).
+second copy of the timetable for detailed journeys. Viafold adapts typed
+journeys and geographic calculations from VIGO. An exhaustive enumeration
+checks the tiny scheduled feed in [integration tests](tests/support/vigo.rs).
 
 ## Where resources go
 

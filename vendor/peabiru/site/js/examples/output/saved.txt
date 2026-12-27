@@ -1,2 +1,0 @@
-654 stops, 2 workers
-the saved network is incomplete (the file ends before its announced length, or goes on after it): save it again

@@ -3,8 +3,8 @@
 mod vigo;
 use peabiru_core::{BuildOptions, build_from_bytes};
 use std::sync::OnceLock;
+use viafold::Leg;
 use viafold::{Coordinate, Engine, Limits, MatrixMode, MatrixRequest, RouteRequest};
-use vigo_model::Leg;
 
 const A: [f64; 2] = [-77.05, 38.9];
 const X: [f64; 2] = [-77.04, 38.905];
@@ -22,10 +22,7 @@ fn engine() -> &'static Engine {
     CACHE.get_or_init(|| {
         let graph = build_from_bytes(
             include_bytes!("fixtures/grid.osm.pbf"),
-            &[(
-                "fixture.zip",
-                include_bytes!("../vendor/vigo/test/fixtures/format-0.5.0/fixture.zip"),
-            )],
+            &[("fixture.zip", include_bytes!("fixtures/fixture.zip"))],
             &BuildOptions::default(),
         )
         .unwrap();
@@ -196,33 +193,22 @@ fn reject_invalid_work_before_emitting_results_and_stop_on_sink_failure() {
 
 #[test]
 fn seeded_frequency_matrices_are_invariant_to_chunking_and_threads() {
-    let dir = "vendor/peabiru/r/inst/extdata/spo";
-    let engine = Engine::build(dir).unwrap();
-    let points = std::fs::read_to_string(format!("{dir}/spo_points.csv"))
-        .unwrap()
-        .lines()
-        .skip(1)
-        .take(16)
-        .map(|row| {
-            let mut fields = row.split(',').skip(1);
-            Coordinate::new(
-                fields.next().unwrap().parse().unwrap(),
-                fields.next().unwrap().parse().unwrap(),
-            )
-        })
-        .collect::<Vec<_>>();
-    let mut q = MatrixRequest {
-        date: 20190513,
-        departures_s: vec![50400, 50700],
-        origins: points[..4].to_vec(),
-        destinations: points.clone(),
-        limits: Limits::default(),
-        cell_budget: 64,
-        mode: MatrixMode::Transit,
-    };
+    let engine = Engine::new(
+        build_from_bytes(
+            include_bytes!("fixtures/grid.osm.pbf"),
+            &[("headways.zip", include_bytes!("fixtures/headways.zip"))],
+            &BuildOptions::default(),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let mut q = matrix();
+    q.origins = vec![point(A), point(W), point(X), point(B)];
+    q.departures_s = vec![START, START + 60];
+    q.cell_budget = 8;
     let a = collect(&engine, &q);
     assert!(a.iter().flatten().any(|v| v.is_some_and(|t| t > 0)));
-    q.cell_budget = 32;
+    q.cell_budget = 4;
     q.limits.threads = 2;
     assert_eq!(collect(&engine, &q), a);
     q.departures_s.truncate(1);
@@ -230,11 +216,11 @@ fn seeded_frequency_matrices_are_invariant_to_chunking_and_threads() {
     // This pair uses a frequency template. A matrix draw cannot certify
     // the exact boarding time of a vehicle on a headway-based service.
     let mut r = RouteRequest {
-        origin: points[0],
-        destination: points[13],
+        origin: point(A),
+        destination: point(X),
         date: q.date,
         at_s: q.departures_s[0],
-        limits: Limits::default(),
+        limits: limits(),
         arrive_by: false,
         allow_estimates: false,
     };
@@ -243,6 +229,6 @@ fn seeded_frequency_matrices_are_invariant_to_chunking_and_threads() {
     let candidate = engine.route(&r).unwrap().unwrap();
     assert!(candidate.estimated);
     assert!(candidate.journey.legs.iter().any(|leg| matches!(leg,
-        Leg::Transit(t) if t.quality.schedule == vigo_model::ScheduleQuality::SourceTimeLimitations
+        Leg::Transit(t) if t.quality.schedule == viafold::model::ScheduleQuality::SourceTimeLimitations
     )));
 }

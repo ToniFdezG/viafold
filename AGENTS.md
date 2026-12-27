@@ -7,8 +7,9 @@ language.
 
 - Keep one resident network per city. Keep adapters outside search code.
   Do not disable schedule validation to improve measured performance.
-- Keep upstream trees intact. Review [the import record](THIRD_PARTY.md)
-  before changing pins. Format only the Viafold package.
+- Retain only upstream code needed by a documented capability. Preserve
+  licenses and attribution. Update [the import record](THIRD_PARTY.md)
+  with revisions, original paths and the scope of each adaptation.
 - Every change to travel semantics needs a failing case first and a
   documented explanation of the corrected behavior. Include seconds,
   unreachable pairs, walk limits and transfer boundaries in checks.

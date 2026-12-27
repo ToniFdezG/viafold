@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 cargo build --locked
 folder=$(mktemp -d)
 trap 'rm -f "$folder/grid.osm.pbf" "$folder/fixture.zip" "$folder/demo.viafold"; rmdir "$folder"' EXIT
-cp tests/fixtures/grid.osm.pbf vendor/vigo/test/fixtures/format-0.5.0/fixture.zip "$folder/"
+cp tests/fixtures/grid.osm.pbf tests/fixtures/fixture.zip "$folder/"
 binary=${CARGO_TARGET_DIR:-target}/debug/viafold
 "$binary" build "$folder" "$folder/demo.viafold"
 "$binary" stream "$folder/demo.viafold" < examples/transfer.ndjson

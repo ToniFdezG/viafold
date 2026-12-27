@@ -14,9 +14,9 @@ when available. The project requires no machine-wide configuration edits.
 ./scripts/demo
 ```
 
-The check script verifies the two vendor tree IDs and checks first-party
+The check script verifies the source selection and notices and checks first-party
 formatting, Clippy, tests and API documentation. Format with
-`cargo fmt -p viafold` to avoid touching upstream workspaces. Use
+`cargo fmt -p viafold`. Use
 `cargo test --locked --test routing` for transfer, clock, chunk and
 frequency regressions. Use `cargo test --locked --test stream` for
 mixed requests, malformed lines, overwrite protection and corrupt files.
@@ -30,13 +30,16 @@ Verify reproducibility in a temporary directory.
 D=$(mktemp -d)
 uv run --no-project --python 3.13 scripts/make_grid.py "$D/grid.osm.pbf"
 cmp "$D/grid.osm.pbf" tests/fixtures/grid.osm.pbf
+uv run --no-cache --offline --no-sync --no-project --python 3.13 scripts/make_timetables.py "$D"
+cmp "$D/fixture.zip" tests/fixtures/fixture.zip
+cmp "$D/headways.zip" tests/fixtures/headways.zip
 ```
 
 [CI](.github/workflows/ci.yml) repeats source, quality and integration
 checks on Linux. For changes to performance or precision, follow the
 [measurement procedure](docs/measurements.md). Keep the lockfile under
-version control and review transitive changes. Never edit upstream
-snapshots to make tests pass. Follow [upstream provenance](THIRD_PARTY.md)
+version control and review transitive changes. Keep tests independent of
+large samples or a checkout of upstream repositories. Follow [upstream provenance](THIRD_PARTY.md)
 for upgrades.
 
 ## Review

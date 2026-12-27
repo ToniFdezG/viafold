@@ -2,6 +2,17 @@
 
 ## 2026-12-27
 
+### Focused source selection
+
+Removed both full upstream trees. Pinned Peabiru core by version and
+checksum, adapted the VIGO model and distance calculation and replaced
+the full reference engine in tests with a tiny exhaustive timetable
+witness. Preserved attribution and existing history. Replaced the city
+sample with deterministic scheduled and frequency fixtures. The 14 tests,
+fixture regeneration, formatting, Clippy, API docs and demo passed locally.
+
+### Initial private prototype
+
 Imported two complete pinned upstream source snapshots with separate
 commits. Added a Rust library and NDJSON program that use one Peabiru
 network, VIGO journey types and VIGO geodesic calculations. The VIGO

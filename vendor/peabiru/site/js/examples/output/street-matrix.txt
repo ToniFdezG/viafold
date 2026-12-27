@@ -1,2 +1,0 @@
-walk: 234 pairs, bicycle: 639, car: 719
-car: 2 min

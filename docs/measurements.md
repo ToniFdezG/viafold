@@ -10,14 +10,15 @@ standard library. Run from a fresh checkout with uv.
 cargo build --release --locked
 D=$(mktemp -d)
 mkdir "$D/transfer"
-cp tests/fixtures/grid.osm.pbf vendor/vigo/test/fixtures/format-0.5.0/fixture.zip "$D/transfer/"
+cp tests/fixtures/grid.osm.pbf tests/fixtures/fixture.zip "$D/transfer/"
 target/release/viafold build "$D/transfer" "$D/transfer.viafold"
-target/release/viafold build vendor/peabiru/r/inst/extdata/spo "$D/spo.viafold"
 uv run --no-project --python 3.13 scripts/measure.py "$D/transfer.viafold" examples/transfer.ndjson
-uv run --no-project --python 3.13 scripts/measure.py "$D/spo.viafold" examples/spo.ndjson
 ```
 
-## Initial smoke measurements
+## Historical measurements from 7c66584
+
+The initial import included a São Paulo sample. Current tests use
+a generated headway feed. The figures below describe the initial build.
 
 On 27 December 2026, macOS arm64, ten logical CPUs, 24 GiB, Rust
 1.97.1, release profile, one query thread. Each row represents one

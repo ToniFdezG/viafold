@@ -18,16 +18,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Verify source snapshots, formatting, lints, tests and API docs
+      - name: Verify provenance, formatting, lints, tests and API docs
         run: ./scripts/check
       - name: Check synthetic street fixture
         run: |
           python3 scripts/make_grid.py "$RUNNER_TEMP/grid.osm.pbf"
           cmp "$RUNNER_TEMP/grid.osm.pbf" tests/fixtures/grid.osm.pbf
+          python3 scripts/make_timetables.py "$RUNNER_TEMP"
+          cmp "$RUNNER_TEMP/fixture.zip" tests/fixtures/fixture.zip
+          cmp "$RUNNER_TEMP/headways.zip" tests/fixtures/headways.zip
       - name: Exercise one mixed workload
         run: |
           cargo build --locked
           mkdir "$RUNNER_TEMP/transfer"
-          cp tests/fixtures/grid.osm.pbf vendor/vigo/test/fixtures/format-0.5.0/fixture.zip "$RUNNER_TEMP/transfer/"
+          cp tests/fixtures/grid.osm.pbf tests/fixtures/fixture.zip "$RUNNER_TEMP/transfer/"
           target/debug/viafold build "$RUNNER_TEMP/transfer" "$RUNNER_TEMP/demo.viafold"
           python3 scripts/measure.py "$RUNNER_TEMP/demo.viafold" examples/transfer.ndjson --binary target/debug/viafold --repeats 2

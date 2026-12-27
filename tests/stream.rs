@@ -10,11 +10,7 @@ fn one_process_handles_mixed_requests_and_recovers_from_bad_lines() {
     fs::create_dir(&dir).unwrap();
     let graph = dir.join("city.viafold");
     fs::copy("tests/fixtures/grid.osm.pbf", dir.join("grid.osm.pbf")).unwrap();
-    fs::copy(
-        "vendor/vigo/test/fixtures/format-0.5.0/fixture.zip",
-        dir.join("fixture.zip"),
-    )
-    .unwrap();
+    fs::copy("tests/fixtures/fixture.zip", dir.join("fixture.zip")).unwrap();
     let exe = env!("CARGO_BIN_EXE_viafold");
     let build = || {
         Command::new(exe)

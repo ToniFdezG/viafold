@@ -1,0 +1,58 @@
+"""Build the small synthetic feeds used in tests. No network or third-party packages.
+
+The three-stop timetable comes from VIGO 1.1.0, format 0.5.0, fixture.zip.
+Copyright 2026 VIGO contributors. Apache-2.0. Viafold adds frequency service
+as a separate test, retaining the weekday schedule in the original fixture.
+"""
+
+import argparse
+from pathlib import Path
+from zipfile import ZipFile, ZipInfo
+
+TABLES = {
+    "agency": """agency_id,agency_name,agency_url,agency_timezone
+fixture,Fixture Transit,https://example.test,America/New_York
+""",
+    "stops": """stop_id,stop_name,stop_lat,stop_lon
+A,Alpha,38.900,-77.050
+X,Transfer,38.905,-77.040
+B,Bravo,38.910,-77.030
+""",
+    "routes": """route_id,agency_id,route_short_name,route_long_name,route_type
+R1,fixture,R1,First Route,3
+R2,fixture,R2,Second Route,3
+""",
+    "trips": """route_id,service_id,trip_id,direction_id
+R1,WKD,T1,0
+R2,WKD,T2,0
+""",
+    "stop_times": """trip_id,arrival_time,departure_time,stop_id,stop_sequence
+T1,08:00:00,08:00:00,A,1
+T1,08:10:00,08:10:00,X,2
+T2,08:15:00,08:15:00,X,1
+T2,08:30:00,08:30:00,B,2
+""",
+    "calendar": """service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date
+WKD,1,1,1,1,1,0,0,20260101,20261231
+""",
+}
+
+
+def generate(folder: Path) -> None:
+    headways = TABLES | {
+        "frequencies": """trip_id,start_time,end_time,headway_secs,exact_times
+T1,07:00:00,10:00:00,300,0
+"""
+    }
+    for name, tables in [("fixture", TABLES), ("headways", headways)]:
+        with ZipFile(folder / f"{name}.zip", "x") as archive:
+            for table, content in tables.items():
+                entry = ZipInfo(table + ".txt", (2026, 1, 1, 0, 0, 0))
+                entry.create_system = 3
+                archive.writestr(entry, content.encode("utf-8"))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("folder", type=Path, help="Empty output directory")
+    generate(parser.parse_args().folder)

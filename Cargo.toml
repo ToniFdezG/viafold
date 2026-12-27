@@ -8,9 +8,7 @@ description = "Transit matrices and detailed journeys on a shared network"
 repository = "https://github.com/ToniFdezG/viafold"
 
 [dependencies]
-peabiru-core = { path = "vendor/peabiru/crates/peabiru-core" }
-vigo-model = { path = "vendor/vigo/crates/vigo-model" }
-vigo-route = { path = "vendor/vigo/crates/vigo-route" }
+peabiru-core = "=0.1.10"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 
