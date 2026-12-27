@@ -2,6 +2,38 @@
 
 ## 2026-12-27
 
+### Directed station access and boarding profiles
+
+Compiled GTFS pathways into the pedestrian graph. Preserved signed
+stairs, directional signs, parallel choices, reported and inferred
+costs, and effective trip and stop declarations. Marked positionless
+indoor nodes, kept their paths out of map geometry and removed false
+population warnings. A closed vehicle cannot borrow a pattern's pickup
+permissions. Rebuild graphs for format 6.
+
+An early station replay counted 92 seconds of steps in a 90-second
+transfer. Applied the replayed cost with and without intersection
+penalties. Rounded each station step before reducing transfers and
+kept horizontal length independent of clock time at every walk speed.
+The [239.2 m regression](tests/stations.rs) changes the train in both
+the detailed and matrix result. Exercised reload, inconsistent files,
+one-way access, unknown lengths, three speeds, fare routing and
+physical distance cutoffs in both directions. Recreated 36 ZIP and PBF
+fixtures byte for byte. Workspace checks, demo and the two executable
+reference guides passed. Verified 12 installed-package checks each
+on Python 3.11, 3.13 and 3.14 and loopback HTTP parity.
+
+On a separate public [MBTA feed](https://github.com/mbta/gtfs-documentation/blob/master/reference/gtfs.md)
+and [Massachusetts extract](https://download.geofabrik.de/north-america/us/massachusetts/index.html),
+preflight now accepts 579 unpositioned junctions. Imported 9,535 declared
+pathways. An independent Dijkstra search using the same clock assumptions
+matched all 3,616 directed entrance and platform pairs per profile,
+including unreachable pairs. Checked 42,114 directed steps. Of 24 seeded
+journey requests, 22 returned itineraries in each of two builds
+(standard and wheelchair). All 44 deadlines passed forward replay and
+the next-second boundary. These tests permit estimated timetable events
+and do not certify infrastructure, service quality or equipment status.
+
 ### Boarding rules and fare identities
 
 A synthetic stop closed to passengers still allowed fare-constrained

@@ -445,7 +445,7 @@ impl Planner<'_> {
                         route: String::new(),
                         line,
                         distance,
-                        links,
+                        links: links.with_station(access, st, false),
                         ride: None,
                         expected_wait: false,
                     },
@@ -471,7 +471,7 @@ impl Planner<'_> {
                             route: String::new(),
                             line,
                             distance,
-                            links,
+                            links: links.with_station(egress, st, true),
                             ride: None,
                             expected_wait: false,
                         });

@@ -68,6 +68,7 @@ use longitude first. The clock uses GTFS service seconds measured from local noo
 | [Accessibility](docs/protocol.md#accessibility) | Weighted opportunities by cutoff, using seconds before rounding |
 | [Reach](docs/protocol.md#reach) | Sampled travel-time contours as GeoJSON multipolygons |
 | [GTFS Realtime](docs/realtime.md) | Dated delays, skipped stops, cancellations and translated alerts from local snapshots |
+| [Station paths](docs/stations.md) | Directional signs, station transfers, step-free routing and wheelchair boarding rules |
 | [Inspect](docs/protocol.md#inspect-a-graph-or-a-trip) | Graph inventory, stop times, service evidence and [street projections](docs/protocol.md#check-projections) |
 
 [Advanced Rust operations](docs/advanced.md) include transit scenarios,
@@ -78,7 +79,7 @@ and per-departure breakdowns.
 
 | Engine | Journey planning | Network analysis | Interfaces |
 | --- | --- | --- | --- |
-| **Viafold** | Multimodal routes, arrival deadlines, ordered visits and real-time updates | Percentile travel-time matrices, isochrones and access to opportunities | Rust, Python, CLI, HTTP |
+| **Viafold** | Multimodal routes, arrival deadlines, ordered visits, step-free access and real-time updates | Percentile travel-time matrices, isochrones and access to opportunities | Rust, Python, CLI, HTTP |
 | [OpenTripPlanner 2](https://docs.opentripplanner.org/en/latest/) | Multimodal routes, shared mobility, real-time updates and alerts | [Recommends R5 for travel-time analysis](https://docs.opentripplanner.org/en/latest/Analysis/) | [GraphQL](https://docs.opentripplanner.org/en/latest/apis/GTFS-GraphQL-API/) |
 | [r5r](https://github.com/ipea/r5r) ([R5](https://github.com/conveyal/r5)) | Detailed itineraries, transfers and fares | Departure and arrival matrices, travel-time breakdowns and access to opportunities | R |
 | [Peabiru](https://github.com/StrategicProjects/peabiru-routing) | Multimodal routes and fare constraints | Matrices, isochrones, facility location and network scenarios | Rust, R, Python, JavaScript, CLI |
@@ -110,6 +111,6 @@ and [how to measure CPU and memory use](docs/measurements.md).
 [Engineering log](CHANGELOG.md)
 
 Viafold adapts selected routing algorithms from Peabiru and journey
-types, geography, protobuf readers and test data from VIGO. The
+types, station routing, geography, protobuf readers and test data from VIGO. The
 [source map and notices](THIRD_PARTY.md) identify each revision.
 See [license status](LICENSE) before distribution.

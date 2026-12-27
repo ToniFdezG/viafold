@@ -4,7 +4,9 @@
 mod validate;
 pub use validate::{FeedCheck, FeedIssue, validate_gtfs};
 mod inspect;
+mod station;
 pub use inspect::{Call, Inventory, Period, Timetable, TimetableRequest};
+pub use station::{StationPath, StationRequest, StationStep};
 mod accessibility;
 mod calendar;
 mod journey;
@@ -18,6 +20,7 @@ pub use modes::{Projection, SnapRequest, TravelMode};
 pub type MatrixMode = TravelMode;
 /// Advanced Rust operations on the same network.
 pub use viafold_kernel as kernel;
+pub use viafold_kernel::AccessProfile;
 mod policy;
 pub use policy::{Interpolation, RoutePolicy};
 mod realtime;
@@ -199,7 +202,18 @@ impl Engine {
 
     /// Build from a PBF and optional GTFS ZIPs. Uses one PBF reader.
     pub fn build(dir: impl AsRef<Path>) -> Result<Self, String> {
+        Self::build_with_profile(dir, AccessProfile::Standard)
+    }
+
+    /// Build a network with the same access restrictions for detailed
+    /// journeys, time surfaces and matrices. Both street and GTFS data
+    /// must cover the requested region.
+    pub fn build_with_profile(
+        dir: impl AsRef<Path>,
+        profile: AccessProfile,
+    ) -> Result<Self, String> {
         let mut opts = BuildOptions::default();
+        opts.profile = profile;
         opts.n_threads = 1;
         let net = viafold_kernel::build_from_dir(dir, &opts).map_err(|e| e.to_string())?;
         Self::new(net)
@@ -253,6 +267,12 @@ impl Engine {
     pub fn warnings(&self) -> Vec<String> {
         let mut warnings = self.network.build_warnings();
         if let Some(layer) = self.network.transit() {
+            if layer.n_unpriced_paths() > 0 {
+                warnings.push(
+                    "some station paths lack usable duration or distance data and were excluded"
+                        .into(),
+                );
+            }
             if layer.n_transfer_rules() > 0 {
                 warnings.push("transfers.txt restrictions apply to detailed journeys only. Sampled analysis uses physical transfer paths".into());
             }

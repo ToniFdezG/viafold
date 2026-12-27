@@ -61,6 +61,32 @@ only changes cost. It never removes a reachable pair. Dense grid surfaces
 stream a forward tree per stop instead. The file stores the walking
 model radius in place of citywide distance trees.
 
+## Stations with fixed traversal times
+
+The [station compiler](crates/kernel/src/transit/station) links street
+vertices to directed station paths. One pair stores a path index instead
+of a street way ID. The direction selects the signage and the sign of
+the slope. The station table retains IDs, measurement evidence and
+entrance rules once. Profile-specific pickup and drop-off permissions
+are part of pattern identity. A closed vehicle cannot borrow a nearby
+trip's permissions. The reader validates these rules and the
+correspondence between station edges and the path table before use.
+
+A fixed lift time or individual rounding per station edge breaks the proportionality between time and length
+used above. After reaching a station edge, the [walking search](crates/kernel/src/transit/walk.rs)
+keeps competing travel costs and physical lengths per vertex and
+incoming connector state. At a fixed speed, it charges each published
+second in units of millimetres per second and preserves horizontal
+length independently. A later label can still extend a path when it
+uses less distance. Both directions enforce the independent physical
+cutoffs even on a short time budget.
+
+At build time record which origins can reach a station edge within the
+transfer radius. At other walking speeds only their transfers require
+another search. Retain one alternative transfer table per network.
+Destination cache keys include walking speed when there are station
+connections. See [the worked example](docs/stations.md).
+
 ## Walking to thousands of cells
 
 For a travel-time surface, run the timetable first. Each reachable stop

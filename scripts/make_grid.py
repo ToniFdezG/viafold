@@ -41,7 +41,7 @@ def block(name: bytes, content: bytes) -> bytes:
     return len(header).to_bytes(4, "big") + header + blob
 
 
-def grid(signal: bool = False) -> bytes:
+def grid(signal: bool = False, barriers: bool = False) -> bytes:
     """Create connected residential streets with A, X and B on the diagonal."""
     rows: list[list[int]] = []
     nodes = bytearray()
@@ -58,6 +58,10 @@ def grid(signal: bool = False) -> bytes:
             if signal and (x, y) in ((0, 1), (1, 1)):
                 # One pedestrian crossing and one vehicle signal.
                 node += field(2, varint(4 if x == 0 else 1)) + field(3, varint(3))
+            if barriers and (x, y) in ((5, 5), (5, 7)):
+                # One physical barrier, one explicit denial at a single node.
+                key, value = (6, 7) if y == 5 else (4, 5)
+                node += field(2, varint(key)) + field(3, varint(value))
             nodes.extend(field(1, node))
         rows.append(row)
 
@@ -73,12 +77,19 @@ def grid(signal: bool = False) -> bytes:
             refs.extend(varint(signed(current - previous)))
             previous = current
         tags = field(2, varint(1)) + field(3, varint(2))
+        if barriers and idx == 2:
+            tags = field(2, varint(1)) + field(3, varint(3))
+        if barriers and idx == 10:
+            tags = field(2, bytes([1, 4])) + field(3, bytes([2, 5]))
         ways.extend(field(3, field(1, idx) + tags + field(8, bytes(refs))))
 
     strings = b"".join(field(1, item) for item in (b"", b"highway", b"residential"))
     if signal:
         strings += field(1, b"traffic_signals") + field(1, b"crossing")
         for value in (b"railway", b"station", b"subway", b"yes", b"ref", b"M"):
+            strings += field(1, value)
+    if barriers:
+        for value in (b"steps", b"wheelchair", b"no", b"barrier", b"turnstile"):
             strings += field(1, value)
     data = field(1, strings) + field(2, bytes(nodes)) + field(2, bytes(ways))
     return block(b"OSMHeader", field(4, b"OsmSchema-V0.6")) + block(b"OSMData", data)
@@ -87,7 +98,9 @@ def grid(signal: bool = False) -> bytes:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path, help="New .osm.pbf file")
-    parser.add_argument("--signal", action="store_true", help="Add one signal at Market")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--barriers", action="store_true", help="Add inaccessible nodes and streets")
+    mode.add_argument("--signal", action="store_true", help="Add one signal at Market")
     args = parser.parse_args()
     with args.output.open("xb") as target:
-        target.write(grid(args.signal))
+        target.write(grid(args.signal, args.barriers))

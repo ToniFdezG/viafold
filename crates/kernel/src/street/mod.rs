@@ -20,7 +20,9 @@ pub(crate) mod saved;
 pub(crate) mod scenario;
 pub(crate) mod stations;
 
+mod profile;
 pub use build::BuildOptions;
+pub use profile::AccessProfile;
 pub(crate) use restrictions::TurnRestriction;
 pub use router::{Mode, RouteParams, StreetEngine, StreetMatrix};
 pub use scenario::{CarSpeeds, LtsChange, LtsLine, Scenario, SpeedPolygon};
@@ -48,6 +50,34 @@ pub mod flags {
     /// A `junction=roundabout` way (R5's `ROUNDABOUT`; only the
     /// `osm_link_ids` of itineraries read it).
     pub const ROUNDABOUT: u32 = 1 << 14;
+    /// Directed, unsnappable station connection. The upper 16 bits hold
+    /// optional fixed GTFS traversal seconds. Length always remains physical.
+    pub const PATHWAY: u32 = 1 << 15;
+
+    #[inline]
+    pub(crate) fn fixed_seconds(flags: u32) -> i32 {
+        if flags & PATHWAY == 0 {
+            0
+        } else {
+            (flags >> 16) as i32
+        }
+    }
+
+    /// Charge each station step exactly once, using integer walking
+    /// speed for consistency with station_path, transfers and egress.
+    /// A fixed or modeled facility time supersedes geometric length.
+    #[inline]
+    pub(crate) fn station_seconds(flags: u32, length_mm: i32, speed_mms: i32) -> i32 {
+        if flags & PATHWAY == 0 {
+            return 0;
+        }
+        let seconds = fixed_seconds(flags);
+        if seconds > 0 {
+            seconds
+        } else {
+            (length_mm as u32).div_ceil(speed_mms.max(1) as u32).max(1) as i32
+        }
+    }
 
     pub const ALL_ALLOWS: u32 = ALLOWS_PEDESTRIAN | ALLOWS_BIKE | ALLOWS_CAR;
     /// Flags that make an edge worth creating (R5 `ALL_PERMISSIONS`).
@@ -89,6 +119,8 @@ pub struct StreetNetwork {
     // `link_stops` drops them all the same. Any new code that changes the
     // arrays of a network that may have been routed on must drop them too
     // (`forget_kept`).
+    /// At least one edge was compiled from a GTFS station path.
+    pub(crate) has_station_edges: bool,
     /// Vertex latitude, fixed-point 1e-7 degrees.
     pub(crate) v_lat: Vec<i32>,
     /// Vertex longitude, fixed-point 1e-7 degrees.

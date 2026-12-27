@@ -10,7 +10,7 @@ use super::labels::{
     car_speed_ms, is_way_routable, label_lts, linkable, lts_of, permissions, speed_to_cms, tag,
 };
 use super::vertex_flags::*;
-use super::{link, StreetNetwork};
+use super::{link, profile::obstruction, AccessProfile, StreetNetwork};
 use crate::osm::pbf::{read_pbf, Extract, PbfError, ReadOptions, Way};
 use crate::NetworkError;
 
@@ -22,6 +22,8 @@ pub const MIN_SUBGRAPH_SIZE: usize = 40;
 #[derive(Debug, Clone, Default)]
 #[non_exhaustive]
 pub struct BuildOptions {
+    /// Pedestrian and scheduled transit access rules, shared by every search.
+    pub profile: AccessProfile,
     /// Worker threads for reading the PBF; 0 (the default) means all cores,
     /// and more than the cores available are not used.
     pub n_threads: usize,
@@ -76,8 +78,11 @@ pub(crate) fn build_network_from_bytes(
     };
     let not_building = |t: &[(&str, &str)]| !t.iter().any(|(k, _)| *k == "building");
     let node_tags = |t: &[(&str, &str)]| {
-        t.iter()
-            .any(|(k, _)| matches!(*k, "entrance" | "access" | "highway" | "crossing"))
+        t.iter().any(|(k, _)| {
+            matches!(*k, "entrance" | "access" | "highway" | "crossing")
+                || (opts.profile != AccessProfile::Standard
+                    && matches!(*k, "barrier" | "kerb" | "wheelchair"))
+        })
     };
     let park_ride = |t: &[(&str, &str)]| {
         t.iter()
@@ -102,7 +107,7 @@ pub(crate) fn build_network_from_bytes(
         tags.get("park_ride")
             .is_some_and(super::parkride::is_park_and_ride_value)
     });
-    let net = network_from_extract(ex);
+    let net = network_from_extract(ex, opts.profile);
     // Connectors (park-and-ride links) are the only pairs that do not come
     // from a way, and splits only exist where a street pair does.
     if net.edge_flags.iter().step_by(2).all(|&f| f & LINK != 0) {
@@ -138,6 +143,9 @@ struct Builder<'a> {
     /// Vertex currently mapped to each extract node, or `u32::MAX`.
     vertex_of: Vec<u32>,
     impassable: Vec<bool>,
+    // Empty for the default profile. Otherwise every source node is
+    // checked, including those inside a single edge's geometry.
+    obstacles: Vec<bool>,
     signal: Vec<bool>,
     walk_signal: Vec<bool>,
     net: StreetNetwork,
@@ -152,7 +160,7 @@ struct Builder<'a> {
 /// not count, so a node shared only with such a way is not an intersection.
 /// A node without a latitude or longitude (`lat` or `lon` shorter than
 /// `node_ids`) is treated as absent from the file, like `i32::MIN`.
-pub fn network_from_extract(mut ex: Extract) -> StreetNetwork {
+pub fn network_from_extract(mut ex: Extract, profile: AccessProfile) -> StreetNetwork {
     let n = ex.node_ids.len();
     if ex.lat.len() != n || ex.lon.len() != n {
         ex.lat.resize(n, i32::MIN);
@@ -170,12 +178,20 @@ pub fn network_from_extract(mut ex: Extract) -> StreetNetwork {
     let mut impassable = vec![false; n];
     let mut signal = vec![false; n];
     let mut walk_signal = vec![false; n];
+    let mut obstacles = if profile == AccessProfile::Standard {
+        Vec::new()
+    } else {
+        vec![false; n]
+    };
     for (id, tags) in &ex.node_tags {
         if let Some(i) = ex.node_index(*id) {
             let t = &tags.0;
             walk_signal[i] = tag(t, "crossing") == Some("traffic_signals");
             signal[i] = tag(t, "highway") == Some("traffic_signals");
             impassable[i] = is_impassable(t);
+            if !obstacles.is_empty() {
+                obstacles[i] = obstruction(t);
+            }
         }
     }
     let node_lat = ex
@@ -194,6 +210,7 @@ pub fn network_from_extract(mut ex: Extract) -> StreetNetwork {
         node_lon,
         vertex_of: vec![u32::MAX; n],
         impassable,
+        obstacles,
         signal,
         walk_signal,
         net: StreetNetwork::default(),
@@ -384,6 +401,13 @@ impl Builder<'_> {
         let fwd_speed = speed_to_cms(car_speed_ms(tags, false));
         let bwd_speed = speed_to_cms(car_speed_ms(tags, true));
         let (mut fwd, mut bwd) = permissions(tags);
+        if !self.obstacles.is_empty()
+            && (obstruction(tags) || idx.iter().any(|&i| self.obstacles[i]))
+        {
+            let keep = !(ALLOWS_PEDESTRIAN | NO_THRU_TRAFFIC_PEDESTRIAN);
+            fwd &= keep;
+            bwd &= keep;
+        }
         if (fwd | bwd) & ALL_PERMISSIONS == 0 {
             return;
         }

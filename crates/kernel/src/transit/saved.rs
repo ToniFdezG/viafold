@@ -17,7 +17,7 @@ use super::matrix::TransitData;
 use crate::saved::io::{all_below, Read, Sink, Source};
 
 /// A list of (stop or vertex, time or distance) pairs for each stop.
-pub(crate) type Lists = Vec<Vec<(u32, i32)>>;
+pub(crate) type Lists = (super::walk::TransferRows, Vec<bool>);
 
 fn save_dropped(d: &DroppedTrips, to: &mut Sink) {
     // every field by name: a new reason does not compile here
@@ -99,6 +99,7 @@ pub(crate) fn save_stops(layer: &TransitLayer, to: &mut Sink) {
         layer.stop_names.iter().map(Option::as_deref),
     );
     layer.changes.save(to);
+    layer.paths.save(to, n);
 }
 
 /// The section of the services: their ids, calendars and exceptions (by
@@ -168,6 +169,7 @@ pub(crate) fn save_patterns(layer: &TransitLayer, to: &mut Sink) {
     let n = trips().count();
     to.strings(n, trips().map(|t| t.trip_id.as_str()));
     to.column(n, trips().map(|t| t.service));
+    to.column(n, trips().map(|t| t.wheelchair));
     // -1 for a trip without a direction
     to.column(n, trips().map(|t| t.direction_id.map_or(-1i32, i32::from)));
     to.opt_strings(n, trips().map(|t| t.block_id.as_deref()));
@@ -230,6 +232,9 @@ pub(crate) fn save_transfers(data: Option<&TransitData>, to: &mut Sink) {
         d.transfers.iter().map(Vec::as_slice).collect()
     });
     save_lists(&lists, to);
+    if let Some(data) = data {
+        to.bools(lists.len(), data.timed_origins.iter().copied());
+    }
 }
 
 /// The feeds section as read.
@@ -282,6 +287,7 @@ pub(crate) struct Stops {
     metro_ref: Vec<i64>,
     stop_names: Vec<Option<String>>,
     changes: super::rules::Rules,
+    paths: super::station::Paths,
 }
 
 impl Stops {
@@ -319,6 +325,7 @@ pub(crate) fn load_stops(from: &mut Source, n_vertices: usize) -> Read<Stops> {
     }
     let stop_names = from.opt_strings(n, "stop names")?;
     let changes = super::rules::Rules::load(from, &stop_ids)?;
+    let paths = super::station::Paths::load(from, &stop_ids)?;
     from.end()?;
     Ok(Stops {
         stop_ids,
@@ -327,6 +334,7 @@ pub(crate) fn load_stops(from: &mut Source, n_vertices: usize) -> Read<Stops> {
         stop_vertex,
         metro_ref,
         stop_names,
+        paths,
         changes,
     })
 }
@@ -443,6 +451,10 @@ pub(crate) fn load_patterns(
     let mut trip_ids = from.strings(n_trips, "trips")?.into_iter();
     let trip_service: Vec<u32> = from.vec_of(n_trips, "trip services")?;
     all_below(&trip_service, n_services, "trip services")?;
+    let chair: Vec<u8> = from.vec_of(n_trips, "trip wheelchair accessibility")?;
+    if chair.iter().any(|&v| v > 2) {
+        return Err("invalid wheelchair accessibility".into());
+    }
     let trip_direction: Vec<i32> = from.vec_of(n_trips, "trip directions")?;
     if let Some(d) = trip_direction.iter().find(|d| !(-1..=1).contains(*d)) {
         return Err(format!("trip directions: {d} is not 0, 1 or none"));
@@ -503,6 +515,7 @@ pub(crate) fn load_patterns(
             trips.push(TripSchedule {
                 trip_id: trip_ids.next().ok_or("trips: an id missing")?,
                 service: trip_service[t],
+                wheelchair: chair[t],
                 sequence: {
                     let id = references[t] as usize;
                     if id != 0 && sequences.get(id - 1).is_none_or(|v| v.len() != n_calls) {
@@ -654,6 +667,7 @@ pub(crate) fn load_layer(
     Ok(TransitLayer {
         zone: feeds.zone,
         changes: stops.changes.into(),
+        paths: stops.paths.into(),
         feed_ids: feeds.feed_ids,
         stop_ids: stops.stop_ids.into(),
         stop_lat: stops.stop_lat.into(),
@@ -706,8 +720,13 @@ pub(crate) fn load_transfers(from: &mut Source, n_stops: usize) -> Read<Option<L
     let has = from.bool()?;
     let n = if has { n_stops } else { 0 };
     let lists = load_lists(from, n, n_stops, "transfers")?;
+    let timed = if has {
+        from.bools(n, "timed transfer flags")?
+    } else {
+        Vec::new()
+    };
     from.end()?;
-    Ok(has.then_some(lists))
+    Ok(has.then_some((lists, timed)))
 }
 
 /// Validate the walking model and reconstitute only the stop lookup.
@@ -725,11 +744,25 @@ pub(crate) fn load_data(
     if transfers.is_some() == layer.feed_ids.is_empty() {
         return Err("inconsistent feeds and transfers".into());
     }
-    if transfers.as_ref().is_some_and(|lists| {
-        lists
-            .iter()
-            .flatten()
-            .any(|&(_, d)| !(0..=super::walk::TRANSFER_LIMIT_MM).contains(&d))
+    layer.check_station_edges(net)?;
+    let cap = layer
+        .paths
+        .links
+        .iter()
+        .fold(super::walk::TRANSFER_LIMIT_MM, |value, p| {
+            // Each length-based station step can round up by as much
+            // as one second in the reference (1 m/s) transfer table.
+            value.saturating_add(p.seconds.max(1) * 1000)
+        });
+    if transfers.as_ref().is_some_and(|(lists, timed)| {
+        lists.iter().zip(timed).any(|(row, &fixed)| {
+            let limit = if fixed {
+                cap
+            } else {
+                super::walk::TRANSFER_LIMIT_MM
+            };
+            row.iter().any(|&(_, d)| !(0..=limit).contains(&d))
+        })
     }) {
         return Err("transfer distance outside walking radius".into());
     }

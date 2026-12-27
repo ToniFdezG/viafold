@@ -88,7 +88,23 @@ pub(crate) fn convert(
         let arrival_time = Some(clock(cursor));
         let distance_meters = Some(i64::from(leg.distance));
         let source = layer.and_then(|l| leg.source(l));
-        let geometry = line(leg.geometry)?;
+        let station_steps: Vec<_> = layer
+            .into_iter()
+            .flat_map(|l| leg.station_steps(l))
+            .map(crate::StationStep::from)
+            .collect();
+        let geometry_source = if station_steps.is_empty() {
+            "unknown"
+        } else if leg.mixed_station_path() {
+            "osm_and_station_path"
+        } else {
+            "gtfs_pathway"
+        };
+        let geometry = if station_steps.iter().all(|s| s.positioned) {
+            line(leg.geometry)?
+        } else {
+            None
+        };
         let mut from = Endpoint::default();
         let mut to = Endpoint::default();
         if let Some(shape) = &geometry {
@@ -110,8 +126,9 @@ pub(crate) fn convert(
                 // Shape points can include a straight transfer fallback.
                 quality: StreetQuality {
                     street_geometry: StreetVerification::Unverified,
-                    geometry_source: "unknown".into(),
+                    geometry_source: geometry_source.into(),
                 },
+                station_steps,
                 endpoint_connector: None,
             });
             legs.push(match leg.mode.as_str() {
@@ -190,6 +207,9 @@ pub(crate) fn convert(
             service_offset_s: (offset != 0).then_some(offset),
             direction_id: leg.direction_id.map(|x| x.to_string()),
             quality: TransitQuality {
+                wheelchair_accessible: src.wheelchair_accessible,
+                wheelchair_boarding: src.wheelchair_boarding,
+                wheelchair_alighting: src.wheelchair_alighting,
                 geometry: if src.shape {
                     "gtfs_shape"
                 } else {

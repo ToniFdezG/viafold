@@ -175,7 +175,8 @@ impl<'a> Network<'a> {
                 .iter()
                 .enumerate()
                 .map(|(stop, patterns)| {
-                    if !(cfg.timing.osm_boarding_links && layer.metro_ref[stop] != 0)
+                    if !layer.mapped_station(stop)
+                        && !(cfg.timing.osm_boarding_links && layer.metro_ref[stop] != 0)
                         && !patterns.is_empty()
                         && patterns.iter().all(|&p| {
                             matches!(layer.patterns[p as usize].route_type, 1 | 500..=699)
@@ -690,7 +691,10 @@ impl Search {
                             continue;
                         }
                         let optimistic = mm / net.cfg.walk_mms;
-                        let street = if net.cfg.timing.walk_intersections {
+                        // Replayed station edges also refine the time when
+                        // street turn penalties are disabled. The table covers
+                        // this origin/destination pair and all its time probes.
+                        let street = if !self.transfer_times.is_empty() {
                             self.transfer_times
                                 .get(&(from.stop, to))
                                 .copied()

@@ -91,6 +91,9 @@ fn protocol_examples_work_against_one_loaded_graph() {
         }
         let first = &results[0];
         match op {
+            "info" => assert_eq!(first["profile"], "standard"),
+            "station_path" => assert!(first["path"].is_null()),
+            "alerts" => assert_eq!(first["alerts"], json!([])),
             "timetable" => assert!(first["schedule"].is_object()),
             "via" => assert_eq!(first["trip"]["visits"][0]["start_s"], 29420),
             "accessibility" => assert_eq!(first["values"], json!([0.0, 3.0, 3.0, 8.0])),
@@ -106,6 +109,8 @@ fn protocol_examples_work_against_one_loaded_graph() {
     assert!(records.next().is_none());
     for operation in [
         "info",
+        "alerts",
+        "station_path",
         "timetable",
         "snap",
         "route",
@@ -117,4 +122,51 @@ fn protocol_examples_work_against_one_loaded_graph() {
     ] {
         assert!(visited.contains(operation), "{operation} needs an example");
     }
+}
+
+#[test]
+fn station_example_uses_the_installed_command_syntax() {
+    let source = include_str!("../docs/stations.md");
+    let requests = source
+        .split_once("<<'END'\n")
+        .unwrap()
+        .1
+        .split_once("\nEND\n")
+        .unwrap()
+        .0;
+    let folder = std::env::temp_dir().join(format!("station-example-{}", std::process::id()));
+    fs::create_dir(&folder).unwrap();
+    let graph = folder.join("example.viafold");
+    for name in ["grid.osm.pbf", "pathways.zip"] {
+        fs::copy(format!("tests/fixtures/{name}"), folder.join(name)).unwrap();
+    }
+    let built = Command::new(env!("CARGO_BIN_EXE_viafold"))
+        .arg("build")
+        .arg(&folder)
+        .arg(&graph)
+        .args(["--profile", "step_free"])
+        .output()
+        .unwrap();
+    assert!(built.status.success() && built.stderr.is_empty());
+    let mut child = Command::new(env!("CARGO_BIN_EXE_viafold"))
+        .arg("stream")
+        .arg(&graph)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    writeln!(child.stdin.take().unwrap(), "{requests}").unwrap();
+    let output = child.wait_with_output().unwrap();
+    fs::remove_dir_all(&folder).unwrap();
+    assert!(output.status.success() && output.stderr.is_empty());
+    let records = serde_json::Deserializer::from_slice(&output.stdout)
+        .into_iter::<Value>()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+    assert_eq!(records.len(), 4);
+    assert_eq!(records[0]["profile"], "step_free");
+    assert_eq!(records[1]["path"]["seconds"], 50);
+    assert!(records[2]["path"].is_null());
+    assert_eq!(records[3]["candidate"]["arrival_s"], 31208);
 }

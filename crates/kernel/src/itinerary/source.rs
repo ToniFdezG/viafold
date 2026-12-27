@@ -55,6 +55,12 @@ pub struct RideSource<'a> {
     pub alight_name: Option<&'a str>,
     /// Whether the pattern has a GTFS shape rather than a stop line.
     pub shape: bool,
+    /// Published vehicle and stop declarations. Missing data stays unknown.
+    pub wheelchair_accessible: Option<bool>,
+    /// Effective declaration at the boarding platform.
+    pub wheelchair_boarding: Option<bool>,
+    /// Effective declaration at the alighting platform.
+    pub wheelchair_alighting: Option<bool>,
     /// GTFS service key within the trip's feed.
     pub service_id: &'a str,
     /// GTFS trip headsign, without stop-specific overrides.
@@ -86,6 +92,9 @@ impl ItineraryLeg {
         let route = layer.routes.get(*layer.pattern_route.get(p)? as usize)?;
         Some(RideSource {
             route_type: pat.route_type,
+            wheelchair_accessible: wheelchair(trip),
+            wheelchair_boarding: layer.wheelchair_boarding(board),
+            wheelchair_alighting: layer.wheelchair_boarding(alight),
             short_name: route.short_name.as_deref(),
             long_name: route.long_name.as_deref(),
             board_name: layer.stop_names[board].as_deref(),
@@ -96,6 +105,14 @@ impl ItineraryLeg {
             board: EventSource::new(trip, i, true),
             alight: EventSource::new(trip, j, false),
         })
+    }
+}
+
+fn wheelchair(trip: &TripSchedule) -> Option<bool> {
+    match trip.wheelchair {
+        1 => Some(true),
+        2 => Some(false),
+        _ => None,
     }
 }
 
@@ -111,6 +128,8 @@ pub struct Vehicle<'a> {
 pub struct Call<'a> {
     /// Original stop_sequence, or one-based position for synthetic lines.
     pub stop_sequence: u32,
+    /// Effective stop accessibility inherited from its station if needed.
+    pub wheelchair_boarding: Option<bool>,
     /// Feed and stop key.
     pub stop: &'a str,
     /// Matching OSM metro node, where unambiguous. No path is implied.
@@ -166,6 +185,10 @@ impl TransitLayer {
 }
 
 impl<'a> Vehicle<'a> {
+    /// Vehicle accessibility as supplied in trips.txt.
+    pub fn wheelchair_accessible(&self) -> Option<bool> {
+        wheelchair(self.trip)
+    }
     /// GTFS route key in the trip's feed.
     pub fn route(&self) -> &'a str {
         &self.pattern.route_id
@@ -196,6 +219,7 @@ impl<'a> Vehicle<'a> {
             .enumerate()
             .map(move |(i, &s)| Call {
                 stop_sequence: self.layer.sequence_at(self.trip, i),
+                wheelchair_boarding: self.layer.wheelchair_boarding(s as usize),
                 stop: &self.layer.stop_ids[s as usize],
                 metro_node: (self.layer.metro_ref[s as usize] != 0)
                     .then_some(self.layer.metro_ref[s as usize]),

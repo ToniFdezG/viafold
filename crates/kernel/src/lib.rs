@@ -68,8 +68,8 @@ pub use patterns::{
     PatternFrequencies, PatternRows, PatternStopTimes, PatternStops, PatternTrips, TransitPatterns,
 };
 pub use street::{
-    BuildOptions, CarSpeeds, LtsChange, LtsLine, Mode, RouteParams, Scenario, SpeedPolygon,
-    StreetEngine, StreetMatrix, StreetNetwork,
+    AccessProfile, BuildOptions, CarSpeeds, LtsChange, LtsLine, Mode, RouteParams, Scenario,
+    SpeedPolygon, StreetEngine, StreetMatrix, StreetNetwork,
 };
 pub use transit::accessibility::{
     accessibility_trip_limits, Accessibility, AccessibilityParams, Destinations,
@@ -80,6 +80,7 @@ pub use transit::layer::{gtfs_files_in_dir, DroppedTrips, FeedReport, TransitLay
 pub use transit::matrix::{validate_date, validate_percentiles, TransitMatrix, TransitParams};
 pub use transit::pareto::{ParetoFrontier, ParetoRow};
 pub use transit::raptor::TransitMode;
+pub use transit::station::{StationOptions, StationPath, StationStep};
 pub use transit::update::{apply_trip_updates, CallChange, CallUpdate, Prediction, TripUpdate};
 pub use transit::window::{calendar_window, CalendarWindow};
 pub use transit_scenario::{

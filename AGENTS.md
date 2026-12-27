@@ -18,6 +18,7 @@ usable by analysis and detailed journey queries without a second engine.
 | Area | Read | Verify |
 | --- | --- | --- |
 | OSM, GTFS and saved graphs | [Kernel](crates/kernel/src), [source record](THIRD_PARTY.md) | Direction, disconnected streets, feed namespaces, service exceptions, byte limits, corrupt files and round trips. Version incompatible formats and document the rebuild. |
+| Station paths and boarding | [Profiles](docs/stations.md), [fixtures](tests/stations.rs), [street tests](tests/streets.rs) | Check signed stairs, entrance direction, inaccessible vehicles, missing declarations, time versus distance, overlays, graph reload and station steps in the actual itinerary. |
 | Realtime snapshots | [Operator guide](docs/realtime.md), [codec](src/realtime/codec.rs) | Recreate protobufs with official bindings. Check feed, date and sequence identity, overtaking, expiry, an unsuccessful refresh, a pinned reader and an unchanged base graph. |
 | Street and transit search | [Architecture](ARCHITECTURE.md), [fixture oracle](tests/support/vigo.rs) | Both directions, direct and transfer walks, inclusive boundaries and reconstructed durations. Test the previous, exact and next second. |
 | Time matrices and accessibility | [Protocol](docs/protocol.md), [differential tests](tests/reference.rs) | Every cell including nulls, units, percentile order, seeded headways, repeated samples, thread and chunk invariance and cancellation. |

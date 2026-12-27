@@ -7,6 +7,8 @@ use serde::{Deserialize, Serialize};
 pub struct Inventory<'a> {
     pub version: &'static str,
     pub graph_format: u32,
+    /// Walking and boarding restrictions chosen at build time.
+    pub profile: &'static str,
     /// Installed, dated GTFS-Realtime revisions.
     pub snapshots: &'a [crate::SnapshotInfo],
     pub vertices: usize,
@@ -15,6 +17,12 @@ pub struct Inventory<'a> {
     pub feeds: &'a [String],
     pub stops: usize,
     pub linked_stops: usize,
+    /// Declared connections in pathways.txt, excluding inferred connectors.
+    pub pathways: usize,
+    /// Declared pathways excluded for lack of usable time or length.
+    pub unpriced_pathways: usize,
+    /// Boarding area and access connectors inferred from station membership.
+    pub station_connectors: usize,
     pub patterns: usize,
     pub services: usize,
     pub frequencies: bool,
@@ -55,6 +63,8 @@ pub struct Call<'a> {
     pub name: Option<&'a str>,
     pub arrival_s: i32,
     pub departure_s: i32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wheelchair_boarding: Option<bool>,
     pub pickup: bool,
     pub drop_off: bool,
     pub board: EventEvidence,
@@ -65,6 +75,8 @@ pub struct Call<'a> {
 /// offsets from the first arrival in the template.
 #[derive(Debug, Serialize)]
 pub struct Timetable<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wheelchair_accessible: Option<bool>,
     pub route: &'a str,
     pub service: &'a str,
     pub headsign: Option<&'a str>,
@@ -95,6 +107,7 @@ impl Engine {
         let street = self.network.street();
         let layer = self.network.transit();
         Inventory {
+            profile: self.network.access_profile().as_str(),
             version: env!("CARGO_PKG_VERSION"),
             graph_format: viafold_kernel::GRAPH_FORMAT,
             snapshots: &self.snapshots,
@@ -104,6 +117,9 @@ impl Engine {
             feeds: layer.map_or(&[][..], |l| l.feed_ids()),
             stops: layer.map_or(0, |l| l.n_stops()),
             linked_stops: layer.map_or(0, |l| l.n_linked_stops()),
+            pathways: layer.map_or(0, |l| l.n_pathways()),
+            unpriced_pathways: layer.map_or(0, |l| l.n_unpriced_paths()),
+            station_connectors: layer.map_or(0, |l| l.n_station_connectors()),
             patterns: layer.map_or(0, |l| l.n_patterns()),
             services: layer.map_or(0, |l| l.n_services()),
             frequencies: layer.is_some_and(|l| l.has_frequencies()),
@@ -146,6 +162,7 @@ impl Engine {
                     metro_node: c.metro_node,
                     arrival_s: c.arrival_s,
                     departure_s: c.departure_s,
+                    wheelchair_boarding: c.wheelchair_boarding,
                     pickup: c.pickup,
                     drop_off: c.drop_off,
                     board: EventEvidence::from_source(c.board, q.interpolation),
@@ -154,6 +171,7 @@ impl Engine {
             })
             .collect::<Result<Vec<_>, _>>()?;
         Ok(Some(Timetable {
+            wheelchair_accessible: v.wheelchair_accessible(),
             route: v.route(),
             service: v.service(),
             headsign: v.headsign(),

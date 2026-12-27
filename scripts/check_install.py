@@ -31,6 +31,58 @@ class Wheel(unittest.TestCase):
             shutil.copyfile(ROOT / "tests/fixtures" / name, cls.folder / name)
         viafold.build(cls.folder, cls.graph)
 
+    def test_station_profiles_use_the_same_paths_in_each_interface(self) -> None:
+        fixtures = ROOT / "tests/fixtures"
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp)
+            for name in ("grid.osm.pbf", "pathways.zip"):
+                shutil.copyfile(fixtures / name, src / name)
+            self.assertGreater(
+                viafold.validate_gtfs(fixtures / "pathway_unknown.zip")["high"], 0
+            )
+            with self.assertRaises(viafold.ViafoldError):
+                viafold.build(src, src / "broken.viafold", profile="invalid")
+            self.assertFalse((src / "broken.viafold").exists())
+            for profile in ("standard", "step_free", "wheelchair"):
+                graph = src / (profile + ".viafold")
+                viafold.build(src, graph, profile=profile)
+                with viafold.Network(graph) as net:
+                    info = net.info()
+                    self.assertEqual(info["profile"], profile)
+                    self.assertEqual(info["pathways"], 7)
+                    t = net.timetable(date=ROUTE["date"], feed="pathways", trip="A:1")
+                    self.assertTrue(t["wheelchair_accessible"])
+                    self.assertTrue(t["calls"][0]["wheelchair_boarding"])
+                    self.assertIsNone(
+                        net.station_path(feed="pathways", origin="A", destination="N")
+                    )
+                    with self.assertRaises(viafold.QueryError):
+                        net.station_path(feed="unknown", origin="A", destination="N")
+                    step_free = net.station_path(
+                        feed="pathways", origin="N", destination="A", step_free=True
+                    )
+                    self.assertEqual(step_free["seconds"], 50)
+                    self.assertEqual(step_free["steps"][1]["sign"], "Elevator to A")
+                    fastest = net.station_path(
+                        feed="pathways", origin="N", destination="A"
+                    )
+                    self.assertEqual(
+                        fastest["seconds"], 15 if profile == "standard" else 50
+                    )
+                    candidate = net.route(**ROUTE)
+                    self.assertEqual(
+                        candidate["arrival_s"],
+                        30608 if profile == "standard" else 31208,
+                    )
+                    self.assertEqual(
+                        candidate["journey"]["legs"][0]["stationSteps"],
+                        fastest["steps"],
+                    )
+                    self.assertEqual(
+                        list(net.matrix(**MATRIX))[0]["minutes"][1],
+                        35 if profile == "standard" else 45,
+                    )
+
     def test_feed_check_precedes_graph_build(self) -> None:
         fixtures = ROOT / "tests/fixtures"
         self.assertEqual(viafold.validate_gtfs(fixtures / "weekday.zip")["high"], 0)

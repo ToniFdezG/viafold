@@ -17,7 +17,7 @@ fn usage() -> String {
         ""
     };
     format!(
-        "Viafold {}\n\nUsage: viafold validate FEED.zip\n       viafold build INPUT_DIRECTORY NETWORK.viafold\n       viafold stream NETWORK.viafold [--output-dir DIRECTORY] < requests.ndjson\n       viafold export NETWORK.viafold TABLE.parquet < request.json\n       viafold export NETWORK.viafold TABLE.csv < request.json{extra}\n\nFor stream, serve and export, add --updates FEED YYYYMMDD FILE.pb (repeatable).\nUse --max-age-s SECONDS for freshness checks and serve --refresh-s SECONDS to reload.\nSee docs/protocol.md for request and response examples.",
+        "Viafold {}\n\nUsage: viafold validate FEED.zip\n       viafold build INPUT_DIRECTORY NETWORK.viafold [--profile standard|step_free|wheelchair]\n       viafold stream NETWORK.viafold [--output-dir DIRECTORY] < requests.ndjson\n       viafold export NETWORK.viafold TABLE.parquet < request.json\n       viafold export NETWORK.viafold TABLE.csv < request.json{extra}\n\nFor stream, serve and export, add --updates FEED YYYYMMDD FILE.pb (repeatable).\nUse --max-age-s SECONDS for freshness checks and serve --refresh-s SECONDS to reload.\nSee docs/protocol.md for request and response examples.",
         env!("CARGO_PKG_VERSION")
     )
 }
@@ -30,13 +30,18 @@ fn run() -> Result<ExitCode, String> {
             println!("{}", usage());
             Ok(())
         }
-        [cmd, dir, file] if cmd == "build" => {
+        [cmd, dir, file, flags @ ..] if cmd == "build" => {
+            let profile = match flags {
+                [] => viafold::AccessProfile::Standard,
+                [key, name] if key == "--profile" => name.to_str().ok_or_else(usage)?.parse()?,
+                _ => return Err(usage()),
+            };
             if Path::new(file).extension().is_none_or(|x| x != "viafold")
                 || Path::new(file).try_exists().map_err(|e| e.to_string())?
             {
                 return Err("choose a new output file ending in .viafold".into());
             }
-            let engine = Engine::build(dir)?;
+            let engine = Engine::build_with_profile(dir, profile)?;
             for w in engine.warnings() {
                 eprintln!("network warning: {w}");
             }

@@ -15,6 +15,7 @@ pub(crate) mod pareto;
 pub(crate) mod raptor;
 pub(crate) mod rules;
 pub(crate) mod saved;
+pub(crate) mod station;
 pub(crate) mod update;
 pub(crate) mod walk;
 pub(crate) mod window;
@@ -196,8 +197,9 @@ where
     } else {
         layer::FeedCheck::Sequential
     };
-    let mut layer = TransitLayer::from_feeds(feeds()?, Limits::default(), check, &stations)
-        .map_err(NetworkError::gtfs)?;
+    let mut layer =
+        TransitLayer::from_feeds(feeds()?, Limits::default(), check, &stations, opts.profile)
+            .map_err(NetworkError::gtfs)?;
     // The only change to a network after it is built, and before anyone
     // can route on it (see `StreetNetwork`).
     layer.link_stops(&mut net);

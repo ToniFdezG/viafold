@@ -32,6 +32,8 @@ jobs:
           cmp "$RUNNER_TEMP/grid.osm.pbf" tests/fixtures/grid.osm.pbf
           python3 scripts/make_grid.py --signal "$RUNNER_TEMP/junction.osm.pbf"
           cmp "$RUNNER_TEMP/junction.osm.pbf" tests/fixtures/junction.osm.pbf
+          python3 scripts/make_grid.py --barriers "$RUNNER_TEMP/barriers.osm.pbf"
+          cmp "$RUNNER_TEMP/barriers.osm.pbf" tests/fixtures/barriers.osm.pbf
           python3 scripts/make_timetables.py "$RUNNER_TEMP"
           python3 scripts/make_network_cases.py "$RUNNER_TEMP"
           for file in tests/fixtures/*.zip; do

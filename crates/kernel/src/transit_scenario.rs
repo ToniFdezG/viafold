@@ -1016,6 +1016,7 @@ fn scale(
                 } else {
                     free_id(&from.trip_id, 's', &mut used)
                 },
+                wheelchair: from.wheelchair,
                 sequence: from.sequence,
                 direction_id: from.direction_id,
                 headsign: from.headsign.clone(),

@@ -55,9 +55,83 @@ def write(folder: Path, key: str, tables: dict[str, str]) -> None:
             archive.writestr(entry, content.encode("utf-8"))
 
 
+def stations(folder: Path, base: dict[str, str]) -> None:
+    """One-way entrances, isolated exit, parallel stairs and slower elevator."""
+    line = base | {
+        "stops": """stop_id,stop_name,stop_lat,stop_lon,location_type,parent_station,wheelchair_boarding,stop_access
+S,Origin,38.900,-77.050,1,,1,
+N,North entrance,38.900,-77.050,2,S,0,
+G,Concourse,38.900,-77.050,3,S,0,
+A,Departure,38.900,-77.050,0,S,0,0
+H,Centro,38.905,-77.040,1,,1,
+E,Entrance,38.905,-77.040,2,H,1,
+H:1,Arrival,38.905,-77.040,0,H,0,
+H:2,Departure,38.905,-77.040,0,H,1,
+H:3,Bus stop,38.905,-77.040,0,H,0,1
+D,Destination,38.910,-77.030,1,,1,
+B,Arrival,38.910,-77.030,0,D,1,
+O,Exit,38.910,-77.030,2,D,0,
+""",
+        "trips": """route_id,service_id,trip_id,trip_headsign,wheelchair_accessible
+L:1,S,A:1,Centro,1
+L:1,S,A:2,Centro,2
+L:2,S,B:1,Musée,1
+L:2,S,B:2,Musée,1
+""",
+        "stop_times": base["stop_times"].replace("15:00,H:1", "15:00,H:2").replace("25:00,H:1", "25:00,H:2"),
+        "pathways": """pathway_id,from_stop_id,to_stop_id,pathway_mode,is_bidirectional,length,traversal_time,stair_count,max_slope,min_width,signposted_as,reversed_signposted_as
+north,N,G,6,0,4,5,,,1.20,To trains,
+stairs,G,A,2,1,7,10,-10,,,Platform A,Exit
+lift,G,A,5,1,0,45,,,1.3,Elevator to A,Elevator up
+east,E,H:1,1,0,25,,,,1,Trains,
+transfer,H:1,H:2,1,1,100,245,,0.03,1.20,Platform 2,Platform 1
+short,H:1,H:2,4,1,30,30,,,,Escalator,Escalator
+exit,B,O,7,0,8,7,,,1.3,Way out,
+""",
+    }
+    line["stop_times"] = line["stop_times"].replace("08:02:00", "07:02:00").replace(
+        "08:12:00", "07:12:00"
+    )
+    write(folder, "pathways", line)
+    write(folder, "station_fractional", line | {
+        "pathways": line["pathways"].replace("1,1,100,245,", "1,1,239.2,,")
+    })
+    write(folder, "indoor", line | {
+        "stops": line["stops"].replace("Concourse,38.900,-77.050,3", "Concourse,,,3"),
+        "pathways": line["pathways"]
+        .replace("2,1,7,10,-10", "2,1,,,-10")
+        .replace("7,0,8,7,", "7,0,,,")
+        + "unpriced,G,N,1,0,,,,,,,,\n",
+    })
+    # A later departure shares a route and platforms with a vehicle
+    # marked inaccessible. B:1 has an unknown declaration.
+    write(folder, "vehicle_rules", base | {
+        "trips": line["trips"].replace("A:1,Centro,1", "A:1,Centro,2")
+        .replace("A:2,Centro,2", "A:2,Centro,1")
+        .replace("B:1,Musée,1", "B:1,Musée,0"),
+        "stops": """stop_id,stop_name,stop_lat,stop_lon,location_type,parent_station,wheelchair_boarding
+A,Αγορά,38.900,-77.050,0,,1
+H,Centro,38.905,-77.040,1,,1
+H:1,駅,38.905,-77.040,0,H,0
+B,Musée,38.910,-77.030,0,,1
+""",
+    })
+    for name, old, new in [
+        ("pathway_unknown", "lift,G,A", "lift,G,Z"),
+        ("pathway_duplicate", "lift,G,A", "stairs,G,A"),
+        ("pathway_gate", "exit,B,O,7,0", "exit,B,O,7,1"),
+        ("pathway_negative", "0,45,", "0,-1,"),
+        ("pathway_direct", "east,E,H:1", "east,E,H:3"),
+    ]:
+        write(folder, name, line | {"pathways": line["pathways"].replace(old, new)})
+    write(folder, "pathway_blocked", line | {"stops": line["stops"].replace(
+        "Departure,38.900,-77.050,0,S,0", "Departure,38.900,-77.050,0,S,2")})
+
+
 def generate(folder: Path) -> None:
     base = network()
     write(folder, "weekday", base)
+    stations(folder, base)
     cross = {k: v for k, v in base.items() if not k.startswith("calendar")}
     cross["trips"] = """route_id,service_id,trip_id,trip_headsign
 L:1,west,A:1,駅

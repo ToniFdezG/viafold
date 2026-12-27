@@ -8,7 +8,7 @@ from importlib.metadata import distribution
 from pathlib import Path
 from threading import Lock
 from types import TracebackType
-from typing import Self, Unpack, cast
+from typing import Literal, Self, Unpack, cast
 
 from ._types import (
     Candidate,
@@ -36,6 +36,7 @@ _SINGLE = {
     "export",
     "info",
     "snap",
+    "station_path",
     "timetable",
     "route",
     "plan",
@@ -98,14 +99,20 @@ def validate_gtfs(source: PathLike, *, binary: PathLike | None = None) -> FeedCh
 
 
 def build(
-    source: PathLike, graph: PathLike, *, binary: PathLike | None = None
+    source: PathLike,
+    graph: PathLike,
+    *,
+    binary: PathLike | None = None,
+    profile: Literal["standard", "step_free", "wheelchair"] = "standard",
 ) -> tuple[str, ...]:
     """Build a new graph from a trusted directory and return any build warnings.
 
     Existing targets are preserved. The output must end in .viafold.
+    The chosen walking and transit access profile applies to every query.
     """
+    flags = [] if profile == "standard" else ["--profile", profile]
     child = subprocess.run(
-        [_binary(binary), "build", source, graph],
+        [_binary(binary), "build", source, graph, *flags],
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE,
@@ -388,6 +395,36 @@ class Network:
         return cast(
             list[Projection | None],
             self._one({"op": "snap", "points": points, "mode": mode})["projections"],
+        )
+
+    def station_path(
+        self,
+        *,
+        feed: str,
+        origin: str,
+        destination: str,
+        step_free: bool = False,
+        walk_kmh: float = 3.6,
+        max_distance_mm: int | None = None,
+        max_slope: float | None = None,
+        min_width_m: float | None = None,
+    ) -> Record | None:
+        """Directed on-station path. Supply feed-local stop IDs."""
+        return cast(
+            Record | None,
+            self._one(
+                {
+                    "op": "station_path",
+                    "feed": feed,
+                    "from": origin,
+                    "to": destination,
+                    "step_free": step_free,
+                    "walk_kmh": walk_kmh,
+                    "max_distance_mm": max_distance_mm,
+                    "max_slope": max_slope,
+                    "min_width_m": min_width_m,
+                }
+            )["path"],
         )
 
     def timetable(

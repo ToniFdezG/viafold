@@ -46,6 +46,8 @@ pub struct FrequencyEntry {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TripSchedule {
     pub trip_id: String,
+    /// Original wheelchair_accessible code, zero for unspecified.
+    pub wheelchair: u8,
     /// GTFS `direction_id` of the trip (0 or 1), `None` when blank or
     /// anything else. Reported, not routed on.
     pub direction_id: Option<u8>,
@@ -190,6 +192,7 @@ pub struct TransitLayer {
     pub(crate) feed_ids: Vec<String>,
     pub(crate) zone: String,
     pub(crate) changes: Shared<super::rules::Rules>,
+    pub(crate) paths: Shared<super::station::Paths>,
     /// `feed_id:stop_id`, in stop index order.
     pub(crate) stop_ids: Shared<Vec<String>>,
     pub(crate) stop_lat: Shared<Vec<f64>>,
@@ -706,6 +709,7 @@ impl TransitLayer {
         limits: Limits,
         check: FeedCheck,
         stations: &crate::street::stations::Stations,
+        profile: crate::AccessProfile,
     ) -> Result<TransitLayer, GtfsError> {
         use crate::gtfs::validate::{validate, GtfsErrorPriority, Outcome};
         let high = |path: &std::path::Path, o: Outcome| match o {
@@ -716,6 +720,7 @@ impl TransitLayer {
             Outcome::Fails(why) => Err(GtfsError::in_feed(path, GtfsError::GtfsLibFails(why))),
         };
         let mut layer = TransitLayer::default();
+        layer.paths.profile = profile;
         let mut refused: Vec<(std::path::PathBuf, usize)> = Vec::new();
         for f in feeds {
             let (path, bytes) = f?;
@@ -848,8 +853,17 @@ impl TransitLayer {
         for (i, (id, s)) in stops.iter().enumerate() {
             stop_index.insert(id, (stop_offset + i) as u32);
             self.stop_ids.push(format!("{feed_id}:{id}"));
-            self.stop_lat.push(s.lat);
-            self.stop_lon.push(s.lon);
+            // The parent is only a spatial index anchor for indoor
+            // nodes. A path through an unplaced node cannot supply a shape.
+            let location = if matches!(s.location_type, 3 | 4) && s.lat.is_nan() && s.lon.is_nan() {
+                *stops
+                    .get(s.parent_station.as_str())
+                    .ok_or_else(|| invalid("missing parent of indoor location"))?
+            } else {
+                *s
+            };
+            self.stop_lat.push(location.lat);
+            self.stop_lon.push(location.lon);
             self.stop_vertex.push(-1);
             self.metro_ref
                 .push(stations.matching(id, &s.stop_code, s.lat, s.lon));
@@ -857,6 +871,9 @@ impl TransitLayer {
                 .push((!s.stop_name.is_empty()).then(|| s.stop_name.clone()));
         }
 
+        self.paths
+            .add(feed, &stops, &stop_index)
+            .map_err(GtfsError::R5Fails)?;
         self.changes
             .add(feed, &stop_index)
             .map_err(GtfsError::R5Fails)?;
@@ -972,12 +989,32 @@ impl TransitLayer {
                 dropped.unknown_route += 1;
                 continue;
             };
-            let key = (
+            let wheelchair = u8::try_from(trip.wheelchair_accessible)
+                .ok()
+                .filter(|v| *v <= 2)
+                .ok_or_else(|| invalid("invalid wheelchair_accessible"))?;
+            // Keep vehicles in timetable and realtime diagnostics. Effective
+            // boarding restrictions belong in the pattern key, otherwise two
+            // trips with different declarations could share permissions.
+            let profile = self.paths.profile;
+            let mut key = (
                 route_id.to_string(),
                 stop_seq.clone(),
                 rows.iter().map(|r| r.pickup_type).collect::<Vec<_>>(),
                 rows.iter().map(|r| r.drop_off_type).collect::<Vec<_>>(),
             );
+            if profile != crate::AccessProfile::Standard {
+                for (i, &stop) in stop_seq.iter().enumerate() {
+                    if !profile.permits(wheelchair) || !self.permits_call(stop) {
+                        if key.2[i] >= 0 {
+                            key.2[i] = 1;
+                        }
+                        if key.3[i] >= 0 {
+                            key.3[i] = 1;
+                        }
+                    }
+                }
+            }
             let coords: Vec<(f64, f64)> = stop_seq
                 .iter()
                 .map(|&s| (self.stop_lat[s as usize], self.stop_lon[s as usize]))
@@ -1077,8 +1114,8 @@ impl TransitLayer {
                         route_id: route_id.to_string(),
                         route_type: rtype,
                         stops: stop_seq.clone().into(),
-                        pickups: rows.iter().map(|r| r.pickup_type != 1).collect(),
-                        dropoffs: rows.iter().map(|r| r.drop_off_type != 1).collect(),
+                        pickups: key.2.iter().map(|&code| code != 1).collect(),
+                        dropoffs: key.3.iter().map(|&code| code != 1).collect(),
                         ..Pattern::default()
                     });
                     self.pattern_route.push(ri);
@@ -1173,6 +1210,7 @@ impl TransitLayer {
                 p.services.insert(i, service);
             }
             p.trips.push(TripSchedule {
+                wheelchair,
                 trip_id: trip_id.to_string(),
                 sequence: if rows
                     .iter()
@@ -1239,7 +1277,7 @@ impl TransitLayer {
         Ok(dropped)
     }
 
-    /// Link every stop to the street network (R5 `associateStops`): a stop
+    /// Link external stops and entrances to the street network: a stop
     /// vertex, a split of the nearest walkable street, and a LINK pair whose
     /// length is the haversine distance from the stop to the street vertex.
     ///
@@ -1248,7 +1286,21 @@ impl TransitLayer {
     /// `build_from_dir`, links before the network is handed out.
     pub(crate) fn link_stops(&mut self, net: &mut StreetNetwork) {
         net.forget_kept();
-        for s in 0..self.stop_ids.len() {
+        // Keep internal junctions even if the nearest street is too
+        // far away. Exclude parent containers and isolated nodes that
+        // have neither a street link nor a usable station edge.
+        let mut connected = vec![false; self.stop_ids.len()];
+        for link in &self.paths.links {
+            if self.paths.active(link, false) {
+                connected[link.from as usize] = true;
+                connected[link.to as usize] = true;
+            }
+        }
+        for (s, &indoor_link) in connected.iter().enumerate() {
+            let indoor = self.paths.access[s] & super::station::INDOOR != 0;
+            if indoor && !indoor_link {
+                continue;
+            }
             let (lat, lon) = (self.stop_lat[s], self.stop_lon[s]);
             let stop_vertex = parkride::add_vertex_fixed(
                 net,
@@ -1256,9 +1308,14 @@ impl TransitLayer {
                 java_int(lon * FIXED_FACTOR),
             );
             self.stop_vertex[s] = stop_vertex as i32;
+            if indoor {
+                continue;
+            }
             let Some(street) = parkride::get_or_create_vertex_near(net, lat, lon, Mode::Walk)
             else {
-                self.stop_vertex[s] = -1;
+                if !indoor_link {
+                    self.stop_vertex[s] = -1;
+                }
                 continue;
             };
             let v = street as usize;
@@ -1269,6 +1326,24 @@ impl TransitLayer {
                 f64::from(net.v_lon[v]) / FIXED_FACTOR,
             );
             parkride::add_link_pair(net, stop_vertex, street, (length_m * 1000.0) as i32, -1);
+        }
+        for (index, link) in self.paths.links.iter().enumerate() {
+            if !self.paths.active(link, false) {
+                continue;
+            }
+            let from = self.stop_vertex[link.from as usize];
+            let to = self.stop_vertex[link.to as usize];
+            if from >= 0 && to >= 0 {
+                parkride::station_pair(
+                    net,
+                    from as u32,
+                    to as u32,
+                    link.length_mm,
+                    link.seconds,
+                    link.both,
+                    (index as u32, self.paths.area_parent(link.from)),
+                );
+            }
         }
         crate::street::build::build_adjacency(net);
     }

@@ -929,7 +929,7 @@ fn resolve_transfers(
             &planner.p.cancel,
         );
         planner.p.cancel.check()?;
-        if !sn.cfg.timing.walk_intersections {
+        if !sn.cfg.timing.walk_intersections && !planner.layer.has_station_edges() {
             return Ok(results);
         }
         let mut changed = false;
@@ -940,6 +940,13 @@ fn resolve_transfers(
                 if current.step == Step::Transfer {
                     let before = search.arena[current.back as usize];
                     let key = (before.stop, current.stop);
+                    if !sn.cfg.timing.walk_intersections
+                        && !planner.layer.mapped_station(key.0 as usize)
+                        && !planner.layer.mapped_station(key.1 as usize)
+                    {
+                        k = current.back;
+                        continue;
+                    }
                     if let std::collections::hash_map::Entry::Vacant(slot) =
                         search.transfer_times.entry(key)
                     {
