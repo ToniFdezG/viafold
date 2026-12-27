@@ -218,6 +218,7 @@ pub(crate) fn trip_options_impl(
     origins: &[(f64, f64)],
     destinations: &[(f64, f64)],
     p: &TripOptionsParams,
+    cache: &search::Cache,
 ) -> Result<Vec<Vec<TripOption>>, RouteError> {
     if let Some(end) = p.arrive_by_s {
         if p.time_window != 1
@@ -274,7 +275,7 @@ pub(crate) fn trip_options_impl(
                 "public transport options need the network's transit layer".into(),
             ));
         };
-        let planner = Planner::new(net, layer, data, &ip, calc.as_ref())?;
+        let planner = Planner::new(net, layer, data, &ip, calc.as_ref(), false)?;
         let track_fare = criteria.fare || p.max_fare.is_finite();
         let fare = match (&calc, track_fare) {
             (Some(c), true) => Some(FareModel::new(c)),
@@ -301,6 +302,7 @@ pub(crate) fn trip_options_impl(
             &planner.mc_active,
             fare,
             cfg,
+            cache,
         )
         .map_err(RouteError::Invalid)?;
         shared.search_net = Some(sn);
@@ -408,7 +410,14 @@ pub(crate) fn expected_wait_itineraries(
         cancel: p.cancel.clone(),
         ..TripOptionsParams::default()
     };
-    let options = trip_options_impl(net, Some(transit), origins, destinations, &tp)?;
+    let options = trip_options_impl(
+        net,
+        Some(transit),
+        origins,
+        destinations,
+        &tp,
+        &search::Cache::default(),
+    )?;
     if p.shortest_path {
         return Ok(options
             .into_iter()

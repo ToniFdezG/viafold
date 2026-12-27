@@ -44,6 +44,9 @@ use std::sync::Arc;
 /// ```
 #[derive(Clone)]
 pub struct Network {
+    /// A single immutable search index per graph. Clones may share it,
+    /// derived timetables own a new cache, snapshots never contain it.
+    pub(crate) option_cache: crate::options::search::Cache,
     /// Held by reference count, as the walking tables and the large
     /// tables of the layer are: a clone, and a network derived from this
     /// one ([`apply_transit_scenario`](crate::apply_transit_scenario)),
@@ -79,6 +82,7 @@ impl Network {
         let data =
             (!layer.feed_ids().is_empty()).then(|| Arc::new(TransitData::new(&street, &layer)));
         Network {
+            option_cache: Default::default(),
             street: Arc::new(street),
             layer,
             data,
@@ -101,6 +105,7 @@ impl Network {
         // every field by name: a field added to the network and not saved
         // does not compile here
         Network {
+            option_cache: Default::default(),
             street: Arc::new(street),
             layer,
             data: data.map(Arc::new),
@@ -116,6 +121,7 @@ impl Network {
     /// reference count.
     pub(crate) fn derived(&self, layer: TransitLayer, scenario: TransitScenarioSummary) -> Self {
         Network {
+            option_cache: Default::default(),
             street: Arc::clone(&self.street),
             layer,
             data: self.data.clone(),
@@ -136,6 +142,7 @@ impl Network {
         scenario: TransitScenarioSummary,
     ) -> Self {
         Network {
+            option_cache: Default::default(),
             street: street.map_or_else(|| Arc::clone(&self.street), Arc::new),
             layer,
             data: Some(Arc::new(data)),

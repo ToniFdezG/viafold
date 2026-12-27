@@ -2,6 +2,16 @@
 
 ## 2026-12-27
 
+### Reuse a single bounded schedule index
+
+Detailed option searches no longer materialize a second set of RAPTOR
+clocks. Recheck FIFO on the selected time model, including vehicles with
+different source evidence. Keep one dated pattern and lower-bound index
+per graph, capped at 16 MiB of payload. A different timetable receives a
+new cache. Compare cold and warm outputs across dates, strictness, modes,
+station settings, walk budgets and overlapping queries. Workspace checks,
+Rust documentation and the mixed stream demo passed.
+
 ### Source clocks and station traversal
 
 Reproduced a faster journey wrongly labelled as scheduled when a boarding

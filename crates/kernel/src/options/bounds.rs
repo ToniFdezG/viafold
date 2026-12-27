@@ -82,6 +82,21 @@ pub(crate) struct Graph {
 }
 
 impl Graph {
+    /// Upper bound for the payload kept between calls, excluding the allocator.
+    pub(super) fn payload(&self) -> usize {
+        fn rows<T>(v: &Vec<Vec<T>>) -> usize {
+            v.capacity() * size_of::<Vec<T>>()
+                + v.iter()
+                    .map(|r| r.capacity() * size_of::<T>())
+                    .sum::<usize>()
+        }
+        rows(&self.pos_of_stop)
+            + rows(&self.hop)
+            + rows(&self.dwell)
+            + rows(&self.rev_transfers)
+            + (self.base.capacity() + self.owner.capacity()) * size_of::<u32>()
+    }
+
     /// `None` when a running vehicle's times decrease along its trip.
     pub(crate) fn new(net: &Network) -> Option<Graph> {
         let layer = net.layer;

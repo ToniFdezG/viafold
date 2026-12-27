@@ -31,7 +31,7 @@ pub(crate) struct Planner<'a> {
     pub(super) layer: &'a TransitLayer,
     pub(super) data: &'a TransitData,
     pub(super) p: &'a ItineraryParams,
-    filtered: Filtered,
+    filtered: Option<Filtered>,
     /// The stop at each street vertex, or -1.
     pub(super) vertex_stop: Vec<i32>,
     /// McRAPTOR's patterns (running on the date, of the modes asked for)
@@ -55,6 +55,7 @@ impl<'a> Planner<'a> {
         data: &'a TransitData,
         p: &'a ItineraryParams,
         calc: Option<&'a crate::fares::FareCalculator>,
+        use_fast_raptor: bool,
     ) -> Result<Self, RouteError> {
         // On a network with frequency-based trips only the street searches
         // and `augment` are used (by `trip_options()`' search, which boards
@@ -62,8 +63,12 @@ impl<'a> Planner<'a> {
         // `options::expected_wait_itineraries`): `fastest_trip` and
         // `mc_plan` board scheduled trips only.
         let active = layer.active_services(p.date, weekday(p.date));
-        let filtered =
-            Filtered::new(layer, &active, &p.transit_modes).map_err(RouteError::Invalid)?;
+        // The options search has its own indices. Copying all arrivals
+        // and departures into a second RAPTOR table here only adds work.
+        let filtered = use_fast_raptor
+            .then(|| Filtered::new(layer, &active, &p.transit_modes))
+            .transpose()
+            .map_err(RouteError::Invalid)?;
         let mut vertex_stop = vec![-1i32; net.n_vertices()];
         for (s, &v) in layer.stop_vertex.iter().enumerate() {
             if v >= 0 {
@@ -176,7 +181,9 @@ impl<'a> Planner<'a> {
         raptor::route_paths_into(
             layer,
             &self.data.transfers,
-            &self.filtered,
+            self.filtered
+                .as_ref()
+                .expect("RAPTOR index for fastest trip"),
             &access_times,
             &req,
             &retain,

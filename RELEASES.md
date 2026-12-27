@@ -8,7 +8,8 @@ passenger names and service IDs. Use the optional [timing
 policy](docs/protocol.md#detailed-route) to control interpolation, boarding,
 transfers and metro access. Matrix clocks retain the original sampling rules.
 
-Deadline searches reuse street work and return the final second through
+Detailed searches reuse a bounded schedule index without caching passenger
+coordinates. Deadline searches reuse street work and return the final second through
 forward replay. Seeded frequency matrices share one draw plan per query.
 
 Rebuild legacy graphs from the source PBF and GTFS archives. The new
