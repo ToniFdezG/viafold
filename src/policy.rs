@@ -31,7 +31,7 @@ pub struct RoutePolicy {
     /// Waive metro overhead for unambiguous nearby OSM boarding nodes.
     /// This does not verify physical station access.
     pub osm_boarding_links: bool,
-    /// Shorten the direct walking limit independently of access and egress.
+    /// Set the direct walking limit independently of access and egress.
     /// A zero ceiling removes direct walks with positive durations.
     pub direct_walk_s: Option<u32>,
 }

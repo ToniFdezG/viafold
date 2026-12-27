@@ -75,13 +75,20 @@ pub(crate) fn search(
             .ok_or("could not reconstruct the fastest journey")?;
         let mut elapsed = 0_i64;
         let mut rides = 0;
+        let direct = trip.legs.len() == 1 && trip.legs[0].mode == "WALK";
+        let walk_s = limits.walk_minutes * 60;
+        let walk_s = if direct {
+            q.policy.direct_walk_s.unwrap_or(walk_s)
+        } else {
+            walk_s
+        };
         for leg in &trip.legs {
             if leg.wait_s < 0 || leg.duration_s < 0 {
                 return Err("negative wait or leg duration".into());
             }
             if leg.mode == "WALK" {
                 // The final off-street connector can add time after street routing.
-                if i64::from(leg.duration_s) > i64::from(limits.walk_minutes) * 60 {
+                if i64::from(leg.duration_s) > i64::from(walk_s) {
                     return Err("reconstructed walk exceeds the requested limit".into());
                 }
             } else if leg.pattern.is_some() {

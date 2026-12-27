@@ -215,6 +215,14 @@ impl ItineraryParams {
         }
     }
 
+    fn direct_limit_s(&self, override_walk: Option<u32>) -> i32 {
+        let limit = match (self.mode, override_walk) {
+            (Mode::Walk, Some(s)) => i32::try_from(s).unwrap_or(i32::MAX),
+            _ => self.max_time_s(self.mode),
+        };
+        limit.min(self.max_trip_duration.saturating_mul(60))
+    }
+
     /// `max_trip_duration` as R5 receives it:
     /// lowered to the street mode's limit when there is no public transport.
     fn trip_limit_min(&self) -> i32 {
@@ -560,14 +568,13 @@ fn direct_trip(
     d: (f64, f64),
     scratch: &mut Vec<u32>,
     via: &mut via::ViaOrders,
+    limit: i32,
 ) -> Option<Trip> {
     let mode = p.mode;
-    let mut limit = p.trip_limit_min() * 60;
-    if !p.transit_modes.is_empty() {
-        limit = limit.min(p.max_time_s(mode));
-    }
     let mut router = Router::new(net, mode, p.req(), false);
-    router.time_limit = limit.saturating_add(i32::from(p.walk_intersections && mode == Mode::Walk));
+    // The street router tests time < limit and treats zero as unbounded.
+    // The passenger-facing budget is inclusive even for a zero-second cap.
+    router.time_limit = limit.saturating_add(1);
     via.prepare(&mut router);
     let os = find_split(net, o.0, o.1, mode, scratch)?;
     router.set_origin_split(os);
@@ -858,7 +865,7 @@ fn plan(
         return Ok(Vec::new());
     }
     let mut trips = Vec::new();
-    let direct = direct_trip(net, p, o, d, scratch, via);
+    let direct = direct_trip(net, p, o, d, scratch, via, p.direct_limit_s(None));
     if let Some(planner) = planner {
         if !p.shortest_path || planner.fares.is_some() {
             return planner.mc_plan(o, d, direct, planner.fares.as_ref(), scratch, via);
@@ -872,7 +879,7 @@ fn plan(
             // on (which the egress search may have changed, see `via`)
             Err(e) if transit::is_fallback(&e) => {
                 via.mcraptor_fallback = true;
-                let direct = direct_trip(net, p, o, d, scratch, via);
+                let direct = direct_trip(net, p, o, d, scratch, via, p.direct_limit_s(None));
                 return planner.mc_plan(o, d, direct, None, scratch, via);
             }
             Err(e) => return Err(e),

@@ -612,8 +612,8 @@ fn plan_pair(
         return Ok(Vec::new());
     }
     let mut via = ViaOrders::as_stated();
-    let direct = direct_trip(sh.net, sh.ip, o, d, scratch, &mut via);
-    let max_t = p.max_trip_duration.saturating_mul(60);
+    let direct_limit = sh.ip.direct_limit_s(p.timing.direct_walk_s);
+    let direct = direct_trip(sh.net, sh.ip, o, d, scratch, &mut via, direct_limit);
     let direct_values = direct
         .as_ref()
         .map(|t| {
@@ -626,14 +626,7 @@ fn plan_pair(
                 },
             )
         })
-        .filter(|&(secs, _)| {
-            secs <= max_t
-                && secs <= sh.ip.max_time_s(p.mode)
-                && (p.mode != Mode::Walk
-                    || p.timing
-                        .direct_walk_s
-                        .is_none_or(|limit| i64::from(secs) <= i64::from(limit)))
-        });
+        .filter(|&(secs, _)| secs <= direct_limit);
     let fare_none = if p.fare_structure.is_some() { 0 } else { -1 };
     // (signature, fare, transfers, time on foot) -> merged option: the
     // same trip but for the vehicles and the wait, whose total time changes

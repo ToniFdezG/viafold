@@ -2,6 +2,14 @@
 
 ## 2026-12-27
 
+### Separate direct walking and stop access limits
+
+A walk longer than the stop-access budget failed despite an explicit
+direct allowance. Pass the correct inclusive cap to street search and
+check the final leg after adding both endpoint gaps. Test a boundary
+second in each direction and keep the tighter transit access constraint.
+The full checks and CLI demo passed.
+
 ### Bound surface propagation after timetable search
 
 Remove the complete stop-to-grid walking table. Share a directed two-state
