@@ -172,6 +172,7 @@ trips use the trip budget. Bicycle leg times include any dismounts.
 `route`. A null `candidate` means the search found no journey. Otherwise
 the object contains
 
+- `departure_s` and `arrival_s`, local seconds for scheduling.
 - `journey`, the [typed journey](../src/model.rs)
   with clock date, departure and arrival strings, integer seconds and
   ordered legs. A wait precedes its ride. Optional fields without evidence
@@ -245,6 +246,34 @@ walking at one-second resolution, then truncate in duration order.
 The response contains `candidates`, possibly empty. For a deadline,
 choices all leave at the latest feasible instant. An earlier departure
 may yield other tradeoffs.
+
+### Visit a sequence
+
+```json
+{"op":"via","query":{"date":20260715,"at_s":30601,"arrive_by":true,"origin":[-77.05,38.9],"destination":[-77.03,38.91],"limits":{"walk_minutes":5,"trip_minutes":60,"rides":1}},"visits":[{"point":[-77.04,38.905],"stay_s":210,"start_from_s":29410,"start_by_s":29420}]}
+```
+
+Supply one route query without `op` and 1–32 visits in fixed order.
+The inclusive bounds apply to the **start** of a visit, in local
+seconds. Omit a bound to use the start or end of the service day.
+`stay_s` defaults to zero. A stay must end the same day. Optional
+`endpoint_walk_s` overrides `direct_walk_s` on the first and last
+journeys only. Trip, walk and boarding limits reset after each visit.
+An interchange within a single journey is not a visit.
+
+Forward search starts each visit at the earliest allowed time on
+arrival. Deadline search works backwards with the latest allowed
+start that leaves time for the full stay. The example visits X
+from 08:10:20 to 08:13:50, then waits eight seconds before leaving.
+
+The response has `type: via`. A successful `trip` contains ordered
+`segments` (route candidates), `visits` (arrival, start, end and
+departure seconds), overall bounds and an estimate flag. Time gaps
+before and after a stay are separate from in-journey waits. A null
+trip means this policy could not connect all visits. It does not rule
+out a solution with a different departure, a different order or
+discretionary waiting. No visit is reordered, dropped or shortened.
+Each individual route window must fit within the service day.
 
 ### Errors
 

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+Use `via` for ordered visits with full stays and inclusive start windows.
+All detailed candidates now include numeric departure and arrival seconds.
+
 An explicit `direct_walk_s` may extend or shorten a standalone
 walk. The trip horizon and walks to and from transit still apply.
 

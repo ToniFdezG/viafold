@@ -17,7 +17,9 @@ mod policy;
 pub use policy::{Interpolation, RoutePolicy};
 mod reach;
 mod search;
+mod via;
 pub use reach::{Band, Feature, FeatureCollection, MultiPolygon, Reach, ReachRequest};
+pub use via::{Chain, ViaRequest, Visit, VisitTimes};
 mod shapes;
 
 use serde::{Deserialize, Serialize};
@@ -100,7 +102,7 @@ impl Limits {
 }
 
 /// A point-to-point query on a single GTFS service day.
-#[derive(Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RouteRequest {
     /// Transit or a single street mode.
@@ -131,6 +133,10 @@ pub struct RouteRequest {
 /// A candidate needing application-level feasibility checks.
 #[derive(Debug, Serialize)]
 pub struct Candidate {
+    /// Seconds since midnight of the service day, including access time.
+    pub departure_s: u32,
+    /// Seconds since midnight of the service day, including egress time.
+    pub arrival_s: u32,
     /// One or more ride endpoints use qualified or missing source times.
     pub estimated: bool,
     /// Zero-based walk legs whose returned shapes fail the endpoint checks.
@@ -276,6 +282,9 @@ impl Engine {
         it: viafold_kernel::Itinerary,
         snaps: [Projection; 2],
     ) -> Result<Candidate, String> {
+        let departure_s = u32::try_from(it.departure_s).map_err(|_| "invalid departure")?;
+        let arrival_s = u32::try_from(i64::from(it.departure_s) + i64::from(it.total_duration_s))
+            .map_err(|_| "invalid arrival")?;
         let modes = it.legs.iter().map(|l| l.mode.clone()).collect();
         let mut journey =
             journey::convert(it, q.date, self.network.transit(), q.policy.interpolation)?;
@@ -286,6 +295,8 @@ impl Engine {
         let omitted_walk_shapes =
             shapes::check_endpoints(&mut journey, q.origin, q.destination, snaps);
         Ok(Candidate {
+            departure_s,
+            arrival_s,
             snaps,
             estimated,
             omitted_walk_shapes,

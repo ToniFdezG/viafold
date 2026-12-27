@@ -2,6 +2,13 @@
 
 ## 2026-12-27
 
+### Check ordered visits and their time windows
+
+Join independently validated journeys in either direction. A fixed start
+window and a 228-second stay just fit the synthetic transfer. One more
+second fails. Test asymmetric boundary allowances, order, a full forward
+and backward replay, and invalid input. Workspace checks and demo passed.
+
 ### Separate direct walking and stop access limits
 
 A walk longer than the stop-access budget failed despite an explicit
