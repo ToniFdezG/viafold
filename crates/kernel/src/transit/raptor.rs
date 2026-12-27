@@ -384,6 +384,7 @@ struct ScheduleTable {
 
 /// Patterns running on the request date (R5 `FilteredPatterns`).
 pub struct Filtered {
+    draw_plan: std::sync::Arc<DrawPlan>,
     /// Per pattern, indices into `pattern.trips` of running scheduled and
     /// frequency trips, and whether scheduled trips never overtake.
     patterns: Vec<Option<RunningTrips>>,
@@ -418,6 +419,7 @@ impl Filtered {
             ));
         }
         let mut f = Filtered {
+            draw_plan: std::sync::Arc::new(DrawPlan::new(layer)),
             patterns: Vec::with_capacity(layer.patterns.len()),
             tables: Vec::with_capacity(layer.patterns.len()),
             freq_bounds: Vec::with_capacity(layer.patterns.len()),
@@ -490,47 +492,110 @@ impl Filtered {
         }
         Ok(f)
     }
+    /// Discard a template only if none of its periods can supply a vehicle
+    /// on any round, minute or draw. Keep the RNG plan untouched. The extra
+    /// headway in the upper bound covers Java truncation for a short period
+    /// whose first random departure falls just after its end. Retain anomalous
+    /// feeds on the ordinary path, where wrapping arithmetic is defined.
+    pub(crate) fn restrict_window(
+        &mut self,
+        layer: &TransitLayer,
+        start: i32,
+        minutes: i32,
+        max_secs: i32,
+    ) {
+        let earliest = i64::from(start) + i64::from(MINIMUM_BOARD_WAIT_SEC);
+        let latest = i64::from(start) + i64::from(minutes - 1) * 60 + i64::from(max_secs);
+        for (pi, pat) in self.patterns.iter_mut().enumerate() {
+            let Some((_, trips, _)) = pat else { continue };
+            let bounds = &mut self.freq_bounds[pi];
+            let mut retained = 0;
+            for k in 0..trips.len() {
+                let (lo, hi, monotone) = bounds[k];
+                let t = &layer.patterns[pi].trips[trips[k] as usize];
+                let keep = t.frequencies.iter().any(|e| {
+                    const MAX: i32 = 1 << 28;
+                    if e.start < 0
+                        || e.start > e.end
+                        || e.end >= MAX
+                        || !(1..MAX).contains(&e.headway)
+                        || lo <= -MAX
+                        || hi >= MAX
+                    {
+                        return true;
+                    }
+                    let first = i64::from(e.start) + i64::from(lo);
+                    let last = i64::from(e.end) + i64::from(e.headway) + i64::from(hi) + 1;
+                    last >= earliest && (!monotone || first < latest)
+                });
+                if keep {
+                    trips[retained] = trips[k];
+                    bounds[retained] = bounds[k];
+                    retained += 1;
+                }
+            }
+            trips.truncate(retained);
+            bounds.truncate(retained);
+            self.running_frequency[pi] = retained != 0;
+        }
+    }
 }
 
-/// Random offsets of every frequency entry (R5 `FrequencyRandomOffsets`).
+/// Stable draw order is part of the seeded matrix contract. Keep a slot for
+/// every frequency, even if it is inactive on this date or outside the
+/// departure window. Reordering or dropping one changes all subsequent draws.
+struct DrawPlan {
+    starts: Vec<Vec<usize>>,
+    headways: Vec<i32>,
+}
+
+impl DrawPlan {
+    fn new(layer: &TransitLayer) -> Self {
+        let mut keys = TroveIntKeys::new();
+        for (pi, p) in layer.patterns.iter().enumerate() {
+            if p.has_frequencies {
+                keys.insert(pi as i32);
+            }
+        }
+        let mut starts = vec![Vec::new(); layer.patterns.len()];
+        let mut headways = Vec::new();
+        for key in keys.iteration_order() {
+            let pi = key as usize;
+            starts[pi].reserve(layer.patterns[pi].trips.len());
+            for trip in layer.patterns[pi].trips.iter() {
+                starts[pi].push(headways.len());
+                headways.extend(trip.frequencies.iter().map(|f| f.headway));
+            }
+        }
+        Self { starts, headways }
+    }
+}
+
+/// One flat random buffer per active worker, independent of trip count.
 pub(crate) struct Offsets {
-    /// Frequency patterns in Trove `TIntObjectHashMap` iteration order.
-    order: Vec<usize>,
-    /// `offsets[pattern][trip]` per frequency entry (empty for scheduled trips).
-    pub(crate) offsets: Vec<Vec<Vec<i32>>>,
+    plan: std::sync::Arc<DrawPlan>,
+    offsets: Vec<i32>,
     mt: MersenneTwister,
 }
-
 impl Offsets {
     pub(crate) fn new(layer: &TransitLayer, mt: MersenneTwister) -> Self {
-        let mut keys = TroveIntKeys::new();
-        let mut offsets = vec![Vec::new(); layer.patterns.len()];
-        for (pi, p) in layer.patterns.iter().enumerate() {
-            if !p.has_frequencies {
-                continue;
-            }
-            keys.insert(pi as i32);
-            offsets[pi] = p
-                .trips
-                .iter()
-                .map(|t| vec![-1; t.frequencies.len()])
-                .collect();
-        }
-        Offsets {
-            order: keys.iteration_order().map(|k| k as usize).collect(),
-            offsets,
+        Self::with_plan(std::sync::Arc::new(DrawPlan::new(layer)), mt)
+    }
+    fn with_plan(plan: std::sync::Arc<DrawPlan>, mt: MersenneTwister) -> Self {
+        Self {
+            offsets: Vec::with_capacity(plan.headways.len()),
+            plan,
             mt,
         }
     }
-
-    pub(crate) fn randomize(&mut self, layer: &TransitLayer) {
-        for &pi in &self.order {
-            for (ti, t) in layer.patterns[pi].trips.iter().enumerate() {
-                for (e, f) in t.frequencies.iter().enumerate() {
-                    self.offsets[pi][ti][e] = self.mt.next_int(f.headway);
-                }
-            }
-        }
+    #[inline]
+    pub(crate) fn get(&self, pattern: usize, trip: usize, entry: usize) -> i32 {
+        self.offsets[self.plan.starts[pattern][trip] + entry]
+    }
+    pub(crate) fn randomize(&mut self) {
+        self.offsets.clear();
+        self.offsets
+            .extend(self.plan.headways.iter().map(|&h| self.mt.next_int(h)));
     }
 }
 
@@ -774,7 +839,7 @@ impl Worker<'_> {
                     if tame {
                         let (last_board, first_board) = match mode {
                             FreqMode::MonteCarlo => {
-                                let offset = i64::from(offsets.offsets[pi][ti as usize][e]);
+                                let offset = i64::from(offsets.get(pi, ti as usize, e));
                                 let n_trips = (end - (start + offset)) / h + 1;
                                 if n_trips <= 0 {
                                     continue; // no vehicle of this entry boards
@@ -827,7 +892,7 @@ impl Worker<'_> {
                             // arithmetic (h > 0: see Filtered::new)
                             let cand = match mode {
                                 FreqMode::MonteCarlo => {
-                                    let offset = offsets.offsets[pi][ti as usize][e];
+                                    let offset = offsets.get(pi, ti as usize, e);
                                     let first = entry.start.wrapping_add(tt).wrapping_add(offset);
                                     let n_trips =
                                         (entry.end.wrapping_sub(entry.start.wrapping_add(offset)))
@@ -1238,7 +1303,7 @@ fn route_impl<const P: bool>(
         }
         None => MersenneTwister::from_long(crate::sys::clock_seed()),
     };
-    let mut offsets = Offsets::new(layer, mt);
+    let mut offsets = Offsets::with_plan(filtered.draw_plan.clone(), mt);
     let mut sched: Vec<State<P>> = Vec::new();
     // Monte Carlo copies of `sched`, reused from draw to draw.
     let mut draw: Vec<State<P>> = Vec::new();
@@ -1297,7 +1362,7 @@ fn route_impl<const P: bool>(
                     }
                 }
                 let f = &mut draw;
-                offsets.randomize(layer);
+                offsets.randomize();
                 for r in 1..=req.max_rides {
                     min_merge_previous(f, r);
                     w.scheduled_round(f, r);

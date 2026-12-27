@@ -667,7 +667,7 @@ impl<'a> McRaptor<'a> {
                 return Ok(());
             }
             self.departure = dep;
-            self.offsets.randomize(self.layer);
+            self.offsets.randomize();
             for &s in &self.with_bag {
                 let bag = &mut self.bags[s as usize];
                 bag.best.clear();
@@ -1098,7 +1098,7 @@ impl<'a> McRaptor<'a> {
                     for (e, f) in t.frequencies.iter().enumerate() {
                         let mut departure = f
                             .start
-                            .wrapping_add(self.offsets.offsets[pat][ti][e])
+                            .wrapping_add(self.offsets.get(pat, ti, e))
                             .wrapping_add(t.departures[pos]);
                         let latest = f.end.wrapping_add(t.departures[pos]);
                         if earliest > latest {

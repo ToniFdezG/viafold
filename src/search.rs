@@ -6,8 +6,7 @@
 
 use crate::Limits;
 use viafold_kernel::{
-    Criterion, Itinerary, Network, TransitMode, TripOption, TripOptionsParams, trip_options,
-    validate_date,
+    Criterion, Itinerary, Network, TransitMode, TripOptionsParams, trip_options, validate_date,
 };
 
 /// Route one ordered pair of (latitude, longitude) points. All clocks are
@@ -42,20 +41,25 @@ pub(crate) fn search(
         p.transit_modes = TransitMode::ALL.to_vec();
     }
 
-    let mut query = |departure, minutes, detail| {
-        p.departure_time = departure;
-        p.time_window = minutes;
-        p.itineraries = detail;
-        trip_options(net, &[origin], &[destination], &p)
-            .map_err(|e| e.to_string())?
-            .pop()
-            .ok_or_else(|| "missing result for requested pair".to_owned())
-    };
-
-    let best = best_trip(start, deadline, arrive_by, &mut query)?;
-    let Some((departure, best)) = best else {
+    p.departure_time = start;
+    p.time_window = 1;
+    p.arrive_by_s = arrive_by.then_some(deadline);
+    p.itineraries = true;
+    p.max_options = 1;
+    let best = trip_options(net, &[origin], &[destination], &p)
+        .map_err(|e| e.to_string())?
+        .pop()
+        .ok_or("missing result for requested pair")?
+        .into_iter()
+        .filter(|o| o.arrival_s <= deadline)
+        .min_by_key(|o| o.arrival_s);
+    let Some(best) = best else {
         return Ok(None);
     };
+    let departure = best.departure_s;
+    if departure < start || (!arrive_by && departure != start) {
+        return Err("result departure outside the query window".into());
+    }
     let trip = best
         .itinerary
         .ok_or("could not reconstruct the fastest journey")?;
@@ -103,81 +107,6 @@ fn window(at: u32, arrive_by: bool, minutes: u32) -> Result<(i32, i32), String> 
     Ok((start, end))
 }
 
-/// Find the latest feasible second under Peabiru's FIFO earliest-arrival model.
-/// The interval starts exactly one trip budget before the deadline. Anywhere
-/// in this interval an earlier departure can board a later departure's rides
-/// without exceeding that budget, so feasible departures form a prefix.
-/// This argument would not hold with a separate cap on waiting time.
-fn best_trip(
-    start: i32,
-    deadline: i32,
-    arrive_by: bool,
-    mut query: impl FnMut(i32, i32, bool) -> Result<Vec<TripOption>, String>,
-) -> Result<Option<(i32, TripOption)>, String> {
-    let low = if arrive_by {
-        // Reuse street searches and lower bounds across the minute grid.
-        // The representative of a merged option need not be its latest ride.
-        let options = query(start, (deadline - start) / 60 + 1, false)?;
-        let last = options
-            .iter()
-            .flat_map(|o| o.departures.iter().zip(&o.totals_s))
-            .filter_map(|(&d, &t)| (d + t <= deadline).then_some(d))
-            .max();
-        let Some(last) = last else { return Ok(None) };
-        last
-    } else {
-        start
-    };
-    let mut probe = |d| {
-        Ok(query(d, 1, true)?
-            .into_iter()
-            .filter(|o| o.arrival_s <= deadline)
-            .min_by_key(|o| o.arrival_s))
-    };
-    let first = probe(low)?;
-    if !arrive_by {
-        return Ok(first.map(|trip| (low, trip)));
-    }
-    let first = first.ok_or("arrival search failed forward replay")?;
-    // A scheduled vehicle boards strictly more than 60 s after reaching
-    // its stop. For a direct walk or an expected wait, try arrival slack.
-    // These are hints only. An alternative may become faster after low.
-    let wait = first
-        .itinerary
-        .as_ref()
-        .and_then(|it| it.legs.iter().find(|leg| leg.pattern.is_some()))
-        .filter(|leg| !leg.expected_wait)
-        .map(|leg| leg.wait_s);
-    let offset = wait.map_or(deadline - first.arrival_s, |s| s.saturating_sub(61));
-    refine(low, deadline, first, offset, probe).map(Some)
-}
-
-/// Retain the best actual itinerary. Check the predicted cutoff and its
-/// successor, then bisect any unresolved interval. Never shift leg times.
-fn refine<T>(
-    mut low: i32,
-    deadline: i32,
-    mut best: T,
-    offset: i32,
-    mut probe: impl FnMut(i32) -> Result<Option<T>, String>,
-) -> Result<(i32, T), String> {
-    let mut high = (low + 59).min(deadline);
-    let guess = low + offset.clamp(0, high - low);
-    let mut hints = [guess, guess + 1].into_iter();
-    while low < high {
-        let d = hints
-            .find(|&d| low < d && d <= high)
-            .unwrap_or(low + (high - low + 1) / 2);
-        if let Some(trip) = probe(d)? {
-            low = d;
-            best = trip;
-        } else {
-            high = d - 1;
-        }
-    }
-    Ok((low, best))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -190,37 +119,5 @@ mod tests {
         assert!(window(59, true, 1).is_err());
         assert!(window(86_340, false, 1).is_err());
         assert!(window(86_400, true, 1).is_err());
-    }
-
-    #[test]
-    fn direct_walk_checks_arrival_slack_and_its_successor() {
-        let deadline = 1_123;
-        let walk = 103;
-        let low = 1_003;
-        let mut probes = vec![];
-        let found = refine(low, deadline, low + walk, deadline - low - walk, |d| {
-            probes.push(d);
-            Ok((d + walk <= deadline).then_some(d + walk))
-        });
-        assert_eq!(found, Ok((1_020, deadline)));
-        assert_eq!(probes, [1_020, 1_021]);
-    }
-
-    #[test]
-    fn wrong_estimates_still_recover_every_cutoff_and_its_witness() {
-        for offset in 0..60 {
-            for hint in -1..=60 {
-                let last = 1_003 + offset;
-                let mut probes = 0;
-                let found = refine(1_003, 1_063, 1_003, hint, |d| {
-                    probes += 1;
-                    Ok((d <= last).then_some(d))
-                });
-                assert_eq!(found, Ok((last, last)));
-                assert!(probes <= 8);
-            }
-        }
-        assert_eq!(refine(61, 61, (), 0, |_| unreachable!()), Ok((61, ())));
-        assert!(refine(1, 61, (), 3, |_| Err("probe error".into())).is_err());
     }
 }

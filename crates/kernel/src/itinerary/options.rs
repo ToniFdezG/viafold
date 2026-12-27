@@ -216,6 +216,19 @@ pub(crate) fn trip_options_impl(
     destinations: &[(f64, f64)],
     p: &TripOptionsParams,
 ) -> Result<Vec<Vec<TripOption>>, RouteError> {
+    if let Some(end) = p.arrive_by_s {
+        if p.time_window != 1
+            || end < p.departure_time
+            || end >= 86400
+            || end.saturating_sub(p.departure_time) > p.max_trip_duration.saturating_mul(60)
+            || p.fare_structure.is_some()
+        {
+            return Err(RouteError::Invalid(
+                "deadline requires a single FIFO search within one trip budget and no fare model"
+                    .into(),
+            ));
+        }
+    }
     let ip = itinerary_params(p);
     ip.check().map_err(RouteError::Invalid)?;
     let criteria = Criteria::of(&p.resolved_criteria()?);
@@ -629,9 +642,41 @@ fn plan_pair(
         (Some(planner), Some(sn)) => {
             let ss = stop_searches(planner, o, d, scratch, &mut via)?;
             let bounds = crate::options::bounds::Bounds::new(sn, &ss.egress_legs);
+            // The costly street searches and lower bounds remain valid
+            // for every probe of this pair. Only timetable labels change.
+            let mut probe = |dep: i32| -> Result<Option<i32>, RouteError> {
+                p.cancel.check()?;
+                let arrivals = search.run(
+                    sn,
+                    dep,
+                    &ss.access_legs,
+                    &ss.egress_legs,
+                    direct_values,
+                    &bounds,
+                    &p.cancel,
+                );
+                p.cancel.check()?;
+                let earliest = arrivals.iter().map(|a| dep + a.total).min();
+                Ok(earliest.filter(|&t| t <= p.arrive_by_s.expect("deadline probe")))
+            };
+            let first = if let Some(deadline) = p.arrive_by_s {
+                let Some(arrival) = probe(p.departure_time)? else {
+                    return Ok(Vec::new());
+                };
+                let (depart, _) = crate::options::deadline::refine(
+                    p.departure_time,
+                    deadline,
+                    arrival,
+                    deadline - arrival,
+                    &mut probe,
+                )?;
+                depart
+            } else {
+                p.departure_time
+            };
             for k in 0..p.time_window {
                 p.cancel.check()?;
-                let dep = p.departure_time + k * 60;
+                let dep = first + k * 60;
                 let arrivals = search.run(
                     sn,
                     dep,
@@ -647,6 +692,9 @@ fn plan_pair(
                     crate::options::TIME_RESOLUTION_S,
                 );
                 for a in arrivals {
+                    if p.arrive_by_s.is_some_and(|t| dep + a.total > t) {
+                        continue;
+                    }
                     if a.label == NONE {
                         let (secs, walk) = direct_values.expect("direct");
                         add(
@@ -672,7 +720,15 @@ fn plan_pair(
         _ => {
             if let Some((secs, walk)) = direct_values {
                 for k in 0..p.time_window {
-                    let dep = p.departure_time + k * 60;
+                    let dep = if let Some(deadline) = p.arrive_by_s {
+                        let latest = deadline - secs;
+                        if latest < p.departure_time {
+                            return Ok(Vec::new());
+                        }
+                        latest
+                    } else {
+                        p.departure_time + k * 60
+                    };
                     add(
                         (secs, fare_none, 0, walk),
                         dep,

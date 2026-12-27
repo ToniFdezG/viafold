@@ -661,8 +661,16 @@ impl<'a> Query<'a> {
             )));
         }
         let active = layer.active_services(p.date, weekday(p.date));
-        let filtered =
+        let mut filtered =
             Filtered::new(layer, &active, &p.transit_modes).map_err(RouteError::Invalid)?;
+        if layer.has_frequencies {
+            filtered.restrict_window(
+                layer,
+                p.departure_time,
+                p.time_window,
+                p.max_trip_duration * 60,
+            );
+        }
         let walk_speed = (p.walk_speed * 5.0 / 18.0) as f32;
         let link = |mode| -> Result<Links, RouteError> {
             Ok(match destinations {
@@ -696,7 +704,14 @@ impl<'a> Query<'a> {
         let egress = match (p.egress_mode, destinations) {
             (Mode::Walk, Dests::Points(points)) => data
                 .last_mile
-                .tables(net, points, &egress_splits, p.n_threads, &p.cancel)
+                .tables(
+                    net,
+                    points,
+                    &egress_splits,
+                    p.n_threads,
+                    walk_mms.saturating_mul(p.max_walk_time * 60),
+                    &p.cancel,
+                )
                 .ok_or(RouteError::Cancelled)?
                 .into_iter()
                 .map(|table| {
@@ -1046,22 +1061,10 @@ pub(crate) fn transit_travel_time_matrix(
             // TravelTimeReducer.extractTravelTimePercentilesAndRecord
             tt.sort_unstable();
             let n = tt.len();
-            let vals: Vec<i32> = percentiles
-                .iter()
-                .map(|&pc| {
-                    let v = tt[percentile_index(pc, n).min(n - 1)];
-                    if v == UNREACHED {
-                        UNREACHED
-                    } else {
-                        v / 60
-                    }
-                })
-                .collect();
-            if vals[0] <= m {
-                for (c, &v) in row[j * np..(j + 1) * np].iter_mut().zip(&vals) {
-                    if v <= m {
-                        *c = Some(v as u32);
-                    }
+            for (slot, &pc) in row[j * np..(j + 1) * np].iter_mut().zip(&percentiles) {
+                let t = tt[percentile_index(pc, n).min(n - 1)];
+                if t != UNREACHED && t / 60 <= m {
+                    *slot = Some((t / 60) as u32);
                 }
             }
         })?;

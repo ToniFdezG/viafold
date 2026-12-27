@@ -41,9 +41,18 @@ WKD,1,1,1,1,1,0,0,20260101,20261231
 def generate(folder: Path) -> None:
     headways = TABLES | {
         "frequencies": """trip_id,start_time,end_time,headway_secs,exact_times
+T1,04:00:00,05:00:00,113,0
 T1,07:00:00,10:00:00,300,0
+T1,21:30:00,21:31:00,600,0
 """
     }
+    # This additional template is usually outside the query window.
+    # Its random draw must still affect every later entry.
+    headways["trips"] += "R1,WKD,Early,0\n"
+    headways["stop_times"] += """Early,04:00:00,04:00:00,A,1
+Early,04:30:00,04:30:00,X,2
+"""
+    headways["frequencies"] += "Early,04:00:00,04:45:00,190,0\n"
     for name, tables in [("fixture", TABLES), ("headways", headways)]:
         with ZipFile(folder / f"{name}.zip", "x") as archive:
             for table, content in tables.items():

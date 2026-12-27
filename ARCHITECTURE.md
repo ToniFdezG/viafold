@@ -37,7 +37,11 @@ final distance along and away from the destination street. Merging
 sorted stop IDs preserves reference tie order. Off-street points still
 use their own connector, envelope, speed and walk budget.
 
-A FIFO cache holds at most 8,192 vertex rows and 2,097,152 stop-distance
+The matrix walk budget can only lower the search radius. Convert to
+millimeters with the same integer speed as the final seconds filter,
+round the radius **up** to the next 250 m bucket and cap it at 2 km.
+The exact final filter is unchanged. The cache key contains the graph
+vertex and bucket. A FIFO cache holds at most 8,192 vertex rows and 2,097,152 stop-distance
 pairs per graph. At eight bytes per pair, the payload limit is 16 MiB.
 Row metadata, in-flight references and worker scratch are additional.
 A query with all misses does more work than a warm query. Cache eviction
@@ -59,14 +63,18 @@ model radius in place of citywide distance trees.
   The routing engine can retain scratch and intermediate rows. Very small
   chunks increase repeated destination preparation. The walking search
   avoids retaining contraction hierarchies for multiple speed choices.
+- [Frequency draws](crates/kernel/src/transit/raptor.rs) use a shared
+  schedule of headways with one flat draw buffer per worker. Every
+  original entry consumes its draw, even when it cannot supply a ride
+  in this window. A conservative time bound only trims the lists scanned
+  in each round. The draw order, tie handling and seed stay unchanged.
 - [Routing](src/search.rs) uses one point pair and one worker. Forward
   search asks for arrival time as the single criterion. Reverse search
-  shares setup across a grid of minutes, reads the actual costs of all
-  departure samples and narrows the last feasible minute to a second.
-  A scheduled wait or direct-walk slack suggests a cutoff. The search
-  checks actual candidates, retains the latest feasible witness and
-  bisects any unresolved interval. It never advances an itinerary by
-  shifting its timestamps.
+  reuses access, egress, timetable and lower bounds across second-level
+  probes. The arrival slack suggests the first cutoff. The search checks
+  the hint and its successor, bisects any unresolved interval and replays
+  the latest feasible second with full detail. Only the timetable labels
+  change between probes. It never shifts a reconstructed itinerary.
 - [The stream](src/main.rs) reads one bounded line at a time, writes
   borrowed rows to a buffered sink and flushes at request boundaries.
   Backpressure limits output accumulation. Callers must bound the number
