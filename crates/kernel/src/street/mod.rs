@@ -18,6 +18,7 @@ pub(crate) mod restrictions;
 pub(crate) mod router;
 pub(crate) mod saved;
 pub(crate) mod scenario;
+pub(crate) mod stations;
 
 pub use build::BuildOptions;
 pub(crate) use restrictions::TurnRestriction;
@@ -61,6 +62,8 @@ pub mod vertex_flags {
     pub const IMPASSABLE: u8 = 1 << 1;
     /// The centre of a park-and-ride (R5 `VertexFlag.PARK_AND_RIDE`).
     pub const PARK_AND_RIDE: u8 = 1 << 2;
+    /// A signal explicitly tagged for pedestrian crossings.
+    pub const WALK_SIGNAL: u8 = 1 << 3;
 }
 
 /// A routable street network for walking, cycling and driving, built by

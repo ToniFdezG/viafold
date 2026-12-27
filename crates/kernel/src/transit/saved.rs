@@ -86,6 +86,7 @@ pub(crate) fn save_stops(layer: &TransitLayer, to: &mut Sink) {
     to.vec(&layer.stop_lat);
     to.vec(&layer.stop_lon);
     to.vec(&layer.stop_vertex);
+    to.vec(&layer.metro_ref);
     to.opt_strings(
         layer.stop_names.len(),
         layer.stop_names.iter().map(Option::as_deref),
@@ -257,6 +258,7 @@ pub(crate) struct Stops {
     stop_lat: Vec<f64>,
     stop_lon: Vec<f64>,
     stop_vertex: Vec<i32>,
+    metro_ref: Vec<i64>,
     stop_names: Vec<Option<String>>,
 }
 
@@ -289,6 +291,10 @@ pub(crate) fn load_stops(from: &mut Source, n_vertices: usize) -> Read<Stops> {
     {
         return Err(format!("stop vertices: vertex {v} of {n_vertices}"));
     }
+    let metro_ref: Vec<i64> = from.vec_of(n, "metro references")?;
+    if metro_ref.iter().any(|id| *id < 0) {
+        return Err("invalid metro reference".into());
+    }
     let stop_names = from.opt_strings(n, "stop names")?;
     from.end()?;
     Ok(Stops {
@@ -296,6 +302,7 @@ pub(crate) fn load_stops(from: &mut Source, n_vertices: usize) -> Read<Stops> {
         stop_lat,
         stop_lon,
         stop_vertex,
+        metro_ref,
         stop_names,
     })
 }
@@ -615,6 +622,7 @@ pub(crate) fn load_layer(
         dropped_trips: feeds.dropped_trips,
         feed_reports: feeds.feed_reports,
         stop_names: stops.stop_names.into(),
+        metro_ref: stops.metro_ref.into(),
         service_ids: services.service_ids.into(),
         routes: patterns.routes.into(),
         pattern_route: patterns.pattern_route,

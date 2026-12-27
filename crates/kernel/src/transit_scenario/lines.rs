@@ -429,6 +429,7 @@ pub(super) fn add_stops(
         layer.stop_lat.push(s.lat);
         layer.stop_lon.push(s.lon);
         layer.stop_vertex.push(-1);
+        layer.metro_ref.push(0);
         layer
             .stop_names
             .push(s.stop_name.clone().filter(|n| !n.is_empty()));

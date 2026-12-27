@@ -105,6 +105,9 @@ pub struct TimingPolicy {
     pub subway_access_s: u16,
     /// Include turn delays in detailed walks and replay street transfers.
     pub walk_intersections: bool,
+    /// Optional experiment. Waive station overhead on unambiguous OSM
+    /// matches while retaining the actual street-link walking time.
+    pub osm_boarding_links: bool,
     /// Optional independent ceiling for a direct walk, in seconds.
     pub direct_walk_s: Option<u32>,
 }
@@ -118,6 +121,7 @@ impl Default for TimingPolicy {
             transfer_slack_s: 61,
             subway_access_s: 0,
             walk_intersections: false,
+            osm_boarding_links: false,
             direct_walk_s: None,
         }
     }

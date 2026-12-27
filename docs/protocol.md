@@ -102,6 +102,7 @@ The optional route `policy` object changes detailed searches only.
 | `board_slack_s` | 61 | Minimum wait to the first scheduled departure, inclusive. |
 | `transfer_slack_s` | 61 | Minimum wait after reaching the next boarding stop. |
 | `subway_access_s` | 0 | Add this many walking seconds per street connection at dedicated metro stops, within the walking limit. |
+| `osm_boarding_links` | false | Experimental. Waive the metro allowance on an unambiguous nearby OSM reference. |
 | `walk_intersections` | false | Route walks with angular delay and a 15-second signal allowance. Check transfer paths on the streets. |
 | `direct_walk_s` | unset | Tighten the direct walk limit without reducing transit access. |
 
@@ -114,7 +115,8 @@ A walk between metro stops has two street connections.
 With `walk_intersections`, the angular delay at a real street junction
 is the smaller turn in degrees divided by 20 and by walking speed in m/s,
 rounded to the nearest second. The signal allowance uses OSM
-`highway=traffic_signals` at street vertices. A stop connector has no
+`crossing=traffic_signals` at street vertices. A vehicle light alone
+does not impose a pedestrian stop. A stop connector has no
 turn angle. Transfer walks use the same path for timing and drawing,
 subject to the original 1 km transfer graph. The transfer time is at
 least the stored distance divided by walking speed. Matrix samples
@@ -125,6 +127,13 @@ before midnight or a departure window reaching the next day is unsupported.
 Transit matrices follow Peabiru's service-day semantics for late departures
 and can include trips beyond midnight. Do not equate that matrix reachability
 with a supported detailed return.
+
+The experimental boarding rule requires one OSM `railway=station` node
+with `subway=yes` or `station=subway` within 250 m. A component of
+its semicolon-separated `ref` must match the GTFS stop code or stop
+ID. Conflicting matches preserve the access allowance. Inspect
+`metro_node` in a timetable call. The street connector remains in the
+route. A matching identifier does not establish a physical passage.
 
 ### Errors
 

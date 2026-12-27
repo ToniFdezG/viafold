@@ -362,11 +362,25 @@ pub(crate) struct Router<'a> {
 }
 
 impl<'a> Router<'a> {
+    // A coordinate and a projected split round independently to 1e-7
+    // degrees. Edge lengths also round independently to millimetres.
+    // An endpoint within one coordinate unit carries no turn bearing.
+    fn at_vertex(&self, split: &Split, v: u32) -> bool {
+        self.net.v_lat[v as usize].abs_diff(split.fixed_lat) <= 1
+            && self.net.v_lon[v as usize].abs_diff(split.fixed_lon) <= 1
+    }
+
     /// A signal and the absolute change in bearing affect the path that
     /// wins. Synthetic stop links have no real bearing. At an endpoint
     /// snapped exactly to a vertex there is no incoming street to turn from.
     fn foot_turn(&self, before: &St, edge: usize) -> i32 {
-        if before.back_edge < 0 || (before.back == NONE && before.dur == 0) {
+        if before.back_edge < 0
+            || (before.back == NONE
+                && self
+                    .origin_split
+                    .as_ref()
+                    .is_some_and(|s| self.at_vertex(s, before.vertex)))
+        {
             return 0;
         }
         let previous = before.back_edge as usize;
@@ -383,7 +397,7 @@ impl<'a> Router<'a> {
         // The schedule clock is integral. Round the angular delay to
         // the nearest second at each intersection, independent of direction.
         let turn = (f64::from(delta.abs()) / (20.0 * f64::from(self.req.walk))).round() as i32;
-        let signal = net.v_flags[before.vertex as usize] & super::vertex_flags::TRAFFIC_SIGNAL != 0;
+        let signal = net.v_flags[before.vertex as usize] & super::vertex_flags::WALK_SIGNAL != 0;
         turn + if signal { 15 } else { 0 }
     }
 
@@ -1145,7 +1159,11 @@ impl<'a> Router<'a> {
                             net.out_angle(s.back_edge as usize),
                             net.in_angle(edge as usize),
                         )
-                    } else if dist > 0 && s.mode == Mode::Walk && self.req.walk_intersections {
+                    } else if dist > 0
+                        && s.mode == Mode::Walk
+                        && self.req.walk_intersections
+                        && !self.at_vertex(split, from_v)
+                    {
                         self.foot_turn(&s, edge as usize)
                     } else {
                         0

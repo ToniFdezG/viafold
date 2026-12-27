@@ -108,6 +108,8 @@ pub struct Vehicle<'a> {
 pub struct Call<'a> {
     /// Feed and stop key.
     pub stop: &'a str,
+    /// Matching OSM metro node, where unambiguous. No path is implied.
+    pub metro_node: Option<i64>,
     /// Optional GTFS name.
     pub name: Option<&'a str>,
     /// Seconds since midnight or relative to the template's first arrival.
@@ -189,6 +191,8 @@ impl<'a> Vehicle<'a> {
             .enumerate()
             .map(move |(i, &s)| Call {
                 stop: &self.layer.stop_ids[s as usize],
+                metro_node: (self.layer.metro_ref[s as usize] != 0)
+                    .then_some(self.layer.metro_ref[s as usize]),
                 name: self.layer.stop_names[s as usize].as_deref(),
                 arrival_s: self.trip.clock(i, false, equal_stops),
                 departure_s: self.trip.clock(i, true, equal_stops),

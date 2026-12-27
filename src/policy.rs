@@ -28,6 +28,9 @@ pub struct RoutePolicy {
     /// Route walks with angle and traffic-signal delays. Verify selected
     /// transfer paths on the streets before accepting a connection.
     pub walk_intersections: bool,
+    /// Waive metro overhead for unambiguous nearby OSM boarding nodes.
+    /// This does not verify physical station access.
+    pub osm_boarding_links: bool,
     /// Shorten the direct walking limit independently of access and egress.
     /// A zero ceiling removes direct walks with positive durations.
     pub direct_walk_s: Option<u32>,
@@ -42,6 +45,7 @@ impl Default for RoutePolicy {
             transfer_slack_s: p.transfer_slack_s,
             subway_access_s: p.subway_access_s,
             walk_intersections: false,
+            osm_boarding_links: false,
             direct_walk_s: None,
         }
     }
@@ -56,6 +60,7 @@ impl RoutePolicy {
             transfer_slack_s: self.transfer_slack_s,
             subway_access_s: self.subway_access_s,
             walk_intersections: self.walk_intersections,
+            osm_boarding_links: self.osm_boarding_links,
             direct_walk_s: self.direct_walk_s,
         }
     }

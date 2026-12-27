@@ -2,6 +2,15 @@
 
 ## 2026-12-27
 
+### Distinguish pedestrian signals and station evidence
+
+A two-signal fixture exposed two errors. The search charged a vehicle
+signal to walkers and counted a phantom turn where projection placed
+the destination one coordinate unit away from a vertex. Verify straight
+walks at both signals and on the turn-aware transfer. Store the pedestrian
+signal flag and optional metro OSM matches in graph format 3. Check missing,
+ambiguous, distant, disabled and reloaded boarding associations.
+
 ### Graph and vehicle inspection
 
 Inspect a running trip on a service date, including its endpoint flags

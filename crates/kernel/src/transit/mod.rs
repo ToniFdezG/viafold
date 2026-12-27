@@ -184,7 +184,7 @@ fn build<'a, F>(
 where
     F: Iterator<Item = Result<(PathBuf, Cow<'a, [u8]>), GtfsError>>,
 {
-    let mut net = build_network_from_bytes(pbf_name, &pbf, opts)?;
+    let (mut net, stations) = build_network_from_bytes(pbf_name, &pbf, opts)?;
     drop(pbf);
     let check = if opts.ignore_gtfs_errors {
         layer::FeedCheck::None
@@ -193,8 +193,8 @@ where
     } else {
         layer::FeedCheck::Sequential
     };
-    let mut layer =
-        TransitLayer::from_feeds(feeds()?, Limits::default(), check).map_err(NetworkError::gtfs)?;
+    let mut layer = TransitLayer::from_feeds(feeds()?, Limits::default(), check, &stations)
+        .map_err(NetworkError::gtfs)?;
     // The only change to a network after it is built, and before anyone
     // can route on it (see `StreetNetwork`).
     layer.link_stops(&mut net);
