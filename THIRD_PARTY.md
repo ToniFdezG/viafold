@@ -75,6 +75,13 @@ avoids repeating an edge expansion once an eligible walker reaches
 the vertex. [Tests](crates/kernel/src/street/p2p/foot/tests.rs) compare
 the entire state sequence against the retained edge search.
 
+VIGO's [runtime](https://github.com/hytangs/vigo/blob/7fb74ef7fe55d4d34043577ba42434611452d43a/crates/vigo-runtime/src/lib.rs)
+reuses origin and destination access. Viafold's independent
+[implementation](crates/kernel/src/itinerary/options/endpoints/cache.rs)
+retains a bounded set of projected walks and shared predecessor paths.
+[Tests](tests/walk_reuse.rs) compare concurrent calls with fresh graphs
+under different policies, clocks and directions.
+
 [Street construction](crates/kernel/src/street/build.rs) preserves
 fixed stairways in the pair class. Detailed walks price partial
 segments and complete flights in both directions. [Stair tests](tests/stair_time.rs)

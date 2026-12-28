@@ -179,7 +179,7 @@ fn clocks(
     let (Some(planner), Some(sn)) = (&sh.planner, &sh.search_net) else {
         return Ok(street());
     };
-    let paths = StopPaths::from_planner(planner, sn);
+    let paths = StopPaths::from_planner(planner, sn, None);
     let mut fresh = None;
     let access = match endpoints.access.get(&key(o)) {
         Some(legs) => legs.as_ref(),

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- [Plans and stop inspection](ARCHITECTURE.md#where-resources-go)
+  can reuse projections and footpaths when the service clock changes.
+  The network keeps up to 2 MiB of path data in memory. See the
+  [privacy guidance](SECURITY.md#operating-boundary).
+
 - Walking to or from transit stops can reuse the first valid expansion
   of each street edge. Searches with [intersection costs](docs/protocol.md#detailed-route)
   continue to distinguish incoming directions.

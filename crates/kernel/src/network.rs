@@ -44,9 +44,9 @@ use std::sync::Arc;
 /// ```
 #[derive(Clone)]
 pub struct Network {
-    /// A single immutable search index per graph. Clones may share it,
+    /// A search index and bounded walk cache per graph. Clones share them,
     /// derived timetables own a new cache, snapshots never contain it.
-    pub(crate) option_cache: crate::options::search::Cache,
+    pub(crate) option_cache: crate::itinerary::Cache,
     /// Held by reference count, as the walking tables and the large
     /// tables of the layer are: a clone, and a network derived from this
     /// one ([`apply_transit_scenario`](crate::apply_transit_scenario)),

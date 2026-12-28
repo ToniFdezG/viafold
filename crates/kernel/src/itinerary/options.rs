@@ -214,8 +214,16 @@ struct Merged {
     description: String,
 }
 
+/// Per-network state. A street scenario bypasses the endpoint store.
+#[derive(Clone, Default)]
+pub(crate) struct Cache {
+    index: search::Cache,
+    walks: endpoints::Walks,
+}
+
 /// What every pair of a call shares.
 struct Shared<'a> {
+    walks: Option<&'a endpoints::Walks>,
     net: &'a StreetNetwork,
     layer: Option<&'a TransitLayer>,
     planner: Option<Planner<'a>>,
@@ -231,7 +239,7 @@ pub(crate) fn trip_options_impl(
     origins: &[(f64, f64)],
     destinations: &[(f64, f64)],
     p: &TripOptionsParams,
-    cache: &search::Cache,
+    cache: &Cache,
 ) -> Result<Vec<Vec<TripOption>>, RouteError> {
     dispatch(net, transit, origins, destinations, p, cache, plan_pair)
 }
@@ -253,7 +261,7 @@ fn dispatch<R: Send>(
     origins: &[Point],
     destinations: &[Point],
     p: &TripOptionsParams,
-    cache: &search::Cache,
+    cache: &Cache,
     compute: impl Fn(&Shared, usize, Point, Point, &mut Worker) -> Result<R, RouteError> + Sync,
 ) -> Result<Vec<R>, RouteError> {
     if let Some(end) = p.arrive_by_s {
@@ -302,6 +310,7 @@ fn dispatch<R: Send>(
     let scen = crate::street::scenario::scenario_network(net, &p.scenario, by_car)?;
     let net = scen.as_ref().unwrap_or(net);
     let mut shared = Shared {
+        walks: scen.is_none().then_some(&cache.walks),
         net,
         layer: None,
         planner: None,
@@ -343,7 +352,7 @@ fn dispatch<R: Send>(
             &planner.mc_active,
             fare,
             cfg,
-            cache,
+            &cache.index,
         )
         .map_err(RouteError::Invalid)?;
         shared.search_net = Some(sn);
@@ -450,7 +459,7 @@ pub(crate) fn expected_wait_itineraries(
         origins,
         destinations,
         &tp,
-        &search::Cache::default(),
+        &Cache::default(),
     )?;
     if p.shortest_path {
         return Ok(options
@@ -565,8 +574,8 @@ impl StopSearches<'_> {
             return false;
         };
         from.edge == to.edge
-            || self.access.state_at_vertex(to.vertex0).is_some()
-            || self.access.state_at_vertex(to.vertex1).is_some()
+            || self.access.reached_vertex(to.vertex0)
+            || self.access.reached_vertex(to.vertex1)
     }
 }
 
@@ -577,8 +586,9 @@ fn connected_stops<'a>(
     d: Point,
     scratch: &mut Vec<u32>,
     via: &mut ViaOrders,
+    walks: Option<&endpoints::Walks>,
 ) -> Result<StopSearches<'a>, RouteError> {
-    let paths = StopPaths::from_planner(planner, sn);
+    let paths = StopPaths::from_planner(planner, sn, walks);
     let (access, access_legs) = paths.access(o, scratch, via);
     let (egress, egress_split, egress_legs) = paths.egress(d, scratch, via)?;
     Ok(StopSearches {
@@ -718,7 +728,9 @@ fn plan_pair(
     let mut via = ViaOrders::as_stated();
     let direct_limit = sh.ip.direct_limit_s(p.timing.direct_walk_s);
     let mut searches = match (&sh.planner, &sh.search_net) {
-        (Some(planner), Some(sn)) => Some(connected_stops(planner, sn, o, d, scratch, &mut via)?),
+        (Some(planner), Some(sn)) => Some(connected_stops(
+            planner, sn, o, d, scratch, &mut via, sh.walks,
+        )?),
         _ => None,
     };
     p.cancel.check()?;
