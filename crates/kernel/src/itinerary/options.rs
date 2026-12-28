@@ -710,7 +710,7 @@ fn plan_pair(
     let mut via = ViaOrders::as_stated();
     let direct_limit = sh.ip.direct_limit_s(p.timing.direct_walk_s);
     let mut searches = match (&sh.planner, &sh.search_net) {
-        (Some(planner), Some(sn)) => Some(connected_stops(
+        (Some(planner), Some(sn)) if o != d => Some(connected_stops(
             planner, sn, o, d, scratch, &mut via, sh.walks,
         )?),
         _ => None,

@@ -690,7 +690,18 @@ fn direct_trip(
     via: &mut via::ViaOrders,
     limit: i32,
 ) -> Option<Trip> {
-    let mode = p.mode;
+    if o == d {
+        // A projected location is still required. Equal snap positions
+        // alone never prove that a trip needs no movement.
+        find_split(net, o.0, o.1, p.mode, scratch)?;
+        return Some(single_street_leg(
+            p,
+            0,
+            0,
+            Vec::new(),
+            links::Links::default(),
+        ));
+    }
     let DirectPath {
         router,
         os,
@@ -724,14 +735,24 @@ fn direct_trip(
     } else {
         links
     };
-    Some(Trip {
+    Some(single_street_leg(p, duration, distance, line, links))
+}
+
+fn single_street_leg(
+    p: &ItineraryParams,
+    duration: i32,
+    distance: i32,
+    line: Line,
+    links: links::Links,
+) -> Trip {
+    Trip {
         direct: true,
         departure: p.departure_time,
         sort_duration: duration,
         sort_legs: 1,
         duration,
         legs: vec![Leg {
-            mode: mode.r5_name().to_string(),
+            mode: p.mode.r5_name().to_string(),
             duration,
             wait: 0,
             route: String::new(),
@@ -742,7 +763,7 @@ fn direct_trip(
             expected_wait: false,
         }],
         fares: None,
-    })
+    }
 }
 
 /// What the packages warn about after [`detailed_itineraries_noted`](crate::detailed_itineraries_noted).

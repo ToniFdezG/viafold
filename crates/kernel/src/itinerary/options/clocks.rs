@@ -217,6 +217,10 @@ fn clocks<T: Capture>(
     if ![o.0, o.1, d.0, d.1].iter().all(|v| v.is_finite()) {
         return Err(RouteError::Invalid("invalid journey endpoint".into()));
     }
+    if o == d {
+        let linked = find_split(sh.net, o.0, o.1, sh.p.mode, scratch).is_some();
+        return Ok(street_times(windows, linked.then_some((0, 0))));
+    }
     let mut via = ViaOrders::as_stated();
     let limit = sh.ip.direct_limit_s(sh.p.timing.direct_walk_s);
     let direct = |scratch: &mut Vec<u32>, via: &mut ViaOrders| {

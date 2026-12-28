@@ -2,6 +2,22 @@
 
 ## 2026-12-28
 
+### Remove the round trip from a point to its own street projection
+
+A failing fixture charged 110 seconds to reach the original coordinate
+and rejected a zero-second direct budget. Detailed journeys now retain
+the validated snaps and a single zero-length leg. The change applies
+to departures and deadlines in all four modes. Distinct input points
+still pay for both connectors even with identical projections. Sampled
+matrix behavior stays unchanged.
+
+Checked the [regression](tests/coincident.rs), full workspace, examples
+and [external panel](docs/measurements.md#compare-passenger-assignment).
+All 120 results matched the updated detailed reader. The sole change
+in classification was the previously unreachable identical pair.
+The projected graphs and loaded transit segments did not change.
+Local evidence lives in `research-evidence/2026-12-28-assignment/`.
+
 ### Assign weighted passengers to service
 
 Added [assignment](docs/assignment.md) to Rust, Python, the CLI and
