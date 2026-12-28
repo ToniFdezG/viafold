@@ -3,6 +3,15 @@
 from ._client import Network, QueryError, ViafoldError, build, executable, validate_gtfs
 from ._types import (
     AccessibleStop,
+    ExcludedCalls,
+    FleetGrid,
+    FleetQuery,
+    FleetRow,
+    FleetSummary,
+    ServiceBand,
+    SupplyQuery,
+    SupplyRow,
+    VehicleRun,
     Catchment,
     CostEvidence,
     FacilityModel,
@@ -56,6 +65,15 @@ from ._types import (
 
 __all__ = [
     "AccessibleStop",
+    "ExcludedCalls",
+    "FleetGrid",
+    "FleetQuery",
+    "FleetRow",
+    "FleetSummary",
+    "ServiceBand",
+    "SupplyQuery",
+    "SupplyRow",
+    "VehicleRun",
     "Catchment",
     "CostEvidence",
     "FacilityModel",

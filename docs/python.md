@@ -134,6 +134,35 @@ Pass `allow_estimates=True` to include predictions and headway periods.
 Read `entry["period"]` if `time_s` is `None`. No individual departure
 is known for that interval.
 
+## Compare service and vehicle needs
+
+The [service guide](service.md) explains why distinct vehicles and the
+peak number of simultaneous trips can differ. The following example
+uses the same graph as the first query. Keep reading through the
+network summary even when individual runs are requested.
+
+```python
+import viafold
+
+with viafold.Network("demo.viafold") as net:
+    for band in net.supply(date=20260715, bands=[(28800, 32400)]):
+        if band["kind"] == "band":
+            print(band["route"], band["trips"], band["running_s"])
+        else:
+            print("Single calls excluded", band["single_calls"])
+
+    for row in net.fleet(
+        date=20260715,
+        grid={"start_s": 28800, "end_s": 30601, "step_s": 300},
+    ):
+        if row["kind"] == "summary" and row["route"] is None:
+            print(row["vehicles"], row["peak"], row["in_service"])
+```
+
+The example prints two assigned vehicles, one at the peak and seven
+observations. Set `include_runs=True` to examine each vehicle's trip
+sequence. On large networks, consume those rows as they arrive.
+
 ## Select sites using a journey clock
 
 The Python methods take a matrix query as a dictionary without `op`.
@@ -236,6 +265,8 @@ as keyword arguments. Use `arrive_by=True` for an arrival deadline.
 | `network.route(**query)` | One candidate or `None` |
 | `network.plan(max_options=5, **query)` | List of alternatives |
 | `network.via(visits=stays, **query)` | Chain of journeys with visit times, or `None` |
+| `network.supply(**query)` | [Service bands](protocol.md#service-and-fleet) with frequency, running times and cycle estimates |
+| `network.fleet(**query)` | [Vehicle assignments and summaries](protocol.md#service-and-fleet) by line and for the network |
 | `network.journey_matrix(**query)` | Iterator of [journey rows](protocol.md#journey-matrix) for fixed departures or arrival deadlines |
 | `network.export_journey_matrix(file, **query)` | [File summary](export.md#journey-times) for detailed times and status |
 | `network.export_matrix(file, **matrix)` | [File summary](export.md) for all OD cells |

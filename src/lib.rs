@@ -14,6 +14,8 @@ pub use stop_access::{
 };
 pub use stop_board::{BoardEntry, StopBoard, StopBoardRequest, StopEvent};
 mod accessibility;
+mod service;
+pub use service::{FleetGrid, FleetRequest, SupplyGroup, SupplyRequest};
 mod facilities;
 pub use facilities::{
     Catchment, CatchmentRequest, CostEvidence, CostQuery, FacilityModel, FacilityPlan,
