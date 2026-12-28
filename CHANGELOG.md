@@ -2,6 +2,24 @@
 
 ## 2026-12-28
 
+### Separate service assumptions from endpoint differences
+
+Rebuilt the OTP 2.10.0 graph from the same six projected feeds and
+street extract as network B. The [72-query check](docs/reference-checks.md#journeys-on-a-network-with-headways)
+found 64 common results. On `23e3063` the full-headway setting
+reduced the median absolute gap from 341 to 69 seconds. Independent
+source checks covered 334 selected rides across all three methods.
+[Forward replays](docs/accuracy.md#replay-the-deadline-as-a-departure)
+met 28 of 31 deadlines one second later in OTP. Recorded access
+restrictions and unresolved differences. Network A retained all 72
+selected outcomes.
+
+Compared three processes and five passes per method. The paired
+default route used 4.5% more warm CPU than `71c723a`. Do not treat
+different answers as equal work. Verified each repeated endpoint,
+the test windows and documentation links. Local aggregates and
+checks are in `research-evidence/2026-12-28-frequency-waits/`.
+
 ### Choose the wait model for headway service
 
 Implemented an optional [full interval](docs/protocol.md#frequency-waits)
