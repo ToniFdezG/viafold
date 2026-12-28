@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+[Detailed search](docs/measurements.md#compare-search-workspace) uses
+less per-worker memory for live stops and candidates. Existing graph
+files and all response formats are unchanged.
+
 [Journey matrices and passenger assignments](docs/measurements.md#compare-shared-departures)
 can share work across destinations for a fixed departure. Input order,
 selected rides and strict estimate reporting stay the same.
