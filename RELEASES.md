@@ -2,11 +2,14 @@
 
 ## Unreleased
 
-The [network overview](ARCHITECTURE.md) shows how trips link to
-streets. Follow [station choices](docs/stations.md) and compare
+The [execution trace](ARCHITECTURE.md) follows a sampled matrix,
+a journey matrix and a route from the shared graph to their results.
+The [street index](ARCHITECTURE.md#street-directions) shows how the
+reverse iterator reads a single adjacency table. Follow
+[station choices](docs/stations.md) and compare
 [vehicle assignments with peak service](docs/service.md#follow-six-departures).
-All ten figures now have narrow layouts and a dark palette in viewers
-that support embedded color preferences.
+All figures have narrow layouts and a dark palette in viewers that
+support embedded color preferences.
 
 [Arrival matrices](docs/accuracy.md#verify-the-last-departure) can
 skip connections that miss every remaining departure or exit.
