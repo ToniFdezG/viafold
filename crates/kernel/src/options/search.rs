@@ -48,6 +48,7 @@
 mod frequency;
 mod frontier;
 mod linked;
+mod periods;
 mod reverse;
 mod sweep;
 use super::bounds::{Bounds, INF};
@@ -98,9 +99,11 @@ pub(crate) struct Config {
 #[derive(Debug, Clone)]
 pub(crate) struct PatternRun {
     /// Running scheduled trips (indices into `pattern.trips`), in order.
-    pub(crate) sched: Vec<u32>,
+    pub(crate) sched: Box<[u32]>,
     /// Running frequency-based trips.
-    pub(crate) freq: Vec<u32>,
+    pub(crate) freq: Box<[u32]>,
+    /// Optional time spans for the general boarding scan.
+    periods: periods::Periods,
     /// The first vehicle that can be boarded reaches every later stop
     /// first: scheduled trips that never overtake each other (departures
     /// and arrivals in order at every stop), or a single frequency-based
@@ -144,7 +147,7 @@ impl Index {
                 .runs
                 .iter()
                 .flatten()
-                .map(|r| (r.sched.capacity() + r.freq.capacity()) * size_of::<u32>())
+                .map(|r| (r.sched.len() + r.freq.len()) * size_of::<u32>() + r.periods.payload())
                 .sum::<usize>()
             + self.links.payload()
             + self.allowed.capacity()
@@ -311,10 +314,12 @@ impl<'a> Network<'a> {
                 let any_exact_period = freq
                     .iter()
                     .any(|&t| p.trips[t as usize].frequencies.iter().any(|f| f.exact));
+                let periods = periods::Periods::new(p, &mut freq, cfg.timing.equal_stops);
                 Some(PatternRun {
                     any_exact_period,
-                    sched,
-                    freq,
+                    periods,
+                    sched: sched.into_boxed_slice(),
+                    freq: freq.into_boxed_slice(),
                     fifo,
                     strict_fifo,
                 })
@@ -942,7 +947,7 @@ impl Search {
         let pattern = &net.layer.patterns[p as usize];
         let run = net.runs[p as usize].as_ref().expect("running pattern");
         let freq = if net.cfg.timing.allow_estimates || run.any_exact_period {
-            run.freq.as_slice()
+            run.freq.as_ref()
         } else {
             &[]
         };
@@ -1012,7 +1017,13 @@ impl Search {
                 // times on the selected clocks. A normal template shift
                 // then gives a lower bound at every downstream stop.
                 let mut ordered = freq.is_empty() || net.graph.is_some();
-                for &t in freq {
+                let candidates = if ordered && !freq.is_empty() {
+                    run.periods
+                        .candidates(freq, earliest.max(from.time), ctx.horizon)
+                } else {
+                    freq
+                };
+                for &t in candidates {
                     let trip = &pattern.trips[t as usize];
                     if !net.cfg.timing.allow_estimates && !trip.published(pos, true) {
                         continue;

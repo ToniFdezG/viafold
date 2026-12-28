@@ -629,6 +629,16 @@ See the [flow example](docs/assignment.md).
   storage. Keys, active queries and replaced indices can add memory.
   Journey matrices keep their own per-destination bounds.
 
+  [Active period bounds](crates/kernel/src/options/search/periods.rs)
+  sort a private list of frequency templates by the first possible
+  departure. Each block of 16 IDs keeps its opening time and the
+  latest possible departure through the end of that block. A prefix
+  maximum preserves overlaps. Nondecreasing running and dwell clocks
+  prove these bounds at every boarding position. Skip blocks ending
+  strictly before readiness or opening at the exclusive horizon.
+  The original trip IDs still break ties. One block needs no index.
+  The full scan remains available without the clock proof.
+
   A frequency vehicle with a checked template offset on a timetable
   with nonnegative running and dwell times cannot arrive before it
   boards. Drop boardings beyond the deadline. Scanning in boarding
