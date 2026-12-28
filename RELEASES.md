@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+[Frequency waits](docs/computations.md#estimate-a-wait-between-vehicles)
+can now reserve a whole headway per boarding on services without a
+fixed timetable. Opt in with `policy.frequency_wait` set to
+`full_headway` and `allow_estimates` enabled. The default keeps the
+previous clocks. Estimated rides report the rule under
+`quality.frequency_wait`. Existing saved graphs need no rebuild.
+
+Rust callers constructing all fields of `RoutePolicy`, `kernel::TimingPolicy`
+or `model::TransitQuality` must supply `frequency_wait`, `full_headway`
+or `frequency_wait` respectively. Use `..Default::default()` on policy
+literals to retain the previous behavior. Older serialized journeys
+still load.
+
 [Browse stops and lines](docs/catalogue.md) from Rust, Python, the CLI
 or HTTP. Limit results by service date, search near a point and follow
 `next` for later pages. The graph inventory now includes

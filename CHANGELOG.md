@@ -2,6 +2,26 @@
 
 ## 2026-12-28
 
+### Choose the wait model for headway service
+
+Implemented an optional [full interval](docs/protocol.md#frequency-waits)
+in both detailed pattern scans. Deadlines, alternatives, paired clocks
+and assignment use the same boarding time. Published trips keep their
+exact departures. Added the selected rule to ride evidence, wired the
+Python type and included a [worked diagram](docs/computations.md#estimate-a-wait-between-vehicles)
+for the first-stop dwell fixtures.
+
+Reproduced three rejected requests before implementing the policy.
+Verified 356 Rust tests, including enumeration around period changes,
+ties, deadline inversion, strict estimates and shared graph reuse.
+Checked the examples and diagrams, documentation, Clippy, Ruff and mypy.
+The private wheel passed 24 checks under each of Python 3.11, 3.13
+and 3.14 and agreed with the HTTP service on loopback. A bad rule
+returns HTTP 400 before dispatch. The existing half-headway model
+keeps its inclusive estimated end and historical offset. A full
+headway is a planning allowance, never a service guarantee. Local
+checks and diagrams are in `research-evidence/2026-12-28-frequency-waits/`.
+
 ### Explain the calculations with reproducible diagrams
 
 [What it computes](README.md#what-it-computes) groups journey times,

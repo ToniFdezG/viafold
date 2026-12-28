@@ -498,6 +498,98 @@ def curves(binary: Path, graph: Path, base: Record, narrow: bool) -> str:
     )
 
 
+def example_graph(binary: Path, folder: Path, feed: str) -> Path:
+    folder.mkdir()
+    graph = folder / "demo.viafold"
+    for name in ("grid.osm.pbf", feed):
+        shutil.copyfile(ROOT / "tests/fixtures" / name, folder / name)
+    subprocess.run([binary, "build", folder, graph], check=True)
+    return graph
+
+
+def frequency(binary: Path, _graph: Path, base: Record, narrow: bool) -> str:
+    """Compare two wait policies and a timetable on the same pair of stops."""
+    with tempfile.TemporaryDirectory() as work:
+        headways = example_graph(binary, Path(work) / "headways", "headway_dwell.zip")
+        scheduled = example_graph(
+            binary, Path(work) / "scheduled", "frequency_dwell.zip"
+        )
+        cases = [
+            ("Half headway", headways, "half_headway", 150),
+            ("Full headway", headways, "full_headway", 300),
+            ("Scheduled", scheduled, None, 299),
+        ]
+        rows = []
+        for label, network, rule, wait in cases:
+            (result,) = query(
+                binary,
+                network,
+                "route",
+                date=base["date"],
+                origin=base["origins"][0],
+                destination=base["destinations"][0],
+                at_s=28_800,
+                limits=base["limits"],
+                allow_estimates=rule is not None,
+                policy={"board_slack_s": 0, "frequency_wait": rule or "full_headway"},
+            )
+            trip = result["candidate"]
+            access_leg, ride, last = trip["journey"]["legs"]
+            if (
+                trip["estimated"] != (rule is not None)
+                or ride["quality"].get("frequency_wait") != rule
+                or access_leg["durationSeconds"] != 1
+                or ride["durationSeconds"] != 600
+                or last["durationSeconds"] != 1
+                or trip["arrival_s"] != 28_802 + wait + 600
+            ):
+                raise ValueError("review the example frequency waits")
+            rows.append((label, wait, ride["departureTime"], last["arrivalTime"]))
+
+    # Bars begin after access. Their two sections are proportional to
+    # waiting time and riding time. Arrival clocks also include egress.
+    left, span, right = (24, 380, 404) if narrow else (223, 510, 935)
+    marks = [text(24, 34, "At the stop at 08:00:01", "head", "start")]
+    if not narrow:
+        marks.extend(
+            [
+                text(24, 78, "Service", "key", "start"),
+                text(left, 78, "Wait", "key", "start"),
+                text(left + span // 2, 78, "Ride · 10 min", "key"),
+                text(right, 78, "Arrival after walk", "key", "end"),
+            ]
+        )
+    for i, (name, wait, board, arrival) in enumerate(rows):
+        y = 124 + i * (132 if narrow else 84)
+        start = left + span * wait / 900
+        end = start + span * 600 / 900
+        marks.append(text(24, y - 45 if narrow else y + 6, name, "label", "start"))
+        marks.append(text(right, y - 45 if narrow else y + 6, arrival, "label", "end"))
+        marks.extend(
+            [
+                f'<path d="M{left} {y}H{start:.2f}" fill="none" stroke="{RUST}" stroke-width="4" stroke-dasharray="6 4"/>',
+                path(f"M{start:.2f} {y}H{end:.2f}", TEAL, 7),
+                f'<circle cx="{start:.2f}" cy="{y}" r="6" stroke="{TEAL}" stroke-width="3" fill="white"/>',
+                f'<circle cx="{end:.2f}" cy="{y}" r="6" fill="{TEAL}"/>',
+                text(round((left + start) / 2), y - 12, f"{wait} s", "key"),
+                text(round(start), y + 31, board),
+            ]
+        )
+        if narrow:
+            marks.append(text(round((start + end) / 2), y - 12, "Ride · 10 min", "key"))
+    if narrow:
+        marks.append(
+            text(24, 466, "Arrival includes the last 1 s walk.", "key", "start")
+        )
+    return svg(
+        "A five-minute headway and a scheduled departure",
+        "Ready at 08:00:01. Estimated waits of 150 and 300 seconds give arrivals at 08:12:32 and 08:15:02. The scheduled wait is 299 seconds, arriving at 08:15:01.",
+        428 if narrow else 960,
+        488 if narrow else 348,
+        marks,
+    )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path, help="Local Viafold CLI")
@@ -512,15 +604,13 @@ def main() -> None:
     base["departures_s"] = base["departures_s"][:1]
     binary = args.binary.resolve(strict=True)
     with tempfile.TemporaryDirectory() as work:
-        graph = Path(work) / "demo.viafold"
-        for name in ("grid.osm.pbf", "fixture.zip"):
-            shutil.copyfile(ROOT / "tests/fixtures" / name, graph.parent / name)
-        subprocess.run([binary, "build", graph.parent, graph], check=True)
+        graph = example_graph(binary, Path(work) / "transfer", "fixture.zip")
         for name, draw in [
             ("access", access),
             ("reach", coverage),
             ("window", window),
             ("decay", curves),
+            ("frequency", frequency),
         ]:
             for narrow in (False, True):
                 data = draw(binary, graph, base, narrow)

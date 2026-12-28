@@ -13,12 +13,27 @@ pub enum Interpolation {
     EqualStops,
 }
 
+/// Waiting assumption for a GTFS frequency without a fixed timetable.
+/// Both choices are estimates and require the request to permit estimates.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FrequencyWait {
+    /// Half a headway, rounded down, starting no earlier than service opens.
+    #[default]
+    HalfHeadway,
+    /// Reserve a whole headway after readiness, never board before opening
+    /// or at or after the interval end. A planning assumption, not a guarantee.
+    FullHeadway,
+}
+
 /// Timing assumptions used in detailed routing. All limits are inclusive.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct RoutePolicy {
     /// Fill missing GTFS times, never change the published values.
     pub interpolation: Interpolation,
+    /// Wait model for services without scheduled departures.
+    pub frequency_wait: FrequencyWait,
     /// Minimum scheduled wait after reaching the first boarding stop.
     pub board_slack_s: u16,
     /// Minimum scheduled wait before boarding each following vehicle.
@@ -44,6 +59,7 @@ impl Default for RoutePolicy {
         let p = TimingPolicy::default();
         Self {
             interpolation: Interpolation::Distance,
+            frequency_wait: FrequencyWait::default(),
             board_slack_s: p.board_slack_s,
             transfer_slack_s: p.transfer_slack_s,
             subway_access_s: p.subway_access_s,
@@ -76,6 +92,7 @@ impl RoutePolicy {
         TimingPolicy {
             allow_estimates,
             equal_stops: self.interpolation == Interpolation::EqualStops,
+            full_headway: self.frequency_wait == FrequencyWait::FullHeadway,
             board_slack_s: self.board_slack_s,
             transfer_slack_s: self.transfer_slack_s,
             subway_access_s: self.subway_access_s,

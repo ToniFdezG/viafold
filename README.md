@@ -27,7 +27,9 @@ checkout. Its API and graph format can change. Check the
   Inspect departure, arrival and walking times in seconds, along with
   boardings and evidence for each pair.
 - **[Itineraries](docs/protocol.md#detailed-route).** Inspect the stops,
-  lines, geometry, waits and transfers of one journey. Compare
+  lines, geometry, waits and transfers of one journey. Choose how
+  to [estimate waits](docs/computations.md#estimate-a-wait-between-vehicles)
+  on services without a fixed timetable. Compare
   [alternatives](docs/protocol.md#compare-alternatives), follow a
   [through service](docs/protocol.md#staying-on-board) or fit a
   [sequence of visits](docs/protocol.md#visit-a-sequence) into opening hours.

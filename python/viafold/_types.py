@@ -73,6 +73,7 @@ class Limits(TypedDict, total=False):
 
 class Policy(TypedDict, total=False):
     interpolation: Interpolation
+    frequency_wait: Literal["half_headway", "full_headway"]
     board_slack_s: int
     transfer_slack_s: int
     subway_access_s: int

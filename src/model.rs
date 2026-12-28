@@ -198,6 +198,10 @@ pub struct TransitQuality {
     /// The boarding instant was calculated from a headway.
     #[serde(default)]
     pub expected_wait: bool,
+    /// Applied wait rule for a headway estimate. Absent on scheduled rides
+    /// and on journeys from older engines without this evidence.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frequency_wait: Option<crate::FrequencyWait>,
     /// Where the line came from: `gtfs_shape` (aligned to the feed's shape),
     /// `stop_sequence` (straight lines between stops) or `unknown`.
     pub geometry: String,

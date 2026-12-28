@@ -141,6 +141,13 @@ pass `stairs_time_factor=2.0` to `network.stop_access` and
 `policy={"stairs_time_factor": 2.0}` to `network.route`. Use the same
 multiplier in both calls when comparing platform access.
 
+For a line without fixed departures, allow estimates and pass
+`policy={"frequency_wait": "full_headway"}` to reserve a whole interval.
+The [default](protocol.md#frequency-waits) uses half a headway. Inspect
+`leg["quality"].get("frequency_wait")` on each transit leg to see which
+assumption supplied a boarding. Both settings leave scheduled departures
+and sampled matrices unchanged.
+
 ## When does the next vehicle leave?
 
 ```python

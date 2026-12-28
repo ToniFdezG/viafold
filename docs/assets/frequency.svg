@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="348" viewBox="0 0 960 348" role="img" aria-labelledby="title description">
+  <title id="title">A five-minute headway and a scheduled departure</title>
+  <desc id="description">Ready at 08:00:01. Estimated waits of 150 and 300 seconds give arrivals at 08:12:32 and 08:15:02. The scheduled wait is 299 seconds, arriving at 08:15:01.</desc>
+  <style>
+  text { font: 20px "Helvetica Neue", Arial, sans-serif; font-variant-numeric: tabular-nums; fill: #162c40 }
+  .head { font-size: 24px; font-weight: 600 }
+  .key { font-size: 18px; fill: #415568 }
+  .label { font-weight: 600; paint-order: stroke; stroke: white; stroke-width: 4px; stroke-linejoin: round }
+  </style>
+  <rect width="960" height="348" fill="white"/>
+  <text x="24" y="34" text-anchor="start" class="head">At the stop at 08:00:01</text>
+  <text x="24" y="78" text-anchor="start" class="key">Service</text>
+  <text x="223" y="78" text-anchor="start" class="key">Wait</text>
+  <text x="478" y="78" text-anchor="middle" class="key">Ride · 10 min</text>
+  <text x="935" y="78" text-anchor="end" class="key">Arrival after walk</text>
+  <text x="24" y="130" text-anchor="start" class="label">Half headway</text>
+  <text x="935" y="130" text-anchor="end" class="label">08:12:32</text>
+  <path d="M223 124H308.00" fill="none" stroke="#a5431f" stroke-width="4" stroke-dasharray="6 4"/>
+  <path d="M308.00 124H648.00" fill="none" fill-rule="evenodd" fill-opacity="0.8" stroke="#006a72" stroke-width="7" stroke-linejoin="round"/>
+  <circle cx="308.00" cy="124" r="6" stroke="#006a72" stroke-width="3" fill="white"/>
+  <circle cx="648.00" cy="124" r="6" fill="#006a72"/>
+  <text x="266" y="112" text-anchor="middle" class="key">150 s</text>
+  <text x="308" y="155" text-anchor="middle">08:02:31</text>
+  <text x="24" y="214" text-anchor="start" class="label">Full headway</text>
+  <text x="935" y="214" text-anchor="end" class="label">08:15:02</text>
+  <path d="M223 208H393.00" fill="none" stroke="#a5431f" stroke-width="4" stroke-dasharray="6 4"/>
+  <path d="M393.00 208H733.00" fill="none" fill-rule="evenodd" fill-opacity="0.8" stroke="#006a72" stroke-width="7" stroke-linejoin="round"/>
+  <circle cx="393.00" cy="208" r="6" stroke="#006a72" stroke-width="3" fill="white"/>
+  <circle cx="733.00" cy="208" r="6" fill="#006a72"/>
+  <text x="308" y="196" text-anchor="middle" class="key">300 s</text>
+  <text x="393" y="239" text-anchor="middle">08:05:01</text>
+  <text x="24" y="298" text-anchor="start" class="label">Scheduled</text>
+  <text x="935" y="298" text-anchor="end" class="label">08:15:01</text>
+  <path d="M223 292H392.43" fill="none" stroke="#a5431f" stroke-width="4" stroke-dasharray="6 4"/>
+  <path d="M392.43 292H732.43" fill="none" fill-rule="evenodd" fill-opacity="0.8" stroke="#006a72" stroke-width="7" stroke-linejoin="round"/>
+  <circle cx="392.43" cy="292" r="6" stroke="#006a72" stroke-width="3" fill="white"/>
+  <circle cx="732.43" cy="292" r="6" fill="#006a72"/>
+  <text x="308" y="280" text-anchor="middle" class="key">299 s</text>
+  <text x="392" y="323" text-anchor="middle">08:05:00</text>
+</svg>
