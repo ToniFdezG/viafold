@@ -31,6 +31,11 @@ stops within the time budget. The upstream cap could discard a useful
 stop just because 200 others were closer. [Boundary tests](tests/journey_matrix.rs)
 exercise both search directions and the last permitted walking second.
 
+The [platform walks](crates/kernel/src/itinerary/options/endpoints.rs)
+extract the searches in `itinerary/options.rs` for direct use by
+[stop access](src/stop_access.rs). [Directional tests](tests/stop_access.rs)
+cover the boundary seconds, station gates and stop identity.
+
 The [car landmark calculator](crates/kernel/src/street/landmarks.rs)
 uses the street router's [radix queue](crates/kernel/src/street/router.rs)
 and writes one column at a time. Tests compare all directed bounds

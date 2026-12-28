@@ -28,6 +28,8 @@ from ._types import (
     Record,
     RouteQuery,
     Score,
+    StopAccess,
+    StopAccessQuery,
     Visit,
 )
 
@@ -38,6 +40,7 @@ _SINGLE = {
     "export",
     "info",
     "snap",
+    "stop_access",
     "station_path",
     "timetable",
     "route",
@@ -413,6 +416,10 @@ class Network:
             list[Projection | None],
             self._one({"op": "snap", "points": points, "mode": mode})["projections"],
         )
+
+    def stop_access(self, **query: Unpack[StopAccessQuery]) -> StopAccess:
+        """Find platforms in walking time order, without checking service."""
+        return cast(StopAccess, self._one({**query, "op": "stop_access"}))
 
     def station_path(
         self,

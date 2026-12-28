@@ -2,6 +2,7 @@
 
 from ._client import Network, QueryError, ViafoldError, build, executable, validate_gtfs
 from ._types import (
+    AccessibleStop,
     Candidate,
     Chain,
     Decay,
@@ -25,11 +26,14 @@ from ._types import (
     RouteQuery,
     Sampling,
     Score,
+    StopAccess,
+    StopAccessQuery,
     Visit,
     VisitTimes,
 )
 
 __all__ = [
+    "AccessibleStop",
     "Candidate",
     "Chain",
     "Decay",
@@ -55,6 +59,8 @@ __all__ = [
     "RouteQuery",
     "Sampling",
     "Score",
+    "StopAccess",
+    "StopAccessQuery",
     "ViafoldError",
     "Visit",
     "VisitTimes",

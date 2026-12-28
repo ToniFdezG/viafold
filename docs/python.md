@@ -68,6 +68,22 @@ with viafold.Network("example.viafold") as network:
 Review build warnings before using a graph. They can identify your input
 files. For detailed diagnostics on trusted inputs run the CLI locally.
 
+## Which platforms are within a five-minute walk?
+
+```python
+import viafold
+
+with viafold.Network("demo.viafold") as network:
+    result = network.stop_access(point=[-77.05, 38.9], walk_minutes=5)
+    for stop in result["stops"]:
+        print(stop["feed"], stop["id"], stop["seconds"])
+```
+
+The demo prints `fixture A 1`. For the last walk, pass the destination
+and `direction="from_stops"`. Check `status` when the list is empty
+and `truncated` when you need every match. Walking time excludes the
+wait for a vehicle.
+
 ## Checking several arrival deadlines
 
 The transfer fixture needs one second to reach the destination from the
@@ -107,6 +123,7 @@ as keyword arguments. Use `arrive_by=True` for an arrival deadline.
 | `network.info()` | Inventory, format revision and source diagnostics |
 | `network.alerts()` | Operator text and selectors for [loaded snapshots](realtime.md) |
 | `network.refresh()` | Reload all configured local updates and return snapshot metadata |
+| `network.stop_access(point=…, direction="to_stops")` | [Walking times to or from platforms](protocol.md#walk-to-or-from-stops) and the street projection |
 | `network.snap(points, mode="walk")` | One projected point or `None` per input |
 | `network.timetable(date=…, feed=…, trip=…)` | Dated trip or frequency template, or `None` |
 | `network.route(**query)` | One candidate or `None` |

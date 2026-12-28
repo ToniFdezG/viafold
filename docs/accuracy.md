@@ -122,6 +122,23 @@ starts did not. This checks local feasibility, not global optimality.
 The same route IDs in order appeared in only 12/22 and 30/39 matched
 journeys under the fifth policy. Equal endpoints can hide different trips.
 
+### Replay a walk without changing the timetable
+
+Use [stop access](protocol.md#walk-to-or-from-stops) at the origin with
+`direction="to_stops"`. Look up the first boarding stop by feed and
+local ID. At the destination use `direction="from_stops"` and the last
+alighting stop. Compare the returned seconds with the time available
+to catch that vehicle or meet the deadline. Account for the boarding
+margin separately. A truncated list cannot prove a stop is unreachable.
+
+With the fifth policy, this procedure reproduced all 124 first and
+last walks in Viafold's 62 journeys to the second. For the 61 matched
+requests, substituting OTP's chosen platforms gave median absolute
+walking differences of 20 seconds at the origin and 22 at the
+destination. Three access times would miss the first departure and
+two egress times would miss the deadline. These counts leave
+intermediate walks and vehicle choices unchanged.
+
 ## Interpreting a disagreement
 
 - Verify the input hashes, graph version, route mode, date, service

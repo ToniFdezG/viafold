@@ -36,9 +36,16 @@ viafold stream "$D/example.viafold" <<'END'
 {"op":"info"}
 {"op":"station_path","feed":"pathways","from":"N","to":"A"}
 {"op":"station_path","feed":"pathways","from":"A","to":"N"}
+{"op":"stop_access","point":[-77.05,38.9],"walk_minutes":1}
+{"op":"stop_access","point":[-77.05,38.9],"walk_minutes":1,"direction":"from_stops"}
 {"op":"route","origin":[-77.05,38.9],"destination":[-77.03,38.91],"at_s":28500,"date":20260715,"limits":{"walk_minutes":5,"trip_minutes":60,"rides":2}}
 END
 ```
+
+From the street, [stop access](protocol.md#walk-to-or-from-stops)
+reports 51 seconds to A on this step-free graph. One second connects
+the street to the entrance. The opposite walk finds no platform.
+On the standard graph, stairs reduce the same walk to 16 seconds.
 
 The walk from N to A takes 50 seconds. The reverse query returns
 `path: null` because the gate is one-way. The bus arrives at 08:10.

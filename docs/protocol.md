@@ -336,6 +336,46 @@ Transit projects on foot. Each route also returns both `snaps` even
 if the line cannot be drawn. A connector does not prove that the gap is
 walkable. `max_snap_m` can exclude a whole matrix row or column.
 
+### Walk to or from stops
+
+Use `stop_access` to check the first or last walk in a journey. On the
+demo graph both examples reach one stop in one second. The first finds
+Alpha before boarding and the second finds Bravo after alighting.
+
+```json
+{"op":"stop_access","point":[-77.05,38.9],"walk_minutes":5}
+{"op":"stop_access","point":[-77.03,38.91],"direction":"from_stops","walk_minutes":5}
+```
+
+Only `point` is required. Set `direction` to `to_stops` (default) or
+`from_stops`. A one-way gate can change the answer. Supply `walk_minutes`
+(1–240, default 20), `walk_kmh` (0.1–12, default 3.6), `walk_intersections`,
+`subway_access_s`, `osm_boarding_links` and `max_snap_m` at the top level.
+Use the same settings as the [journey](#detailed-route) for a comparison.
+Walking limits include the last full second.
+
+The single `stop_access` record includes the direction, `snap` and a status.
+
+| Status | Meaning |
+| --- | --- |
+| `connected` | A street was found. There may be no stops within the time budget. |
+| `unlinked` | No eligible street within 1,600 m. The projection is null. |
+| `beyond_limit` | The street lies beyond `max_snap_m`. The projection is still available. |
+
+`matched` counts all reachable stops on a transit pattern. `stops`
+returns the first `max_results` (1–4096, default 100), sorted by
+`seconds` then the full `feed:id` in UTF-8 byte order. `truncated`
+indicates omitted rows. The cap never limits route planning.
+The feed and local ID are separate fields. A local ID may contain colons.
+
+Each row includes `name`, `point`, `seconds`, `allowance_s`, `mapped_station`
+and `wheelchair_boarding`. The station allowance is **already included**
+in the seconds. Mapped stations use their [directed pathways](stations.md).
+The walk excludes boarding margins and waiting. An unknown wheelchair
+declaration is null. Reachability alone cannot tell you whether a
+vehicle stops here today, permits pickup or has space for a wheelchair.
+Graphs without GTFS return an error.
+
 ### Detailed route
 
 ```json

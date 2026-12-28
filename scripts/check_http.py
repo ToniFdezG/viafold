@@ -40,6 +40,11 @@ def verify(binary: Path, graph: Path, port: int, updates: Path | None) -> None:
     inventory = request("GET", "/v1/info")
     assert json.loads(inventory)["linked_stops"] > 0
     assert inventory == request("POST", url, b'{"op":"info"}', **content)
+    access = b'{"op":"stop_access","point":[-77.05,38.9],"walk_minutes":5}'
+    stops = json.loads(request("POST", url, access, **content))
+    assert stops["type"] == "stop_access" and stops["status"] == "connected"
+    assert stops["matched"] == 1 and not stops["truncated"]
+    assert (stops["stops"][0]["id"], stops["stops"][0]["seconds"]) == ("A", 1)
     request("GET", "/healthz", status=403, Host="example.org")
     request("GET", "/healthz", status=403, Origin="null")
     request("POST", url, b"{}", 415)

@@ -149,6 +149,33 @@ impl Index {
     }
 }
 
+/// Per-stop allowance charged on street connections. Mapped stations
+/// already have indoor traversal costs and never pay this allowance.
+pub(crate) fn station_costs(layer: &TransitLayer, timing: super::TimingPolicy) -> Vec<i32> {
+    if timing.subway_access_s == 0 {
+        Vec::new()
+    } else {
+        layer
+            .patterns_for_stop
+            .iter()
+            .enumerate()
+            .map(|(stop, patterns)| {
+                if !layer.mapped_station(stop)
+                    && !(timing.osm_boarding_links && layer.metro_ref[stop] != 0)
+                    && !patterns.is_empty()
+                    && patterns
+                        .iter()
+                        .all(|&p| matches!(layer.patterns[p as usize].route_type, 1 | 500..=699))
+                {
+                    i32::from(timing.subway_access_s)
+                } else {
+                    0
+                }
+            })
+            .collect()
+    }
+}
+
 /// The network side of a search, built once per call.
 pub(crate) struct Network<'a> {
     pub(crate) layer: &'a TransitLayer,
@@ -197,28 +224,7 @@ impl<'a> Network<'a> {
         cfg: Config,
         cache: &Cache,
     ) -> Result<Self, String> {
-        let station: Vec<i32> = if cfg.timing.subway_access_s == 0 {
-            Vec::new()
-        } else {
-            layer
-                .patterns_for_stop
-                .iter()
-                .enumerate()
-                .map(|(stop, patterns)| {
-                    if !layer.mapped_station(stop)
-                        && !(cfg.timing.osm_boarding_links && layer.metro_ref[stop] != 0)
-                        && !patterns.is_empty()
-                        && patterns.iter().all(|&p| {
-                            matches!(layer.patterns[p as usize].route_type, 1 | 500..=699)
-                        })
-                    {
-                        i32::from(cfg.timing.subway_access_s)
-                    } else {
-                        0
-                    }
-                })
-                .collect()
-        };
+        let station = station_costs(layer, cfg.timing);
         // A miss computes outside the lock. Racing writers may replace
         // the cached value, never an index in use by another search.
         if let Ok(guard) = cache.0.lock() {

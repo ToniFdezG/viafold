@@ -2,6 +2,19 @@
 
 ## 2026-12-28
 
+### Inspect walking time to and from platforms
+
+Added [stop access](docs/protocol.md#walk-to-or-from-stops) in Rust,
+Python, the CLI and HTTP. Moved the existing endpoint searches into
+one module shared by journeys and inspection. Count every matching
+platform before limiting metadata. Tested gate directions, walking
+boundaries, scoped IDs, declarations, truncation and cancellation.
+All 163 tests and the demo passed. Checked Python types, installed
+the package on Python 3.11, 3.13 and 3.14 and queried a loopback
+server. The 72-request comparison across nine policies was unchanged.
+All 124 walks to or from the first and last stops agreed with their
+itineraries. Station access alone does not determine service eligibility.
+
 ### Build car landmarks one column at a time
 
 Reused one full-width distance vector and radix queue. Chose

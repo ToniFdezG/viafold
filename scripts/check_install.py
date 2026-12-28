@@ -155,6 +155,17 @@ class Wheel(unittest.TestCase):
                 snap = net.snap([ROUTE["origin"], [0, 0]])
                 self.assertIsNotNone(snap[0])
                 self.assertIsNone(snap[1])
+                access = net.stop_access(point=ROUTE["origin"], walk_minutes=5)
+                self.assertEqual(access["matched"], 1)
+                self.assertEqual(access["stops"][0]["id"], "A")
+                self.assertEqual(access["stops"][0]["seconds"], 1)
+                egress = net.stop_access(
+                    point=ROUTE["destination"], direction="from_stops", walk_minutes=5
+                )
+                self.assertEqual(egress["stops"][0]["id"], "B")
+                self.assertEqual(net.stop_access(point=[0, 0])["status"], "unlinked")
+                with self.assertRaises(viafold.QueryError):
+                    net.stop_access(point=ROUTE["origin"], max_results=0)
                 self.assertTrue(
                     net.timetable(date=ROUTE["date"], feed="fixture", trip="T1")
                 )

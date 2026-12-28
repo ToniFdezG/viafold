@@ -7,23 +7,26 @@
 //! builds them (`Planner::augment`).
 
 mod clocks;
+mod endpoints;
 use super::geom::minutes_1dp;
 use super::mc::{RawLeg, RawTrip};
 use super::transfer_paths::TransferPaths;
-use super::transit::{valid_egress, Planner};
+use super::transit::Planner;
 use super::via::ViaOrders;
 use super::{direct_trip, ItineraryParams, Trip};
 use crate::fares::incremental::FareModel;
 use crate::fares::FareCalculator;
 use crate::options::search::{self, Arrival, Search, Step, StopLeg, NONE};
 use crate::options::{Criteria, TripOption, TripOptionsParams};
-use crate::street::link::{find_split, Split};
+use crate::street::link::Split;
 use crate::street::p2p::Router;
 use crate::street::{Mode, StreetNetwork};
 use crate::transit::matrix::TransitData;
 use crate::transit::raptor::route_type_mode;
 use crate::{RouteError, TransitLayer};
 pub use clocks::{journey_times, JourneyOutcome, JourneyTime, JourneyWindow};
+use endpoints::StopPaths;
+pub use endpoints::{stop_walks, StopWalk, StopWalkParams, StopWalks};
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -542,103 +545,6 @@ struct StopSearches<'a> {
     origin: (f64, f64),
 }
 
-fn access_stops<'a>(
-    planner: &'a Planner<'a>,
-    sn: &search::Network,
-    o: Point,
-    scratch: &mut Vec<u32>,
-    via: &mut ViaOrders,
-) -> (Router<'a>, Vec<StopLeg>) {
-    let (net, p) = (planner.net, planner.p);
-    let mut access = Router::new(net, p.mode, p.req(), false);
-    access.stop_search(&planner.vertex_stop);
-    access.time_limit = p.stop_search_limit(p.mode);
-    via.prepare(&mut access);
-    let access_split = find_split(net, o.0, o.1, p.mode, scratch);
-    if let Some(os) = access_split {
-        access.set_origin_split(os);
-        access.route(&p.cancel);
-    }
-    via.collect(&mut access);
-    let mut access_legs: Vec<StopLeg> = Vec::new();
-    if access_split.is_some() {
-        for &s in &access.stops_order {
-            let secs = access.reached_stops()[&s];
-            access_legs.push(StopLeg {
-                stop: s,
-                secs,
-                walk: if p.mode == Mode::Walk { secs } else { 0 },
-            });
-        }
-    }
-    access_legs.sort_unstable_by_key(|l| l.stop);
-
-    station_times(sn, &mut access_legs, p.mode, p);
-    (access, access_legs)
-}
-
-fn egress_stops<'a>(
-    planner: &'a Planner<'a>,
-    sn: &search::Network,
-    d: Point,
-    scratch: &mut Vec<u32>,
-    via: &mut ViaOrders,
-) -> Result<(Router<'a>, Option<Split>, Vec<StopLeg>), RouteError> {
-    let (net, p, layer) = (planner.net, planner.p, planner.layer);
-    let mut egress = Router::new(net, p.egress_mode, p.req(), true);
-    egress.stop_search(&planner.vertex_stop);
-    egress.time_limit = p.stop_search_limit(p.egress_mode);
-    via.prepare(&mut egress);
-    let egress_split = find_split(net, d.0, d.1, p.egress_mode, scratch);
-    let mut egress_ok = false;
-    if let Some(ds) = egress_split {
-        if egress.set_egress_origin(ds) {
-            egress.route(&p.cancel);
-            via.collect(&mut egress);
-            egress_ok = true;
-            if let Some(why) = egress.unsupported {
-                return Err(RouteError::Invalid(format!("not supported: {why}")));
-            }
-        }
-    }
-    let mut egress_legs: Vec<StopLeg> = Vec::new();
-    if let (true, Some(ds)) = (egress_ok, egress_split) {
-        let mut stops: Vec<u32> = egress.stops_order.clone();
-        stops.sort_unstable();
-        for s in stops {
-            let v = layer.stop_vertex[s as usize];
-            let drawable = v >= 0
-                && egress
-                    .state_at_vertex(v as u32)
-                    .is_some_and(|st| valid_egress(&egress, st, &ds));
-            if !drawable {
-                continue;
-            }
-            let secs = egress.reached_stops()[&s];
-            egress_legs.push(StopLeg {
-                stop: s,
-                secs,
-                walk: if p.egress_mode == Mode::Walk { secs } else { 0 },
-            });
-        }
-    }
-
-    station_times(sn, &mut egress_legs, p.egress_mode, p);
-    Ok((egress, egress_split, egress_legs))
-}
-
-fn station_times(sn: &search::Network, legs: &mut Vec<StopLeg>, mode: Mode, p: &ItineraryParams) {
-    if !sn.station.is_empty() {
-        legs.retain_mut(|leg| {
-            if mode == Mode::Walk {
-                leg.secs = leg.secs.saturating_add(sn.connection(leg.stop));
-                leg.walk = leg.secs;
-            }
-            leg.secs <= p.max_time_s(mode)
-        });
-    }
-}
-
 fn connected_stops<'a>(
     planner: &'a Planner<'a>,
     sn: &search::Network,
@@ -647,8 +553,9 @@ fn connected_stops<'a>(
     scratch: &mut Vec<u32>,
     via: &mut ViaOrders,
 ) -> Result<StopSearches<'a>, RouteError> {
-    let (access, access_legs) = access_stops(planner, sn, o, scratch, via);
-    let (egress, egress_split, egress_legs) = egress_stops(planner, sn, d, scratch, via)?;
+    let paths = StopPaths::from_planner(planner, sn);
+    let (access, access_legs) = paths.access(o, scratch, via);
+    let (egress, egress_split, egress_legs) = paths.egress(d, scratch, via)?;
     Ok(StopSearches {
         access,
         egress,
