@@ -594,3 +594,66 @@ fn expected_headways_keep_the_same_anchor_and_never_become_published() {
     assert!(c.estimated);
     assert_eq!(c.arrival_s, 28800 + 150 + 600 + 1);
 }
+
+#[test]
+fn transfer_slack_can_follow_the_published_minimum_on_an_inclusive_boundary() {
+    // At H:1 the trip pair A:1 to B:1 overrides a station prohibition.
+    // The incoming train arrives at 08:10. The outgoing one leaves at
+    // 08:15. A 300 s minimum consumes the entire interchange interval.
+    for (bytes, next) in [
+        (
+            include_bytes!("fixtures/specific_change.zip").as_slice(),
+            None,
+        ),
+        (
+            include_bytes!("fixtures/different_platforms.zip").as_slice(),
+            Some(31201),
+        ),
+    ] {
+        let engine = build(&[("links.zip", bytes)]).unwrap();
+        for graph in [&engine, &loaded(&engine)] {
+            let arrival = |q: &RouteRequest| graph.route(q).unwrap().map(|c| c.arrival_s);
+            let mut q = query();
+            q.policy.transfer_slack_s = 1;
+            assert_eq!(arrival(&q), Some(30601));
+            q.policy = serde_json::from_str(
+                r#"{"transfer_slack_mode":"after_minimum","transfer_slack_s":0}"#,
+            )
+            .unwrap();
+            assert_eq!(arrival(&q), Some(30601));
+            q.policy.transfer_slack_s = 1;
+            assert_eq!(arrival(&q), next);
+            q.arrive_by = true;
+            q.at_s = 30601;
+            assert_eq!(arrival(&q), None);
+            q.policy.transfer_slack_s = 0;
+            let latest = graph.route(&q).unwrap().unwrap();
+            assert_eq!(latest.arrival_s, 30601);
+            q.arrive_by = false;
+            q.at_s = latest.departure_s;
+            assert_eq!(arrival(&q), Some(30601));
+            q.at_s += 1;
+            assert_eq!(arrival(&q), next);
+        }
+    }
+}
+
+#[test]
+fn transfer_margin_cannot_override_a_ban_or_shorten_a_physical_walk() {
+    for feed in [
+        include_bytes!("fixtures/station_closed.zip").as_slice(),
+        include_bytes!("fixtures/different_platforms.zip"),
+    ] {
+        let engine = build(&[("sample.zip", feed)]).unwrap();
+        let mut q = query();
+        q.policy =
+            serde_json::from_str(r#"{"transfer_slack_mode":"after_minimum","transfer_slack_s":0}"#)
+                .unwrap();
+        q.limits.walk_minutes = 1;
+        assert!(engine.route(&q).unwrap().is_none());
+    }
+    assert!(
+        serde_json::from_str::<viafold::RoutePolicy>(r#"{"transfer_slack_mode":"add_walk_twice"}"#)
+            .is_err()
+    );
+}

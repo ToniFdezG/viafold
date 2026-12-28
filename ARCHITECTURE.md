@@ -787,6 +787,14 @@ A rule on a departure trip still forces an individual check of that
 vehicle. A stop or route minimum can be checked once for the whole
 pattern at that boarding position.
 
+The [readiness check](crates/kernel/src/options/search.rs) tracks the
+last forbidden second. The walk clock includes the passenger margin.
+Under [`after_minimum`](docs/protocol.md#calendars-and-transfer-rules)
+the minimum measured from the preceding vehicle also includes that
+margin. Use the later bound. Both choices can only tighten the reverse
+search's optimistic limits. Reading the same vehicle and walk times in
+a different request needs no cache invalidation.
+
 [Conversion](src/journey.rs) checks the sum of legs and waits and preserves
 feed-scoped stop, route and trip IDs. [Shape checks](src/shapes.rs)
 trim a full access edge at the network's own snap when it lies on the

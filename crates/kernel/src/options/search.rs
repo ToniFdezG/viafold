@@ -1238,7 +1238,19 @@ impl Ctx<'_, '_> {
                 trip: t.map_or("", |t| &b.trips[t as usize].trip_id),
             },
         );
-        (minimum != i32::MAX).then(|| base.max(arrival.saturating_add(minimum - 1)))
+        if minimum == i32::MAX {
+            return None;
+        }
+        // `base` already includes the margin after walking. The published
+        // interval starts at alighting. Compare the two limits without
+        // counting either the walk or the margin twice.
+        let timing = self.net.cfg.timing;
+        let extra = if timing.slack_after_minimum {
+            i32::from(timing.transfer_slack_s)
+        } else {
+            0
+        };
+        Some(base.max(arrival.saturating_add(minimum - 1).saturating_add(extra)))
     }
 
     /// Label dominance must preserve future transfer eligibility. Only

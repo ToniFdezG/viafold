@@ -161,9 +161,23 @@ is preserved. A calendar exception adds or removes service on its date.
 
 Detailed routing uses directed [GTFS transfers](https://gtfs.org/documentation/schedule/reference/#transferstxt)
 at the alighting and boarding stops, including rules on parent stations.
-A type 2 minimum is the time between alighting and boarding. The walking
-time and boarding slack must fit in that gap. The minimum does not add
-a second walk. A type 3 rule forbids the change. More specific trip or
+A type 2 transfer imposes a minimum interval `M` between alighting
+and boarding. Let `W` be the walk in seconds and `S` the passenger's
+`transfer_slack_s`. Choose the [detailed policy](#detailed-route)
+that matches the passenger's requirements.
+
+| `transfer_slack_mode` | Required gap | Interpretation |
+| --- | --- | --- |
+| `after_walk` (default) | `max(M, W + S)` | The published minimum can include the passenger's margin. |
+| `after_minimum` | `max(M, W) + S` | Reserve the margin after both the walk and the published minimum. |
+
+An exact fit is allowed. With a 17-second walk, a minimum of 102 seconds
+and 120 seconds of slack, the first policy needs 137 seconds. The
+second needs 222. Both policies count the walk once and agree when
+there is no minimum, no margin or the walk takes at least `M` seconds.
+A passenger staying aboard does not make a new boarding.
+
+A type 3 rule forbids the change. More specific trip or
 route selectors take precedence. Equally specific conflicting matches
 use the stricter minimum. Duplicate selectors fail compilation.
 
@@ -729,6 +743,7 @@ The optional route `policy` object changes detailed searches only.
 | `frequency_wait` | `half_headway` | [Estimate a wait](#frequency-waits) from half an interval or reserve a full interval with `full_headway`. |
 | `board_slack_s` | 61 | Minimum wait to the first scheduled departure, inclusive. |
 | `transfer_slack_s` | 61 | Minimum wait after reaching the next boarding stop. |
+| `transfer_slack_mode` | `after_walk` | Start the margin after walking or use `after_minimum` to also wait for the [GTFS minimum](#calendars-and-transfer-rules). |
 | `subway_access_s` | 0 | Add this many walking seconds per street connection at dedicated metro stops, within the walking limit. |
 | `osm_boarding_links` | false | Experimental. Waive the metro allowance on an unambiguous nearby OSM reference. |
 | `walk_intersections` | false | Route walks with angular delay and a 15-second signal allowance. Check transfer paths on the streets. |

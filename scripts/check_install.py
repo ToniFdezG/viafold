@@ -110,6 +110,30 @@ class Wheel(unittest.TestCase):
                 list(net.fleet(date=20260715, grid={**grid, "step_s": 0}))
             self.assertEqual(len(list(net.fleet(date=20260718))), 1)
 
+    def test_slack_after_the_feed_minimum(self) -> None:
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work)
+            for name in ("grid.osm.pbf", "specific_change.zip"):
+                shutil.copyfile(ROOT / "tests/fixtures" / name, folder / name)
+            graph = folder / "changes.viafold"
+            viafold.build(folder, graph)
+            with viafold.Network(graph) as net:
+                for query in [ROUTE, DEADLINE]:
+                    for mode, margin, found in [
+                        ("after_walk", 1, True),
+                        ("after_minimum", 0, True),
+                        ("after_minimum", 1, False),
+                    ]:
+                        policy = {
+                            "transfer_slack_mode": mode,
+                            "transfer_slack_s": margin,
+                        }
+                        self.assertEqual(
+                            net.route(**query, policy=policy) is not None, found
+                        )
+                    with self.assertRaises(viafold.QueryError):
+                        net.route(**query, policy={"transfer_slack_mode": "unknown"})
+
     def test_wait_policy_applies_only_to_an_estimated_ride(self) -> None:
         with tempfile.TemporaryDirectory() as work:
             folder = Path(work)
