@@ -11,8 +11,8 @@ find a departure that meets a deadline or map reachable destinations.
 
 **Development preview.** [Build from source](docs/installation.md)
 for Rust, Python or the command line. The API and graph format can
-change. Check the [release notes](RELEASES.md) before upgrading
-and the [license terms](LICENSE) before reuse.
+change. See the [release notes](RELEASES.md) before upgrading.
+Viafold uses the [MIT License](#license).
 
 ## What it computes
 
@@ -190,6 +190,16 @@ and [native CPU, memory and accuracy results](docs/measurements.md#native-result
 [Working agreements](AGENTS.md) · [Security](SECURITY.md) ·
 [Roadmap and verification](ROADMAP.md) · [Engineering log](CHANGELOG.md)
 
-The [source map and notices](THIRD_PARTY.md) record the origins of the
-adapted modules, their revisions and the changes made in Viafold.
-See [license status](LICENSE) before distribution.
+For the latest verified results and open work, start at the
+[project checkpoint](ROADMAP.md#project-checkpoint).
+
+## License
+
+Viafold's original code and documentation are available under the
+[MIT License](LICENSE). Keep the copyright and permission notice with
+copies or substantial portions of the software.
+
+Adapted code, bundled data and dependencies retain their own terms.
+See [source revisions, modifications and notices](THIRD_PARTY.md)
+before redistributing a build. Check the terms of any map or transit
+data you supply separately.

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Produce platform-specific private artifacts. Never publish from this script.
+# Produce a local platform wheel. Never publish from this script.
 set -eu
 cd "$(dirname "$0")/.."
 . ./scripts/env.sh

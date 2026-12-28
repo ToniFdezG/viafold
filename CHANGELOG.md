@@ -2,6 +2,31 @@
 
 ## 2026-12-28
 
+### License original contributions and record the public checkpoint
+
+Applied [MIT](LICENSE) to Viafold's original work, kept the third-party
+texts unchanged and aligned Cargo and Python metadata. The [checkpoint](ROADMAP.md#project-checkpoint)
+links the last routing revision, limits, reproducible checks and open
+investigations. No registry upload or release tag is part of this change.
+
+Reviewed tracked files, reachable history, ignored inputs, dependency
+notices, read-only CI and confidential reporting. Pattern checks on
+`3d67108` flagged synthetic credential examples in an old source snapshot.
+They cannot rule out every kind of sensitive data. At the time, the history
+included the original snapshots and author metadata. Keep external workloads
+outside the repository.
+
+On macOS arm64, verified the local wheel's MIT expression, 14 license
+files, executable permissions, dependency inventory and record hashes.
+Four changes to declarations or notices in disposable copies failed
+verification as intended. All 25 installation tests passed on each of
+Python 3.11, 3.13 and 3.14. The loopback server and CLI agreed. Checked
+Python lint and types, 386 Rust tests, 21 tooling tests, the embedded
+build, examples and documentation. Compared `d383869` with `a987012`
+on three inputs. All 288 route responses matched. Local notes are in
+`research-evidence/2026-12-28-public-checkpoint/`. Per-platform
+redistribution and upgrade checks remain open.
+
 ### Share station bounds across walking speeds
 
 The reverse transfer search can reuse a directed lower bound. Keep

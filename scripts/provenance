@@ -6,6 +6,16 @@ if [ -e vendor ]; then
     echo "Unexpected vendor tree" >&2
     exit 1
 fi
+# Verify the project grant independently of the bundled notices.
+grep -Fxq 'MIT License' LICENSE
+grep -Fxq 'Copyright (c) 2026 Viafold contributors' LICENSE
+test "$(sed -n '5,$p' LICENSE)" = "$(sed -n '5,$p' licenses/kernel/LICENSE-MIT)"
+for manifest in Cargo.toml crates/kernel/Cargo.toml pyproject.toml; do
+    grep -Fxq 'license = "MIT"' "$manifest"
+done
+for notice in LICENSE THIRD_PARTY.md; do
+    grep -Fq "\"$notice\"" pyproject.toml
+done
 if command -v sha256sum >/dev/null; then
     sha256sum --check licenses/SHA256SUMS
 else

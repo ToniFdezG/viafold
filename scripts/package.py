@@ -1,4 +1,4 @@
-"""Build the private wheel, normalize local SBOM IDs and verify the installed payload."""
+"""Build a local wheel, normalize local SBOM IDs and verify the installed payload."""
 
 import argparse
 import base64
@@ -12,6 +12,7 @@ import sys
 import tempfile
 import tomllib
 import zipfile
+from email.parser import BytesHeaderParser
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -61,7 +62,13 @@ def package(wheel: Path, folder: Path) -> Path:
         )
         prefix = record.removesuffix("RECORD")
         metadata = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-        for path in metadata["project"]["license-files"]:
+        headers = BytesHeaderParser().parsebytes(source.read(prefix + "METADATA"))
+        notices = metadata["project"]["license-files"]
+        if headers.get_all("License-Expression") != ["MIT"]:
+            raise ValueError("Expected MIT in the wheel license expression")
+        if sorted(headers.get_all("License-File", [])) != sorted(notices):
+            raise ValueError("Wheel license file declarations differ from the manifest")
+        for path in notices:
             if source.read(prefix + "licenses/" + path) != (ROOT / path).read_bytes():
                 raise ValueError("Missing or modified notice")
         expected = {
