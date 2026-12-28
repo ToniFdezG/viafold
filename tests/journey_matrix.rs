@@ -662,3 +662,42 @@ fn fractional_station_walks_survive_cache_switches_and_worker_boundaries() {
         }
     }
 }
+
+#[test]
+fn mixed_margins_and_headway_clocks_agree_at_the_last_second() {
+    use viafold::FrequencyWait::{FullHeadway, HalfHeadway};
+    let mut q = query();
+    q.arrive_by = true;
+    q.at_s = vec![30599, 30600, 30601, 30600];
+    let [a, x] = [q.origins[0], q.origins[1]];
+    let b = q.destinations[1];
+    q.origins = vec![a, x, b, x, a];
+    q.destinations = vec![x, b, b];
+    for service in [
+        include_bytes!("fixtures/headways.zip").as_slice(),
+        include_bytes!("fixtures/dense.zip"),
+        include_bytes!("fixtures/frequency_dwell.zip"),
+    ] {
+        let graph = network(service);
+        for wait in [HalfHeadway, FullHeadway] {
+            for (board, change) in [(0, 61), (61, 0), (1, 120)] {
+                q.policy.frequency_wait = wait;
+                q.policy.board_slack_s = board;
+                q.policy.transfer_slack_s = change;
+                q.cell_budget = q.origins.len() * q.destinations.len() * q.at_s.len();
+                q.limits.threads = 1;
+                verify(&graph, &q);
+                let shared = run(&graph, &q);
+                assert!(
+                    shared
+                        .iter()
+                        .flatten()
+                        .any(|c| matches!(c, JourneyCell::Found { boardings: 1.., .. }))
+                );
+                q.limits.threads = 3;
+                q.cell_budget = q.destinations.len() * q.at_s.len();
+                assert_eq!(shared, run(&graph, &q));
+            }
+        }
+    }
+}

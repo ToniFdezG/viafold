@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+Arrival deadlines can now use a [reverse scan on frequency service](docs/accuracy.md#invert-a-frequency-period).
+The forward search still verifies the selected second. Both wait
+policies retain their previous interval endpoints and rounding.
+
 Choose a [station timing model](docs/stations.md#choose-how-station-walks-are-timed)
 for indoor paths, stop access and detailed journeys. `per_step` retains
 the existing behavior. `walk_speed` accumulates milliseconds and charges

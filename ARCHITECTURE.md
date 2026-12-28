@@ -685,10 +685,22 @@ See the [flow example](docs/assignment.md).
   reuses access, egress, timetable and lower bounds across second-level
   probes. The [reverse timetable scan](crates/kernel/src/options/search/reverse.rs)
   adds one boarding per round. It keeps two integer clocks per stop
-  and a marker per pattern, then discards them. Ordered trips can use
-  binary search. Overtaking or different boarding evidence requires
-  checking individual vehicles. An active through link, decreasing
-  clocks or a reached frequency pattern disables this prediction.
+  and a marker per pattern. Ordered trips can use binary search.
+  Overtaking or different boarding evidence requires checking
+  individual vehicles. An active through link or decreasing clocks
+  disable this prediction.
+
+  For a [frequency template](crates/kernel/src/options/search/reverse/headway.rs),
+  subtract the arrival offset at each usable exit from its latest
+  alighting time. Keep the largest resulting template start as the
+  scan moves upstream. At each call, evaluate pickup **before**
+  extending the set of exits, so a passenger has to move at least
+  one hop. Apply the [period limits](docs/accuracy.md#invert-a-frequency-period)
+  to the template start and add each pickup's departure offset. No
+  departure list is needed. A half wait with exactly one positive
+  margin needs a temporary third i32 per stop. First boardings and
+  transfers then have different one-second adjustments. Discard
+  this row before caching the two final clocks.
 
   A [matrix worker](crates/kernel/src/itinerary/options/clocks/hints.rs)
   starts with the pair-specific prediction. On a repeated destination
@@ -698,8 +710,7 @@ See the [flow example](docs/assignment.md).
   the direct walk. The worker keeps at most 64 rows and 512 KiB of
   clocks per destination, keyed by both window limits and the event
   eligibility policy. Changing the destination or finishing the batch
-  drops every row. If a scan becomes ineligible the worker discards
-  partial results. A full table falls back to individual predictions.
+  drops every row. A full table falls back to individual predictions.
 
   A completed row bounds both kinds of forward state. After access
   or a transfer walk the next boarding must still be possible with
@@ -712,7 +723,7 @@ See the [flow example](docs/assignment.md).
   walks separately.
 
   A dense all-deadline batch can skip the static lower bounds if the
-  scheduled network and clock count guarantee space for every row.
+  network permits a reverse scan and every row fits.
   Reserve eight bytes per stop per window, counting strict queries
   twice for a possible retry with estimates. The other cases retain
   static bounds and can still use any complete rows that fit.
