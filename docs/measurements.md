@@ -125,6 +125,106 @@ median CPU changed from 0.261 to 0.245 seconds. With 30 minutes for
 the direct walk and 20 for access the check was inapplicable. CPU
 was 3.754 and 3.757 seconds on that workload.
 
+## Compare native journeys
+
+The [route driver](../scripts/compare_routes.py) runs two command-line
+programs on the same [synthetic requests](../examples/routes.ndjson).
+It reports aggregate measurements. It never writes requests or prints
+paths, coordinates, trip IDs or response hashes. Use trusted, same-day
+workloads and immutable copies of the input data.
+
+### Check a Viafold change
+
+Build the example network at the top of this page. Keep a second release
+executable as `BASELINE`. Both programs must read the same graph format.
+
+```sh
+uv run --no-project --python 3.13 python -IB scripts/compare_routes.py \
+  "$D/transfer.viafold" examples/routes.ndjson --baseline "$BASELINE"
+```
+
+The driver compares every response byte, including geometry and timing
+evidence. The first changed response fails the run. To test a binary
+against itself, set `BASELINE=target/release/viafold`.
+
+### Use a VIGO City
+
+Set `VIGO` to a local [VIGO 1.1.0 executable](https://github.com/hytangs/vigo/releases/tag/v1.1.0).
+The two engines need different graph files. Build both from the same
+PBF and feed. Keep the executable, City and graphs outside Git.
+
+```sh
+VIGO_ROUTING_WALK_SPEED_KPH=3.6 VIGO_ROUTING_TRANSFER_RADIUS_M=1000 \
+  RAYON_NUM_THREADS=2 "$VIGO" build --gtfs "$D/transfer/fixture.zip" \
+  --osm "$D/transfer/grid.osm.pbf" --street-modes walk \
+  --prepare-date 2026-07-15 --output "$D/city"
+uv run --no-project --python 3.13 python -IB scripts/compare_routes.py \
+  "$D/transfer.viafold" examples/routes.ndjson --vigo "$VIGO" --city "$D/city"
+```
+
+Both programs found two journeys in this example. The other two requests
+missed the service. In the first trip Viafold reaches the destination
+one second after the bus arrives. In the arrival search it starts one
+second before boarding. VIGO assigned zero seconds to these walks. The
+driver sets zero additional boarding and transfer margins. The regular
+[demo](accuracy.md#check-a-scheduled-trip) keeps Viafold's default margin.
+
+Use one request per line with exactly the five fields in the example.
+The clock is a whole second on the specified service day. Both programs
+can use three boardings, 120 minutes overall and a walking speed of 1 m/s.
+Viafold allows estimated events and limits each walk to 20 minutes.
+VIGO uses a distance limit of 1.2 km, no departure window and no long
+walk extension. These rules can select different stops and vehicles.
+A shape count only checks that a line has at least two coordinates.
+
+### Read the result
+
+- `coverage` separates missing and shared journeys. For shared ones
+  compare the arrival clock on a departure request or the departure
+  clock on an arrival request. A better clock alone cannot validate a path.
+- `--repeats` counts fresh process pairs. Their order alternates.
+  `--passes` counts complete traversals per child. One pass produces
+  no replay statistics. Report the first response including startup,
+  the rest of the first pass and all later replies separately. A first
+  pass can itself include repeated points.
+- CPU is the child process's user and system time. Peak bytes come
+  from `wait4`. Elapsed time includes the parent, pipes and response
+  checks. The report uses process medians and pooled response latencies.
+  One request is in flight at a time. Viafold uses one worker. The
+  driver sets two Rayon threads for VIGO.
+- `--disable-vigo-cache` turns off VIGO's endpoint and path reuse.
+  The service index can stay warm. Both engines must return stable
+  results across passes. VIGO's request and timing metadata may vary.
+
+### Native journey results on one network
+
+We ran VIGO 1.1.0 and Viafold `2765967` on network A, on the host used
+for the import comparison above. The workloads use synthetic points
+and a projected calendar. The request files are private. We used four
+alternating process pairs, with endpoint reuse enabled in both engines.
+
+| Workload | Engine | Found per pass | CPU s | Elapsed s | Peak MiB | First reply ms | Later replies p50 / p95 ms |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 120 new pairs | VIGO | 86 | 0.106 | 0.062 | 231.4 | 22.1 | 0.246 / 0.798 |
+| 120 new pairs | Viafold | 97 | 0.361 | 0.369 | 86.4 | 30.8 | 3.114 / 3.914 |
+| 72 queries × 5 passes | VIGO | 60 | 0.141 | 0.135 | 231.2 | 22.3 | 0.159 / 0.228 |
+| 72 queries × 5 passes | Viafold | 62 | 0.415 | 0.437 | 88.3 | 31.8 | 0.665 / 1.512 |
+| 72 queries × 4 clocks | VIGO | 240 | 0.126 | 0.112 | 231.4 | 22.5 | 0.148 / 0.372 |
+| 72 queries × 4 clocks | Viafold | 248 | 0.356 | 0.375 | 88.2 | 31.7 | 0.871 / 3.194 |
+
+For the five-pass case the last column uses only passes two through
+five. Other rows use the first pass without its initial request. The
+four clocks applied offsets of 0, +1, −1 and +60 seconds. Viafold used
+less peak memory and returned all the pairs found by VIGO. VIGO used
+less CPU and returned results sooner. On the 86 shared new pairs the
+median absolute clock gap was 59 seconds, with 13 above five minutes.
+On the 60 shared fixed requests it was 169 seconds, with 17 above five
+minutes. Disabling VIGO's endpoint and path caches on the repeated
+workload raised its CPU time from 0.141 to 0.175 seconds with the
+same coverage and clock gaps. The remaining difference warrants
+profiling the search itself. Use [the accuracy guide](accuracy.md)
+to investigate such gaps.
+
 ## Compare one client with four
 
 The [HTTP workload tool](../scripts/measure_http.py) starts its own
