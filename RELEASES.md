@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+Detailed requests accept [`transfer_slack_mode`](docs/protocol.md#calendars-and-transfer-rules).
+Choose `after_minimum` to keep a passenger margin beyond the published
+transfer interval. The default `after_walk` preserves existing results.
+Rust callers constructing full `RoutePolicy` or `kernel::TimingPolicy`
+literals need the new field or a default update.
+
 [Audit route and plan replies](docs/accuracy.md#audit-the-vehicles-in-a-reply)
 against static GTFS archives. The checker reports counts and
 distinguishes scheduled clocks, estimates and timing mismatches.

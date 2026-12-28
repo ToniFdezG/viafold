@@ -2,6 +2,27 @@
 
 ## 2026-12-28
 
+### Choose when a transfer margin starts
+
+Added [`after_minimum`](docs/protocol.md#calendars-and-transfer-rules)
+to detailed requests and retained the previous default. Compared
+240 [reference requests](docs/reference-checks.md#separate-the-passenger-margin-from-a-published-minimum)
+on the three original panels. Nine gaps narrowed and none widened.
+A larger margin can still cost a feasible connection. Checked the
+[one-second boundary](tests/service.rs), combinations with a walk,
+a station ban and a trip selector, reloaded graphs, deadlines,
+threaded matrices, Python wheels and the loopback server.
+
+Compared the default release build with `a6cd309` on the same host
+and with the [native settings](docs/measurements.md#compare-native-journeys).
+Three fresh processes per build each ran three passes of 96 requests
+on each of three networks. All responses matched. Median CPU seconds
+were 0.519 → 0.509, 2.702 → 2.697 and 0.673 → 0.672. Peak RSS changed by
+under 0.2 MiB. On C the warm p95 rose from 3.69 to 3.77 ms. This run
+does not establish a performance gain. Evidence including elapsed times
+is in `research-evidence/2026-12-28-transfer-margin/`. Ran the full
+workspace checks and installed Python checks on 3.11, 3.13 and 3.14.
+
 ### Check rides independently of route selection
 
 Added the [static GTFS audit](scripts/audit_rides.py), synthetic

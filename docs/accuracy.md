@@ -428,6 +428,35 @@ query found no route. The remaining four had a published minimum
 transfer time. Compare how the planners apply a passenger margin
 before classifying a connection as impossible.
 
+### When does the transfer margin start?
+
+In four of the [station cases](reference-checks.md#journeys-through-mapped-stations)
+the walk fit, yet the two planners selected different vehicles.
+With the default type 2 constraint in
+[OTP 2.10.0](https://github.com/opentripplanner/OpenTripPlanner/blob/v2.10.0/application/src/main/java/org/opentripplanner/transfer/constrained/model/TransferConstraint.java#L213-L243),
+the earliest boarding must allow both the regular transfer and the
+published minimum plus transfer slack. Use
+[`transfer_slack_mode`](protocol.md#calendars-and-transfer-rules)
+set to `after_minimum` for this interpretation.
+
+Hold the 120-second passenger margin fixed. The following intervals
+are in seconds. Each row identifies the connection that changed the
+selected vehicle. The gap columns compare the requested endpoint
+with the reference response, in absolute seconds.
+
+| Walk | Published minimum | Available | Required after walk | Required after minimum | Gap before | Gap after |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 17 | 102 | 180 | 137 | 222 | 532 | 8 |
+| 54 | 119 | 180 | 174 | 239 | 454 | 26 |
+| 107 | 178 | 240 | 227 | 298 | 397 | 23 |
+| 92 | 144 | 240 | 212 | 264 | 395 | 17 |
+
+The [fixture](../tests/service.rs) sets a minimum equal to the full
+interval between two trips. Raising the margin from zero to one
+second changes the boarding under `after_minimum`. A forbidden
+transfer stays forbidden under either policy. A scheduled departure
+exactly at the required second remains valid.
+
 ## Interpreting a disagreement
 
 - Verify the input hashes, graph version, route mode, date, service

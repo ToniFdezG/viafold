@@ -49,7 +49,7 @@ pub type MatrixMode = TravelMode;
 pub use viafold_kernel as kernel;
 pub use viafold_kernel::{AccessProfile, CancelToken};
 mod policy;
-pub use policy::{FrequencyWait, Interpolation, RoutePolicy};
+pub use policy::{FrequencyWait, Interpolation, RoutePolicy, TransferSlackMode};
 mod realtime;
 pub use realtime::{
     Advisory, Alert, EntitySelector, Freshness, MAX_SNAPSHOT_BYTES, SnapshotInfo, Translation,
