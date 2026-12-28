@@ -108,6 +108,7 @@ def check_timetable() -> None:
 def main() -> None:
     check_timetable()
     pages = sorted([*ROOT.glob("*.md"), *(ROOT / "docs").rglob("*.md")])
+    pages.extend((ROOT / "tests").rglob("*.md"))
     count = sum(check_page(page) for page in pages)
     diagrams = sorted((ROOT / "docs").rglob("*.svg"))
     for path in diagrams:

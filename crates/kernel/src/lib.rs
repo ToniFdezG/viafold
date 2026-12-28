@@ -19,6 +19,7 @@ mod inspect;
 mod isochrone;
 mod itinerary;
 mod jcompat;
+mod location;
 mod network;
 mod options;
 mod osm;
@@ -51,6 +52,12 @@ pub use itinerary::{
     EventSource, Itinerary, ItineraryColumns, ItineraryLeg, ItineraryNotes, ItineraryParams,
     JourneyOutcome, JourneyTime, JourneyWindow, Platform, RideSource, StopWalk, StopWalkParams,
     StopWalks, Vehicle,
+};
+pub use location::{
+    allocate_budget, allocate_budget_with, distance_pairs, floating_catchment, locate_facilities,
+    BudgetAllocation, BudgetCriterion, BudgetGroup, BudgetRules, CostTable, DistancePairs,
+    FloatingCatchment, FloatingCatchmentParams, LocationModel, LocationParams, LocationSolution,
+    MinuteRows,
 };
 pub use network::{
     apply_transit_scenario, arrival_travel_time_matrix, build_from_bytes,

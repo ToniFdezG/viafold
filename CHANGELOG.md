@@ -2,6 +2,29 @@
 
 ## 2026-12-28
 
+### Plan facility locations and compare local supply
+
+Added four siting models, capacity limits, distance pairs, group budgets
+and two-step floating catchments. Integer matrix rows feed sparse site
+columns directly. Decimal tables preserve the original costs. Cached decay
+weights retain the same rounding and cutoff semantics as the full pass.
+
+Replayed 20 external tests on a disposable crate. Four alternating
+process pairs on each of three synthetic workloads matched the reference
+in selected sites, assignments and supply indices. The first prototype
+used 50 ms CPU and 99 MiB peak for a 4,096 by 1,024 input at 95% density.
+Reserving each column once lowered peak usage to 66.7 MiB at 50.5 ms.
+Measurements include input construction and exclude routing.
+
+Added an optional proof for uncapacitated maximum coverage. All 2,048
+tiny cases matched exhaustive enumeration. A new zero-distance test
+caught the pole and antimeridian cases. All 12,679 pair indices
+agreed on a polar test. The original formula produced tiny positive
+distances for points at the same pole. The external distance assertion
+passed after accounting for these exact zeros. The search now visits
+occupied column ranges only. All 270 Rust tests including documentation,
+the clinic example, Clippy, local links and the demo passed.
+
 ### Separate independent comparisons from the package
 
 Removed the secondary routing dependency from the test graph. Recorded
