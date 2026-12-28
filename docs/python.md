@@ -183,14 +183,22 @@ with viafold.Network("example.viafold") as net:
         },
         demand=[{"origin": 0, "destination": 0, "passengers": 12.5}],
         by_trip=True,
+        capacity={"default": 20, "rules": [
+            {"kind": "trip", "feed": "fixture", "trip": "T1", "capacity": 10}
+        ]},
     ):
-        if row["kind"] == "segment":
+        if row["kind"] == "trip":
+            print(row["trip"], row["occupancy"]["load_factor"])
+        elif row["kind"] == "segment":
             print(row["route"], row["from"], row["to"], row["load"])
         elif row["kind"] == "summary":
             assert row["transit"] == 12.5
             assert row["boardings"] == 25
+            assert row["crowding"]["over_capacity"] == 1
 ```
 
+T1 has a load factor of 1.25, T2 of 0.625. Omit `capacity` to skip the
+[occupancy comparison](assignment.md#check-vehicle-occupancy).
 Finish the iterator so the client verifies the terminal count.
 The [assignment guide](assignment.md) explains how to add weights,
 read headway services and account for transfers.

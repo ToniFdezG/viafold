@@ -24,12 +24,23 @@ impl Flow {
         self,
         mut emit: impl FnMut(u32, f64) -> Result<(), String>,
     ) -> Result<(), String> {
+        self.ranges(|from, to, load| {
+            for pos in from..to {
+                emit(pos, load)?;
+            }
+            Ok(())
+        })
+    }
+
+    /// Issue nonempty half-open ranges between boarding or alighting
+    /// events. A capacity summary can account for an entire span at once.
+    pub(super) fn ranges(
+        self,
+        mut emit: impl FnMut(u32, u32, f64) -> Result<(), String>,
+    ) -> Result<(), String> {
         if self.spans.len() == 1 {
             let ((from, to), weight) = self.spans.into_iter().next().unwrap();
-            for position in from..to {
-                emit(position, weight)?;
-            }
-            return Ok(());
+            return emit(from, to, weight);
         }
         let count = self.spans.len();
         let mut events = Vec::with_capacity(2 * count);
@@ -41,10 +52,8 @@ impl Flow {
         let mut sums = vec![0.; 2 * count];
         let mut last = 0;
         for (pos, i, weight) in events {
-            if sums[1] > 0. {
-                for segment in last..pos {
-                    emit(segment, sums[1])?;
-                }
+            if last < pos && sums[1] > 0. {
+                emit(last, pos, sums[1])?;
             }
             let mut k = count + i;
             sums[k] = weight;

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+[Vehicle occupancy](docs/assignment.md#check-vehicle-occupancy) is
+optional on `assign` in Rust, Python, the CLI and HTTP. Supply capacity
+rules to see crowding by departure, line and network. Passenger routes
+remain unchanged. Existing wire requests need no changes. Rust callers
+constructing `AssignmentRequest` literals must add `capacity: None` to
+keep their previous behavior.
+
 [Detailed search](docs/measurements.md#compare-search-workspace) uses
 less per-worker memory for live stops and candidates. Existing graph
 files and all response formats are unchanged.

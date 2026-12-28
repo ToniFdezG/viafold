@@ -54,6 +54,8 @@ per origin and clock, followed by the same `end` record.
 exclusion notice and individual runs.
 [Passenger assignment](protocol.md#passenger-assignment) streams
 `assignment_row`. The last row before `end` is the demand summary.
+Set `capacity` to include [vehicle occupancy](assignment.md#check-vehicle-occupancy)
+in the same response.
 Count the rows as they arrive. Reject the entire result if the response
 is truncated, the count differs or a record has `type: "error"`. Single
 queries such as `route` have one record. A valid null candidate means

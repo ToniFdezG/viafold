@@ -20,6 +20,8 @@ fn accumulate(sum: &mut Option<f64>, delta: Option<f64>) -> Result<(), String> {
 impl<'a> Tally<'a> {
     pub(in crate::assignment) fn finish(
         mut self,
+        capacities: Option<&capacity::Capacities<'_>>,
+        cancel: &CancelToken,
         mut emit: impl FnMut(AssignmentRow<'a>) -> Result<(), String>,
     ) -> Result<(), String> {
         let mut reader = PatternDistances::default();
@@ -58,30 +60,52 @@ impl<'a> Tally<'a> {
                 emit(AssignmentRow::Segment(s))
             })?;
             for ((schedule, start_s), flow) in entry.runs {
+                checkpoint(cancel)?;
                 let run = get_trip(self.network, pattern, schedule)?;
                 let trip = (!run.id().is_empty()).then_some(run.id());
-                let first = call(&run, 0, self.equal_stops)?.departure_s;
-                flow.visit(|pos, load| {
-                    let a = call(&run, pos, self.equal_stops)?;
-                    let b = call(&run, pos + 1, false)?;
-                    let departure_s = start_s
-                        .map(|start| {
-                            i32::try_from(
-                                i64::from(start) + i64::from(a.departure_s) - i64::from(first),
-                            )
-                            .map_err(|_| "invalid segment departure")
-                        })
-                        .transpose()?;
-                    emit(AssignmentRow::Trip(TripLoad {
-                        segment: segment(pos, load)?,
-                        trip,
-                        schedule,
-                        from_sequence: a.stop_sequence,
-                        to_sequence: b.stop_sequence,
-                        start_s,
-                        departure_s,
-                        expected: start_s.is_none(),
-                    }))
+                let pooled = start_s.is_none();
+                let capacity = capacities.and_then(|table| table.resolve(feed, &run));
+                let first = self
+                    .by_trip
+                    .then(|| call(&run, 0, self.equal_stops))
+                    .transpose()?;
+                flow.ranges(|from, to, load| {
+                    let occupancy = if let Some(total) = &mut self.summary.crowding {
+                        let value = Occupancy::new(load, capacity, pooled)?;
+                        line.crowding.add(value, pooled, to - from);
+                        total.add(value, pooled, to - from);
+                        Some(value)
+                    } else {
+                        None
+                    };
+                    let Some(first) = &first else {
+                        return Ok(());
+                    };
+                    for pos in from..to {
+                        let a = call(&run, pos, self.equal_stops)?;
+                        let b = call(&run, pos + 1, false)?;
+                        let departure_s = start_s
+                            .map(|start| {
+                                i32::try_from(
+                                    i64::from(start) + i64::from(a.departure_s)
+                                        - i64::from(first.departure_s),
+                                )
+                                .map_err(|_| "invalid segment departure")
+                            })
+                            .transpose()?;
+                        emit(AssignmentRow::Trip(TripLoad {
+                            segment: segment(pos, load)?,
+                            trip,
+                            schedule,
+                            from_sequence: a.stop_sequence,
+                            to_sequence: b.stop_sequence,
+                            start_s,
+                            departure_s,
+                            expected: pooled,
+                            occupancy,
+                        }))?;
+                    }
+                    Ok(())
                 })?;
             }
         }
@@ -99,6 +123,7 @@ impl<'a> Tally<'a> {
                 boardings: line.boardings,
                 continuations: line.continuations,
                 passenger_hours: line.travel_s / 3600.,
+                crowding: capacities.map(|_| line.crowding),
                 peak: line.peak.ok_or("missing peak on a loaded line")?,
             }))?;
         }

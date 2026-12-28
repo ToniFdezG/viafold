@@ -39,6 +39,13 @@ detailed search. [Tests](tests/assignment.rs) check demand conservation
 and [measurements](docs/measurements.md#compare-passenger-assignment)
 record the observed differences from the minute-based source.
 
+[Capacity rules](src/assignment/capacity.rs) adapt the direction slots,
+validation and mode fallback of `assign/capacity.rs`. Scoped route
+and trip rules, a composable default, per-run counts over constant-load
+spans and explicit treatment of pooled headways are local changes.
+[Comparisons](tests/assignment/capacity.rs) cover precedence, missing
+values, exact frequencies, through service and identical IDs in two feeds.
+
 Viafold adds [grouped departures](crates/kernel/src/itinerary/options/clocks/batch.rs)
 to the workers in `itinerary/options.rs`. The time-only scan in
 `options/search.rs` can retain an alighting label per stop. Partial
