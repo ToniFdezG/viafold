@@ -211,3 +211,69 @@ fn invalid_inputs_and_cancellation_do_not_report_empty_successes() {
         assert!(serde_json::from_value::<StopAccessRequest>(bad).is_err());
     }
 }
+
+#[test]
+fn connector_time_is_visible_for_both_ends_even_without_geometry() {
+    let net = network(&[("line.zip", SIMPLE)], AccessProfile::Standard);
+    // Both points project on the south edge. The perpendicular distances
+    // are 0.000123 and 0.000237 degrees, chosen off whole seconds.
+    let a = Coordinate::new(-77.0496, 38.899877);
+    let b = Coordinate::new(-77.0490, 38.899763);
+    for mode in ["walk", "bike", "drive"] {
+        for turns in [false, true] {
+            for speed in [1.8, 3.6, 4.7] {
+                let mut q: viafold::RouteRequest = serde_json::from_value(json!({
+                    "mode":mode,"date":20260715,"at_s":28500,"origin":a,"destination":b,
+                    "limits":{"walk_kmh":speed},"policy":{"walk_intersections":turns}
+                }))
+                .unwrap();
+                let result = net.route(&q).unwrap().unwrap();
+                let sources = result.snaps;
+                let [a_ms, b_ms] = sources.map(|s| s.connector_ms.unwrap());
+                assert!(a_ms > 0 && b_ms > a_ms);
+                if mode != "walk" || !turns {
+                    assert_eq!((a_ms % 1000, b_ms % 1000), (0, 0));
+                } else {
+                    assert_ne!(a_ms % 1000, 0);
+                }
+                for (idx, point) in [a, b].into_iter().enumerate() {
+                    let mut lookup = StopAccessRequest::new(point);
+                    lookup.walk_intersections = mode == "walk" && turns;
+                    lookup.walk_kmh = speed;
+                    let connected = net.stop_access(&lookup).unwrap();
+                    assert_eq!(
+                        connected.snap.unwrap().connector_ms,
+                        sources[idx].connector_ms
+                    );
+                    lookup.max_snap_m = Some(0.);
+                    let rejected = net.stop_access(&lookup).unwrap();
+                    assert_eq!(rejected.status, StopAccessStatus::BeyondLimit);
+                    assert_eq!(
+                        rejected.snap.unwrap().connector_ms,
+                        sources[idx].connector_ms
+                    );
+                }
+                // Compare with the same trip between the street projections.
+                q.origin = sources[0].street;
+                q.destination = sources[1].street;
+                let projected = net.route(&q).unwrap().unwrap();
+                let diff = (result.arrival_s as i64 - projected.arrival_s as i64) * 1000;
+                let residual = (diff - i64::from(a_ms + b_ms)).abs();
+                if turns && mode == "walk" {
+                    assert!(residual < 1000);
+                } else {
+                    assert_eq!(residual, 0);
+                }
+            }
+        }
+    }
+    let raw = net
+        .snap(&viafold::SnapRequest {
+            mode: viafold::TravelMode::Walk,
+            points: vec![a, b],
+        })
+        .unwrap();
+    assert!(raw.iter().all(|s| s.unwrap().connector_ms.is_none()));
+    let wire = serde_json::to_value(raw).unwrap();
+    assert!(wire[0].get("connector_ms").is_none());
+}

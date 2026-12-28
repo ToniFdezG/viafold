@@ -334,7 +334,12 @@ impl Engine {
         let view = self.view(q.mode, q.date, &q.limits, through as u32)?;
         let origin = location(&q.origin)?;
         let destination = location(&q.destination)?;
-        let projection = self.projections(&[origin, destination], q.mode)?;
+        let projection = self.timed_projections(
+            &[origin, destination],
+            q.mode,
+            q.limits.walk_kmh,
+            q.policy.walk_intersections,
+        )?;
         checkpoint(cancel)?;
         let [Some(a), Some(b)] = projection.as_slice() else {
             return Ok(Vec::new());

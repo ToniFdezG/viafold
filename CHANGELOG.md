@@ -2,6 +2,18 @@
 
 ## 2026-12-28
 
+### Expose connector timing and isolate a street detour
+
+Kept the router's fixed-point distance to report standalone connector
+milliseconds on both timed projections, including trips with omitted
+geometry. Verified walk, bicycle and drive at three walking speeds.
+All 164 tests and the demo passed. Verified typing, Python 3.11, 3.13
+and 3.14 installs and loopback HTTP. All 648 summarized route results
+were unchanged. A [one-tag experiment](docs/accuracy.md#separate-the-last-street-from-the-last-connector)
+isolated a 388-second street detour. The construction tag and unverified
+connector both require independent field evidence. No change to graph
+format, link permissions or default timing.
+
 ### Inspect walking time to and from platforms
 
 Added [stop access](docs/protocol.md#walk-to-or-from-stops) in Rust,

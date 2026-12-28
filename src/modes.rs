@@ -62,6 +62,10 @@ impl Limits {
 pub struct Projection {
     pub street: Coordinate,
     pub gap_m: f64,
+    /// Standalone off-street walking cost in milliseconds. Included in
+    /// detailed trips, absent on untimed projections and sampled surfaces.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub connector_ms: Option<u32>,
 }
 
 /// Inspect endpoint projections before routing a large set of points.
@@ -92,17 +96,45 @@ impl Engine {
         pts: &[(f64, f64)],
         mode: TravelMode,
     ) -> Result<Vec<Option<Projection>>, String> {
+        self.project(pts, mode, None)
+    }
+
+    pub(crate) fn timed_projections(
+        &self,
+        pts: &[(f64, f64)],
+        mode: TravelMode,
+        walk_kmh: f64,
+        walk_intersections: bool,
+    ) -> Result<Vec<Option<Projection>>, String> {
+        let precise = mode.street() == Mode::Walk && walk_intersections;
+        self.project(pts, mode, Some((walk_kmh, precise)))
+    }
+
+    fn project(
+        &self,
+        pts: &[(f64, f64)],
+        mode: TravelMode,
+        timing: Option<(f64, bool)>,
+    ) -> Result<Vec<Option<Projection>>, String> {
         let matches =
             find_snap(&self.network, pts, 1600.0, mode.street()).map_err(|e| e.to_string())?;
-        Ok(matches
+        matches
             .into_iter()
             .map(|s| {
-                s.map(|x| Projection {
-                    street: Coordinate::new(x.lon, x.lat),
-                    gap_m: x.distance_m,
+                s.map(|x| {
+                    let connector_ms = timing
+                        .map(|(kmh, precise)| x.connector_ms(kmh, precise))
+                        .transpose()
+                        .map_err(|e| e.to_string())?;
+                    Ok(Projection {
+                        street: Coordinate::new(x.lon, x.lat),
+                        gap_m: x.distance_m,
+                        connector_ms,
+                    })
                 })
+                .transpose()
             })
-            .collect())
+            .collect()
     }
 
     pub(crate) fn permitted(

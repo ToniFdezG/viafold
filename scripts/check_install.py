@@ -159,6 +159,11 @@ class Wheel(unittest.TestCase):
                 self.assertEqual(access["matched"], 1)
                 self.assertEqual(access["stops"][0]["id"], "A")
                 self.assertEqual(access["stops"][0]["seconds"], 1)
+                self.assertEqual(access["snap"]["connector_ms"], 0)
+                offset = net.stop_access(
+                    point=[-77.0496, 38.899877], walk_intersections=True
+                )
+                self.assertGreater(offset["snap"]["connector_ms"], 13000)
                 egress = net.stop_access(
                     point=ROUTE["destination"], direction="from_stops", walk_minutes=5
                 )

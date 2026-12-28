@@ -44,6 +44,7 @@ def verify(binary: Path, graph: Path, port: int, updates: Path | None) -> None:
     stops = json.loads(request("POST", url, access, **content))
     assert stops["type"] == "stop_access" and stops["status"] == "connected"
     assert stops["matched"] == 1 and not stops["truncated"]
+    assert stops["snap"]["connector_ms"] == 0
     assert (stops["stops"][0]["id"], stops["stops"][0]["seconds"]) == ("A", 1)
     request("GET", "/healthz", status=403, Host="example.org")
     request("GET", "/healthz", status=403, Origin="null")

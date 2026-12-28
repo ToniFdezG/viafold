@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Timed [street projections](docs/protocol.md#check-projections) include
+  `connector_ms` so clients can inspect the walking cost at each end
+  even if street geometry is missing.
+
 - Use [stop access](docs/protocol.md#walk-to-or-from-stops) to check which
   platforms are within walking time of a point in either direction.
   Results distinguish an unlinked point, a rejected street projection
