@@ -2,6 +2,17 @@
 
 ## 2026-12-28
 
+### Size the reverse stop lookup by transit stops
+
+The stop search stores the span of linked vertices with a sparse
+fallback for widely separated IDs. Verified empty, reordered,
+unlinked, sparse and excluded stops. All 150 workspace tests and
+the demo passed. On three existing format 7 networks, 3,456 warm
+loopback requests across both implementations matched their
+CLI reference byte for byte. Median four-client peak RSS decreased
+on all three. Single-client CPU moved in both directions. The
+private workload is not a production benchmark.
+
 ### Preserve feasible trips at walking limits and in dense networks
 
 Reproduced three false misses. The stop search cut off the last

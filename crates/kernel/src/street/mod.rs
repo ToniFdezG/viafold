@@ -19,6 +19,7 @@ pub(crate) mod router;
 pub(crate) mod saved;
 pub(crate) mod scenario;
 pub(crate) mod stations;
+pub(crate) mod stops;
 
 mod profile;
 pub use build::BuildOptions;

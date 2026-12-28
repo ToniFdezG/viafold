@@ -17,6 +17,7 @@ use super::{
 };
 use crate::street::link::{find_split, Split};
 use crate::street::p2p::{Router, NONE};
+use crate::street::stops::StopIndex;
 use crate::street::{Mode, StreetNetwork};
 use crate::transit::matrix::weekday;
 use crate::transit::matrix::TransitData;
@@ -32,8 +33,8 @@ pub(crate) struct Planner<'a> {
     pub(super) data: &'a TransitData,
     pub(super) p: &'a ItineraryParams,
     filtered: Option<Filtered>,
-    /// The stop at each street vertex, or -1.
-    pub(super) vertex_stop: Vec<i32>,
+    /// Reverse lookup over the linked stop vertices.
+    pub(super) vertex_stop: StopIndex,
     /// McRAPTOR's patterns (running on the date, of the modes asked for)
     /// and services running on the date.
     pub(super) mc_allowed: Vec<bool>,
@@ -69,12 +70,9 @@ impl<'a> Planner<'a> {
             .then(|| Filtered::new(layer, &active, &p.transit_modes))
             .transpose()
             .map_err(RouteError::Invalid)?;
-        let mut vertex_stop = vec![-1i32; net.n_vertices()];
-        for (s, &v) in layer.stop_vertex.iter().enumerate() {
-            if v >= 0 && (!layer.mapped_station(s) || !layer.patterns_for_stop[s].is_empty()) {
-                vertex_stop[v as usize] = s as i32;
-            }
-        }
+        let vertex_stop = StopIndex::new(&layer.stop_vertex, |s| {
+            !layer.mapped_station(s) || !layer.patterns_for_stop[s].is_empty()
+        });
         let mc_allowed =
             crate::transit::mcraptor::allowed_patterns(layer, &active, &p.transit_modes)
                 .map_err(RouteError::Invalid)?;
