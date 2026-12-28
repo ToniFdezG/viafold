@@ -48,12 +48,14 @@
 //! vector of values (which `Network::coarse_frontier` then filters at the
 //! resolution the values are reported at).
 
+mod frontier;
 mod linked;
 mod reverse;
 mod sweep;
 use super::bounds::{Bounds, INF};
 use super::Criteria;
 use crate::fares::incremental::{FareModel, FareState};
+use crate::transit::bitset::BitSet;
 use crate::transit::layer::{FrequencyEntry, TransitLayer};
 use crate::transit::links::Runs;
 use crate::CancelToken;
@@ -515,7 +517,11 @@ pub(crate) struct Label {
     pub(crate) stop: u32,
     pub(crate) back: u32,
     pub(crate) step: Step,
-    alive: bool,
+    /// Previous live label in this stop's Pareto set. This list is
+    /// independent of the immutable journey predecessor in `back`.
+    /// Active links point strictly backwards or to `NONE`. A self
+    /// link marks an inactive record retained for path recovery.
+    next: u32,
 }
 
 impl Label {
@@ -612,15 +618,16 @@ pub(crate) struct Search {
     /// Exact seconds on the transfer arcs examined for this pair only.
     pub(crate) transfer_times: std::collections::HashMap<(u32, u32), i32>,
     pub(crate) arena: Vec<Label>,
-    bags: Vec<Vec<u32>>,
-    touched: Vec<u32>,
+    /// Newest active label per stop, or `NONE`. Links use arena IDs.
+    heads: Vec<u32>,
     /// In a pair search, the index of the stop's egress leg. During
     /// a shared departure, its earliest alighting label. `NONE` if absent.
     egress_at: Vec<u32>,
     dest: Dest,
-    /// Marked labels of the round, grouped by stop.
+    /// Ranges into the current round's live labels in insertion order,
+    /// grouped by stop. Stop blocks need no particular global order.
     marked_at: Vec<(u32, u32)>,
-    marked_sorted: Vec<u32>,
+    marked_by_stop: Vec<u32>,
     riding: Vec<Riding>,
     /// Boarding time, trip, template offset, frequency and estimated flags.
     candidates: Vec<(i32, u32, i32, bool, bool)>,
@@ -708,16 +715,13 @@ impl Search {
             Target::Group(bounds) => (bounds, &[][..], None),
         };
         let n_stops = net.layer.stop_ids.len();
-        if self.bags.len() != n_stops {
-            self.bags = vec![Vec::new(); n_stops];
+        if self.heads.len() != n_stops {
+            self.heads = vec![NONE; n_stops];
             self.egress_at = vec![NONE; n_stops];
             self.marked_at = vec![(0, 0); n_stops];
-            self.touched.clear();
+        } else {
+            self.heads.fill(NONE);
         }
-        for &s in &self.touched {
-            self.bags[s as usize].clear();
-        }
-        self.touched.clear();
         self.arena.clear();
         self.dest.trips.clear();
         self.dest.values.clear();
@@ -727,7 +731,7 @@ impl Search {
         for m in self.marked_at.iter_mut() {
             *m = (0, 0);
         }
-        self.marked_sorted.clear();
+        self.marked_by_stop.clear();
         for (k, e) in egress.iter().enumerate() {
             let slot = &mut self.egress_at[e.stop as usize];
             // the faster leg of a stop listed twice
@@ -780,52 +784,47 @@ impl Search {
                 stop: a.stop,
                 back: NONE,
                 step: Step::Access,
-                alive: true,
+                next: NONE,
             };
             if let Some(id) = self.insert(&ctx, l, egress) {
                 marked.push(id);
             }
         }
         let max_rides = net.cfg.max_rides;
+        let mut patterns = BitSet::new(net.runs.len());
         for round in 1..=max_rides {
             if cancel.is_cancelled() || marked.is_empty() {
                 break;
             }
             self.stats.rounds += 1;
-            marked.retain(|&id| self.arena[id as usize].alive);
-            self.mark(&marked);
-            let mut patterns: Vec<u32> = Vec::new();
-            for &id in &self.marked_sorted {
-                let s = self.arena[id as usize].stop as usize;
-                patterns.extend_from_slice(&net.layer.patterns_for_stop[s]);
-            }
-            patterns.sort_unstable();
-            patterns.dedup();
+            marked.retain(|&id| self.active(id));
+            self.mark(&marked, &net.layer.patterns_for_stop, &mut patterns);
             let first_new = self.arena.len();
-            for (i, p) in patterns.into_iter().enumerate() {
+            for (i, p) in patterns.ones().enumerate() {
                 if i.is_multiple_of(32) && cancel.is_cancelled() {
                     return Vec::new();
                 }
-                if net.runs[p as usize].is_none() {
+                if net.runs[p].is_none() {
                     continue;
                 }
-                self.scan(&ctx, p, round as u32, egress);
-                self.scan_linked(&ctx, p, round as u32, egress);
+                self.scan(&ctx, p as u32, round as u32, egress);
+                self.scan_linked(&ctx, p as u32, round as u32, egress);
             }
-            let rides_new: Vec<u32> = (first_new..self.arena.len())
-                .map(|i| i as u32)
-                .filter(|&i| {
-                    let l = &self.arena[i as usize];
-                    l.alive && l.is_ride()
-                })
-                .collect();
-            marked = rides_new.clone();
             if round < max_rides {
-                for (i, id) in rides_new.into_iter().enumerate() {
+                // Appended transfers belong to the next round. Only the
+                // live rides present at this boundary can start a walk.
+                marked.clear();
+                marked.extend((first_new..self.arena.len()).filter_map(|i| {
+                    let l = &self.arena[i];
+                    (self.active(i as u32) && l.is_ride()).then_some(i as u32)
+                }));
+                let new_rides = marked.len();
+                for i in 0..new_rides {
+                    let id = marked[i];
                     if i.is_multiple_of(128) && cancel.is_cancelled() {
                         return Vec::new();
                     }
-                    if !self.arena[id as usize].alive {
+                    if !self.active(id) {
                         continue;
                     }
                     let from = self.arena[id as usize];
@@ -858,7 +857,7 @@ impl Search {
                             stop: to,
                             back: id,
                             step: Step::Transfer,
-                            alive: true,
+                            next: NONE,
                         };
                         if let Some(t) = self.insert(&ctx, l, egress) {
                             marked.push(t);
@@ -872,39 +871,6 @@ impl Search {
         // the order of insertion is the order kept; sort for the caller
         out.sort_by_key(|a| (a.total, a.transfers(), a.walk, a.fare, a.label));
         out
-    }
-
-    /// Group the marked labels by stop (the previous round's index
-    /// cleared).
-    fn mark(&mut self, marked: &[u32]) {
-        for &id in &self.marked_sorted {
-            if let Some(l) = self.arena.get(id as usize) {
-                self.marked_at[l.stop as usize] = (0, 0);
-            }
-        }
-        let mut v: Vec<(u32, u32)> = marked
-            .iter()
-            .map(|&id| (self.arena[id as usize].stop, id))
-            .collect();
-        v.sort_unstable();
-        self.marked_sorted.clear();
-        let mut i = 0;
-        while i < v.len() {
-            let s = v[i].0;
-            let start = self.marked_sorted.len() as u32;
-            while i < v.len() && v[i].0 == s {
-                self.marked_sorted.push(v[i].1);
-                i += 1;
-            }
-            self.marked_at[s as usize] = (start, self.marked_sorted.len() as u32 - start);
-        }
-    }
-
-    /// The range of `marked_sorted` holding the marked labels at `stop`
-    /// (some may have been dropped since: check `alive`).
-    fn marked_range(&self, stop: u32) -> std::ops::Range<usize> {
-        let (a, n) = self.marked_at[stop as usize];
-        a as usize..(a + n) as usize
     }
 
     /// Ride pattern `p` in round `round` from the marked labels at its stops.
@@ -942,7 +908,7 @@ impl Search {
                             board_time: r.board_time,
                             expected: r.expected,
                         },
-                        alive: true,
+                        next: NONE,
                     };
                     self.insert(ctx, l, egress);
                 }
@@ -951,9 +917,9 @@ impl Search {
                 continue;
             }
             for m in self.marked_range(stop) {
-                let id = self.marked_sorted[m];
+                let id = self.marked_by_stop[m];
                 let from = self.arena[id as usize];
-                if !from.alive || from.rides + 1 != round {
+                if !self.active(id) || from.rides + 1 != round {
                     continue;
                 }
                 // A trip-specific selector always goes through scan_general.
@@ -1052,9 +1018,9 @@ impl Search {
             }
             let stop = pattern.stops[pos];
             for m in self.marked_range(stop) {
-                let id = self.marked_sorted[m];
+                let id = self.marked_by_stop[m];
                 let from = self.arena[id as usize];
-                if !from.alive || from.rides + 1 != round {
+                if !self.active(id) || from.rides + 1 != round {
                     continue;
                 }
                 // A stop or route rule applies to the whole pattern.
@@ -1160,7 +1126,7 @@ impl Search {
                                 board_time,
                                 expected,
                             },
-                            alive: true,
+                            next: NONE,
                         }
                     };
                     let retain_trips = round < net.cfg.max_rides as u32
@@ -1212,28 +1178,7 @@ impl Search {
             return None;
         }
         let s = l.stop as usize;
-        let bag = &self.bags[s];
-        for &id in bag {
-            if ctx.dominates(&self.arena[id as usize], &l, &self.arena) {
-                return None;
-            }
-        }
-        let id = self.arena.len() as u32;
-        if bag.is_empty() {
-            self.touched.push(l.stop);
-        }
-        let arena = &mut self.arena;
-        self.bags[s].retain(|&o| {
-            if ctx.dominates(&l, &arena[o as usize], arena) {
-                arena[o as usize].alive = false;
-                false
-            } else {
-                true
-            }
-        });
-        self.bags[s].push(id);
-        self.stats.max_bag = self.stats.max_bag.max(self.bags[s].len() as u64);
-        self.arena.push(l);
+        let id = self.admit(ctx, l)?;
         if l.is_ride() && ctx.group {
             let slot = &mut self.egress_at[s];
             if *slot == NONE || {

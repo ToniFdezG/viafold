@@ -47,6 +47,13 @@ street costs reuse the endpoint rounding in `street/p2p.rs`.
 [Clock comparisons](tests/journey_traces.rs) check the ride chain
 against independent calls including loop positions and through trips.
 
+[Stop frontiers](crates/kernel/src/options/search/frontier.rs) replace
+the nested stop vectors and sorted label tuples in `options/search.rs`.
+The mark iterator from `transit/raptor.rs` now serves both paths in
+[bitset.rs](crates/kernel/src/transit/bitset.rs). [Tests](crates/kernel/src/options/search/frontier/tests.rs)
+compare retained entries with an explicit Pareto list and check boarding
+order across stale and empty rounds.
+
 The direct leg in `itinerary/mod.rs` and `itinerary/options.rs` checks
 input coordinates before charging connectors. [Stationary journeys](tests/coincident.rs)
 still require a street projection. The adapted endpoint checks in

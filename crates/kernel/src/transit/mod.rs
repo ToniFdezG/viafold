@@ -3,6 +3,7 @@
 //! transfers and RAPTOR, following R5 7.6.
 
 pub(crate) mod accessibility;
+pub(crate) mod bitset;
 pub(crate) mod decay;
 pub(crate) mod egress;
 pub(crate) mod expanded;

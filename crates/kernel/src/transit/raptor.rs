@@ -10,6 +10,7 @@ mod through;
 use std::{collections::HashMap, sync::Arc};
 use through::Trail;
 
+use super::bitset::BitSet;
 use super::layer::{Pattern, TransitLayer};
 use crate::jcompat::{objects_hash_int_double_double, MersenneTwister, TroveIntKeys};
 use crate::CancelToken;
@@ -101,40 +102,6 @@ pub(crate) fn route_type_mode(route_type: i32) -> Option<Option<TransitMode>> {
         7 => Funicular,
         _ => return None,
     }))
-}
-
-/// A small fixed-size bit set.
-#[derive(Clone)]
-struct BitSet(Vec<u64>);
-
-impl BitSet {
-    fn new(n: usize) -> Self {
-        BitSet(vec![0; n.div_ceil(64)])
-    }
-    #[inline]
-    fn set(&mut self, i: usize) {
-        self.0[i / 64] |= 1 << (i % 64);
-    }
-    #[inline]
-    fn get(&self, i: usize) -> bool {
-        self.0[i / 64] >> (i % 64) & 1 == 1
-    }
-    fn clear(&mut self) {
-        self.0.iter_mut().for_each(|w| *w = 0);
-    }
-    fn ones(&self) -> impl Iterator<Item = usize> + '_ {
-        self.0.iter().enumerate().flat_map(|(wi, &w)| {
-            let mut w = w;
-            std::iter::from_fn(move || {
-                if w == 0 {
-                    return None;
-                }
-                let b = w.trailing_zeros() as usize;
-                w &= w - 1;
-                Some(wi * 64 + b)
-            })
-        })
-    }
 }
 
 /// One round's state (R5 `RaptorState`). The path bookkeeping arrays
