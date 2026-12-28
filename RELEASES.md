@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- [Transit matrices and accessibility](ARCHITECTURE.md#where-resources-go)
+  use one output buffer per chunk, reducing peak memory on wide rows.
+
 - [Convert a clock](docs/protocol.md#convert-a-service-clock) with
   `Engine::clock`, Python's `network.clock` or the `clock` operation
   over HTTP and the CLI. Local times in a repeated hour require an

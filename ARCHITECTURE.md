@@ -221,8 +221,13 @@ and directed paths.
 - [Sampled matrices](src/matrix.rs) turn a cell budget into whole origin chunks
   and move the engine's result vector into the row producer. Live result
   size scales with a chunk, independent of the number of departure times.
-  The routing engine can retain scratch and intermediate rows. Very small
-  chunks increase repeated destination preparation. The walking search
+  [Transit workers](crates/kernel/src/transit/matrix/rows.rs) borrow
+  disjoint rows of the final allocation for travel times and accessibility.
+  A multi-worker queue assigns each slice once and releases its lock
+  before routing. The first failing origin in input order wins. A
+  cancellation discards the whole chunk. The size of each worker's
+  routing scratch still depends on the network. Very small chunks
+  increase repeated destination preparation. The walking search
   avoids retaining contraction hierarchies for multiple speed choices.
 - [Walking access](crates/kernel/src/transit/walk.rs) reads the street
   adjacency directly for transit queries. With on-foot cost independent
