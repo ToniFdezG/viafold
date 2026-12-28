@@ -111,6 +111,18 @@ fn protocol_examples_work_against_one_loaded_graph() {
             }
             "route" => assert_eq!(first["candidate"]["departure_s"], 28738),
             "plan" => assert!(!first["candidates"].as_array().unwrap().is_empty()),
+            "stop_access" => {
+                let stop = if first["direction"] == "from_stops" {
+                    "B"
+                } else {
+                    "A"
+                };
+                assert_eq!(first["status"], "connected");
+                assert_eq!(first["matched"], 1);
+                assert_eq!(first["truncated"], false);
+                assert_eq!(first["stops"][0]["id"], stop);
+                assert_eq!(first["stops"][0]["seconds"], 1);
+            }
             "snap" => {
                 assert!(first["projections"][0].is_object() && first["projections"][1].is_null())
             }
@@ -124,6 +136,7 @@ fn protocol_examples_work_against_one_loaded_graph() {
         "station_path",
         "timetable",
         "snap",
+        "stop_access",
         "route",
         "plan",
         "via",
@@ -176,9 +189,13 @@ fn station_example_uses_the_installed_command_syntax() {
         .into_iter::<Value>()
         .collect::<Result<Vec<_>, _>>()
         .unwrap();
-    assert_eq!(records.len(), 4);
+    assert_eq!(records.len(), 6);
     assert_eq!(records[0]["profile"], "step_free");
     assert_eq!(records[1]["path"]["seconds"], 50);
     assert!(records[2]["path"].is_null());
-    assert_eq!(records[3]["candidate"]["arrival_s"], 31208);
+    assert_eq!(records[3]["stops"][0]["id"], "A");
+    assert_eq!(records[3]["stops"][0]["seconds"], 51);
+    assert_eq!(records[4]["direction"], "from_stops");
+    assert_eq!(records[4]["matched"], 0);
+    assert_eq!(records[5]["candidate"]["arrival_s"], 31208);
 }

@@ -132,6 +132,45 @@ class Projection(TypedDict):
     gap_m: float
 
 
+class StopAccessQuery(TypedDict):
+    """Walking policy for a physical platform search."""
+
+    point: Point
+    direction: NotRequired[Literal["to_stops", "from_stops"]]
+    walk_minutes: NotRequired[int]
+    walk_kmh: NotRequired[float]
+    walk_intersections: NotRequired[bool]
+    subway_access_s: NotRequired[int]
+    osm_boarding_links: NotRequired[bool]
+    max_snap_m: NotRequired[float | None]
+    max_results: NotRequired[int]
+
+
+class AccessibleStop(TypedDict):
+    """One walk. The allowance is already included in seconds."""
+
+    feed: str
+    id: str
+    name: str | None
+    point: list[float]
+    seconds: int
+    allowance_s: int
+    mapped_station: bool
+    wheelchair_boarding: bool | None
+
+
+class StopAccess(TypedDict):
+    """Matching platforms before calendar and vehicle restrictions."""
+
+    type: Literal["stop_access"]
+    status: Literal["connected", "unlinked", "beyond_limit"]
+    direction: Literal["to_stops", "from_stops"]
+    snap: Projection | None
+    matched: int
+    truncated: bool
+    stops: list[AccessibleStop]
+
+
 class Candidate(TypedDict):
     departure_s: int
     arrival_s: int

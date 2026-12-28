@@ -5,8 +5,12 @@ mod validate;
 pub use validate::{FeedCheck, FeedIssue, validate_gtfs};
 mod inspect;
 mod station;
+mod stop_access;
 pub use inspect::{Call, Inventory, Period, Timetable, TimetableRequest};
 pub use station::{StationPath, StationRequest, StationStep};
+pub use stop_access::{
+    AccessibleStop, StopAccess, StopAccessRequest, StopAccessStatus, StopDirection,
+};
 mod accessibility;
 mod calendar;
 mod journey;

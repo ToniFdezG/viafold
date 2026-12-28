@@ -11,6 +11,7 @@ enum Request {
     Info(Empty),
     Alerts(Empty),
     Snap(viafold::SnapRequest),
+    StopAccess(viafold::StopAccessRequest),
     StationPath(viafold::StationRequest),
     Timetable(viafold::TimetableRequest),
     Route(RouteRequest),
@@ -37,6 +38,7 @@ struct Plan {
 #[serde(tag = "type", rename_all = "snake_case")]
 enum Response<'a> {
     Info(viafold::Inventory<'a>),
+    StopAccess(viafold::StopAccess<'a>),
     Alerts {
         alerts: Vec<viafold::Advisory>,
     },
@@ -110,6 +112,10 @@ pub(super) fn dispatch(
         },
         Request::Reach(q) => match engine.reach_with_cancel(&q, cancel) {
             Ok(r) => write(out, Response::Reach(r)),
+            Err(message) => write(out, Response::Error { message: &message }),
+        },
+        Request::StopAccess(q) => match engine.stop_access_with_cancel(&q, cancel) {
+            Ok(stops) => write(out, Response::StopAccess(stops)),
             Err(message) => write(out, Response::Error { message: &message }),
         },
         Request::Snap(q) => match engine.snap(&q) {

@@ -1,6 +1,6 @@
 //! Time-only output from the detailed search. One set of street searches
 //! and reverse lower bounds serves every clock requested for the pair.
-use super::{access_stops, dispatch, egress_stops, JourneyScan, Point, Shared, ViaOrders, Worker};
+use super::{dispatch, JourneyScan, Point, Shared, StopPaths, ViaOrders, Worker};
 use crate::options::bounds::Bounds;
 use crate::options::search::{Arrival, Search, Step, StopLeg, NONE};
 use crate::{Criterion, Mode, Network, RouteError, TransitLayer, TripOptionsParams};
@@ -178,11 +178,12 @@ fn clocks(
     let (Some(planner), Some(sn)) = (&sh.planner, &sh.search_net) else {
         return Ok(street());
     };
+    let paths = StopPaths::from_planner(planner, sn);
     let mut fresh = None;
     let access = match endpoints.access.get(&key(o)) {
         Some(legs) => legs.as_ref(),
         None => {
-            let (_, legs) = access_stops(planner, sn, o, scratch, &mut via);
+            let (_, legs) = paths.access(o, scratch, &mut via);
             fresh.insert(legs).as_slice()
         }
     };
@@ -196,7 +197,7 @@ fn clocks(
         {
             // Release old bounds before allocating the next reverse search.
             endpoints.last.take();
-            let (_, _, legs) = egress_stops(planner, sn, d, scratch, &mut via)?;
+            let (_, _, legs) = paths.egress(d, scratch, &mut via)?;
             let bounds = Bounds::new(sn, &legs);
             endpoints.last = Some(Destination {
                 key: key(d),

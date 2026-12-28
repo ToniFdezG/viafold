@@ -193,6 +193,13 @@ and directed paths.
   can weaken the bound but never increase it above the actual time.
   The network shares the rows until a street scenario invalidates them.
 
+- [Stop access](crates/kernel/src/itinerary/options/endpoints.rs)
+  shares forward and reverse walking searches with detailed planning
+  and journey matrices. It checks mapped gates, valid reverse paths
+  and per-platform allowances. A static lookup stops before calendar
+  filtering. Only after counting all reached platforms does it select
+  the requested prefix by time and scoped ID, then attach metadata.
+
 - [Stop lookup](crates/kernel/src/street/stops.rs) maps a reached
   street vertex back to its stop. Imported stop links usually occupy
   a compact range near the end of the network. The lookup stores only

@@ -49,6 +49,12 @@ pub(crate) struct Planner<'a> {
 /// R5's `TransitLayer.TRANSFER_DISTANCE_LIMIT_METERS`.
 const TRANSFER_DISTANCE_LIMIT_M: i32 = 1000;
 
+pub(super) fn stop_index(layer: &TransitLayer) -> StopIndex {
+    StopIndex::new(&layer.stop_vertex, |s| {
+        !layer.mapped_station(s) || !layer.patterns_for_stop[s].is_empty()
+    })
+}
+
 impl<'a> Planner<'a> {
     pub(crate) fn new(
         net: &'a StreetNetwork,
@@ -70,9 +76,7 @@ impl<'a> Planner<'a> {
             .then(|| Filtered::new(layer, &active, &p.transit_modes))
             .transpose()
             .map_err(RouteError::Invalid)?;
-        let vertex_stop = StopIndex::new(&layer.stop_vertex, |s| {
-            !layer.mapped_station(s) || !layer.patterns_for_stop[s].is_empty()
-        });
+        let vertex_stop = stop_index(layer);
         let mc_allowed =
             crate::transit::mcraptor::allowed_patterns(layer, &active, &p.transit_modes)
                 .map_err(RouteError::Invalid)?;

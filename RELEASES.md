@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Use [stop access](docs/protocol.md#walk-to-or-from-stops) to check which
+  platforms are within walking time of a point in either direction.
+  Results distinguish an unlinked point, a rejected street projection
+  and a valid projection with no stops in range.
+
 - Detailed routes and [journey matrices](docs/protocol.md#journey-matrix)
   now accept the last allowed walking second and consider all stops
   in range. Previously a trip could disappear in a dense area or
