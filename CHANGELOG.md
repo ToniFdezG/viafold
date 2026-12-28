@@ -2,6 +2,21 @@
 
 ## 2026-12-28
 
+### Open the source repository for public viewing
+
+Changed the visibility of the [repository](https://github.com/ToniFdezG/viafold)
+and verified anonymous access to the repository metadata and README.
+Enabled [private reporting](SECURITY.md). Reviewed reachable files,
+commit metadata, third-party notices and workflow permissions at
+`18009b7`. Source history remains intact. Pattern checks cannot
+exclude every form of sensitive information.
+
+Updated the [source installation](docs/installation.md) and contribution
+guides. Removed the upload step that only ran on a private repository.
+Tests still build and install platform wheels on the runner. Kept the
+license grant and package registry restrictions unchanged. Verified
+the example, source policy, documentation links and build locally.
+
 ### Share directed walks across matrix cells
 
 Prepared bounded, immutable endpoint clocks and distributed whole

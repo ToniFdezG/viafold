@@ -9,9 +9,10 @@ find a departure that meets a deadline or map reachable destinations.
 
 [Try it](#try-it) · [How it works](docs/computations.md) · [Documentation](docs/README.md) · [Install](docs/installation.md) · [Python](docs/python.md) · [CLI](docs/protocol.md) · [HTTP](docs/http.md) · [Rust](examples/transfer.rs) · [Export](docs/export.md)
 
-**Private development release.** The package is installable from this
-checkout. Its API and graph format can change. Check the
-[release notes](RELEASES.md) before upgrading.
+**Development preview.** [Build from source](docs/installation.md)
+for Rust, Python or the command line. The API and graph format can
+change. Check the [release notes](RELEASES.md) before upgrading
+and the [license terms](LICENSE) before reuse.
 
 ## What it computes
 
@@ -86,9 +87,11 @@ are within reach at Bravo. [Reproduce the maps and counts](docs/computations.md#
 
 ## Try it
 
-With [Rust](https://rustup.rs/) and a system linker, run from the checkout
+With Git, [Rust](https://rustup.rs/) and a system linker, run
 
 ```sh
+git clone https://github.com/ToniFdezG/viafold.git
+cd viafold
 ./scripts/demo
 ```
 

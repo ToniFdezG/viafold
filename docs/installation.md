@@ -1,9 +1,9 @@
 # Installation
 
-Viafold currently ships from this private source repository. Use a
-platform wheel for Python and the command line, or build the command
-line with Cargo. There is no public package. Access to this repository
-is required for source installation.
+Clone the [public repository](https://github.com/ToniFdezG/viafold)
+and build a wheel for Python and the command line, or use Cargo for the
+Rust library and CLI. There is no release on a package registry.
+Review the [license terms](../LICENSE) before reuse.
 
 | Use case | Entry point | Where the graph lives |
 | --- | --- | --- |
@@ -172,7 +172,7 @@ access to [advanced analysis](advanced.md) on the same graph.
 
 ## Platform scope
 
-Regular CI builds and tests the host Linux wheel. The manual private
+Regular CI builds and tests the host Linux wheel. The manual
 workflow also builds on a macOS runner. Python wheel tags encode each
 platform and architecture. This project has not qualified Windows,
 cross-compiled wheels, a universal Linux ABI, or public publishing.
