@@ -81,6 +81,7 @@ fn shared_bounds_keep_the_winning_label_on_varied_timetables() {
                     full_headway: draw(2) == 0,
                     board_slack_s: draw(121) as u16,
                     transfer_slack_s: draw(181) as u16,
+                    slack_after_minimum: draw(2) == 1,
                     ..Default::default()
                 },
                 max_rides: (draw(3) + 1) as usize,

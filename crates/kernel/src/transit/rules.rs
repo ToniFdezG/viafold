@@ -404,11 +404,18 @@ mod tests {
             let mut search = Search::default();
             let bounds = Bounds::none(n);
             for allow_estimates in [false, true] {
-                for slack in [0, 61, 120] {
+                for (slack, after_minimum) in [
+                    (0, false),
+                    (61, false),
+                    (120, false),
+                    (1, true),
+                    (120, true),
+                ] {
                     let config = Config {
                         timing: TimingPolicy {
                             allow_estimates,
                             transfer_slack_s: slack,
+                            slack_after_minimum: after_minimum,
                             ..Default::default()
                         },
                         max_rides: 3,

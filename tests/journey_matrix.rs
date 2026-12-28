@@ -589,3 +589,40 @@ fn full_strict_batch_falls_back_without_losing_a_clock_or_changing_a_status() {
         assert!(a.iter().eq(b.iter().rev()));
     }
 }
+
+#[test]
+fn transfer_minimum_applies_to_timed_rows_and_deadlines() {
+    let net = network(include_bytes!("fixtures/specific_change.zip"));
+    let mut q = query();
+    for after_minimum in [false, true] {
+        let mode = if after_minimum {
+            "after_minimum"
+        } else {
+            "after_walk"
+        };
+        q.policy = serde_json::from_value(
+            serde_json::json!({"transfer_slack_mode":mode,"transfer_slack_s":1}),
+        )
+        .unwrap();
+        for reverse in [false, true] {
+            q.arrive_by = reverse;
+            q.at_s = if reverse {
+                vec![30601, 30600, 30601]
+            } else {
+                vec![28500, 28738, 28500]
+            };
+            let rows = run(&net, &q);
+            assert_eq!(
+                matches!(
+                    rows[0][1],
+                    JourneyCell::Found {
+                        arrival_s: 30601,
+                        ..
+                    }
+                ),
+                !after_minimum
+            );
+            verify(&net, &q);
+        }
+    }
+}

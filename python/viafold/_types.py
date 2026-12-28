@@ -76,6 +76,7 @@ class Policy(TypedDict, total=False):
     frequency_wait: Literal["half_headway", "full_headway"]
     board_slack_s: int
     transfer_slack_s: int
+    transfer_slack_mode: Literal["after_walk", "after_minimum"]
     subway_access_s: int
     walk_intersections: bool
     stairs_time_factor: float
