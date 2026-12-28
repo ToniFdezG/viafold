@@ -41,6 +41,11 @@ usable by analysis and detailed journey queries without a second engine.
 - Document public types, units, ordering, tie rules and error conditions.
   Preserve the distinction between an unreachable result, unsupported
   input and search failure. Never convert an estimate to a published time.
+- Study upstream mechanisms in separate checkouts at recorded revisions.
+  Trace a decision through both code paths and reduce disagreements to a
+  fixture before adopting a rule. Run [native comparisons](docs/measurements.md#compare-native-routers)
+  when measuring the kernel. Use comparable client interfaces for a
+  separate end-to-end measurement. Report any difference in semantics.
 - Keep CLI, HTTP and language bindings outside the search kernel. Keep
   scenario changes isolated from the base graph. Reuse typed library
   entry points instead of duplicating algorithms in adapters.

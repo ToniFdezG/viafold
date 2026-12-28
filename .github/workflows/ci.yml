@@ -47,6 +47,8 @@ jobs:
           cp tests/fixtures/grid.osm.pbf tests/fixtures/fixture.zip "$RUNNER_TEMP/transfer/"
           target/debug/viafold build "$RUNNER_TEMP/transfer" "$RUNNER_TEMP/demo.viafold"
           cargo run --locked --example transfer -- "$RUNNER_TEMP/demo.viafold"
+          cargo build --locked --example compare_kernels
+          python3 -IB scripts/compare_kernels.py "$RUNNER_TEMP/transfer" examples/kernels.json --binary target/debug/examples/compare_kernels --repeats 1
           python3 scripts/measure.py "$RUNNER_TEMP/demo.viafold" examples/transfer.ndjson --binary target/debug/viafold --repeats 2
           cat examples/transfer.ndjson examples/deadlines.ndjson > "$RUNNER_TEMP/mixed.ndjson"
           python3 -IB scripts/measure_http.py "$RUNNER_TEMP/demo.viafold" "$RUNNER_TEMP/mixed.ndjson" --binary target/debug/viafold --clients 1 > "$RUNNER_TEMP/serial.json"

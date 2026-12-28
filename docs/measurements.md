@@ -72,6 +72,100 @@ separately. Repeat with the order reversed before comparing timings.
 The small fixture tests correctness and has too little work to measure
 city-scale throughput.
 
+## Compare native routers
+
+Use this check to isolate routing from Python, R, HTTP and the JVM.
+The [executable](../examples/compare_kernels.rs) links Viafold and the
+pinned Peabiru core in the same Rust build. Each child process runs
+one variant and reads only its own graph. The production library and
+packages have no dependency on the reference engine.
+
+Run on Linux or macOS with the `D/transfer` directory from the first
+example. The small fixture verifies the setup and includes unreachable
+cells.
+
+```sh
+cargo build --locked --release --no-default-features --example compare_kernels
+uv run --no-project --python 3.13 python -IB scripts/compare_kernels.py "$D/transfer" examples/kernels.json --repeats 3
+```
+
+For a larger test, point the [driver](../scripts/compare_kernels.py)
+at a read-only directory with one PBF and static GTFS feeds. Keep the
+[workload JSON](../examples/kernels.json) outside the input directory.
+
+| Field | Meaning |
+| --- | --- |
+| `points` | 1–4,096 longitude, latitude pairs. These form both axes of a square matrix. |
+| `date` | Service date as an integer in YYYYMMDD form |
+| `departures_s` | 1–1,440 independent service clocks in 0–86,399 seconds, preserving repetitions |
+| `threads` | 1–64 query workers. Graph construction uses each library's defaults. |
+
+Each clock starts a one-minute window with one frequency draw, seed
+1729 and a single median travel time. The limits are three boardings,
+120 minutes per trip and 20 minutes per walk at 3.6 km/h. Provision
+memory for a full square of results and the larger of the two graph
+builds. Compilation occurs before the measurement.
+
+1. The driver builds and saves both graphs in a temporary directory.
+   Compare stop and pattern counts, street vertices and edges, saved
+   bytes, build time and peak resident memory. Different feed orders
+   stop the run.
+2. `peabiru` and `viafold` call each native point matrix function
+   separately for every departure. `batch` uses the same Viafold
+   graph and [retains access work](advanced.md#reuse-a-transit-query-across-departure-times).
+   Initial preparation counts toward its first query.
+3. The starting variant rotates each round. Each process hashes the
+   presence flag and integer minutes of every cell in order. A changed
+   value, missing cell, reachability count or shape stops the run.
+   No input coordinates, paths or hashes appear in the report.
+4. Compare `cpu_s` (user plus system time), `elapsed_s` and `peak_bytes`
+   across complete child processes. These include startup, loading,
+   hashing and shutdown. Individual call times exclude hashing and
+   destruction of the result. `warm_s` and `warm_p95_s` use all calls
+   after the first in each process. The p95 is nearest rank. Both are
+   null for a single departure.
+
+## Native results on two networks
+
+Measured on 28 December 2026 with Viafold `8c5f685` and Peabiru core
+0.1.10, macOS arm64, ten logical CPUs, 24 GiB, Rust 1.97.1 and the
+release command above. Each row summarizes six fresh query processes
+with two workers. Ten departures per process included seven distinct
+clocks and three repeats. Every variant returned identical minutes
+and reachability, including the missing cells.
+
+| Network and variant | CPU s | Elapsed s | Peak MiB | Load ms | First ms | Warm p50 / p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A · Peabiru | 1.833 | 1.142 | 991.2 | 137.5 | 99.9 | 97.9 / 104.8 |
+| A · Viafold | 1.099 | 0.595 | 92.8 | 20.9 | 89.7 | 52.8 / 58.9 |
+| A · Viafold batch | 0.550 | 0.295 | 92.4 | 21.0 | 89.5 | 19.7 / 20.4 |
+| B · Peabiru | 4.683 | 2.693 | 2,374.6 | 371.9 | 237.4 | 233.7 / 244.1 |
+| B · Viafold | 1.638 | 0.916 | 325.7 | 79.2 | 87.2 | 82.2 / 89.4 |
+| B · Viafold batch | 1.544 | 0.850 | 325.0 | 77.7 | 88.0 | 74.3 / 81.0 |
+
+Network A used one feed, 2,900 stops and a synthetic 200 by 200 grid.
+It returned 332,344 reachable cells out of 400,000 per process.
+Network B included headways, six feeds, 23,213 stops and a 40 by 40
+grid. It returned 15,220 of 16,000. Each grid models synthetic demand
+on operational street data and projected timetables. The workloads
+and feeds are private. The shipped example reproduces the method.
+
+Construction has a separate memory budget. A single build per engine
+gave the following figures, with Peabiru built first. Filesystem caches
+and other host activity were uncontrolled.
+
+| Network and engine | Build and save CPU s | Peak MiB | Graph MiB |
+| --- | ---: | ---: | ---: |
+| A · Peabiru | 9.38 | 736 | 320 |
+| A · Viafold | 4.53 | 612 | 50 |
+| B · Peabiru | 24.51 | 2,202 | 837 |
+| B · Viafold | 13.49 | 1,835 | 168 |
+
+These results cover point matrices at a single percentile. Detailed
+journeys, other dates and different service policies need independent
+[accuracy checks](accuracy.md). The size of one graph says little about
+build memory or how much reuse another workload will allow.
+
 ## Historical measurements from 7c66584
 
 The initial import included a São Paulo sample. Current tests use

@@ -2,6 +2,18 @@
 
 ## 2026-12-28
 
+### Native comparison with Peabiru
+
+The [comparison driver](scripts/compare_kernels.py) runs each Rust
+variant in a fresh process, checks feed order and every output digest,
+and separates compilation, build, load and calls. Added a synthetic
+CI run without timing thresholds. Checked the release and debug
+executables, four fixtures, one and ten departures, output redaction
+and invalid inputs. Ran Python checks, the workspace and the demo.
+The [measurements](docs/measurements.md#native-results-on-two-networks)
+use two external networks. Timings are local and the underlying
+workloads are private. Peabiru remains a development dependency.
+
 ### Boarding thresholds and repeated stops
 
 Compute the boarding list once per pattern, bound the period search
