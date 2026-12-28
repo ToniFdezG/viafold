@@ -21,6 +21,30 @@ calls and active dates. Set the second argument of `transit_patterns` to
 in a pattern are distinct. A trip can visit a stop more than once.
 Inspect `gtfs_errors` on each trusted ZIP before building a larger region.
 
+## Trace sparse journeys
+
+Use [`journey_traces`](../crates/kernel/src/itinerary/options/clocks/traces.rs)
+when only certain pairs of points and times have demand. Pass one
+`JourneyWindow` per pair. Windows can mix departures and deadlines.
+`journey_times` instead evaluates every window for each pair.
+
+A `JourneyTrace` contains the outcome and the rides of the selected
+journey in travel order. Check `outcome` first. A direct walk, a miss
+and a trip rejected for requiring estimates all have no rides.
+For each ride, look up `layer.vehicle_at(ride.pattern, ride.trip)`
+on the same graph snapshot. Read `vehicle.call(ride.board_pos, equal_stops)`
+using the search's interpolation policy. Positions start at zero.
+A source `stop_sequence` can start at any nonnegative integer and have gaps.
+For an expected wait the vehicle identifies a template only. Its predicted
+boarding time cannot identify an observed run.
+
+The [tests](../tests/journey_traces.rs) include two trips served by
+one vehicle. The deadline at 08:30:01 selects trips `A:2` and `B:1`
+even after a probe one second later fails. Only the first ride adds a
+boarding. The second begins with 180 seconds of on-board dwell.
+Run `cargo test --locked --test journey_traces` to check these cases,
+a repeated stop and mixed windows against the full matrix of pairs and times.
+
 ## Reuse a transit query across departure times
 
 When positions, speed and calendar stay fixed, prepare a `TransitBatch`.

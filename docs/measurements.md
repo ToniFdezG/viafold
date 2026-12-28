@@ -419,3 +419,28 @@ pattern and line data contribute to the comparison. The index trades
 temporary storage for fewer segment comparisons, so peak RSS can rise
 on small inputs. Repeated service reports can reuse the existing
 [pattern length cache](../ARCHITECTURE.md#service-planning).
+
+## Compare ride traces with full itineraries
+
+One native release driver ran both [trace](advanced.md#trace-sparse-journeys)
+and detailed searches on macOS arm64 with Rust 1.97.1. Four process pairs
+per graph alternated execution order. Each process loaded the same graph,
+ran 60 ordered pairs at 14:00, then asked for the latest departures for
+15:30 on that projected service date. Each search used one worker, a
+90-minute horizon, up to three rides, a 20-minute walk limit and the
+time objective with estimates allowed. Pairs were ordered by destination.
+
+| Graph size on disk | Reader | Depart ms | Arrive by ms | CPU s | Wall s | Peak MiB |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 50 MiB | Full | 137 | 140 | 0.301 | 0.303 | 86.6 |
+| 50 MiB | Traces | 130 | 137 | 0.291 | 0.293 | 82.6 |
+| 168 MiB | Full | 518 | 696 | 1.302 | 1.305 | 320.3 |
+| 168 MiB | Traces | 380 | 567 | 1.033 | 1.037 | 315.6 |
+
+Times in milliseconds are median native calls for the entire 60-pair
+batch. The first call may populate shared caches. Process medians include
+graph loading and hashing. Both readers agreed on the 212 found and 28
+missing journeys, all door clocks and walking seconds, and all 377 ride
+identities, positions, expected waits and stay-seated flags. Only the
+full reader constructs street steps and geometry. Both readers share
+the search code. This comparison checks extraction and cost.

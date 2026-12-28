@@ -504,6 +504,14 @@ pub(crate) struct Label {
 }
 
 impl Label {
+    /// The same boarding spans both trips of a linked service.
+    pub(crate) fn stay_seated(self, arena: &[Label]) -> bool {
+        self.back != NONE
+            && self.rides == arena[self.back as usize].rides
+            && matches!(self.step, Step::Ride { .. })
+            && matches!(arena[self.back as usize].step, Step::Ride { .. })
+    }
+
     /// Recover the last vehicle and its actual alighting clock even
     /// after a walk. The predecessor of a transfer is always a ride.
     fn alighted(self, arena: &[Label]) -> Option<(u32, i32, u32, u32)> {

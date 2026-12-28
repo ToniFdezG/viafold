@@ -152,6 +152,21 @@ pub struct Call<'a> {
 }
 
 impl TransitLayer {
+    /// Resolve a vehicle by its pattern and schedule indices on this
+    /// exact snapshot. Used with [JourneyRide](crate::JourneyRide) to
+    /// avoid matching departures by time or scanning other schedules.
+    /// No calendar filter is applied. Unknown indices return `None`.
+    pub fn vehicle_at(&self, pattern: u32, trip: u32) -> Option<Vehicle<'_>> {
+        let pattern_id = pattern as usize;
+        let pattern = self.patterns.get(pattern_id)?;
+        Some(Vehicle {
+            pattern_id,
+            layer: self,
+            pattern,
+            trip: pattern.trips.get(trip as usize)?,
+        })
+    }
+
     /// Look up a running trip on a service day. No additional city-sized
     /// string index is kept for occasional diagnostic lookups.
     pub fn vehicle(
@@ -187,6 +202,18 @@ impl TransitLayer {
 }
 
 impl<'a> Vehicle<'a> {
+    /// The direction from trips.txt. Missing directions remain distinct.
+    pub fn direction(&self) -> Option<u8> {
+        self.trip.direction_id
+    }
+
+    /// One call by zero-based position. Returns `None` outside the
+    /// pattern. The source stop sequence can be sparse or start at zero.
+    pub fn call(&self, position: u32, equal_stops: bool) -> Option<Call<'a>> {
+        let i = position as usize;
+        (i < self.pattern.stops.len()).then(|| self.call_at(i, equal_stops))
+    }
+
     /// Vehicle accessibility as supplied in trips.txt.
     pub fn wheelchair_accessible(&self) -> Option<bool> {
         wheelchair(self.trip)

@@ -32,6 +32,11 @@ hooks, cache manager, bindings, benchmark data, upstream tests and data.
 [Independent comparisons](tests/reference.rs) exercise the production
 code against [independent outputs](tests/reference/README.md) for the same small inputs.
 
+The [sparse ride reader](crates/kernel/src/itinerary/options/clocks/traces.rs)
+shares the clock search in `itinerary/options.rs` and the definition of
+a through boarding in `options/search.rs`. It follows selected labels
+and resolves the schedule by index in the original snapshot.
+
 Viafold changes `itinerary/hops.rs`, `patterns.rs` and `fastmath_trig.rs`
 to borrow saved cuts, stream hop vertices and reuse the endpoint and
 squared sine calculations across a line. The [index](crates/kernel/src/itinerary/hops/projection.rs)
