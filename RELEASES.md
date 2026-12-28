@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- [Graph construction](ARCHITECTURE.md#street-compilation) now
+  reuses memory while importing OpenStreetMap ways. Street permissions,
+  timing policy and saved graph format are unchanged.
+
 - [Sampled transit](docs/protocol.md#matrix) and accessibility
   scan fewer stops and periods on frequency routes. The arrival
   calculations and seeded samples retain their original units and order.

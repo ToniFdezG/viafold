@@ -2,10 +2,9 @@
 //! Reader for OpenStreetMap PBF extracts.
 //!
 //! Reads in two passes over the data blocks, each spread over threads:
-//! the first keeps the ways and relations a caller's filters accept, the
-//! second fetches coordinates (and, optionally, tags) of only the nodes those
-//! ways reference. Memory therefore scales with the kept network, not with
-//! the extract.
+//! the first compiles selected ways and retains matching relations. The
+//! second fetches coordinates and attributes for referenced nodes. The
+//! caller can interpret tags while each block's string table is alive.
 //!
 //! Coordinates are kept as fixed-point integers in units of 1e-7 degrees,
 //! OSM's own precision.
@@ -91,11 +90,11 @@ pub fn tag<'a>(tags: &[(&'a str, &'a str)], key: &str) -> Option<&'a str> {
     tags.iter().find(|(k, _)| *k == key).map(|(_, v)| *v)
 }
 
-/// An OSM way: its id, tags and node ids in order.
+/// An OSM way with the attributes selected by the caller.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Way {
+pub struct Way<W> {
     pub id: i64,
-    pub tags: Tags,
+    pub data: W,
     pub nodes: Vec<i64>,
 }
 
@@ -126,14 +125,17 @@ pub struct Relation {
 /// A borrowed tag filter.
 pub type TagFilter<'f> = &'f (dyn Fn(&[(&str, &str)]) -> bool + Sync);
 
+/// Return owned data for an element, or skip it.
+pub type Compile<'f, T> = &'f (dyn Fn(&[(&str, &str)]) -> Option<T> + Sync);
+
 /// What to keep from the file.
-pub struct ReadOptions<'f> {
-    /// Ways to keep; their nodes are the only ones whose coordinates are read.
-    pub way_filter: TagFilter<'f>,
+pub struct ReadOptions<'f, W, N> {
+    /// The kept ways determine which nodes need coordinates.
+    pub way: Compile<'f, W>,
     /// Relations to keep (e.g. turn restrictions). `None` keeps none.
     pub relation_filter: Option<TagFilter<'f>>,
-    /// Tags of referenced nodes to keep (e.g. barriers). `None` keeps none.
-    pub node_tag_filter: Option<TagFilter<'f>>,
+    /// Compile attributes of referenced nodes with nonempty tags.
+    pub node: Compile<'f, N>,
     /// Nodes to report on their own, wherever they are (e.g. park-and-ride
     /// points); `None` reports none.
     pub poi_filter: Option<TagFilter<'f>>,
@@ -147,9 +149,9 @@ pub struct ReadOptions<'f> {
 
 /// The part of an extract a caller asked for.
 #[derive(Debug, Clone, Default)]
-pub struct Extract {
+pub struct Extract<W, N> {
     /// The ways the way filter kept, in file order.
-    pub ways: Vec<Way>,
+    pub ways: Vec<Way<W>>,
     /// The relations the relation filter kept, in file order.
     pub relations: Vec<Relation>,
     /// Ids of every node referenced by a kept way, sorted and unique.
@@ -159,8 +161,8 @@ pub struct Extract {
     pub lat: Vec<i32>,
     /// Longitude of `node_ids[i]` in 1e-7 degrees; `i32::MIN` when missing.
     pub lon: Vec<i32>,
-    /// Tags of referenced nodes accepted by `node_tag_filter`, by node id.
-    pub node_tags: Vec<(i64, Tags)>,
+    /// Compiled attributes of referenced nodes, by node id.
+    pub node_data: Vec<(i64, N)>,
     /// How many times `node_ids[i]` is referenced by the ways accepted by
     /// `ref_count_filter` (kept or not), repeats within a way included;
     /// empty when there is no such filter. A count of 2 or more marks an
@@ -173,11 +175,11 @@ pub struct Extract {
     /// sorted.
     pub member_nodes_present: Vec<i64>,
     /// Way ids that are members of a kept relation and exist in the file
-    /// (kept by `way_filter` or not), sorted.
+    /// (kept by `way` or not), sorted.
     pub member_ways_present: Vec<i64>,
 }
 
-impl Extract {
+impl<W, N> Extract<W, N> {
     /// Index of `id` in `node_ids`.
     pub fn node_index(&self, id: i64) -> Option<usize> {
         self.node_ids.binary_search(&id).ok()
@@ -196,7 +198,10 @@ fn position(blob: usize, item: u32) -> u64 {
 /// deduplication) is handled as osm-lib does in R5: the last occurrence in
 /// the file replaces the earlier ones, whether or not the filters accept it,
 /// while reference counts count every occurrence.
-pub fn read_pbf(bytes: &[u8], opts: &ReadOptions) -> Result<Extract> {
+pub fn read_pbf<W: Send + Default, N: Send + Default>(
+    bytes: &[u8],
+    opts: &ReadOptions<W, N>,
+) -> Result<Extract<W, N>> {
     let blobs: Vec<(usize, &[u8])> = split_blobs(bytes)?.into_iter().enumerate().collect();
     let n_threads = read_threads(opts.n_threads, blobs.len());
 
@@ -211,16 +216,17 @@ pub fn read_pbf(bytes: &[u8], opts: &ReadOptions) -> Result<Extract> {
             at += 1;
             match item {
                 Item::Way { id, tags, refs } => {
-                    if (opts.way_filter)(tags) && refs.len() >= 2 {
-                        let tags = Tags::from_refs(tags);
-                        ways.push((
-                            pos,
-                            Way {
-                                id,
-                                tags,
-                                nodes: refs,
-                            },
-                        ));
+                    if refs.len() >= 2 {
+                        if let Some(data) = (opts.way)(tags) {
+                            ways.push((
+                                pos,
+                                Way {
+                                    id,
+                                    data,
+                                    nodes: refs,
+                                },
+                            ));
+                        }
                     }
                 }
                 Item::Relation { id, tags, members } => {
@@ -299,7 +305,7 @@ pub fn read_pbf(bytes: &[u8], opts: &ReadOptions) -> Result<Extract> {
     let found = par_map(&blobs, n_threads, |&(b, blob)| {
         let block = inflate(blob)?;
         let mut coords: Vec<(u32, i32, i32)> = Vec::new();
-        let mut tagged: Vec<(i64, Tags)> = Vec::new();
+        let mut tagged: Vec<(i64, N)> = Vec::new();
         let mut pois: Vec<(i64, i32, i32, Tags)> = Vec::new();
         let mut at = 0u32;
         decode_block(&block, &mut |item| {
@@ -317,9 +323,9 @@ pub fn read_pbf(bytes: &[u8], opts: &ReadOptions) -> Result<Extract> {
                     }
                     if let Ok(i) = ids_ref.binary_search(&id) {
                         coords.push((i as u32, lat, lon));
-                        if let Some(f) = opts.node_tag_filter {
-                            if !tags.is_empty() && f(tags) {
-                                tagged.push((id, Tags::from_refs(tags)));
+                        if !tags.is_empty() {
+                            if let Some(data) = (opts.node)(tags) {
+                                tagged.push((id, data));
                             }
                         }
                     }
@@ -358,9 +364,9 @@ pub fn read_pbf(bytes: &[u8], opts: &ReadOptions) -> Result<Extract> {
             ex.lat[i as usize] = lat;
             ex.lon[i as usize] = lon;
         }
-        ex.node_tags.extend(tagged);
+        ex.node_data.extend(tagged);
     }
-    ex.node_tags.sort_by_key(|(id, _)| *id);
+    ex.node_data.sort_by_key(|(id, _)| *id);
     ex.pois.sort_by_key(|p| p.0);
     ex.ref_counts = counts.into_iter().map(AtomicU32::into_inner).collect();
     let present = |ids: &[i64], seen: Vec<AtomicBool>| -> Vec<i64> {

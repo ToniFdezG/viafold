@@ -26,6 +26,15 @@ hooks, cache manager, bindings, benchmark data, upstream tests and apps.
 [Independent comparisons](tests/reference.rs) exercise the production
 code and the unmodified reference on the same small inputs.
 
+The [PBF reader](crates/kernel/src/osm/pbf.rs) accepts node and way
+compilers. [Attribute compilation](crates/kernel/src/street/build/attributes.rs)
+adapts the way and node decisions from `street/build.rs`, using
+borrowed tag pairs in [the label rules](crates/kernel/src/street/labels.rs).
+The builder reuses scratch space and coordinate arrays. The turn
+compiler looks up member ways by ID. [Edge tests](crates/kernel/src/street/build/tests.rs)
+check clipping and turn order. [Mode tests](tests/streets.rs) compare
+the three street matrices with the unmodified reference.
+
 Viafold's [column reader](crates/kernel/src/saved/columns.rs)
 streams the street arrays written by `street/saved.rs`. The shape
 reader takes coordinate pairs directly from the section in
