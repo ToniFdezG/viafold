@@ -1,6 +1,7 @@
 //! Speed-specific station transfers. A request borrows the compiled
 //! distances and materializes only the affected rows it actually visits.
 use super::{
+    station::Rate,
     walk::{TransferBuilder, TransferRows},
     TransitLayer,
 };
@@ -23,7 +24,7 @@ impl std::fmt::Debug for Transfers {
             .field("stops", &self.base.len())
             .field(
                 "speed_mms",
-                &self.view.as_ref().map_or(1000, |v| v.rows.speed),
+                &self.view.as_ref().map_or(1000, |v| v.rows.speed.mms),
             )
             .finish()
     }
@@ -51,6 +52,19 @@ impl Transfers {
         Some(&self.base[stop])
     }
 
+    /// The lower-bound graph is reusable only for the same transfer costs.
+    pub(crate) fn rate(&self) -> Option<Rate> {
+        self.view.as_ref().map(|view| view.rows.speed)
+    }
+
+    /// Recheck a transfer affected by fractional station pricing even
+    /// when neither endpoint is itself a mapped platform.
+    pub(crate) fn fractional_from(&self, stop: u32) -> bool {
+        self.view.as_ref().is_some_and(|view| {
+            view.rows.speed.fractional() && view.rows.slot(stop as usize).is_some()
+        })
+    }
+
     pub(crate) fn cancelled(&self) -> bool {
         self.view.as_ref().is_some_and(|v| v.cancel.is_cancelled())
     }
@@ -76,13 +90,13 @@ struct State {
 
 #[derive(Debug)]
 struct Rows {
-    speed: i32,
+    speed: Rate,
     positions: Vec<usize>,
     ready: Vec<OnceLock<Box<Row>>>,
 }
 
 impl Rows {
-    fn new(speed: i32, timed: &[bool]) -> Self {
+    fn new(speed: Rate, timed: &[bool]) -> Self {
         let mut n = 0;
         let positions = timed
             .iter()
@@ -124,7 +138,7 @@ impl SpeedCache {
         base: &Transfers,
         net: &Arc<StreetNetwork>,
         timed: &[bool],
-        speed: i32,
+        speed: Rate,
         cancel: &CancelToken,
     ) -> Transfers {
         let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());

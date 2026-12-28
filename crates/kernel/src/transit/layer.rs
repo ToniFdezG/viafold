@@ -837,8 +837,8 @@ impl TransitLayer {
         for (i, (id, s)) in stops.iter().enumerate() {
             stop_index.insert(id, (stop_offset + i) as u32);
             self.stop_ids.push(format!("{feed_id}:{id}"));
-            // The parent is only a spatial index anchor for indoor
-            // nodes. A path through an unplaced node cannot supply a shape.
+            // Parent anchors locate indoor nodes in the index and can
+            // price comparison walks. They never supply a missing shape.
             let location = if matches!(s.location_type, 3 | 4) && s.lat.is_nan() && s.lon.is_nan() {
                 *stops
                     .get(s.parent_station.as_str())
@@ -1316,7 +1316,7 @@ impl TransitLayer {
                     net,
                     from as u32,
                     to as u32,
-                    link.length_mm,
+                    link.length_mm(),
                     link.seconds,
                     link.both,
                     (index as u32, self.paths.area_parent(link.from)),

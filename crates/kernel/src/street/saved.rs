@@ -251,6 +251,7 @@ pub(crate) fn load_network(
     // Every field by name: a field added to the network and not saved
     // does not compile here.
     let mut net = StreetNetwork {
+        station_clocks: Default::default(),
         has_station_edges: edge_flags.iter().any(|f| f & super::flags::PATHWAY != 0),
         v_lat,
         v_lon,

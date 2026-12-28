@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+Choose a [station timing model](docs/stations.md#choose-how-station-walks-are-timed)
+for indoor paths, stop access and detailed journeys. `per_step` retains
+the existing behavior. `walk_speed` accumulates milliseconds and charges
+stairs in either direction. `otp` is for comparisons and can give
+a descent zero elapsed time. The two optional models add `duration_ms`
+to each station step. Rust callers constructing full request or timing
+literals should supply `pathway_timing` or use the default.
+
+**New graphs use format 8.** Version 7 files still load and remain
+version 7 on save. Rebuild to retain submillimetre lengths and lift
+levels. Keep a version 7 copy for older readers.
+
 Detailed requests accept [`transfer_slack_mode`](docs/protocol.md#calendars-and-transfer-rules).
 Choose `after_minimum` to keep a passenger margin beyond the published
 transfer interval. The default `after_walk` preserves existing results.

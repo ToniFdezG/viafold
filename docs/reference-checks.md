@@ -260,6 +260,46 @@ reported no mismatches in 389 rides. These results concern static
 queries with a 120-second passenger margin. A closer result does
 not establish which margin a passenger needs.
 
+### Compare station walking times
+
+Replay the [three panels](#separate-the-passenger-margin-from-a-published-minimum)
+with `after_minimum`. Change only the [station clock](stations.md#choose-how-station-walks-are-timed)
+on each request. Use the same OTP 2.10.0 replies, the original graphs
+on A and B, and rebuild C from the same feed and streets in format 8.
+A and B returned identical responses in all three modes. C found
+89 of 96 journeys, with 86 in common, under each setting.
+
+| Station clock on C | Median absolute gap | Over 300 s | Closer than default | Further from OTP |
+| --- | ---: | ---: | ---: | ---: |
+| `per_step` | 30 s | 8 | — | — |
+| `walk_speed` | 7.5 s | 7 | 60 | 13 |
+| `otp` | 7 s | 7 | 58 | 13 |
+
+In the last row the median was 8 seconds over 45 departure searches
+and 5 seconds over 41 deadline searches. Each optional model passed
+109 forward deadline checks across all panels, including a failed
+probe one second later. The source audit reported no mismatches
+among 389 rides per model. The two sets of seven large differences
+are not identical. [Examine walks and boarding cutoffs](accuracy.md#compare-a-pathway-clock-with-a-complete-journey)
+before choosing a passenger policy.
+
+For an independent edge check, repeat the 96 requests on C at 0.75,
+1, 1.25, 1.5 and 2 m/s. For every returned station step, look up
+the original GTFS row and determine its direction from the endpoints.
+Use the [station element coordinates](https://github.com/opentripplanner/OpenTripPlanner/blob/v2.10.0/application/src/main/java/org/opentripplanner/transit/model/site/StationElement.java#L90-L104)
+and [pathway construction rule](https://github.com/opentripplanner/OpenTripPlanner/blob/v2.10.0/application/src/main/java/org/opentripplanner/graph_builder/module/AddTransitEntitiesToGraph.java#L185-L214).
+Pass the resulting distance, signed count and published traversal time
+to the release JAR's `PathwayEdge.createPathwayEdge`. Traverse once
+from a new walking state at the requested speed, then compare
+`getElapsedTimeMilliseconds()` with `duration_ms`.
+
+The 445 successful journeys used 6,454 station steps across 576
+distinct directed pathways. All elapsed times matched. Repeated
+pathways count each time. This tests the chosen edges, excluding
+lifts, street linkage, path selection and generalized cost. Separate
+[synthetic tests](../tests/stations/timing.rs) cover published lift times,
+level spans, signed stairs, reloaded graphs and zero-time steps.
+
 ### Vehicle evidence across three networks
 
 For a separate [source audit](accuracy.md#audit-the-vehicles-in-a-reply)
