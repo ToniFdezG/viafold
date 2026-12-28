@@ -83,7 +83,7 @@ impl ItineraryLeg {
         let j = self.alight_stop_sequence?.checked_sub(1)? as usize;
         let board = *pat.stops.get(i)? as usize;
         let alight = *pat.stops.get(j)? as usize;
-        if self.trip_id != trip.trip_id
+        if self.trip_id != trip.trip_id.as_ref()
             || self.board_stop_id != layer.stop_ids[board]
             || self.alight_stop_id != layer.stop_ids[alight]
         {
@@ -101,7 +101,7 @@ impl ItineraryLeg {
             alight_name: layer.stop_names[alight].as_deref(),
             shape: layer.pattern_shape.get(p).is_some_and(Option::is_some),
             service_id: layer.service_ids.get(trip.service as usize)?,
-            headsign: trip.headsign.as_deref(),
+            headsign: layer.headsign(trip),
             board: EventSource::new(trip, i, true),
             alight: EventSource::new(trip, j, false),
         })
@@ -184,11 +184,9 @@ impl TransitLayer {
             if self.stop_ids[stop as usize].split_once(':').map(|x| x.0) != Some(feed) {
                 continue;
             }
-            if let Some(trip) = pattern
-                .trips
-                .iter()
-                .find(|t| t.trip_id == id && self.services[t.service as usize].active_on(date, wd))
-            {
+            if let Some(trip) = pattern.trips.iter().find(|t| {
+                t.trip_id.as_ref() == id && self.services[t.service as usize].active_on(date, wd)
+            }) {
                 return Ok(Some(Vehicle {
                     pattern_id,
                     layer: self,
@@ -228,7 +226,7 @@ impl<'a> Vehicle<'a> {
     }
     /// Published passenger destination.
     pub fn headsign(&self) -> Option<&'a str> {
-        self.trip.headsign.as_deref()
+        self.layer.headsign(self.trip)
     }
 
     /// Periods as (start, end, headway, exact) in seconds. Empty for

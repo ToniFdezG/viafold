@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+[Trip labels](ARCHITECTURE.md#trip-labels) can share memory across
+vehicles. Existing graphs, identifiers, destination signs and fleet
+reports keep their format.
+
 [Timetable storage](ARCHITECTURE.md#arrival-and-departure-storage)
 shares identical departure and arrival columns. Existing graphs load
 without a rebuild. A new prediction can still change either event

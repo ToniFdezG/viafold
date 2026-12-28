@@ -2,6 +2,19 @@
 
 ## 2026-12-28
 
+### Share block identifiers and trip headsigns
+
+Keep immutable trip IDs and share repeated optional strings. Validate
+presence and character boundaries before borrowing the serialized
+columns. Group blocks by their actual feed and text after eviction.
+
+The workspace and examples passed. The [comparison](docs/measurements.md#compare-trip-label-storage)
+matched fresh builds and round trips, 1,218,961 fleet runs, 216 detailed
+responses, 221,892 matrix cells and 14,806 ordered assignment rows.
+Loaded median RSS fell by 3.1 to 27.8 MiB. CPU differences varied,
+including a 1.5% increase on the largest fleet report.
+See `research-evidence/2026-12-28-trip-labels/`.
+
 ### Share identical timetable columns
 
 Store arrivals and departures together when every call agrees.
