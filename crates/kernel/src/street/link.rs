@@ -361,33 +361,50 @@ pub fn find_split_radius(
     let cos_lat = lat.to_radians().cos();
     let radius_lat = i64::from(java_int(radius_m / METERS_PER_DEGREE_LAT * FIXED_FACTOR));
     let radius_lon = i64::from(java_int(radius_lat as f64 / cos_lat));
-    net.index.query(
-        i64::from(fixed_lat) - radius_lat,
-        i64::from(fixed_lon) - radius_lon,
-        i64::from(fixed_lat) + radius_lat,
-        i64::from(fixed_lon) + radius_lon,
-        scratch,
-    );
-    scratch.sort_unstable();
-    scratch.dedup();
-    select_split(net, lat, lon, radius_m, mode, scratch)
+    let mut scan = |dy: i64, dx: i64| {
+        net.index.query(
+            i64::from(fixed_lat) - dy,
+            i64::from(fixed_lon) - dx,
+            i64::from(fixed_lat) + dy,
+            i64::from(fixed_lon) + dx,
+            scratch,
+        );
+        // Each projection competes by distance, pair and segment. Visiting
+        // a pair more than once cannot change that ordering.
+        select_split(net, fixed_lat, fixed_lon, cos_lat, dy, mode, scratch)
+    };
+
+    // Probe a smaller box only on the initial pass. Its strict distance
+    // test must include every point that can match or beat a hit. Widen
+    // longitude before division to cover truncation and skip the probe if
+    // a wrapped longitude could enter the box. A miss always retries the
+    // complete original envelope.
+    if radius_m == INITIAL_LINK_RADIUS_M && cos_lat > 0.0 {
+        const PROBE: i64 = CELL / 8;
+        let dx = ((PROBE + 1) as f64 / cos_lat).ceil() as i64;
+        if PROBE < radius_lat
+            && dx < radius_lon
+            && i64::from(fixed_lon).abs() + dx <= i64::from(i32::MAX)
+        {
+            if let Some(split) = scan(PROBE, dx) {
+                return Some(split);
+            }
+        }
+    }
+    scan(radius_lat, radius_lon)
 }
 
-/// The nearest eligible pair among `candidates` within the radius, ties to
-/// the lowest pair. The result does not depend on the order of the
-/// candidates, nor on extra candidates beyond the radius.
+/// The nearest eligible pair among the candidates. Equal distances keep
+/// the lowest pair number, then the earliest segment in the geometry.
 fn select_split(
     net: &StreetNetwork,
-    lat: f64,
-    lon: f64,
-    radius_m: f64,
+    fixed_lat: i32,
+    fixed_lon: i32,
+    cos_lat: f64,
+    radius_lat: i64,
     mode: super::Mode,
     candidates: &[u32],
 ) -> Option<Split> {
-    let fixed_lat = java_int(lat * FIXED_FACTOR);
-    let fixed_lon = java_int(lon * FIXED_FACTOR);
-    let cos_lat = lat.to_radians().cos();
-    let radius_lat = i64::from(java_int(radius_m / METERS_PER_DEGREE_LAT * FIXED_FACTOR));
     let sq_radius = radius_lat * radius_lat;
     let flag = link_flag(mode) | LINKABLE;
 
@@ -405,6 +422,14 @@ fn select_split(
             };
             let seg = seg_plus_one - 1;
             let (lat1, lon1) = (plat, plon);
+            // The projected latitude lies between the integer endpoints,
+            // including after truncation. Test a lower bound before the
+            // divisions in segment_fraction. Keep equality for pair ties.
+            let nearest = fixed_lat.clamp(lat0.min(lat1), lat0.max(lat1));
+            let dy = u64::from(fixed_lat.abs_diff(nearest));
+            if dy * dy > best.map_or(sq_radius, |b| b.0) as u64 {
+                continue;
+            }
             let frac = segment_fraction(lon0, lat0, lon1, lat1, fixed_lon, fixed_lat, cos_lat);
             let p_lon = java_int(f64::from(lon0) + frac * f64::from(lon1 - lon0));
             let p_lat = java_int(f64::from(lat0) + frac * f64::from(lat1 - lat0));
@@ -432,15 +457,14 @@ fn select_split(
             continue;
         };
         let seg = seg_plus_one - 1;
-        if seg <= best_seg {
-            let dx = f64::from(plon - lon0) * cos_lat;
-            let dy = f64::from(plat - lat0);
-            let mut len = (dx * dx + dy * dy).sqrt();
-            if seg == best_seg {
-                len *= best_frac;
-            }
-            before += len;
+        let dx = f64::from(plon - lon0) * cos_lat;
+        let dy = f64::from(plat - lat0);
+        let len = (dx * dx + dy * dy).sqrt();
+        if seg == best_seg {
+            before += len * best_frac;
+            break;
         }
+        before += len;
     }
     let length_mm = net.pair_length_mm[k];
     let before_deg = f64::from(java_int(before)) / FIXED_FACTOR;
@@ -458,3 +482,6 @@ fn select_split(
         fixed_lon: split_lon,
     })
 }
+
+#[cfg(test)]
+mod tests;

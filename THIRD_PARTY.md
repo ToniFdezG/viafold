@@ -33,6 +33,11 @@ reader takes coordinate pairs directly from the section in
 check identical graph bytes, interrupted reads, damaged tables and
 files that change during loading.
 
+The [projection search](crates/kernel/src/street/link.rs) evaluates
+unsorted cell members, bounds segment distances and probes nearby
+cells before a full query. [Tests](crates/kernel/src/street/link/tests.rs)
+compare it with a full scan including duplicates and ties.
+
 The [street search](crates/kernel/src/street/p2p.rs) keeps all
 stops within the time budget. The upstream cap could discard a useful
 stop just because 200 others were closer. [Boundary tests](tests/journey_matrix.rs)

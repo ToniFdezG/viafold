@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- [Endpoint projection](ARCHITECTURE.md#street-projections) checks
+  fewer street segments in dense areas. Search radii, distance
+  arithmetic and tie breaking are unchanged.
+
 - [Graph loading](ARCHITECTURE.md#where-resources-go) uses less temporary
   memory for large street and shape tables and rejects an incomplete
   section header. Existing format 7 graphs remain compatible.
