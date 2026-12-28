@@ -365,51 +365,58 @@ impl<'a> Source<'a> {
         Ok(Offsets(v))
     }
 
-    /// `n` texts.
-    pub(crate) fn strings(&mut self, n: usize, what: &str) -> Read<Vec<String>> {
+    /// One UTF-8 column, validated before the first borrowed view escapes.
+    pub(crate) fn texts(&mut self, n: usize, what: &str) -> Read<Texts<'a>> {
         let off = self.offsets(n, what)?;
-        self.strings_at(&off, what)
+        self.texts_at(off, what)
     }
 
-    /// Texts, as many as the file says.
-    pub(crate) fn strings_any(&mut self, what: &str) -> Read<Vec<String>> {
-        let off = self.offsets_any(what)?;
-        self.strings_at(&off, what)
-    }
-
-    fn strings_at(&mut self, off: &Offsets, what: &str) -> Read<Vec<String>> {
+    fn texts_at(&mut self, off: Offsets, what: &str) -> Read<Texts<'a>> {
         let total = self.count(1)?;
         if total != off.total() {
             return Err(format!("{what}: {total} bytes of text for {}", off.total()));
         }
         let bytes = self.take(total)?;
         self.skip_pad()?;
-        // one check of the whole text, then of each cut
         let text =
             std::str::from_utf8(bytes).map_err(|_| format!("{what}: text that is not UTF-8"))?;
-        let mut out = Vec::with_capacity(off.n());
-        for i in 0..off.n() {
-            let r = off.range(i);
-            let s = text
-                .get(r)
-                .ok_or_else(|| format!("{what}: text cut inside a character"))?;
-            out.push(s.to_string());
+        // Offsets already start at zero, never decrease and end at
+        // text.len(). Only the internal cuts can split a code point.
+        if (1..off.n()).any(|i| !text.is_char_boundary(off.range(i).start)) {
+            return Err(format!("{what}: text cut inside a character"));
         }
-        Ok(out)
+        Ok(Texts { off, text })
+    }
+
+    /// Borrow values while building the destination table. A missing
+    /// value must have an empty encoded span. Present empty text is valid.
+    pub(crate) fn optional_texts(&mut self, n: usize, what: &str) -> Read<OptionalTexts<'a>> {
+        let present = self.bools(n, what)?;
+        let texts = self.texts(n, what)?;
+        if present
+            .iter()
+            .enumerate()
+            .any(|(i, &yes)| !yes && !texts.off.range(i).is_empty())
+        {
+            return Err(format!("{what}: a text for an absent value"));
+        }
+        Ok(OptionalTexts { present, texts })
+    }
+
+    /// `n` owned texts.
+    pub(crate) fn strings(&mut self, n: usize, what: &str) -> Read<Vec<String>> {
+        Ok(self.texts(n, what)?.owned())
+    }
+
+    /// Texts, as many as the file says.
+    pub(crate) fn strings_any(&mut self, what: &str) -> Read<Vec<String>> {
+        let off = self.offsets_any(what)?;
+        Ok(self.texts_at(off, what)?.owned())
     }
 
     pub(crate) fn opt_strings(&mut self, n: usize, what: &str) -> Read<Vec<Option<String>>> {
-        let there = self.bools(n, what)?;
-        let texts = self.strings(n, what)?;
-        there
-            .into_iter()
-            .zip(texts)
-            .map(|(there, t)| match (there, t.is_empty()) {
-                (true, _) => Ok(Some(t)),
-                (false, true) => Ok(None),
-                (false, false) => Err(format!("{what}: a text for an absent value")),
-            })
-            .collect()
+        let column = self.optional_texts(n, what)?;
+        Ok((0..n).map(|i| column.get(i).map(str::to_owned)).collect())
     }
 
     /// Texts that may be absent, as many as the file says.
@@ -419,6 +426,34 @@ impl<'a> Source<'a> {
         // back to the flags, now that their number is known
         self.pos -= (8 + n).next_multiple_of(8);
         self.opt_strings(n, what)
+    }
+}
+
+/// Checked offsets into one borrowed string. Offsets have the same
+/// lifetime as this view. The UTF-8 bytes live in the source section.
+pub(crate) struct Texts<'a> {
+    off: Offsets,
+    text: &'a str,
+}
+
+impl<'a> Texts<'a> {
+    pub(crate) fn get(&self, index: usize) -> &'a str {
+        &self.text[self.off.range(index)]
+    }
+
+    fn owned(&self) -> Vec<String> {
+        (0..self.off.n()).map(|i| self.get(i).to_owned()).collect()
+    }
+}
+
+pub(crate) struct OptionalTexts<'a> {
+    present: Vec<bool>,
+    texts: Texts<'a>,
+}
+
+impl<'a> OptionalTexts<'a> {
+    pub(crate) fn get(&self, index: usize) -> Option<&'a str> {
+        self.present[index].then(|| self.texts.get(index))
     }
 }
 
@@ -469,5 +504,72 @@ pub(crate) fn all_below(v: &[u32], bound: usize, what: &str) -> Read<()> {
     match v.iter().find(|&&x| x as usize >= bound) {
         None => Ok(()),
         Some(x) => Err(format!("{what}: index {x} of {bound}")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn encode(put: impl FnOnce(&mut Sink)) -> Vec<u8> {
+        let mut buf = Vec::new();
+        let mut drain = |block: &[u8]| {
+            buf.extend_from_slice(block);
+            Ok(())
+        };
+        let mut sink = Sink::to(&mut drain);
+        put(&mut sink);
+        sink.finish().unwrap();
+        buf
+    }
+
+    #[test]
+    fn borrowed_text_keeps_present_empty_and_missing_distinct() {
+        let original = [None, Some(""), Some("駅"), Some("T:42"), Some("é")];
+        let bytes = encode(|w| w.opt_strings(original.len(), original.into_iter()));
+        let mut source = Source::new(&bytes);
+        let c = source.optional_texts(original.len(), "labels").unwrap();
+        source.end().unwrap();
+        for (i, s) in original.into_iter().enumerate() {
+            assert_eq!(c.get(i), s);
+        }
+        let owned = Source::new(&bytes).opt_strings_any("labels").unwrap();
+        assert_eq!(
+            owned.iter().map(Option::as_deref).collect::<Vec<_>>(),
+            original
+        );
+        let empty = encode(|w| w.opt_strings(0, std::iter::empty()));
+        assert!(Source::new(&empty)
+            .opt_strings_any("empty")
+            .unwrap()
+            .is_empty());
+    }
+
+    #[test]
+    fn reject_invalid_presence_cuts_bytes_and_truncation_before_borrowing() {
+        let input = |present: &[u8], offsets: &[u64], values: &[u8]| {
+            encode(|w| {
+                w.vec(present);
+                w.vec(offsets);
+                w.vec(values);
+            })
+        };
+        let raw = "é".as_bytes();
+        for bytes in [
+            input(&[1, 2], &[0, 2, 2], raw),
+            input(&[0, 1], &[0, 2, 2], raw),
+            input(&[1, 1], &[0, 1, 2], raw),
+            input(&[1, 1], &[0, 0, 2], &[255, 255]),
+            input(&[1, 1], &[0, 2, 1], raw),
+            input(&[1, 1], &[0, 2, 3], raw),
+            input(&[1, 1], &[0, u64::MAX, u64::MAX], raw),
+        ] {
+            assert!(Source::new(&bytes).optional_texts(2, "labels").is_err());
+        }
+        let ok = input(&[1, 1], &[0, 2, 2], raw);
+        assert!(Source::new(&ok).optional_texts(2, "labels").is_ok());
+        for n in 0..ok.len() {
+            assert!(Source::new(&ok[..n]).optional_texts(2, "labels").is_err());
+        }
     }
 }

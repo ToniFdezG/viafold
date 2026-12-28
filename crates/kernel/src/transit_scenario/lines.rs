@@ -681,7 +681,7 @@ pub(super) fn add_route(
         .patterns
         .iter()
         .filter(|p| p.route_id == *route_id)
-        .flat_map(|p| p.trips.iter().map(|t| t.trip_id.as_str()))
+        .flat_map(|p| p.trips.iter().map(|t| t.trip_id.as_ref()))
         .collect();
     let mut k = 1u64;
     let trip_id = loop {
@@ -751,7 +751,7 @@ pub(super) fn add_route(
         pickups: allowed.clone(),
         dropoffs: allowed,
         trips: vec![TripSchedule {
-            trip_id,
+            trip_id: trip_id.into_boxed_str(),
             wheelchair: 0,
             direction_id: m.direction_id,
             block_id: None,
@@ -892,7 +892,7 @@ pub(super) fn reroute(
         // the trips that go and those that stay
         let mut is_chosen = vec![false; old.trips.len()];
         sel.trips.iter().for_each(|&t| is_chosen[t] = true);
-        let mut used: HashSet<String> = layer
+        let mut used: HashSet<Box<str>> = layer
             .patterns
             .iter()
             .filter(|p| p.route_id == old.route_id)

@@ -167,13 +167,13 @@ pub(crate) fn save_patterns(layer: &TransitLayer, to: &mut Sink) {
     to.offsets(n, p.iter().map(|p| p.trips.len()));
     let trips = || p.iter().flat_map(|p| &p.trips);
     let n = trips().count();
-    to.strings(n, trips().map(|t| t.trip_id.as_str()));
+    to.strings(n, trips().map(|t| t.trip_id.as_ref()));
     to.column(n, trips().map(|t| t.service));
     to.column(n, trips().map(|t| t.wheelchair));
     // -1 for a trip without a direction
     to.column(n, trips().map(|t| t.direction_id.map_or(-1i32, i32::from)));
-    to.opt_strings(n, trips().map(|t| t.block_id.as_deref()));
-    to.opt_strings(n, trips().map(|t| t.headsign.as_deref()));
+    to.opt_strings(n, trips().map(|t| layer.block_id(t)));
+    to.opt_strings(n, trips().map(|t| layer.headsign(t)));
     let runs = &layer.sequences;
     to.offsets(runs.len(), runs.iter().map(|r| r.len()));
     let ids = runs.iter().flat_map(|r| r.iter().copied());
@@ -382,6 +382,7 @@ pub(crate) fn load_services(from: &mut Source) -> Read<Services> {
 
 /// The routes and patterns section as read.
 pub(crate) struct Patterns {
+    labels: super::labels::Labels,
     sequences: Vec<Box<[u32]>>,
     routes: Vec<RouteInfo>,
     patterns: Vec<Pattern>,
@@ -448,7 +449,7 @@ pub(crate) fn load_patterns(
 
     let trip_off = from.offsets(n, "trips")?;
     let n_trips = trip_off.total();
-    let mut trip_ids = from.strings(n_trips, "trips")?.into_iter();
+    let trip_ids = from.texts(n_trips, "trips")?;
     let trip_service: Vec<u32> = from.vec_of(n_trips, "trip services")?;
     all_below(&trip_service, n_services, "trip services")?;
     let chair: Vec<u8> = from.vec_of(n_trips, "trip wheelchair accessibility")?;
@@ -459,8 +460,10 @@ pub(crate) fn load_patterns(
     if let Some(d) = trip_direction.iter().find(|d| !(-1..=1).contains(*d)) {
         return Err(format!("trip directions: {d} is not 0, 1 or none"));
     }
-    let mut trip_blocks = from.opt_strings(n_trips, "trip blocks")?.into_iter();
-    let mut headsigns = from.opt_strings(n_trips, "trip headsigns")?.into_iter();
+    let trip_blocks = from.optional_texts(n_trips, "trip blocks")?;
+    let headsigns = from.optional_texts(n_trips, "trip headsigns")?;
+    let mut labels = super::labels::Labels::default();
+    let mut index = super::labels::Index::default();
     let offsets = from.offsets_any("stop sequences")?;
     let numbers = from.column::<u32>(offsets.total(), "stop sequences")?;
     let mut sequences = Vec::with_capacity(offsets.n());
@@ -513,7 +516,7 @@ pub(crate) fn load_patterns(
                     .ok_or("stop times: fewer than the trips have stops")?;
             times = at.end;
             let mut trip = TripSchedule {
-                trip_id: trip_ids.next().ok_or("trips: an id missing")?,
+                trip_id: trip_ids.get(t).into(),
                 service: trip_service[t],
                 wheelchair: chair[t],
                 sequence: {
@@ -524,8 +527,8 @@ pub(crate) fn load_patterns(
                     references[t]
                 },
                 direction_id: u8::try_from(trip_direction[t]).ok(),
-                block_id: trip_blocks.next().ok_or("trips: a block missing")?,
-                headsign: headsigns.next().ok_or("trips: a headsign missing")?,
+                block_id: index.store(&mut labels, trip_blocks.get(t)),
+                headsign: index.store(&mut labels, headsigns.get(t)),
                 evidence: {
                     let r = evidence_off.range(t);
                     if !r.is_empty() && r.len() != n_calls {
@@ -592,7 +595,10 @@ pub(crate) fn load_patterns(
     {
         return Err("patterns: a summary that is not that of the trips".to_string());
     }
+    drop(index);
+    labels.finish();
     Ok(Patterns {
+        labels,
         sequences,
         routes,
         patterns,
@@ -689,6 +695,7 @@ pub(crate) fn load_layer(
         stop_vertex: stops.stop_vertex.into(),
         services: services.services.into(),
         sequences: patterns.sequences.into(),
+        labels: patterns.labels.into(),
         patterns: patterns.patterns,
         patterns_for_stop: patterns_for_stop.into(),
         // Transient calendar views are rebuilt from the stored base graph.

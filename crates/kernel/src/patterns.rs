@@ -237,7 +237,7 @@ pub(crate) fn transit_patterns(
 
         for trip in &pat.trips {
             let trips = &mut t.trips;
-            trips.trip_id.push(trip.trip_id.clone());
+            trips.trip_id.push(trip.trip_id.to_string());
             trips.pattern.push(index);
             trips.service_id.push(
                 layer
@@ -256,7 +256,7 @@ pub(crate) fn transit_patterns(
             trips.frequency.push(trip.is_frequency());
             for entry in &trip.frequencies {
                 let f = &mut t.frequencies;
-                f.trip_id.push(trip.trip_id.clone());
+                f.trip_id.push(trip.trip_id.to_string());
                 f.pattern.push(index);
                 f.start.push(entry.start);
                 f.end.push(entry.end);
@@ -265,7 +265,7 @@ pub(crate) fn transit_patterns(
             }
             if let Some(st) = &mut t.stop_times {
                 for (k, (&a, &d)) in trip.arrivals().iter().zip(trip.departures()).enumerate() {
-                    st.trip_id.push(trip.trip_id.clone());
+                    st.trip_id.push(trip.trip_id.to_string());
                     st.pattern.push(index);
                     st.stop_sequence.push(k as u32 + 1);
                     st.arrival.push(a);

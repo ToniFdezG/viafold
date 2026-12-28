@@ -54,6 +54,12 @@ street costs reuse the endpoint rounding in `street/p2p.rs`.
 [Clock comparisons](tests/journey_traces.rs) check the ride chain
 against independent calls including loop positions and through trips.
 
+[Trip labels](crates/kernel/src/transit/labels.rs) replace per-trip
+copies of optional text in `transit/layer.rs`. The `saved/io.rs`
+reader lends checked slices to `transit/saved.rs`. Fleet reporting
+resolves the original block ID with its feed. [Tests](crates/kernel/src/transit/labels/tests.rs)
+exercise index eviction, multi-feed groups and round trips.
+
 [Event times](crates/kernel/src/transit/events.rs) replace the independent
 trip columns in `transit/layer.rs` and the schedule arrays in
 `transit/raptor.rs` and `transit/mcraptor.rs`. The file layout in

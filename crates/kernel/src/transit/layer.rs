@@ -46,17 +46,17 @@ pub struct FrequencyEntry {
 /// may be negative if a vehicle waits before its first departure.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TripSchedule {
-    pub trip_id: String,
+    pub trip_id: Box<str>,
     /// Original wheelchair_accessible code, zero for unspecified.
     pub wheelchair: u8,
     /// GTFS `direction_id` of the trip (0 or 1), `None` when blank or
     /// anything else. Reported, not routed on.
     pub direction_id: Option<u8>,
-    /// GTFS `block_id` of the trip, `None` when blank. Reported
-    /// (`transit_vehicles()`), not routed on.
-    pub block_id: Option<String>,
-    /// Empty when no destination is published.
-    pub headsign: Option<String>,
+    /// Resolve within the layer. Fleet grouping also needs the feed ID.
+    /// Staying aboard uses explicit trip links, independent of blocks.
+    pub(crate) block_id: Option<super::labels::Label>,
+    /// Resolve within the layer. `None` if no destination was published.
+    pub(crate) headsign: Option<super::labels::Label>,
     /// Compact source facts. Absent for trips with all times published
     /// and no conditional stops, otherwise one byte per call.
     pub(crate) evidence: Box<[u8]>,
@@ -212,6 +212,8 @@ pub struct TransitLayer {
     /// holds apart (its stops, its trips) is held by reference count
     /// (see [`Pattern`]).
     pub(crate) sequences: Shared<Vec<Box<[u32]>>>,
+    /// Immutable UTF-8 bytes for trip destinations and block IDs.
+    pub(crate) labels: Shared<super::labels::Labels>,
     pub(crate) patterns: Vec<Pattern>,
     pub(crate) patterns_for_stop: Shared<Vec<Vec<u32>>>,
     pub(crate) has_frequencies: bool,
@@ -692,7 +694,7 @@ impl TransitLayer {
             t.frequencies
                 .iter()
                 .find(|e| e.headway <= 0)
-                .map(|e| (t.trip_id.as_str(), e.headway))
+                .map(|e| (t.trip_id.as_ref(), e.headway))
         })
     }
 
@@ -782,6 +784,7 @@ impl TransitLayer {
             return Err(GtfsError::HighPriority(refused));
         }
         layer.changes.finish().map_err(GtfsError::R5Fails)?;
+        layer.labels.finish();
         layer.patterns_for_stop = vec![Vec::new(); layer.stop_ids.len()].into();
         for (pi, p) in layer.patterns.iter().enumerate() {
             for &s in p.stops.iter() {
@@ -939,6 +942,7 @@ impl TransitLayer {
         let mut pattern_of: HashMap<PatternKey, usize> = HashMap::new();
         let first_pattern = self.patterns.len();
         let mut sequence_index = HashMap::<Vec<u32>, u32>::new();
+        let mut labels = super::labels::Index::default();
         let mut dropped = DroppedTrips::default();
         for (trip_id, trip) in trips {
             // on-demand (GTFS-Flex) trips are not routed (R5 is never asked
@@ -1186,7 +1190,7 @@ impl TransitLayer {
             }
             p.trips.push(TripSchedule {
                 wheelchair,
-                trip_id: trip_id.to_string(),
+                trip_id: trip_id.into(),
                 sequence: if rows
                     .iter()
                     .enumerate()
@@ -1210,8 +1214,8 @@ impl TransitLayer {
                     }
                 },
                 direction_id: trip.direction_id,
-                block_id: trip.block_id.clone(),
-                headsign: trip.headsign.clone(),
+                block_id: labels.store(&mut self.labels, trip.block_id.as_deref()),
+                headsign: labels.store(&mut self.labels, trip.headsign.as_deref()),
                 evidence: {
                     let facts = |row: &StopTime| {
                         u8::from(row.arrival.is_none())

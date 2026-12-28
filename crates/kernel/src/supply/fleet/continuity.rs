@@ -34,7 +34,7 @@ pub(super) fn links(layer: &TransitLayer, date: u32, runs: &[Series]) -> HashMap
                 && a.departures()[0] < b.departures()[0]
                 && [a, b]
                     .iter()
-                    .all(|t| t.block_id.as_deref().is_none_or(str::is_empty))
+                    .all(|t| layer.block_id(t).is_none_or(str::is_empty))
         })
         .collect()
 }
