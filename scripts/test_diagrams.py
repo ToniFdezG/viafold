@@ -1,0 +1,101 @@
+"""Read the plotted values back from both layouts of the technical diagrams."""
+
+import csv
+import re
+import unittest
+from collections import Counter
+from pathlib import Path
+from xml.etree import ElementTree as ET
+from zipfile import ZipFile
+
+ROOT = Path(__file__).resolve().parents[1]
+ASSETS = ROOT / "docs" / "assets"
+SVG = "{http://www.w3.org/2000/svg}"
+
+
+def rows(feed: str, table: str) -> list[dict[str, str]]:
+    with ZipFile(ROOT / "tests" / "fixtures" / f"{feed}.zip") as archive:
+        data = archive.read(f"{table}.txt").decode("utf-8")
+    return list(csv.DictReader(data.splitlines()))
+
+
+def minute(clock: str) -> int:
+    hour, minutes, seconds = map(int, clock.split(":"))
+    if seconds:
+        raise ValueError(f"{clock} is off the fleet chart's minute grid")
+    return (hour - 8) * 60 + minutes
+
+
+class Diagrams(unittest.TestCase):
+    def test_mobile_sources_and_text_alternatives(self) -> None:
+        used: set[Path] = set()
+        for page in [*ROOT.glob("*.md"), *(ROOT / "docs").rglob("*.md")]:
+            for picture in re.findall(
+                r"<picture>(.*?)</picture>", page.read_text(), re.DOTALL
+            ):
+                (source,) = re.findall(r'<source [^>]*srcset="([^"]+)"', picture)
+                (image,) = re.findall(r'<img [^>]*src="([^"]+)"', picture)
+                self.assertRegex(picture, r'<img [^>]*alt="[^"]*\w[^"]*"')
+                self.assertEqual(source, image.removesuffix(".svg") + "-narrow.svg")
+                used.update((page.parent / name).resolve() for name in (source, image))
+        self.assertEqual(used, set(ASSETS.glob("*.svg")))
+
+    def test_station_paths(self) -> None:
+        paths = rows("pathways", "pathways")
+        for name in ("station", "station-narrow"):
+            svg = ET.parse(ASSETS / f"{name}.svg")
+            labels = [node.text for node in svg.iter(SVG + "text") if node.text]
+            for row in paths:
+                if not row["traversal_time"]:
+                    continue
+                for field in ("from_stop_id", "to_stop_id"):
+                    self.assertIn(row[field], labels)
+                cost = row["traversal_time"] + " s"
+                self.assertIn(cost, [s.split(" · ")[-1] for s in labels])
+
+    def test_fleet_bars_and_active_vehicles(self) -> None:
+        calls = rows("fleet", "stop_times")
+        # From the 60 s / 35 m case verified by examples/service.rs.
+        vehicles = {"T1": 1, "T2": 1, "T3": 2, "T4": 3, "T5": 3, "T6": 3}
+        for name in ("fleet", "fleet-narrow"):
+            svg = ET.parse(ASSETS / f"{name}.svg")
+            labels = {n.text: n.attrib for n in svg.iter(SVG + "text")}
+            origin = float(labels["08:00"]["x"])
+            scale = (float(labels["09:00"]["x"]) - origin) / 60
+            events: Counter[int] = Counter()
+            bars = {
+                n.attrib["id"]: n.attrib
+                for n in svg.iter(SVG + "rect")
+                if "id" in n.attrib
+            }
+            self.assertEqual(bars.keys(), vehicles.keys())
+            for trip, bar in bars.items():
+                stops = [row for row in calls if row["trip_id"] == trip]
+                start = minute(stops[0]["departure_time"])
+                finish = minute(stops[-1]["arrival_time"])
+                events[start] += 1
+                events[finish] -= 1
+                self.assertEqual(float(bar["x"]), origin + start * scale)
+                self.assertEqual(float(bar["width"]), (finish - start) * scale)
+                row = ("V" if "narrow" in name else "Vehicle ") + str(vehicles[trip])
+                self.assertEqual(labels[trip]["y"], labels[row]["y"])
+                self.assertLess(float(bar["y"]), float(labels[row]["y"]))
+                self.assertGreater(
+                    float(bar["y"]) + float(bar["height"]), float(labels[row]["y"])
+                )
+
+            line = svg.find(".//*[@id='running']")
+            assert line is not None
+            profile = [
+                (float(x), float(y))
+                for x, y in re.findall(r"H([\d.]+)V([\d.]+)", line.attrib["d"])
+            ]
+            count = 0
+            expected = []
+            for at, delta in sorted(events.items()):
+                count += delta
+                # Tick labels sit six units below the corresponding grid line.
+                expected.append(
+                    (origin + at * scale, float(labels[str(count)]["y"]) - 6)
+                )
+            self.assertEqual(profile, expected)

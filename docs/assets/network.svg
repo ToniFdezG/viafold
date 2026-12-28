@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="442" viewBox="0 0 960 442" role="img" aria-labelledby="title description">
+  <title id="title">One graph for travel and service queries</title>
+  <desc id="description">OpenStreetMap streets and optional GTFS trips meet at stop links. The same in-memory network serves journeys, matrices, accessibility and service planning. Save it as a .viafold file to load it again.</desc>
+  <style>
+    text { font: 20px "Helvetica Neue", Arial, sans-serif; font-variant-numeric: tabular-nums; fill: #162c40 }
+    .head { font-size: 24px; font-weight: 600 }
+    .key { font-size: 18px; fill: #415568 }
+    .label { font-weight: 600 }
+  </style>
+  <style id="dark">
+    @media (prefers-color-scheme: dark) {
+      [fill="#006a72"] { fill: #52d3c5 }
+      [fill="#162c40"], text { fill: #e5edf5 }
+      [fill="#415568"], .key { fill: #bacbdd }
+      [fill="#eff5f7"] { fill: #1b2b3c }
+      [fill="white"] { fill: #101b27 }
+      [stroke="#006a72"] { stroke: #52d3c5 }
+      [stroke="#162c40"] { stroke: #e5edf5 }
+      [stroke="#345a7a"] { stroke: #90bafa }
+      [stroke="#415568"] { stroke: #bacbdd }
+      [stroke="#738ba0"] { stroke: #839fb8 }
+      [stroke="#a5431f"] { stroke: #ffab7b }
+      [stroke="#adc0ce"] { stroke: #486177 }
+      [stroke="#c5d0d9"] { stroke: #475d73 }
+      [stroke="white"] { stroke: #101b27 }
+    }
+  </style>
+  <rect width="960" height="442" fill="white"/>
+  <text x="22" y="39" class="head">Inputs</text>
+  <text x="420" y="39" text-anchor="middle" class="head">Shared graph</text>
+  <text x="684" y="39" class="head">Queries</text>
+  <path d="M22 60H938" stroke="#c5d0d9" stroke-width="1.5" fill="none"/>
+  <text x="22" y="123" class="label">GTFS schedules</text>
+  <text x="22" y="151" class="key">Optional ZIP files</text>
+  <text x="22" y="261" class="label">OSM streets</text>
+  <text x="22" y="289" class="key">Required PBF</text>
+  <path d="M200 130H244M200 268H244" stroke="#415568" stroke-width="2.4" fill="none"/>
+  <path d="M251 130l-10 6l0 -12Z" fill="#415568"/>
+  <path d="M251 268l-10 6l0 -12Z" fill="#415568"/>
+  <g aria-label="Street intersections">
+    <path d="M270 268l150 -80 150 80 -150 80Z" fill="#eff5f7"/>
+    <path d="M270 268l150 80M270 268l150 -80" stroke="#738ba0" stroke-width="1.7" fill="none"/>
+    <path d="M285 260l150 80M285 276l150 -80" stroke="#adc0ce" stroke-width="1.2" fill="none"/>
+    <path d="M300 252l150 80M300 284l150 -80" stroke="#adc0ce" stroke-width="1.2" fill="none"/>
+    <path d="M315 244l150 80M315 292l150 -80" stroke="#adc0ce" stroke-width="1.2" fill="none"/>
+    <path d="M330 236l150 80M330 300l150 -80" stroke="#adc0ce" stroke-width="1.2" fill="none"/>
+    <path d="M345 228l150 80M345 308l150 -80" stroke="#adc0ce" stroke-width="1.2" fill="none"/>
+    <path d="M360 220l150 80M360 316l150 -80" stroke="#adc0ce" stroke-width="1.2" fill="none"/>
+    <path d="M375 212l150 80M375 324l150 -80" stroke="#adc0ce" stroke-width="1.2" fill="none"/>
+    <path d="M390 204l150 80M390 332l150 -80" stroke="#adc0ce" stroke-width="1.2" fill="none"/>
+    <path d="M405 196l150 80M405 340l150 -80" stroke="#adc0ce" stroke-width="1.2" fill="none"/>
+    <path d="M420 188l150 80M420 348l150 -80" stroke="#738ba0" stroke-width="1.7" fill="none"/>
+  </g>
+  <g aria-label="Stop links">
+    <path d="M270 140V268" stroke="#a5431f" stroke-width="2.6" fill="none" stroke-dasharray="6 5"/>
+    <circle cx="270" cy="268" r="5" stroke="#a5431f" stroke-width="3" fill="white"/>
+    <path d="M420 140V268" stroke="#a5431f" stroke-width="2.6" fill="none" stroke-dasharray="6 5"/>
+    <circle cx="420" cy="268" r="5" stroke="#a5431f" stroke-width="3" fill="white"/>
+    <path d="M570 140V268" stroke="#a5431f" stroke-width="2.6" fill="none" stroke-dasharray="6 5"/>
+    <circle cx="570" cy="268" r="5" stroke="#a5431f" stroke-width="3" fill="white"/>
+    <text x="495" y="178" text-anchor="middle" class="key">Stop links</text>
+    <path d="M545 172h25" stroke="#a5431f" stroke-width="1.5" fill="none"/>
+  </g>
+  <g aria-label="Transit trips">
+    <path d="M270 130H420" stroke="#006a72" stroke-width="7" fill="none"/>
+    <path d="M420 130H570" stroke="#345a7a" stroke-width="7" fill="none"/>
+    <circle cx="270" cy="130" r="8" stroke="#162c40" stroke-width="3.5" fill="white"/>
+    <text x="270" y="107" text-anchor="middle" class="label">Alpha</text>
+    <circle cx="420" cy="130" r="11" stroke="#162c40" stroke-width="3.5" fill="white"/>
+    <circle cx="420" cy="130" r="4" stroke="#162c40" stroke-width="0" fill="#162c40"/>
+    <text x="420" y="107" text-anchor="middle" class="label">Transfer</text>
+    <circle cx="570" cy="130" r="8" stroke="#162c40" stroke-width="3.5" fill="white"/>
+    <text x="570" y="107" text-anchor="middle" class="label">Bravo</text>
+    <text x="345" y="116" text-anchor="middle" class="key">R1</text>
+    <path d="M341 126l5 4 -5 4" stroke="white" stroke-width="2.5" fill="none"/>
+    <text x="495" y="116" text-anchor="middle" class="key">R2</text>
+    <path d="M491 126l5 4 -5 4" stroke="white" stroke-width="2.5" fill="none"/>
+  </g>
+  <path d="M580 201H634M657 110H646Q634 110 634 122V370Q634 382 646 382H657M634 201H657M634 292H657" stroke="#415568" stroke-width="2.4" fill="none"/>
+  <path d="M665 110l-10 6l0 -12Z" fill="#415568"/>
+  <path d="M665 201l-10 6l0 -12Z" fill="#415568"/>
+  <path d="M665 292l-10 6l0 -12Z" fill="#415568"/>
+  <path d="M665 382l-10 6l0 -12Z" fill="#415568"/>
+  <circle cx="634" cy="201" r="4" stroke="#415568" stroke-width="0" fill="#415568"/>
+  <circle cx="634" cy="292" r="4" stroke="#415568" stroke-width="0" fill="#415568"/>
+  <path d="M410 351V381M430 354V384" stroke="#006a72" stroke-width="2.3" fill="none"/>
+  <path d="M410 388l-5 -8l10 0Z" fill="#006a72"/>
+  <path d="M430 348l5 8l-10 0Z" fill="#006a72"/>
+  <text x="420" y="417" text-anchor="middle" class="key">Save or load a .viafold file</text>
+  <text x="684" y="105" class="label">Journeys</text>
+  <text x="684" y="132" class="key">Legs, stops and transfers</text>
+  <text x="684" y="196" class="label">Matrices</text>
+  <text x="684" y="223" class="key">Durations and percentiles</text>
+  <text x="684" y="287" class="label">Access to places</text>
+  <text x="684" y="314" class="key">Scores and contours</text>
+  <text x="684" y="377" class="label">Service planning</text>
+  <text x="684" y="404" class="key">Loads and vehicles</text>
+</svg>

@@ -54,6 +54,14 @@ the renderer, add `--write` to that command and inspect each SVG at
 both wide and narrow widths. Update the text equivalents in the same
 commit. Keep the fixture and its assertions independent of the renderer.
 
+The [network overview](ARCHITECTURE.md), station paths, transfer,
+passenger bands and fleet chart use hand-authored SVG. Edit both
+layouts. The renderer maintains only the dark palette in these files.
+Keep the original fill and stroke attributes for print. Review the
+`--write` diff. Check labels, arrows, chart scales and alternative text
+at phone and desktop sizes. The [illustrated guide](docs/computations.md#reproduce-the-diagrams)
+lists the checks for each figure.
+
 For import and storage changes with a stable file format, compare
 [graph builds](docs/measurements.md#compare-graph-builds) on immutable
 inputs and check the resulting bytes. With an intentional migration

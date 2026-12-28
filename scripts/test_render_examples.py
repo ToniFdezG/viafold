@@ -1,8 +1,18 @@
-"""Only contour order and the starting vertex may vary between renderings."""
+"""Check contour geometry and light and dark diagram colors."""
 
 import unittest
 
-from render_examples import Ring, ordered_polygons, ordered_ring
+from render_examples import (
+    DARK,
+    INK,
+    TEAL,
+    Ring,
+    ordered_polygons,
+    ordered_ring,
+    path,
+    svg,
+    with_theme,
+)
 
 
 def triangle(x: float, y: float, side: float) -> Ring:
@@ -34,3 +44,41 @@ class ContourTests(unittest.TestCase):
         for ring in [[], triangle(1, 1, 1)[:-1], [*triangle(1, 1, 1), [2.0, 2.0]]]:
             with self.assertRaises(ValueError):
                 ordered_ring(ring)
+
+
+class PaletteTests(unittest.TestCase):
+    def test_only_the_embedded_dark_palette_changes(self) -> None:
+        drawing = svg("Title", "Description", 60, 30, [path("M0 10H30", TEAL)])
+        themed = with_theme(drawing)
+        self.assertIn(f'stroke="{TEAL}"', themed)
+        self.assertIn(f"stroke: {DARK[TEAL]}", themed)
+        self.assertIn("prefers-color-scheme: dark", themed)
+        self.assertIn(f"text {{ fill: {DARK[INK]}", themed)
+        self.assertIn(f".label {{ stroke: {DARK['white']}", themed)
+        self.assertEqual(with_theme(themed), themed)
+        self.assertEqual(drawing.split("<rect")[-1], themed.split("<rect")[-1])
+
+    def test_label_contrast_on_each_background(self) -> None:
+        def luminance(rgb: str) -> float:
+            def linear(offset: int) -> float:
+                value = int(rgb[offset : offset + 2], 16) / 255
+                if value <= 0.04045:
+                    return value / 12.92
+                return float(((value + 0.055) / 1.055) ** 2.4)
+
+            return 0.2126 * linear(1) + 0.7152 * linear(3) + 0.0722 * linear(5)
+
+        for bg, fg in [
+            ("white", INK),
+            ("white", "#415568"),
+            (TEAL, "white"),
+            ("#345a7a", "white"),
+            ("#d9efed", INK),
+            ("#acdcd7", INK),
+            ("#eff2f5", INK),
+        ]:
+            for palette in ({"white": "#ffffff"}, DARK):
+                pair = sorted(luminance(palette.get(c, c)) for c in (bg, fg))
+                self.assertGreaterEqual(
+                    (pair[1] + 0.05) / (pair[0] + 0.05), 4.5, (bg, fg)
+                )

@@ -1,36 +1,44 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="920" height="344" viewBox="0 0 920 344" role="img" aria-labelledby="title description">
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="324" viewBox="0 0 960 324" role="img" aria-labelledby="title description">
   <title id="title">Passenger movements at transfer stop X</title>
-  <desc id="description">Route R1 carries 14.25 passengers from A. At X, 1.25 end their journeys and 13 board R2. Four start at X, so R2 carries 17 passengers to B. The bands are eight pixels wide per passenger.</desc>
+  <desc id="description">R1 carries 14.25 riders from Alpha. At Transfer, 1.25 alight and finish. Thirteen change to R2 and four join them. R2 carries 17 riders to Bravo. Band thickness is proportional to passenger weight.</desc>
   <style>
-    text { font: 20px "Helvetica Neue", Arial, sans-serif; fill: #162c40 }
-    .stop { font-weight: 600 }
-    .load { font-size: 24px; font-weight: 600 }
-    .key { font-size: 17px; fill: #415568 }
-    .inside { fill: white; font-weight: 500 }
+    text { font: 20px "Helvetica Neue", Arial, sans-serif; font-variant-numeric: tabular-nums; fill: #162c40 }
+    .head { font-size: 24px; font-weight: 600 }
+    .key { font-size: 18px; fill: #415568 }
+    .label { font-weight: 600 }
+    .inside { fill: white; font-weight: 600 }
+    .number { fill: white; font-size: 28px; font-weight: 600 }
   </style>
-  <path fill="white" d="M0 0H920V344H0z"/>
-  <g class="stop">
-    <text class="stop" x="30" y="34">A · Alpha</text>
-    <text class="stop" x="460" y="34" text-anchor="middle">X · Transfer</text>
-    <text class="stop" x="890" y="34" text-anchor="end">B · Bravo</text>
-  </g>
-  <path d="M30 50H890" stroke="#bcc9cf"/>
-  <path d="M460 58V291" stroke="#899aa4" stroke-dasharray="4 5"/>
-  <g>
-    <path d="M114 126H228C344 126 352 72 440 72H460V82H440C352 82 344 136 228 136H114Z" fill="#b8551b"/>
-    <path d="M114 136H806V240H114Z" fill="#116864"/>
-    <path d="M460 267H484C582 267 585 240 694 240H806V272H694C585 272 582 299 484 299H460Z" fill="#355979"/>
-    <path d="M108 126H114V240H108ZM806 136H812V272H806ZM457 72H463V82H457ZM457 267H463V299H457Z" fill="#162c40"/>
-    <path d="M460 136V240" stroke="#fff" stroke-dasharray="4 5" opacity=".8"/>
-  </g>
-  <text class="key" x="85" y="163" text-anchor="end">R1</text>
-  <text class="load" x="85" y="196" text-anchor="end">14.25</text>
-  <text class="key" x="835" y="180">R2</text>
-  <text class="load" x="835" y="213">17</text>
-  <text x="482" y="84">1.25 finish at X</text>
-  <text class="inside" x="428" y="194" text-anchor="end">13 change from R1</text>
-  <text class="inside" x="492" y="194">to R2</text>
-  <text x="438" y="290" text-anchor="end">4 start at X</text>
-  <text class="key" x="30" y="329">Band width represents passenger weight.</text>
-  <text class="key" x="890" y="329" text-anchor="end">18.25 passengers · 31.25 boardings</text>
+  <style id="dark">
+    @media (prefers-color-scheme: dark) {
+      [fill="#006a72"] { fill: #52d3c5 }
+      [fill="#162c40"], text { fill: #e5edf5 }
+      [fill="#345a7a"] { fill: #90bafa }
+      .key { fill: #bacbdd }
+      [fill="#a5431f"] { fill: #ffab7b }
+      [fill="white"], .inside, .number { fill: #101b27 }
+      [stroke="#738ba0"] { stroke: #839fb8 }
+      [stroke="#c5d0d9"] { stroke: #475d73 }
+      [stroke="white"] { stroke: #101b27 }
+    }
+  </style>
+  <rect width="960" height="324" fill="white"/>
+  <text x="24" y="34" class="head">A · Alpha</text>
+  <text x="480" y="34" text-anchor="middle" class="head">X · Transfer</text>
+  <text x="936" y="34" text-anchor="end" class="head">B · Bravo</text>
+  <path d="M24 52H936" stroke="#c5d0d9" stroke-width="1.4" fill="none"/>
+  <path d="M480 65V289" stroke="#738ba0" stroke-width="1.8" fill="none" stroke-dasharray="5 6"/>
+  <path d="M126 125H221C343 125 362 74 459 74H480V84H459C362 84 343 135 221 135H126Z" fill="#a5431f" id="finish"/>
+  <rect x="126" y="135" width="708" height="104" fill="#006a72" id="change"/>
+  <path d="M480 261H499C621 261 620 239 735 239H834V271H735C620 271 621 293 499 293H480Z" fill="#345a7a" id="join"/>
+  <path d="M120 125h6v114h-6ZM834 135h6v136h-6ZM477 74h6v10h-6ZM477 261h6v32h-6Z" fill="#162c40"/>
+  <path d="M480 135V239" stroke="white" stroke-width="1.9" fill="none" stroke-dasharray="5 6"/>
+  <text x="100" y="171" text-anchor="end" class="label">R1</text>
+  <text x="100" y="202" text-anchor="end" class="head">14.25</text>
+  <text x="860" y="192" class="label">R2</text>
+  <text x="860" y="223" class="head">17</text>
+  <text x="502" y="86" class="label">1.25 finish at X</text>
+  <text x="458" y="283" text-anchor="end" class="label">4 start at X</text>
+  <rect x="459" y="165" width="42" height="45" fill="#006a72"/>
+  <text x="480" y="194" text-anchor="middle" class="inside">13 change from R1 to R2</text>
 </svg>

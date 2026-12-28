@@ -7,6 +7,19 @@
   .key { font-size: 18px; fill: #415568 }
   .label { font-weight: 600; paint-order: stroke; stroke: white; stroke-width: 4px; stroke-linejoin: round }
   </style>
+  <style id="dark">
+    @media (prefers-color-scheme: dark) {
+      [fill="#162c40"], text { fill: #e5edf5 }
+      .key { fill: #bacbdd }
+      [fill="white"] { fill: #101b27 }
+      [stroke="#006a72"] { stroke: #52d3c5 }
+      [stroke="#162c40"] { stroke: #e5edf5 }
+      [stroke="#94a4b3"] { stroke: #698096 }
+      [stroke="#a5431f"] { stroke: #ffab7b }
+      [stroke="#c4cdd5"] { stroke: #536a80 }
+      .label { stroke: #101b27 }
+    }
+  </style>
   <rect width="464" height="594" fill="white"/>
   <text x="28" y="36" text-anchor="start" class="head">Walk to Alpha</text>
   <path d="M24 296H435" fill="none" fill-rule="evenodd" fill-opacity="0.8" stroke="#c4cdd5" stroke-width="1" stroke-linejoin="round"/>
