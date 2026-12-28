@@ -2,6 +2,21 @@
 
 ## 2026-12-28
 
+### Share directed walks across matrix cells
+
+Prepared bounded, immutable endpoint clocks and distributed whole
+columns when possible. The [projection tests](crates/kernel/src/itinerary/options/clocks/grid/cache.rs)
+cover two distinct points with the same projection, changed budgets
+and policy, graph reload and clock reuse. Checked direct walks
+against point routes, concurrent calls, chunks and cancellation.
+Ran the workspace checks, examples, diagrams and minimal build.
+
+All 34,160 cells across [eight configurations](docs/measurements.md#reuse-walks-across-matrix-cells)
+matched `5604339`. Four-worker deadline CPU on the scheduled panel
+fell from 3.084 to 0.900 s. Headway departures used 0.4 MiB more
+peak memory. Repeated layouts benefit most. Local aggregates are
+in `research-evidence/2026-12-28-matrix-walks/`.
+
 ### Share reverse predictions across origins
 
 Kept one bounded set of boarding clocks per worker and destination.

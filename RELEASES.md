@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+[Journey matrices](docs/protocol.md#journey-matrix) share walking
+times across workers and can reuse the last layout when service
+times change. A network may retain projected locations until
+replacement or shutdown. See [security](SECURITY.md).
+
 [Arrival matrices](docs/measurements.md#share-deadline-predictions)
 reuse reverse timetable work across origins. A forward search still
 verifies the latest departure for each pair.
