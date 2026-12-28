@@ -2,6 +2,21 @@
 
 ## 2026-12-28
 
+### Read exact selected rides for sparse travel demand
+
+The Rust [sparse reader](docs/advanced.md#trace-sparse-journeys)
+takes one time window per ordered pair. It collects the chosen ride
+labels during the search, keeping the winning vehicle across deadline
+probes. Tests cover a missed later probe, a linked bus and train, a
+repeated stop, frequency service, event policy, thread counts, reload
+and cancellation.
+
+Verified the workspace, examples and minimal build. [Four alternating
+pairs](docs/measurements.md#compare-ride-traces-with-full-itineraries)
+matched the full reader for all 240 results and all 377 rides. These
+are two output paths from the same search. Retained aggregate results
+and procedure in `research-evidence/2026-12-28-traces/`.
+
 ### Preserve exact geometry while cutting long lines
 
 Borrow existing cuts, skip distant segment groups in source order and

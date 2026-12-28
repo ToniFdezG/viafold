@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+Rust callers can [trace sparse journeys](docs/advanced.md#trace-sparse-journeys)
+with one departure or arrival deadline per pair. The result includes
+selected rides, stop positions and stay-seated changes without geometry.
+
 Reading pattern distances and the first service report for a graph
 uses a [temporary shape index](ARCHITECTURE.md#shape-distances).
 The graph format and travel policies are unchanged.
