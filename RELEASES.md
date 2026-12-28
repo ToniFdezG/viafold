@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+[Arrival matrices](docs/accuracy.md#verify-the-last-departure) can
+skip connections that miss every remaining departure or exit.
+The deadline and the last usable boarding second remain inclusive.
+
 The [repository](https://github.com/ToniFdezG/viafold) is now public.
 Use the [source installation guide](docs/installation.md). Package
 publication and [license terms](LICENSE) remain unchanged. Use the

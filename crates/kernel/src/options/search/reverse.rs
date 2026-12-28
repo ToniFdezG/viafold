@@ -11,9 +11,31 @@ const UNREACHED: i32 = i32::MIN;
 
 /// Latest boarding over all ride counts, for one destination and window.
 /// Access times, direct paths and first boarding slack are origin specific.
-pub(crate) struct DepartureTable(Box<[i32]>);
+pub(crate) struct DepartureTable {
+    board: Box<[i32]>,
+    alight: Box<[i32]>,
+}
 
 impl DepartureTable {
+    /// An alighting can finish by egress, another boarding, or a
+    /// directed transfer. An access or transfer already made must
+    /// board again. Extra restrictions can only tighten these clocks.
+    #[inline]
+    pub(super) fn permits(&self, label: &super::Label, timing: TimingPolicy) -> bool {
+        let s = label.stop as usize;
+        if label.is_ride() {
+            return label.time <= self.alight[s];
+        }
+        let slack = if label.rides == 0 {
+            timing.board_slack_s
+        } else {
+            timing.transfer_slack_s
+        };
+        self.board
+            .get(s)
+            .is_some_and(|&last| label.time.saturating_add(i32::from(slack)) <= last)
+    }
+
     pub(crate) fn hint(
         &self,
         access: &[StopLeg],
@@ -25,7 +47,7 @@ impl DepartureTable {
         within(
             start,
             deadline,
-            first_leg(&self.0, access, slack).max(direct_at(deadline, direct)),
+            first_leg(&self.board, access, slack).max(direct_at(deadline, direct)),
         )
     }
 }
@@ -76,7 +98,7 @@ impl Network<'_> {
             direct_at(deadline, direct),
             |board| first_leg(board, access, self.cfg.timing.board_slack_s),
         )?;
-        Ok(best.and_then(|t| within(start, deadline, t)))
+        Ok(best.and_then(|(t, _)| within(start, deadline, t)))
     }
 
     /// Keep a clock per possible boarding stop. No origin-specific
@@ -101,7 +123,10 @@ impl Network<'_> {
         })?;
         // A later round can invalidate the entire prediction. Do not
         // serve a partial row when the reverse model cannot continue.
-        Ok(done.map(|_| DepartureTable(table.unwrap_or_default())))
+        Ok(done.map(|(_, latest)| DepartureTable {
+            board: table.unwrap_or_default(),
+            alight: latest.into_boxed_slice(),
+        }))
     }
 
     fn reverse(
@@ -112,7 +137,7 @@ impl Network<'_> {
         cancel: &CancelToken,
         mut best: i32,
         mut observe: impl FnMut(&[i32]) -> i32,
-    ) -> Result<Option<i32>, RouteError> {
+    ) -> Result<Option<(i32, Vec<i32>)>, RouteError> {
         cancel.check()?;
         let Some(graph) = &self.graph else {
             return Ok(None);
@@ -197,7 +222,7 @@ impl Network<'_> {
                 }
             }
         }
-        Ok(Some(best))
+        Ok(Some((best, latest)))
     }
 }
 
@@ -235,8 +260,14 @@ impl Round<'_> {
             if !allow && !p.trips[run.sched[0] as usize].published(j, false) {
                 continue;
             }
-            end += run.sched[end..]
-                .partition_point(|&id| p.trips[id as usize].clock(j, false, equal) <= until);
+            // Most upstream stops cannot catch the next later trip.
+            // Test it once before searching the rest of the timetable.
+            let next = &p.trips[run.sched[end] as usize];
+            if next.clock(j, false, equal) <= until {
+                end += 1;
+                end += run.sched[end..]
+                    .partition_point(|&id| p.trips[id as usize].clock(j, false, equal) <= until);
+            }
         }
     }
 

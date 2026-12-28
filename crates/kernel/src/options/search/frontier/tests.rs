@@ -62,6 +62,7 @@ fn pareto_chains_keep_all_and_only_live_records() {
     )
     .unwrap();
     let ctx = Ctx {
+        ceiling: None,
         net: &sn,
         departure: 0,
         horizon: 7200,

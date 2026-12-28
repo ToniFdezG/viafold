@@ -50,7 +50,7 @@ fn leg(stop: usize, secs: i32) -> StopLeg {
 }
 
 #[test]
-fn reverse_rounds_match_forward_departures_on_schedules() {
+fn reverse_rounds_match_unpruned_clocks_and_steps_on_schedules() {
     let cancel = CancelToken::new();
     let mut found = 0;
     for feed in [
@@ -100,19 +100,34 @@ fn reverse_rounds_match_forward_departures_on_schedules() {
                                 end,
                                 None,
                                 |departure| {
-                                    let winners = search.run(
-                                        &sn,
-                                        Probe {
-                                            departure,
-                                            deadline: Some(end),
-                                        },
-                                        &access,
-                                        &egress,
-                                        None,
-                                        &unpruned,
-                                        &cancel,
-                                    );
-                                    Ok(winners.first().map(|a| (departure, departure + a.total)))
+                                    let mut probe = |ceiling| {
+                                        let winners = search.run(
+                                            &sn,
+                                            Probe {
+                                                ceiling,
+                                                departure,
+                                                deadline: Some(end),
+                                            },
+                                            &access,
+                                            &egress,
+                                            None,
+                                            &unpruned,
+                                            &cancel,
+                                        );
+                                        winners.first().map(|a| {
+                                            let mut id = a.label;
+                                            let mut steps = Vec::new();
+                                            while id != super::super::NONE {
+                                                let label = &search.arena[id as usize];
+                                                steps.push((label.time, label.stop, label.step));
+                                                id = label.back;
+                                            }
+                                            (departure, departure + a.total, a.walk, a.rides, steps)
+                                        })
+                                    };
+                                    let expected = probe(None);
+                                    assert_eq!(probe(table.as_ref()), expected);
+                                    Ok(expected)
                                 },
                                 |result| result.1,
                             )

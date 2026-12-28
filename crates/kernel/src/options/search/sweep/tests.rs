@@ -51,6 +51,7 @@ fn shared_bounds_keep_the_winning_label_on_varied_timetables() {
         (seed >> 8) % n
     };
     let mut transit = 0;
+    let mut certified = 0;
     for feed in [
         include_bytes!("../../../../../../tests/fixtures/fixture.zip").as_slice(),
         include_bytes!("../../../../../../tests/fixtures/through.zip"),
@@ -126,6 +127,7 @@ fn shared_bounds_keep_the_winning_label_on_varied_timetables() {
                 let arrivals = single.run(
                     &sn,
                     Probe {
+                        ceiling: None,
                         departure: start,
                         deadline: Some(deadline),
                     },
@@ -137,9 +139,28 @@ fn shared_bounds_keep_the_winning_label_on_varied_timetables() {
                 );
                 let winner = arrivals.first().map(|&a| read(&single, a));
                 assert_eq!(found, winner);
+                let table = sn.departure_table(&exit, start, deadline, &cancel).unwrap();
+                if let Some(table) = table.as_ref() {
+                    let bounded = single.run(
+                        &sn,
+                        Probe {
+                            ceiling: Some(table),
+                            departure: start,
+                            deadline: Some(deadline),
+                        },
+                        &access,
+                        &exit,
+                        direct.map(|s| (s, s)),
+                        &unbounded,
+                        &cancel,
+                    );
+                    assert_eq!(bounded.first().map(|&a| read(&single, a)), winner);
+                    certified += usize::from(winner.as_ref().is_some_and(|p| p.rides > 0));
+                }
                 transit += usize::from(winner.is_some_and(|p| p.rides > 0));
             }
         }
     }
     assert!(transit > 0);
+    assert!(certified > 0);
 }

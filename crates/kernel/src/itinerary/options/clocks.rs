@@ -297,7 +297,13 @@ fn clocks<T: Capture>(
                 let (_, split, legs) = paths.egress(d, scratch, &mut via)?;
                 (split, legs.into())
             };
-            let bounds = Bounds::new(sn, &legs);
+            let bounds = if grid.is_some() && hints::Rows::covers(sn, windows) {
+                // All pairs for this destination can use the stronger
+                // timetable clocks. The unbounded fallback is exact too.
+                Bounds::none(sn.layer.n_stops())
+            } else {
+                Bounds::new(sn, &legs)
+            };
             endpoints.last = Some(Destination {
                 key: key(d),
                 split,
@@ -395,17 +401,17 @@ impl JourneyScan<'_> {
         hints: Option<&mut hints::Rows>,
     ) -> Result<Option<(JourneyTime, T)>, RouteError> {
         if !w.arrive_by {
-            return self.fastest(search, w.start_s, w.deadline_s);
+            return self.fastest(search, w.start_s, w.deadline_s, None);
         }
-        let hint = match hints {
+        let (hint, ceiling) = match hints {
             Some(rows) => rows.predict(self, w)?,
-            None => self.single_hint(w)?,
+            None => (self.single_hint(w)?, None),
         };
         crate::options::deadline::latest(
             w.start_s,
             w.deadline_s,
             hint,
-            |dep| self.fastest(search, dep, w.deadline_s),
+            |dep| self.fastest(search, dep, w.deadline_s, ceiling),
             |(trip, _)| trip.arrival_s,
         )
     }
@@ -415,9 +421,10 @@ impl JourneyScan<'_> {
         search: &mut Search,
         dep: i32,
         deadline: i32,
+        ceiling: Option<&crate::options::search::DepartureTable>,
     ) -> Result<Option<(JourneyTime, T)>, RouteError> {
         let found = self
-            .arrivals(search, dep, Some(deadline))?
+            .arrivals(search, dep, Some(deadline), ceiling)?
             .into_iter()
             .min_by_key(|a| a.total);
         Ok(found.filter(|a| a.total <= deadline - dep).map(|a| {
