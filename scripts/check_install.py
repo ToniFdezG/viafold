@@ -171,6 +171,29 @@ class Wheel(unittest.TestCase):
                 self.assertEqual(net.stop_access(point=[0, 0])["status"], "unlinked")
                 with self.assertRaises(viafold.QueryError):
                     net.stop_access(point=ROUTE["origin"], max_results=0)
+                board = net.stop_board(
+                    feed="fixture", stop="X", date=20260715, start_s=29400, end_s=29701
+                )
+                self.assertEqual(board["matched"], 1)
+                self.assertEqual(board["entries"][0]["time_s"], 29700)
+                self.assertEqual(board["entries"][0]["trip"], "T2")
+                arrivals = net.stop_board(
+                    feed="fixture",
+                    stop="X",
+                    date=20260715,
+                    start_s=29400,
+                    end_s=29701,
+                    event="arrival",
+                )
+                self.assertEqual(arrivals["entries"][0]["time_s"], 29400)
+                with self.assertRaises(viafold.QueryError):
+                    net.stop_board(
+                        feed="fixture",
+                        stop="unknown",
+                        date=20260715,
+                        start_s=0,
+                        end_s=1,
+                    )
                 self.assertTrue(
                     net.timetable(date=ROUTE["date"], feed="fixture", trip="T1")
                 )

@@ -50,7 +50,7 @@ pub struct TimetableRequest {
 }
 
 /// Half-open GTFS frequency period. Seconds are relative to service midnight.
-#[derive(Debug, Serialize)]
+#[derive(Clone, Copy, Debug, Serialize)]
 pub struct Period {
     pub start_s: i32,
     pub end_s: i32,

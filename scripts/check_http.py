@@ -45,6 +45,10 @@ def verify(binary: Path, graph: Path, port: int, updates: Path | None) -> None:
     assert stops["type"] == "stop_access" and stops["status"] == "connected"
     assert stops["matched"] == 1 and not stops["truncated"]
     assert stops["snap"]["connector_ms"] == 0
+    board = b'{"op":"stop_board","date":20260715,"feed":"fixture","stop":"X","start_s":29400,"end_s":29701,"event":"arrival"}'
+    arrivals = json.loads(request("POST", url, board, **content))
+    assert arrivals["type"] == "stop_board" and arrivals["matched"] == 1
+    assert arrivals["entries"][0]["time_s"] == 29400
     assert (stops["stops"][0]["id"], stops["stops"][0]["seconds"]) == ("A", 1)
     request("GET", "/healthz", status=403, Host="example.org")
     request("GET", "/healthz", status=403, Origin="null")

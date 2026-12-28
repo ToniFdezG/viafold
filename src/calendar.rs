@@ -34,7 +34,7 @@ impl View<'_> {
     }
 }
 
-fn origins(zone: &str, date: u32) -> Result<Vec<(u32, i32)>, String> {
+pub(crate) fn origins(zone: &str, date: u32) -> Result<Vec<(u32, i32)>, String> {
     let d = NaiveDate::from_ymd_opt((date / 10000) as i32, date / 100 % 100, date % 100)
         .ok_or("invalid service date")?;
     let origin = crate::realtime::epoch(zone, date)?;

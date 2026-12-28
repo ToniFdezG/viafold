@@ -118,6 +118,7 @@ fn wheelchair(trip: &TripSchedule) -> Option<bool> {
 
 /// A read-only view over a vehicle and its original pattern.
 pub struct Vehicle<'a> {
+    pattern_id: usize,
     layer: &'a TransitLayer,
     pattern: &'a crate::transit::layer::Pattern,
     trip: &'a TripSchedule,
@@ -161,7 +162,7 @@ impl TransitLayer {
     ) -> Result<Option<Vehicle<'_>>, crate::RouteError> {
         crate::validate_date(date)?;
         let wd = crate::transit::matrix::weekday(date);
-        for pattern in &self.patterns {
+        for (pattern_id, pattern) in self.patterns.iter().enumerate() {
             let Some(&stop) = pattern.stops.first() else {
                 continue;
             };
@@ -174,6 +175,7 @@ impl TransitLayer {
                 .find(|t| t.trip_id == id && self.services[t.service as usize].active_on(date, wd))
             {
                 return Ok(Some(Vehicle {
+                    pattern_id,
                     layer: self,
                     pattern,
                     trip,
@@ -213,23 +215,136 @@ impl<'a> Vehicle<'a> {
 
     /// The two interpolation models use identical evidence flags.
     pub fn calls(&self, equal_stops: bool) -> impl Iterator<Item = Call<'a>> + '_ {
-        self.pattern
-            .stops
+        (0..self.pattern.stops.len()).map(move |i| self.call_at(i, equal_stops))
+    }
+
+    /// Feed-local vehicle key. For frequency service this names the template.
+    pub fn id(&self) -> &'a str {
+        &self.trip.trip_id
+    }
+
+    /// Short and long names from routes.txt, where present.
+    pub fn route_names(&self) -> (Option<&'a str>, Option<&'a str>) {
+        let Some(route) = self
+            .layer
+            .pattern_route
+            .get(self.pattern_id)
+            .and_then(|&id| self.layer.routes.get(id as usize))
+        else {
+            return (None, None);
+        };
+        (route.short_name.as_deref(), route.long_name.as_deref())
+    }
+
+    /// Original GTFS route_type for this service.
+    pub fn route_type(&self) -> i32 {
+        self.pattern.route_type
+    }
+
+    fn call_at(&self, i: usize, equal_stops: bool) -> Call<'a> {
+        let s = self.pattern.stops[i];
+        Call {
+            stop_sequence: self.layer.sequence_at(self.trip, i),
+            wheelchair_boarding: self.layer.wheelchair_boarding(s as usize),
+            stop: &self.layer.stop_ids[s as usize],
+            metro_node: (self.layer.metro_ref[s as usize] != 0)
+                .then_some(self.layer.metro_ref[s as usize]),
+            name: self.layer.stop_names[s as usize].as_deref(),
+            arrival_s: self.trip.clock(i, false, equal_stops),
+            departure_s: self.trip.clock(i, true, equal_stops),
+            pickup: self.pattern.pickups[i],
+            drop_off: self.pattern.dropoffs[i],
+            alight: EventSource::new(self.trip, i, false),
+            board: EventSource::new(self.trip, i, true),
+        }
+    }
+}
+
+/// A GTFS stop on one graph. Only patterns serving this stop are scanned.
+/// Positions remain distinct if a trip returns to the same stop.
+pub struct Platform<'a> {
+    layer: &'a TransitLayer,
+    index: usize,
+}
+
+impl TransitLayer {
+    /// Resolve a feed-local stop key. A local ID may contain colons.
+    /// No secondary copy of all stop names or IDs is allocated.
+    pub fn platform(&self, feed: &str, stop: &str) -> Option<Platform<'_>> {
+        let index = self
+            .stop_ids
             .iter()
-            .enumerate()
-            .map(move |(i, &s)| Call {
-                stop_sequence: self.layer.sequence_at(self.trip, i),
-                wheelchair_boarding: self.layer.wheelchair_boarding(s as usize),
-                stop: &self.layer.stop_ids[s as usize],
-                metro_node: (self.layer.metro_ref[s as usize] != 0)
-                    .then_some(self.layer.metro_ref[s as usize]),
-                name: self.layer.stop_names[s as usize].as_deref(),
-                arrival_s: self.trip.clock(i, false, equal_stops),
-                departure_s: self.trip.clock(i, true, equal_stops),
-                pickup: self.pattern.pickups[i],
-                drop_off: self.pattern.dropoffs[i],
-                alight: EventSource::new(self.trip, i, false),
-                board: EventSource::new(self.trip, i, true),
-            })
+            .position(|v| v.split_once(':') == Some((feed, stop)))?;
+        Some(Platform { layer: self, index })
+    }
+}
+
+impl<'a> Platform<'a> {
+    /// Feed and local stop ID separated by the first colon.
+    pub fn id(&self) -> &'a str {
+        &self.layer.stop_ids[self.index]
+    }
+
+    /// The published stop name, if present.
+    pub fn name(&self) -> Option<&'a str> {
+        self.layer.stop_names[self.index].as_deref()
+    }
+
+    /// Effective declaration, including inherited station values.
+    pub fn wheelchair_boarding(&self) -> Option<bool> {
+        self.layer.wheelchair_boarding(self.index)
+    }
+
+    /// Visit every pickup or drop-off on a service date. A departure
+    /// requires a subsequent stop and an arrival a preceding one.
+    /// A skipped stop, cancelled vehicle or prohibited call is absent.
+    /// Frequency templates are visited once per stop position, with
+    /// offsets from the first departure. The caller chooses how to
+    /// display their service periods. No chronological order is implied.
+    pub fn visit_calls(
+        &self,
+        date: u32,
+        departures: bool,
+        equal_stops: bool,
+        cancel: &crate::CancelToken,
+        mut visit: impl FnMut(Vehicle<'a>, Call<'a>) -> Result<(), crate::RouteError>,
+    ) -> Result<(), crate::RouteError> {
+        cancel.check()?;
+        crate::validate_date(date)?;
+        let wd = crate::transit::matrix::weekday(date);
+        let layer = self.layer;
+        for &idx in &layer.patterns_for_stop[self.index] {
+            cancel.check()?;
+            let pattern = &layer.patterns[idx as usize];
+            for (i, &stop) in pattern.stops.iter().enumerate() {
+                if stop as usize != self.index {
+                    continue;
+                }
+                let allowed = if departures {
+                    i + 1 < pattern.stops.len() && pattern.pickups[i]
+                } else {
+                    i > 0 && pattern.dropoffs[i]
+                };
+                if !allowed {
+                    continue;
+                }
+                for (j, trip) in pattern.trips.iter().enumerate() {
+                    if j.is_multiple_of(256) {
+                        cancel.check()?;
+                    }
+                    if layer.services[trip.service as usize].active_on(date, wd) {
+                        let vehicle = Vehicle {
+                            pattern_id: idx as usize,
+                            layer,
+                            pattern,
+                            trip,
+                        };
+                        let call = vehicle.call_at(i, equal_stops);
+                        visit(vehicle, call)?;
+                    }
+                }
+            }
+        }
+        cancel.check()
     }
 }

@@ -30,6 +30,8 @@ from ._types import (
     Score,
     StopAccess,
     StopAccessQuery,
+    StopBoard,
+    StopBoardQuery,
     Visit,
 )
 
@@ -41,6 +43,7 @@ _SINGLE = {
     "info",
     "snap",
     "stop_access",
+    "stop_board",
     "station_path",
     "timetable",
     "route",
@@ -420,6 +423,10 @@ class Network:
     def stop_access(self, **query: Unpack[StopAccessQuery]) -> StopAccess:
         """Find platforms in walking time order, without checking service."""
         return cast(StopAccess, self._one({**query, "op": "stop_access"}))
+
+    def stop_board(self, **query: Unpack[StopBoardQuery]) -> StopBoard:
+        """List dated departures or arrivals without inventing headway times."""
+        return cast(StopBoard, self._one({**query, "op": "stop_board"}))
 
     def station_path(
         self,

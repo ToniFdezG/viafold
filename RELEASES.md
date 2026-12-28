@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Query [departures and arrivals](docs/protocol.md#check-departures-and-arrivals)
+  with `stop_board`. Predictions, non-exact intervals and inferred times
+  require `allow_estimates`. Use `adjacent_days` for nearby service dates.
+
 - Frequency periods start at the first departure. If a vehicle waits
   at its first stop, [timetable offsets](docs/protocol.md#inspect-a-graph-or-a-trip)
   now begin with a negative arrival and a zero departure. Format-7

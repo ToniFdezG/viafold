@@ -316,6 +316,53 @@ cost. Timetables include `wheelchair_accessible` for the vehicle and
 `wheelchair_boarding` on individual calls when declared. Transit legs
 also distinguish boarding and alighting. Missing declarations are unknown.
 
+### Check departures and arrivals
+
+Ask for pickups or drop-offs at one stop. In the demo, T1 reaches X at
+08:10 and T2 leaves it at 08:15. These two calls leave five minutes
+between vehicles.
+
+```json
+{"op":"stop_board","date":20260715,"feed":"fixture","stop":"X","event":"arrival","start_s":29400,"end_s":29701}
+{"op":"stop_board","date":20260715,"feed":"fixture","stop":"X","start_s":29400,"end_s":29701}
+```
+
+Use the raw GTFS `stop` ID in its `feed`. `event` defaults to
+`departure`. A departure needs permitted pickup and a later stop.
+An arrival needs permitted drop-off and an earlier stop. Each visit to
+the same stop on a loop has its own `stop_sequence`. Cancellations,
+skipped calls, calendar exceptions and the graph's access profile apply.
+An unknown stop or feed is an error. A known stop can have zero entries.
+
+The interval includes `start_s` and excludes `end_s`. Supply both,
+with `0 <= start_s < end_s <= 172800`. By default only the requested
+service date is searched. Set `adjacent_days` to true for [nearby
+dates](#overnight-trips) on the same elapsed clock. Each row gives
+`service_date` and the offset `service_offset_s` from the anchor. To
+recover the original service clock, subtract that offset from `time_s`.
+
+| Service | `time_s` | `period` |
+| --- | --- | --- |
+| Timetabled vehicle | Pickup or drop-off second | null |
+| Exact frequency | One row per matching second of departure or arrival | Full interval at this stop, `exact` true |
+| Headways only | null | One row per overlapping interval with `headway_s` and `exact` false |
+
+Periods include the time to this stop and can extend outside the query.
+With `allow_estimates` false (default), the board excludes non-exact
+periods and events with limited timing evidence. Opt in to see predicted,
+conditional, interpolated and other estimated events, including
+[real-time updates](realtime.md). The optional `interpolation` setting is
+`distance` or `equal_stops`. Read `estimated` and `evidence` on each row.
+A headway is never a promise that a vehicle leaves at a specific time.
+
+`entries` contains up to `max_results` rows (1–4096, default 50).
+The first eligible second in the window sorts first. Ties use route ID,
+trip ID, stop sequence, service date and period order. `matched` counts
+eligible rows before the limit, `excluded_estimates` counts rows left
+out by the timing policy and `truncated` indicates omitted results.
+These are platform events. To check a specific connection, use
+[route](#detailed-route) with the walking and transfer rules.
+
 ### Find a station path
 
 ```json

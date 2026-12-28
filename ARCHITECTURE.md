@@ -193,6 +193,16 @@ and directed paths.
   can weaken the bound but never increase it above the actual time.
   The network shares the rows until a street scenario invalidates them.
 
+- [Stop boards](src/stop_board.rs) resolve one feed-local stop and
+  [visit its patterns](crates/kernel/src/itinerary/source.rs) on the
+  requested dates. The board keeps a bounded heap of the earliest
+  events, using one candidate per occurrence of the stop in a trip.
+  The size of an exact frequency series follows from the intersection
+  of the query and the period. Count the whole series, then stop
+  expanding it when the next event cannot enter the heap. Non-exact
+  headways contribute one interval each and no invented clocks.
+  The operation allocates no new timetable index or calendar graph.
+
 - [Stop access](crates/kernel/src/itinerary/options/endpoints.rs)
   shares forward and reverse walking searches with detailed planning
   and journey matrices. It checks mapped gates, valid reverse paths

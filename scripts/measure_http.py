@@ -26,6 +26,7 @@ SINGLE = {
     "alerts",
     "snap",
     "stop_access",
+    "stop_board",
     "timetable",
     "station_path",
     "route",

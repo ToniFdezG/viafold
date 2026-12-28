@@ -172,6 +172,76 @@ class StopAccess(TypedDict):
     stops: list[AccessibleStop]
 
 
+class StopBoardQuery(TypedDict):
+    """Stop, service date and half-open interval of anchor seconds."""
+
+    date: int
+    feed: str
+    stop: str
+    start_s: int
+    end_s: int
+    event: NotRequired[Literal["arrival", "departure"]]
+    adjacent_days: NotRequired[bool]
+    allow_estimates: NotRequired[bool]
+    interpolation: NotRequired[Interpolation]
+    max_results: NotRequired[int]
+
+
+class FrequencyPeriod(TypedDict):
+    """Frequency interval at the requested stop."""
+
+    start_s: int
+    end_s: int
+    headway_s: int
+    exact: bool
+
+
+class EventEvidence(TypedDict):
+    """Facts about an individual boarding or alighting clock."""
+
+    missing: bool
+    interpolation: NotRequired[Interpolation]
+    approximate: bool
+    conditional: bool
+    scenario: bool
+    realtime: NotRequired[bool]
+
+
+class BoardEntry(TypedDict):
+    """A vehicle event, or a headway period with no concrete time."""
+
+    time_s: int | None
+    period: FrequencyPeriod | None
+    service_date: int
+    service_offset_s: int
+    trip: str
+    route: str
+    route_type: int
+    short_name: str | None
+    long_name: str | None
+    headsign: str | None
+    wheelchair_accessible: bool | None
+    stop_sequence: int
+    estimated: bool
+    evidence: EventEvidence
+
+
+class StopBoard(TypedDict):
+    """Allowed calls at a platform in chronological order."""
+
+    type: Literal["stop_board"]
+    date: int
+    feed: str
+    stop: str
+    name: str | None
+    wheelchair_boarding: bool | None
+    event: Literal["arrival", "departure"]
+    matched: int
+    excluded_estimates: int
+    truncated: bool
+    entries: list[BoardEntry]
+
+
 class Candidate(TypedDict):
     departure_s: int
     arrival_s: int

@@ -122,6 +122,23 @@ starts did not. This checks local feasibility, not global optimality.
 The same route IDs in order appeared in only 12/22 and 30/39 matched
 journeys under the fifth policy. Equal endpoints can hide different trips.
 
+### Check a vehicle before changing the walk
+
+The [stop board](protocol.md#check-departures-and-arrivals) can test a
+single second by setting `start_s` to that second and `end_s` one
+second later. Match the feed, route, trip, stop and event type. Check
+`stop_sequence` for repeated calls. Count a headway period separately
+from a scheduled departure.
+
+We repeated this lookup in a 181-second window around each recorded
+clock and required an exact match within the response. All 236 endpoint
+events on OTP's selected rides appeared at the same second with
+equal-stop interpolation. Half required estimates. All 226 events on
+Viafold's selected rides also matched, including 99 estimates. With
+estimates disabled, all 218 events in Viafold's strict journeys were
+published and matched. The test verifies the vehicle clock. It does
+not verify the walk or the feasibility of the full connection.
+
 ### Replay a walk without changing the timetable
 
 Use [stop access](protocol.md#walk-to-or-from-stops) at the origin with

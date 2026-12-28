@@ -21,7 +21,7 @@
 pub(crate) mod geom;
 mod hops;
 mod source;
-pub use source::{Call, EventSource, RideSource, Vehicle};
+pub use source::{Call, EventSource, Platform, RideSource, Vehicle};
 mod links;
 mod mc;
 mod options;
