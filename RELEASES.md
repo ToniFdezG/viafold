@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+[Detailed deadline queries](docs/accuracy.md#verify-the-last-departure)
+reuse the last forward search when it already holds the chosen
+itinerary. No request fields, time limits or result formats change.
+
 The [last departure search](docs/accuracy.md#check-a-continuation-in-reverse)
 now follows explicit stay-seated links across trip IDs, branches and
 midnight without charging a new boarding or a transfer margin.

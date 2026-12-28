@@ -786,8 +786,16 @@ fn plan_pair(
         (Some(planner), Some(sn), Some(ss))
             if !ss.access_legs.is_empty() && !ss.egress_legs.is_empty() =>
         {
-            let bounds =
-                crate::options::bounds::Bounds::for_pair(sn, &ss.egress_legs, ss.egress.replayed());
+            let table = if let Some(deadline) = p.arrive_by_s {
+                sn.departure_table(&ss.egress_legs, p.departure_time, deadline, &p.cancel)?
+            } else {
+                None
+            };
+            let bounds = if table.is_some() {
+                crate::options::bounds::Bounds::without_rows()
+            } else {
+                crate::options::bounds::Bounds::for_pair(sn, &ss.egress_legs, ss.egress.replayed())
+            };
             search.transfer_times.clear();
             let mut scan = JourneyScan {
                 traces: (p.itineraries && !p.osm_link_ids).then_some(&mut ss.traces),
@@ -798,18 +806,23 @@ fn plan_pair(
                 direct: direct_values,
                 bounds: &bounds,
             };
-            let first = if let Some(deadline) = p.arrive_by_s {
-                let Some(dep) = scan.latest(search, p.departure_time, deadline)? else {
+            let (first, mut verified) = if let Some(deadline) = p.arrive_by_s {
+                let Some((dep, arrivals)) =
+                    scan.latest(search, p.departure_time, deadline, table.as_ref())?
+                else {
                     return Ok(Vec::new());
                 };
-                dep.departure_s
+                (dep, Some(arrivals))
             } else {
-                p.departure_time
+                (p.departure_time, None)
             };
             for k in 0..p.time_window {
                 p.cancel.check()?;
                 let dep = first + k * 60;
-                let arrivals = scan.arrivals(search, dep, p.arrive_by_s, None)?;
+                let arrivals = match verified.take() {
+                    Some(arrivals) => arrivals,
+                    None => scan.arrivals(search, dep, p.arrive_by_s, table.as_ref())?,
+                };
                 let arrivals = sn.coarse_frontier(&arrivals, p.walk_resolution, p.time_resolution);
                 for a in arrivals {
                     if p.arrive_by_s.is_some_and(|t| dep + a.total > t) {
