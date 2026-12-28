@@ -85,8 +85,10 @@ time to start walking at 07:58:58.
 The [reverse scan](../crates/kernel/src/options/search/reverse.rs)
 predicts this cutoff. Transfer restrictions, a slower street crossing
 or a fare constraint can rule out a vehicle. Viafold runs the full
-forward search at 07:58:58 and 07:58:59. A feasible first journey and
-a missed second journey prove the cutoff when a traveler can wait.
+forward search at 07:58:59, then at 07:58:58 when the later departure
+fails. If 07:58:58 works, its labels also supply the complete path.
+A feasible departure and a failed search one second later prove the
+cutoff when a traveler can wait.
 [Boundary tests](../crates/kernel/src/options/deadline.rs) also cover
 predictions that are early, late or unavailable.
 
