@@ -117,8 +117,10 @@ when changing the examples or calculations. Preserve the approved logo.
   outside Git. Keep reproducible synthetic inputs and tests in Git.
 - Push only on request. Check the target repository and branch first.
   Push the local topic branch, verify its remote revision and open a
-  pull request. Check the proposed merge in CI. Keep the repository
-  private. Visibility changes and package uploads need separate approval.
+  pull request. Check the proposed merge in CI. The repository, commits,
+  pull requests and CI logs are public. Keep restricted inputs and local
+  evidence out of all four. Visibility changes and package uploads need
+  separate approval.
 - When a merge is requested, check that the reviewed head is unchanged
   and preserve the original commits. Fast-forward the local main branch
   and verify the integrated revision in CI. After a successful merge,
