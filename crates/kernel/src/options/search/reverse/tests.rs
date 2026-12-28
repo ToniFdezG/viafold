@@ -50,7 +50,7 @@ fn leg(stop: usize, secs: i32) -> StopLeg {
 }
 
 #[test]
-fn reverse_rounds_match_unpruned_clocks_and_steps_on_schedules() {
+fn reverse_rounds_match_unpruned_clocks_and_steps_on_timetables_and_headways() {
     let cancel = CancelToken::new();
     let mut found = 0;
     for feed in [
@@ -59,6 +59,13 @@ fn reverse_rounds_match_unpruned_clocks_and_steps_on_schedules() {
         include_bytes!("../../../../../../tests/fixtures/loop.zip"),
         include_bytes!("../../../../../../tests/fixtures/evidence.zip"),
         include_bytes!("../../../../../../tests/fixtures/interchange.zip"),
+        include_bytes!("../../../../../../tests/fixtures/exact_frequency.zip"),
+        include_bytes!("../../../../../../tests/fixtures/dense.zip"),
+        include_bytes!("../../../../../../tests/fixtures/loop_frequencies.zip"),
+        include_bytes!("../../../../../../tests/fixtures/headways.zip"),
+        include_bytes!("../../../../../../tests/fixtures/headway_dwell.zip"),
+        include_bytes!("../../../../../../tests/fixtures/frequency_dwell.zip"),
+        include_bytes!("../../../../../../tests/fixtures/dense_frequency.zip"),
     ] {
         let graph = network(feed);
         for allow_estimates in [false, true] {
@@ -148,13 +155,11 @@ fn reverse_rounds_match_unpruned_clocks_and_steps_on_schedules() {
 }
 
 #[test]
-fn linked_trips_and_headways_use_full_refinement() {
+fn linked_trips_use_full_refinement() {
     let token = CancelToken::new();
     for feed in [
         include_bytes!("../../../../../../tests/fixtures/through.zip").as_slice(),
-        include_bytes!("../../../../../../tests/fixtures/exact_frequency.zip"),
         include_bytes!("../../../../../../tests/fixtures/split.zip"),
-        include_bytes!("../../../../../../tests/fixtures/dense.zip"),
     ] {
         let graph = network(feed);
         let sn = run(&graph, TimingPolicy::default());
