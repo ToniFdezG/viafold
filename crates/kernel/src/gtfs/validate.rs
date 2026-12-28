@@ -16,7 +16,10 @@
 //! error saying so ([`Outcome::Fails`]).
 
 use super::csv::{for_each_row, Header, ReadError, Row};
-use super::feed::sequences::{order, push};
+use super::feed::{
+    self as schedule,
+    sequences::{order, push},
+};
 use super::jparse::{clock_parts, parse_double, parse_int, INT_MISSING};
 use super::zip::{Archive, Limits};
 use std::collections::BTreeMap;
@@ -381,24 +384,26 @@ impl<'a> Table<'a, '_> {
 
     /// `getTimeField`: `H:M:S`, split as Java's `String.split(":")` does
     /// (trailing empty parts dropped).
-    fn time(&self, f: &mut Feed, col: &'static str, required: bool) {
-        let Some(s) = self.value(f, col, required) else {
-            return;
-        };
+    fn time(&self, f: &mut Feed, col: &'static str, required: bool) -> Option<i32> {
+        let s = self.value(f, col, required)?;
         match clock_parts(s) {
             Some(v) => {
                 self.range(f, 0.0, 72.0, f64::from(v[0]));
                 self.range(f, 0.0, 59.0, f64::from(v[1]));
                 self.range(f, 0.0, 59.0, f64::from(v[2]));
+                schedule::seconds(v)
             }
-            None => f.push(
-                self.name,
-                self.row,
-                "TimeParseError",
-                Some(col),
-                None,
-                GtfsErrorPriority::Medium,
-            ),
+            None => {
+                f.push(
+                    self.name,
+                    self.row,
+                    "TimeParseError",
+                    Some(col),
+                    None,
+                    GtfsErrorPriority::Medium,
+                );
+                None
+            }
         }
     }
 
@@ -650,19 +655,23 @@ fn load_table(
 
 /// The errors gtfs-lib records loading the feed in `bytes` (see the module
 /// documentation).
-pub(crate) fn validate(bytes: &[u8]) -> Outcome {
+pub(crate) fn validate(bytes: &[u8], target: Option<&mut schedule::Feed>) -> Outcome {
     // Graph compilation builds the station paths immediately after
     // validation. Only standalone diagnostics need a separate check.
-    validate_archive(bytes, false)
+    validate_archive(bytes, false, target)
 }
 
-fn validate_archive(bytes: &[u8], check_paths: bool) -> Outcome {
+fn validate_archive(
+    bytes: &[u8],
+    check_paths: bool,
+    target: Option<&mut schedule::Feed>,
+) -> Outcome {
     let a = match Archive::with_limits(bytes, Limits::default()) {
         Ok(a) => a,
         Err(e) => return Outcome::Fails(e.to_string()),
     };
     let mut f = Feed::default();
-    match load_all(&mut f, &a) {
+    match load_all(&mut f, &a, target) {
         Err(e) => Outcome::Fails(e),
         Ok(()) => match f.fail.take() {
             Some(why) => Outcome::Fails(why),
@@ -688,7 +697,11 @@ fn validate_archive(bytes: &[u8], check_paths: bool) -> Outcome {
     }
 }
 
-fn load_all(f: &mut Feed, a: &Archive) -> Result<(), String> {
+fn load_all(
+    f: &mut Feed,
+    a: &Archive,
+    mut target: Option<&mut schedule::Feed>,
+) -> Result<(), String> {
     load_table(f, a, "feed_info", false, |f, t| {
         t.value(f, "feed_id", false);
         t.value(f, "feed_publisher_name", true);
@@ -905,11 +918,14 @@ fn load_all(f: &mut Feed, a: &Archive) -> Result<(), String> {
 
     load_table(f, a, "shapes", false, |f, t| {
         let id = t.value(f, "shape_id", true);
-        t.double(f, "shape_pt_lat", true, -90.0, 90.0);
-        t.double(f, "shape_pt_lon", true, -180.0, 180.0);
+        let lat = t.double(f, "shape_pt_lat", true, -90.0, 90.0);
+        let lon = t.double(f, "shape_pt_lon", true, -180.0, 180.0);
         let seq = t.int(f, "shape_pt_sequence", true, 0, i32::MAX, 0);
-        t.double(f, "shape_dist_traveled", false, 0.0, f64::MAX);
+        let distance = t.double(f, "shape_dist_traveled", false, 0.0, f64::MAX);
         if let Some(id) = id {
+            if let Some(feed) = &mut target {
+                feed.point(id, seq, [lon, lat], distance);
+            }
             match f.shapes.get_mut(id) {
                 Some(first) if *first != Some(seq) => *first = None,
                 Some(_) => (),
@@ -919,6 +935,10 @@ fn load_all(f: &mut Feed, a: &Archive) -> Result<(), String> {
             }
         }
     })?;
+
+    if let Some(feed) = &mut target {
+        feed.finish_shapes();
+    }
 
     load_table(f, a, "stops", true, |f, t| {
         let id = t.field(f, "stop_id", true);
@@ -1125,6 +1145,7 @@ fn load_all(f: &mut Feed, a: &Archive) -> Result<(), String> {
         );
     }
 
+    let mut calls = target.map(schedule::Feed::calls);
     let mut table_has_flex = false;
     load_table(f, a, "stop_times", true, |f, t| {
         if t.row == 2 {
@@ -1178,15 +1199,31 @@ fn load_all(f: &mut Feed, a: &Archive) -> Result<(), String> {
             }
         }
         let trip = t.value(f, "trip_id", true);
-        t.time(f, "arrival_time", false);
-        t.time(f, "departure_time", false);
+        let arrival = t.time(f, "arrival_time", false);
+        let departure = t.time(f, "departure_time", false);
         let stop = t.value(f, "stop_id", false);
         let seq = t.int(f, "stop_sequence", true, 0, i32::MAX, 0);
         t.value(f, "stop_headsign", false);
         let pickup = t.int(f, "pickup_type", false, 0, 3, 0);
         let drop_off = t.int(f, "drop_off_type", false, 0, 3, 0);
-        t.double(f, "shape_dist_traveled", false, 0.0, f64::MAX);
-        t.int(f, "timepoint", false, 0, 1, INT_MISSING);
+        let shape_dist = t.double(f, "shape_dist_traveled", false, 0.0, f64::MAX);
+        let approximate = t.int(f, "timepoint", false, 0, 1, 1) != 1;
+        if let (Some(sink), Some(id)) = (&mut calls, trip) {
+            sink.add(
+                id,
+                flex,
+                schedule::StopTime {
+                    stop_row: sink.stop_row(stop.unwrap_or_default()),
+                    stop_sequence: seq,
+                    arrival,
+                    departure,
+                    pickup_type: pickup,
+                    drop_off_type: drop_off,
+                    shape_dist,
+                    approximate,
+                },
+            );
+        }
         let rec = StopTimeRec {
             sequence: seq,
             line: t.row,
@@ -1214,6 +1251,9 @@ fn load_all(f: &mut Feed, a: &Archive) -> Result<(), String> {
         }
     })?;
 
+    if let Some(sink) = calls {
+        sink.finish();
+    }
     order(&mut f.stop_times, |call| call.sequence);
 
     let mut pairs = HashSet::default();
@@ -1531,7 +1571,7 @@ fn find_patterns_failure(f: &Feed) -> Option<String> {
 /// its errors, and for a `locations.geojson` (GTFS-Flex zones)
 /// that is not in UTF-8.
 pub fn gtfs_errors(name: &str, zip: &[u8]) -> Result<Vec<GtfsFeedError>, crate::NetworkError> {
-    match validate_archive(zip, true) {
+    match validate_archive(zip, true, None) {
         Outcome::Errors(e) => Ok(e),
         Outcome::Fails(why) => Err(crate::NetworkError::gtfs(super::GtfsError::in_feed(
             std::path::Path::new(name),

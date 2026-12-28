@@ -192,15 +192,13 @@ where
     F: Iterator<Item = Result<(PathBuf, Cow<'a, [u8]>), GtfsError>>,
 {
     let (mut net, stations) = build_network_from_bytes(pbf_name, pbf, opts)?;
-    let check = if opts.ignore_gtfs_errors {
-        layer::FeedCheck::None
-    } else if opts.n_threads != 1 && crate::sys::cores() > 1 {
-        layer::FeedCheck::Parallel
+    let rows = if opts.ignore_gtfs_errors {
+        crate::gtfs::feed::RowSource::Direct
     } else {
-        layer::FeedCheck::Sequential
+        crate::gtfs::feed::RowSource::Validated
     };
     let mut layer =
-        TransitLayer::from_feeds(feeds()?, Limits::default(), check, &stations, opts.profile)
+        TransitLayer::from_feeds(feeds()?, Limits::default(), rows, &stations, opts.profile)
             .map_err(NetworkError::gtfs)?;
     // The only change to a network after it is built, and before anyone
     // can route on it (see `StreetNetwork`).

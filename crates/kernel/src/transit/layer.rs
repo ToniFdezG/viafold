@@ -4,7 +4,7 @@
 //! and the linking of stops to the street network
 //! (`StreetLayer.associateStops`).
 
-use crate::gtfs::feed::{Feed, StopTime};
+use crate::gtfs::feed::{Feed, RowSource, StopTime};
 use crate::gtfs::zip::{Limits, ZipError};
 use crate::gtfs::GtfsError;
 use crate::shared::Shared;
@@ -191,18 +191,6 @@ impl Service {
             None => false,
         }
     }
-}
-
-/// Whether [`TransitLayer::from_feeds`] checks the feeds for the errors
-/// of priority `HIGH`, for which the build is refused, and how.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum FeedCheck {
-    /// No check: load what can be read.
-    None,
-    /// Check each feed, then load it.
-    Sequential,
-    /// Check and load each feed at the same time, on two threads.
-    Parallel,
 }
 
 /// The public transport of a network: the stops, trip patterns and
@@ -737,7 +725,7 @@ impl TransitLayer {
     pub(crate) fn from_feeds<'a>(
         feeds: impl IntoIterator<Item = Result<(std::path::PathBuf, Cow<'a, [u8]>), GtfsError>>,
         limits: Limits,
-        check: FeedCheck,
+        rows: RowSource,
         stations: &crate::street::stations::Stations,
         profile: crate::AccessProfile,
     ) -> Result<TransitLayer, GtfsError> {
@@ -754,60 +742,28 @@ impl TransitLayer {
         let mut refused: Vec<(std::path::PathBuf, usize)> = Vec::new();
         for f in feeds {
             let (path, bytes) = f?;
-            let loaded = match check {
-                FeedCheck::None => Feed::read_zip_checked(&path, bytes, limits),
-                _ if !refused.is_empty() => {
-                    // already refused: only the errors of the rest count
-                    let n = high(&path, validate(&bytes))?;
-                    if n > 0 {
-                        refused.push((path, n));
-                    }
+            if !refused.is_empty() {
+                // A failed build still reports every refused archive.
+                let n = high(&path, validate(&bytes, None))?;
+                if n > 0 {
+                    refused.push((path, n));
+                }
+                continue;
+            }
+            let mut loaded = Feed::read_zip(&path, &bytes, limits, rows);
+            if rows == RowSource::Validated {
+                // Supply the large tables during validation, preserving
+                // diagnostic precedence if a smaller table failed first.
+                let target = loaded.as_mut().ok().map(|(feed, _)| feed);
+                let n = high(&path, validate(&bytes, target))?;
+                if n > 0 {
+                    refused.push((path, n));
                     continue;
                 }
-                FeedCheck::Sequential => {
-                    let n = high(&path, validate(&bytes))?;
-                    if n > 0 {
-                        refused.push((path, n));
-                        continue;
-                    }
-                    Feed::read_zip_checked(&path, bytes, limits)
-                }
-                FeedCheck::Parallel => {
-                    // the check and the load read the same bytes on two
-                    // threads; the check decides, the load is kept only if
-                    // the feed passes
-                    enum Job<L> {
-                        Check(Outcome),
-                        Load(Box<L>),
-                    }
-                    let (bytes, path_ref) = (&*bytes, path.as_path());
-                    let mut both = crate::sys::scoped([false, true], |load| {
-                        if load {
-                            Job::Load(Box::new(Feed::read_zip_checked(
-                                path_ref,
-                                Cow::Borrowed(bytes),
-                                limits,
-                            )))
-                        } else {
-                            Job::Check(validate(bytes))
-                        }
-                    });
-                    let (Some(Job::Load(loaded)), Some(Job::Check(outcome))) =
-                        (both.pop(), both.pop())
-                    else {
-                        unreachable!("one load and one check")
-                    };
-                    let loaded = *loaded;
-                    let n = high(&path, outcome)?;
-                    if n > 0 {
-                        refused.push((path, n));
-                        continue;
-                    }
-                    loaded
-                }
-            };
+            }
+            drop(bytes);
             let (feed, archive) = loaded.map_err(|e| {
-                if check == FeedCheck::None {
+                if rows == RowSource::Direct {
                     e
                 } else {
                     // gtfs-lib loads it with errors of lower priority only

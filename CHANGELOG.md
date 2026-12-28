@@ -2,6 +2,20 @@
 
 ## 2026-12-28
 
+### Compile timetable rows during validation
+
+Passed the decoded shape points and calls from the validator to the
+graph compiler. Removed the second parse and the extra build thread
+for these tables. Kept the direct loader for explicitly unchecked
+imports and retained the diagnostic order for rejected archives.
+
+Compared 21 checked and direct builds, every validation result on 50
+fixture archives and three full local graph digests against the prior
+reader. Checked entry and total limits, the workspace and the demo.
+Single local runs used less CPU on large timetables but the overlap
+of typed rows raised peak RSS by 1–4%. Archive expansion still held
+an entire table at once.
+
 ### Compact stop calls and shape coordinates
 
 Grouped calls by trip and points by shape, resolving duplicate rows

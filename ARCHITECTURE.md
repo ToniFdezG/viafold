@@ -32,6 +32,14 @@ under each trip ID and shape points under each shape ID. Each call
 refers to a source stop row. Resolve that row to a graph stop after
 applying the feed namespace. A missing stop stays unresolved.
 
+A checked build reads stops, routes and trips first. As the validator
+reads `shapes.txt` and `stop_times.txt`, it also fills the routing rows.
+Both readers charge the entries against their archive limits. Any
+fatal diagnostic discards the partial graph. The remaining archives
+still contribute to the refusal report in input order. The explicit
+unchecked loader reads its own rows. [Import tests](tests/import.rs)
+compare the saved bytes from both paths.
+
 Preserve each occurrence until its diagnostics have been recorded.
 A repeated stop or shape sequence keeps the last complete row,
 including a blank distance. A group already in strictly increasing

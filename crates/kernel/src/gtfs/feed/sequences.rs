@@ -41,14 +41,70 @@ pub(in crate::gtfs) fn order<T, S>(
     }
 }
 
+/// Compile stop identifiers against the file's own stop order.
+/// Keep the per-call storage independent of the validation report.
+pub(in crate::gtfs) struct Calls<'a> {
+    stops: HashMap<&'a str, usize>,
+    rows: &'a mut HashMap<String, Vec<StopTime>>,
+    flex: &'a mut std::collections::HashSet<String>,
+}
+
+impl Calls<'_> {
+    pub(in crate::gtfs) fn stop_row(&self, name: &str) -> usize {
+        self.stops.get(name).copied().unwrap_or(usize::MAX)
+    }
+
+    pub(in crate::gtfs) fn add(&mut self, trip: &str, flex: bool, call: StopTime) {
+        // Even a replaced row can declare the whole trip flexible.
+        if flex {
+            self.flex.insert(trip.to_owned());
+        }
+        push(self.rows, trip, call);
+    }
+
+    pub(in crate::gtfs) fn finish(self) {
+        order(self.rows, |c| c.stop_sequence);
+    }
+}
+
 impl Feed {
+    pub(in crate::gtfs) fn calls(&mut self) -> Calls<'_> {
+        Calls {
+            stops: self
+                .stops
+                .iter()
+                .enumerate()
+                .map(|(i, s)| (s.stop_id.as_str(), i))
+                .collect(),
+            rows: &mut self.stop_times,
+            flex: &mut self.flex_trips,
+        }
+    }
+
+    pub(in crate::gtfs) fn point(
+        &mut self,
+        id: &str,
+        sequence: i32,
+        point: [f64; 2],
+        distance: f64,
+    ) {
+        push(
+            &mut self.shapes,
+            id,
+            ShapePoint {
+                sequence,
+                point,
+                distance,
+            },
+        );
+    }
+
+    pub(in crate::gtfs) fn finish_shapes(&mut self) {
+        order(&mut self.shapes, |p| p.sequence);
+    }
+
     pub(super) fn read_calls(&mut self, archive: &Archive) -> Result<(), GtfsError> {
-        let stops: HashMap<_, _> = self
-            .stops
-            .iter()
-            .enumerate()
-            .map(|(i, s)| (s.stop_id.as_str(), i))
-            .collect();
+        let mut calls = self.calls();
         let mut table_has_flex = None;
         table(archive, "stop_times.txt", |f| {
             let Some(trip) = f.opt("trip_id") else { return };
@@ -57,22 +113,17 @@ impl Feed {
                     .iter()
                     .any(|c| f.h.col(c).is_some())
             });
-            if has_flex
+            let flex = has_flex
                 && crate::gtfs::validate::FLEX_FIELDS
                     .iter()
-                    .any(|c| f.opt(c).is_some())
-            {
-                // Flex applies to the whole trip, even if a duplicate row
-                // replaces the call carrying the window.
-                self.flex_trips.insert(trip.to_owned());
-            }
-            push(
-                &mut self.stop_times,
+                    .any(|c| f.opt(c).is_some());
+            calls.add(
                 trip,
+                flex,
                 StopTime {
                     arrival: f.time("arrival_time"),
                     departure: f.time("departure_time"),
-                    stop_row: stops.get(f.str("stop_id")).copied().unwrap_or(usize::MAX),
+                    stop_row: calls.stop_row(f.str("stop_id")),
                     stop_sequence: f.int("stop_sequence", 0),
                     approximate: f.int("timepoint", 1) != 1,
                     pickup_type: f.int("pickup_type", 0),
@@ -81,24 +132,21 @@ impl Feed {
                 },
             );
         })?;
-        order(&mut self.stop_times, |call| call.stop_sequence);
+        calls.finish();
         Ok(())
     }
 
     pub(super) fn read_shapes(&mut self, archive: &Archive) -> Result<(), GtfsError> {
         table(archive, "shapes.txt", |f| {
             let Some(id) = f.opt("shape_id") else { return };
-            push(
-                &mut self.shapes,
+            self.point(
                 id,
-                ShapePoint {
-                    sequence: f.int("shape_pt_sequence", 0),
-                    point: [f.double("shape_pt_lon"), f.double("shape_pt_lat")],
-                    distance: f.double("shape_dist_traveled"),
-                },
+                f.int("shape_pt_sequence", 0),
+                [f.double("shape_pt_lon"), f.double("shape_pt_lat")],
+                f.double("shape_dist_traveled"),
             );
         })?;
-        order(&mut self.shapes, |point| point.sequence);
+        self.finish_shapes();
         Ok(())
     }
 }
