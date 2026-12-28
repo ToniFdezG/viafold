@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- [Convert a clock](docs/protocol.md#convert-a-service-clock) with
+  `Engine::clock`, Python's `network.clock` or the `clock` operation
+  over HTTP and the CLI. Local times in a repeated hour require an
+  explicit offset. Converted values keep whole seconds and input order.
+
 - [Detailed journeys and platform walks](docs/stations.md#allow-more-time-for-stairs)
   accept `stairs_time_factor` from 1 to 10. The default is 1. Older
   graphs continue to work at this setting. Rebuild if `info` reports

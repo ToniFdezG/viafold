@@ -118,6 +118,14 @@ fn protocol_examples_work_against_one_loaded_graph() {
             }
             "route" => assert_eq!(first["candidate"]["departure_s"], 28738),
             "plan" => assert!(!first["candidates"].as_array().unwrap().is_empty()),
+            "clock" => {
+                let times = first["times"].as_array().unwrap();
+                assert_eq!(times.len(), 4);
+                assert_eq!(times[0]["at_s"], 28500);
+                assert_eq!(times[1]["local"], "2026-07-15T08:30:01-04:00");
+                assert_eq!(times[1], times[2]);
+                assert_eq!(times[1], times[3]);
+            }
             "stop_board" => {
                 let (trip, at) = if first["event"] == "arrival" {
                     ("T1", 29400)
@@ -156,6 +164,7 @@ fn protocol_examples_work_against_one_loaded_graph() {
         "timetable",
         "snap",
         "stop_access",
+        "clock",
         "stop_board",
         "route",
         "plan",

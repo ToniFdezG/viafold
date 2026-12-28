@@ -2,6 +2,21 @@
 
 ## 2026-12-28
 
+### Convert clocks on the graph's time zone
+
+[Clock conversions](docs/protocol.md#convert-a-service-clock), realtime
+predictions and adjacent timetables now use the same local-noon origin.
+A batch accepts up to 4,096 service seconds, civil labels, offset
+timestamps or Unix seconds without expanding the timetable. Skipped
+and repeated civil labels require the caller to choose a valid instant.
+
+Compared 12,248 values in five IANA zones with Python's
+[zoneinfo](scripts/compare_clocks.py), including half-hour transitions
+and a 45-minute offset. Added the comparison to CI. Verified the 211
+Rust tests, CLI examples, documentation, demo, isolated packages on
+Python 3.11, 3.13 and 3.14, static checks and local HTTP. The graph
+still has one time zone. Conversion does not imply active service.
+
 ### Time fixed stairways in detailed walks
 
 The [walking policy](docs/stations.md#allow-more-time-for-stairs) can

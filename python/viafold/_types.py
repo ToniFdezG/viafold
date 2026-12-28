@@ -1,4 +1,4 @@
-"""Protocol types. Points are longitude and latitude. Query clocks use local seconds."""
+"""Protocol types. Points are longitude and latitude. Query clocks use elapsed service seconds."""
 
 from collections.abc import Sequence
 from typing import Any, Literal, NotRequired, Required, TypedDict
@@ -191,6 +191,59 @@ class StopAccess(TypedDict):
     matched: int
     truncated: bool
     stops: list[AccessibleStop]
+
+
+class ServiceSecond(TypedDict):
+    """Elapsed seconds since the GTFS origin."""
+
+    at_s: int
+
+
+class LocalTime(TypedDict):
+    """Unambiguous local timestamp without an offset."""
+
+    local: str
+
+
+class Instant(TypedDict):
+    """Whole-second timestamp with Z or an explicit numeric offset."""
+
+    instant: str
+
+
+class UnixSecond(TypedDict):
+    """Unix timestamp in seconds."""
+
+    unix_s: int
+
+
+ClockInput = ServiceSecond | LocalTime | Instant | UnixSecond
+
+
+class ClockQuery(TypedDict):
+    """A batch of clock values with a shared service date."""
+
+    date: int
+    times: Sequence[ClockInput]
+
+
+class ClockReading(TypedDict):
+    """Different representations of the same instant."""
+
+    at_s: int
+    unix_s: int
+    local: str
+    utc: str
+
+
+class ServiceClock(TypedDict):
+    """Conversions in the requested order, with the agency time zone."""
+
+    type: Literal["clock"]
+    date: int
+    agency_timezone: str
+    origin_unix_s: int
+    times: list[ClockReading]
 
 
 class StopBoardQuery(TypedDict):

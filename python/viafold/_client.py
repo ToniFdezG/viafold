@@ -13,6 +13,8 @@ from typing import Literal, Self, Unpack, cast
 from ._types import (
     Candidate,
     Chain,
+    ClockQuery,
+    ServiceClock,
     Decay,
     ExportSummary,
     FeedCheck,
@@ -38,6 +40,7 @@ from ._types import (
 PathLike = str | os.PathLike[str]
 _SINGLE = {
     "alerts",
+    "clock",
     "refresh",
     "export",
     "info",
@@ -423,6 +426,10 @@ class Network:
     def stop_access(self, **query: Unpack[StopAccessQuery]) -> StopAccess:
         """Find platforms in walking time order, without checking service."""
         return cast(StopAccess, self._one({**query, "op": "stop_access"}))
+
+    def clock(self, **query: Unpack[ClockQuery]) -> ServiceClock:
+        """Convert elapsed, local and absolute seconds against one service date."""
+        return cast(ServiceClock, self._one({**query, "op": "clock"}))
 
     def stop_board(self, **query: Unpack[StopBoardQuery]) -> StopBoard:
         """List dated departures or arrivals without inventing headway times."""

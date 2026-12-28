@@ -22,8 +22,8 @@ Neither control accepts a path in the request. HTTP rejects `refresh`.
 
 Coordinates are WGS84 `[longitude, latitude]` in degrees. Dates are numbers
 in YYYYMMDD form. Query clocks are integer seconds on the GTFS service
-clock, from 0 to 86,399 by default. Resolve time zones and ambiguous civil times before
-calling the engine. Transit requires active service on the selected calendar
+clock, from 0 to 86,399 by default. Use [clock](#convert-a-service-clock)
+to convert civil times or Unix seconds. Transit requires active service on the selected calendar
 or in the requested adjacent-day view. Walking matrices only require a valid calendar date.
 Unexpected fields, misspelled modes and invalid ranges fail the request.
 
@@ -75,6 +75,41 @@ filter. Journeys, visits, both matrix types, accessibility and reach
 use the same restriction. Stop boards and timetable inspection still
 describe the full network.
 
+### Convert a service clock
+
+Use `clock` to obtain `at_s` for routing or to display results in
+local time. This example uses the [demo network](../README.md#try-it)
+in `America/New_York`. The last three inputs describe the same arrival.
+
+```json
+{"op":"clock","date":20260715,"times":[{"local":"2026-07-15T07:55:00"},{"at_s":30601},{"instant":"2026-07-15T12:30:01Z"},{"unix_s":1784118601}]}
+```
+
+The response contains `date`, `agency_timezone`, `origin_unix_s` and
+`times`. Each entry gives all four representations. The example
+returns service seconds `28500`, `30601`, `30601`, `30601` in order.
+
+| Key | Input | Output for the arrival |
+| --- | --- | --- |
+| `at_s` | Elapsed seconds from 0 to 172799 | `30601` |
+| `local` | Unique agency time in `YYYY-MM-DDTHH:MM:SS` form | `2026-07-15T08:30:01-04:00` |
+| `instant` | A timestamp with `Z` or a signed `HH:MM` offset | `utc` is `2026-07-15T12:30:01Z` |
+| `unix_s` | Integer Unix seconds | `1784118601` |
+
+Give exactly one key per input. Feed a returned `local` value back as
+`instant` since it includes the offset. Keep the date fixed across a
+batch of 1–4,096 entries. A transit graph with a recognized agency zone
+is sufficient, even on a day without scheduled trips. Actual journey
+queries still use their own [clock limits](#overnight-trips).
+
+An invalid value rejects the batch. Conversion errors identify the
+zero-based index. Fractional seconds, leap seconds, historical offsets
+that include seconds and dates outside years 1–9999 cannot round-trip
+through this interface. A skipped local time is invalid. If the same
+time occurs twice, send an `instant` with an explicit offset.
+See the [Python example](python.md#convert-a-local-time) for the two
+occurrences of 01:30 on a clock change day.
+
 ### Overnight trips
 
 A [GTFS time](https://gtfs.org/documentation/schedule/reference/#field-types)
@@ -110,7 +145,7 @@ vehicle date. Realtime changes follow that date too.
 
 All clocks are **elapsed service seconds** from local noon minus 12 hours
 in the network time zone. Day origins can be 23 or 25 hours apart.
-Resolve ambiguous civil times in the client. The adjacent-day view needs
+The adjacent-day view needs
 one recognized IANA zone and source vehicle clocks within 48 hours.
 [Regression tests](../tests/service.rs) compare it with equivalent
 single-date schedules for departures, deadlines, percentiles and contours.

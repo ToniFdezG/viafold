@@ -70,6 +70,7 @@ use longitude first. The clock uses GTFS service seconds measured from local noo
 | [Accessibility](docs/protocol.md#accessibility) | Weighted opportunities by cutoff, using seconds before rounding |
 | [Reach](docs/protocol.md#reach) | Sampled travel-time contours as GeoJSON multipolygons |
 | [GTFS Realtime](docs/realtime.md) | Dated delays, skipped stops, cancellations and translated alerts from local snapshots |
+| [Service clock](docs/protocol.md#convert-a-service-clock) | Convert between local time, UTC, Unix time and service seconds, including daylight saving changes |
 | [Stop board](docs/protocol.md#check-departures-and-arrivals) | Departures, arrivals, predictions and frequency intervals at a stop |
 | [Stop access](docs/protocol.md#walk-to-or-from-stops) | Stops within walking time of a point, including one-way gates and station allowances |
 | [Station paths](docs/stations.md) | Directional signs, station transfers, step-free routing and wheelchair boarding rules |

@@ -1,7 +1,8 @@
 //! A single bounded timetable cache per engine revision. The base graph,
 //! its street indices and singleton transfer table remain available.
+use crate::clock::ServiceDay;
 use crate::{Engine, Limits, TravelMode};
-use chrono::{Datelike, Days, NaiveDate};
+use chrono::{Datelike, Days};
 use std::ops::Deref;
 use std::sync::{Arc, Mutex};
 use viafold_kernel::{CalendarWindow, Network};
@@ -36,9 +37,8 @@ impl View<'_> {
 }
 
 pub(crate) fn origins(zone: &str, date: u32) -> Result<Vec<(u32, i32)>, String> {
-    let d = NaiveDate::from_ymd_opt((date / 10000) as i32, date / 100 % 100, date % 100)
-        .ok_or("invalid service date")?;
-    let origin = crate::realtime::epoch(zone, date)?;
+    let day = ServiceDay::new(zone, date)?;
+    let d = day.date;
     let mut result = Vec::new();
     // Two previous service days can overlap when a day lasts 23 hours.
     // Forward queries can reach hour 52 including a four-hour matrix horizon.
@@ -54,7 +54,7 @@ pub(crate) fn origins(zone: &str, date: u32) -> Result<Vec<(u32, i32)>, String> 
             continue;
         }
         let key = next.year() as u32 * 10000 + next.month() * 100 + next.day();
-        let offset = i32::try_from(crate::realtime::epoch(zone, key)? - origin)
+        let offset = i32::try_from(day.origin_on(next)? - day.origin)
             .map_err(|_| "invalid adjacent calendar origin")?;
         if (-48 * 3600..52 * 3600).contains(&offset) {
             result.push((key, offset));
