@@ -2,6 +2,23 @@
 
 ## 2026-12-28
 
+### Reduce the cost of projecting origins and destinations
+
+The [street index](ARCHITECTURE.md#street-projections) no longer
+sorts every candidate before checking it. It probes nearby cells and
+skips segments only if a latitude bound rules them out. Tested the
+strict radii, duplicates, reversed candidate order and 2,196 comparisons
+with an exhaustive scan. The 198 Rust tests and the demo passed.
+
+Repeated 4,096 synthetic points per mode on each of three networks
+using five alternating release process pairs against d6f2d13. On
+macOS arm64 with Rust 1.97.1, the median wall time for walking,
+cycling and driving projections together fell from 382 to 103 ms,
+247 to 85 ms and 259 to 100 ms. This includes the stream round trip
+and excludes graph loading. All 36,864 projections and 221,892
+separately measured matrix cells matched byte for byte. Peak RSS
+was similar. Benefits varied by street density and query type.
+
 ### Read large street tables in blocks
 
 The [file reader](crates/kernel/src/saved/columns.rs) fills street

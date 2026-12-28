@@ -41,6 +41,25 @@ For `V` vertices and `E` directed edges, one 32-bit adjacency index
 uses `4 × (V + 1 + E)` bytes of array payload. Both search directions
 share that index. The saved format already omits derived adjacency.
 
+## Street projections
+
+[Projection](crates/kernel/src/street/link.rs) first looks for a
+street within 300 m. A miss retries at 1,600 m. The smaller box used
+to speed up the first query has a radius `r` of one eighth of a grid
+cell in fixed-point latitude units. A winner in that box must have
+squared distance strictly below `r²`. A tie or a better point then
+has latitude difference below `r` and scaled longitude difference
+below `r` after truncation. The box extends to
+`ceil((r + 1) / cos(latitude))` in longitude. The search skips this
+shortcut if that span could wrap or exceed the original envelope.
+An empty result always triggers the full search.
+
+A segment can be skipped when its entire latitude interval is farther
+than the current best distance. Equality still competes. The winner
+minimizes squared distance, then pair number, then segment number.
+Repeated pairs and cell order cannot change it. [Projection tests](crates/kernel/src/street/link/tests.rs)
+compare the indexed result with a scan of all eligible segments.
+
 ## Last-mile distances
 
 The [kernel](crates/kernel/src) computes the 1 km transfer neighborhood
