@@ -327,7 +327,14 @@ impl RadixHeap {
     pub(crate) fn push(&mut self, t: i32, e: u32) {
         // A key below the last popped one cannot come from a search with
         // non-negative steps; clamping keeps the queue consistent anyway.
-        let k = Self::key(t).max(self.last);
+        self.push_unsigned(Self::key(t), e);
+    }
+
+    /// Keep a full-width unsigned key for car landmark distances.
+    /// A search must use one ordering for the lifetime of the queue.
+    #[inline]
+    pub(super) fn push_unsigned(&mut self, key: u32, e: u32) {
+        let k = key.max(self.last);
         let b = self.bucket(k);
         self.buckets[b].push((k, e));
         self.len += 1;
@@ -335,6 +342,12 @@ impl RadixHeap {
 
     #[inline]
     pub(crate) fn pop(&mut self) -> Option<(i32, u32)> {
+        self.pop_unsigned()
+            .map(|(k, e)| (((k ^ 0x8000_0000) as i32), e))
+    }
+
+    #[inline]
+    pub(super) fn pop_unsigned(&mut self) -> Option<(u32, u32)> {
         if self.len == 0 {
             return None;
         }
@@ -351,9 +364,8 @@ impl RadixHeap {
             moved.clear();
             self.buckets[i] = moved; // keep the allocation
         }
-        let (k, e) = self.buckets[0].pop().expect("bucket 0 is non-empty");
         self.len -= 1;
-        Some(((k ^ 0x8000_0000) as i32, e))
+        self.buckets[0].pop()
     }
 }
 
