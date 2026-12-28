@@ -549,6 +549,27 @@ struct StopSearches<'a> {
     origin: (f64, f64),
 }
 
+impl StopSearches<'_> {
+    /// A walk to a different segment must first reach one of its ends.
+    /// The access search visits every eligible edge in the same budget.
+    /// Keep the direct search for all possible walks so its geometry,
+    /// partial-edge costs and tie order remain unchanged.
+    fn can_walk_directly(&self, limit: i32) -> bool {
+        if self.access.mode != Mode::Walk
+            || self.egress.mode != Mode::Walk
+            || self.access.time_limit <= limit
+        {
+            return true;
+        }
+        let (Some(from), Some(to)) = (self.access.origin_split, self.egress_split) else {
+            return false;
+        };
+        from.edge == to.edge
+            || self.access.state_at_vertex(to.vertex0).is_some()
+            || self.access.state_at_vertex(to.vertex1).is_some()
+    }
+}
+
 fn connected_stops<'a>(
     planner: &'a Planner<'a>,
     sn: &search::Network,
@@ -696,7 +717,19 @@ fn plan_pair(
     }
     let mut via = ViaOrders::as_stated();
     let direct_limit = sh.ip.direct_limit_s(p.timing.direct_walk_s);
-    let direct = direct_trip(sh.net, sh.ip, o, d, scratch, &mut via, direct_limit);
+    let mut searches = match (&sh.planner, &sh.search_net) {
+        (Some(planner), Some(sn)) => Some(connected_stops(planner, sn, o, d, scratch, &mut via)?),
+        _ => None,
+    };
+    p.cancel.check()?;
+    let direct = if searches
+        .as_ref()
+        .is_none_or(|s| s.can_walk_directly(direct_limit))
+    {
+        direct_trip(sh.net, sh.ip, o, d, scratch, &mut via, direct_limit)
+    } else {
+        None
+    };
     let direct_values = direct
         .as_ref()
         .map(|t| {
@@ -743,10 +776,10 @@ fn plan_pair(
             }
         }
     };
-    let mut searches = None;
-    match (&sh.planner, &sh.search_net) {
-        (Some(planner), Some(sn)) => {
-            let mut ss = connected_stops(planner, sn, o, d, scratch, &mut via)?;
+    match (&sh.planner, &sh.search_net, &mut searches) {
+        (Some(planner), Some(sn), Some(ss))
+            if !ss.access_legs.is_empty() && !ss.egress_legs.is_empty() =>
+        {
             let bounds = crate::options::bounds::Bounds::new(sn, &ss.egress_legs);
             search.transfer_times.clear();
             let mut scan = JourneyScan {
@@ -795,7 +828,6 @@ fn plan_pair(
                 }
             }
             p.cancel.check()?;
-            searches = Some(ss);
         }
         _ => {
             if let Some((secs, walk)) = direct_values {

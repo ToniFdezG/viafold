@@ -361,6 +361,15 @@ and directed paths.
   the search switches to a sparse map. Each active planner uses space
   proportional to stops even on large rural street networks.
 
+- [Direct walks](crates/kernel/src/itinerary/options.rs) in a transit
+  query can use the completed access search to rule out a second
+  street search. If both endpoints use walking and the direct budget
+  fits the access budget, any route to another segment must reach at
+  least one of its ends. Keep the original search whenever an end is
+  reachable or both points share a segment. This preserves fractional
+  edge costs, ties and the reported path. If either stop list is empty,
+  only a direct trip can succeed.
+
 - [Routing](src/search.rs) uses one point pair and one worker. Forward
   search asks for arrival time as the single criterion. Reverse search
   reuses access, egress, timetable and lower bounds across second-level
