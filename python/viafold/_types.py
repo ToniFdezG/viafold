@@ -130,6 +130,7 @@ class ReachQuery(Query):
 class Projection(TypedDict):
     street: list[float]
     gap_m: float
+    connector_ms: NotRequired[int]
 
 
 class StopAccessQuery(TypedDict):

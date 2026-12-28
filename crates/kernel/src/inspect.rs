@@ -7,6 +7,7 @@
 use crate::street::flags::LINK;
 use crate::street::geom::FIXED_FACTOR;
 use crate::street::link::find_split_radius;
+use crate::street::p2p::{walk_ms, Req};
 use crate::street::vertex_flags::PARK_AND_RIDE;
 use crate::street::{Mode, StreetNetwork};
 use crate::transit::matrix::{check_date, weekday};
@@ -23,6 +24,29 @@ pub struct Snap {
     /// Distance from the point to the snapped point, metres (haversine on
     /// a sphere of radius 6,367,450 m).
     pub distance_m: f64,
+    // Use the same planar fixed-point distance as the router. A second
+    // calculation from rounded lat/lon can change a boundary second.
+    connector_mm: i32,
+}
+
+impl Snap {
+    /// Time of the straight connector in isolation. Intersections use
+    /// millisecond accumulation. The other policy floors whole seconds.
+    /// This does not certify that the off-street segment can be walked.
+    /// Invalid speeds or unrepresentable durations return an error.
+    pub fn connector_ms(&self, walk_kmh: f64, precise: bool) -> Result<u32, RouteError> {
+        let speed = Req::meters_per_second(walk_kmh);
+        let mm_s = (speed * 1000.) as i32;
+        if !speed.is_finite() || mm_s <= 0 {
+            return Err(RouteError::Invalid("invalid connector speed".into()));
+        }
+        let cost = if precise {
+            walk_ms(self.connector_mm, speed)
+        } else {
+            i64::from(self.connector_mm / mm_s) * 1000
+        };
+        u32::try_from(cost).map_err(|_| RouteError::Invalid("connector time out of range".into()))
+    }
 }
 
 /// The work of [`crate::find_snap`].
@@ -52,6 +76,7 @@ pub(crate) fn find_snap(
             let snap_lat = f64::from(split.fixed_lat) / FIXED_FACTOR;
             let snap_lon = f64::from(split.fixed_lon) / FIXED_FACTOR;
             Some(Snap {
+                connector_mm: split.distance_to_edge_mm,
                 lat: snap_lat,
                 lon: snap_lon,
                 distance_m: crate::fastmath_trig::haversine_m(lat, lon, snap_lat, snap_lon),

@@ -139,6 +139,23 @@ destination. Three access times would miss the first departure and
 two egress times would miss the deadline. These counts leave
 intermediate walks and vehicle choices unchanged.
 
+### Separate the last street from the last connector
+
+One final walk appeared in two requests. OTP reported 416 seconds
+and Viafold reported 935. The street projections were five metres
+apart. Even when both walks ended at Viafold's projection, the
+durations were 412 and 800 seconds. Three segments of OTP's line
+followed an OSM footway tagged
+[construction=minor](https://wiki.openstreetmap.org/wiki/Tag:construction%3Dminor).
+
+Rewriting the same PBF without changing tags produced a byte-identical
+control graph. Removing only that one construction tag in a test copy
+brought Viafold's walk down to 547 seconds. The remaining 131 seconds
+were close to the cost of the 135 m straight connector. Check
+`snap.connector_ms` alongside `snap.gap_m`. An unverified connector
+and a path under construction both need local evidence before anyone
+can assert a passable route. This experiment supplies neither.
+
 ## Interpreting a disagreement
 
 - Verify the input hashes, graph version, route mode, date, service

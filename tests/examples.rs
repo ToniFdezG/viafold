@@ -122,6 +122,7 @@ fn protocol_examples_work_against_one_loaded_graph() {
                 assert_eq!(first["truncated"], false);
                 assert_eq!(first["stops"][0]["id"], stop);
                 assert_eq!(first["stops"][0]["seconds"], 1);
+                assert_eq!(first["snap"]["connector_ms"], 0);
             }
             "snap" => {
                 assert!(first["projections"][0].is_object() && first["projections"][1].is_null())

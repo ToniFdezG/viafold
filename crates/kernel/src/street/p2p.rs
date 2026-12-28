@@ -160,7 +160,7 @@ impl CarBound {
 /// Keep the queue and schedule in seconds while carrying the fraction
 /// already rounded up. Millisecond accumulation avoids adding nearly
 /// one second for every short edge. Whole-second policies use zero credit.
-fn walk_ms(mm: i32, speed: f32) -> i64 {
+pub(crate) fn walk_ms(mm: i32, speed: f32) -> i64 {
     (f64::from(mm.max(0)) / f64::from(speed)).ceil() as i64
 }
 
@@ -267,10 +267,14 @@ pub(crate) struct Req {
 }
 
 impl Req {
+    pub(crate) fn meters_per_second(kmh: f64) -> f32 {
+        (kmh * 5.0 / 18.0) as f32
+    }
+
     pub(crate) fn new(walk_speed: f64, bike_speed: f64, max_lts: i32) -> Self {
         Req {
-            walk: (walk_speed * 5.0 / 18.0) as f32,
-            bike: (bike_speed * 5.0 / 18.0) as f32,
+            walk: Self::meters_per_second(walk_speed),
+            bike: Self::meters_per_second(bike_speed),
             lts: max_lts,
             walk_intersections: false,
         }

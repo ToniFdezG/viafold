@@ -145,7 +145,9 @@ impl Engine {
         self.network
             .transit()
             .ok_or("stop access requires a transit network")?;
-        let snap = self.projections(&[point], TravelMode::Walk)?[0];
+        let snap =
+            self.timed_projections(&[point], TravelMode::Walk, q.walk_kmh, q.walk_intersections)?
+                [0];
         let status = match snap {
             None => StopAccessStatus::Unlinked,
             Some(s) if q.max_snap_m.is_some_and(|max| s.gap_m > max) => {

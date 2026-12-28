@@ -336,6 +336,21 @@ Transit projects on foot. Each route also returns both `snaps` even
 if the line cannot be drawn. A connector does not prove that the gap is
 walkable. `max_snap_m` can exclude a whole matrix row or column.
 
+Timed projections in `route`, `plan`, `via` and `stop_access` also
+give `connector_ms`. This is the estimated walk between a coordinate and
+the street in isolation. For a journey the cost is already included,
+even when both endpoints fall on one edge or geometry is omitted.
+A rejected projection still reports its estimated cost. Raw `snap`
+has no timing policy and omits the field.
+
+Use `gap_m` for the straight-line distance check. The clock uses
+the router's fixed-point distance and the requested walking speed,
+including for the off-street part of a bicycle or car trip. Default
+timing floors that cost to whole seconds. A precision walk with
+`walk_intersections` accumulates milliseconds and rounds the whole
+leg once. Subtracting a separately timed connector from a rounded
+journey can therefore differ from a street-only query by a second.
+
 ### Walk to or from stops
 
 Use `stop_access` to check the first or last walk in a journey. On the
