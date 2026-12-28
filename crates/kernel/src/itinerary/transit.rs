@@ -534,6 +534,37 @@ fn stop_positions(
     best
 }
 
+/// Check the destination seed without decoding any geometry. A selected
+/// journey can draw the line using exactly the same state chain later.
+pub(super) fn valid_egress(r: &Router, st: u32, split: &Split) -> bool {
+    trace_egress(r, st, split, |_| {}).is_some()
+}
+
+/// Visit full edges from stop to destination. The final partial edge
+/// starts at vertex 0 (true) or vertex 1 (false) of the destination split.
+fn trace_egress(
+    r: &Router,
+    mut state: u32,
+    split: &Split,
+    mut visit: impl FnMut(u32),
+) -> Option<bool> {
+    let seed = loop {
+        let s = &r.states[state as usize];
+        if s.back == NONE {
+            break s;
+        }
+        visit(s.back_edge as u32);
+        state = s.back;
+    };
+    if seed.back_edge == split.edge as i32 && seed.vertex == split.vertex0 {
+        Some(true)
+    } else if seed.back_edge == split.edge as i32 + 1 && seed.vertex == split.vertex1 {
+        Some(false)
+    } else {
+        None
+    }
+}
+
 /// `EgressPath.build`: the edges from the stop's state back to the
 /// seed at the destination's split, the part of the split edge up to the
 /// split point, and the destination itself; consecutive equal points
@@ -555,19 +586,10 @@ pub(super) fn egress_line(
             }
         }
     };
-    let mut root = st;
-    while r.states[root as usize].back != NONE {
-        let e = r.states[root as usize].back_edge as usize;
-        append(&mut line, &edge_line(r.net, e));
-        edges.push(e as u32);
-        root = r.states[root as usize].back;
-    }
-    let rs = &r.states[root as usize];
-    let from0 = rs.back_edge == split.edge as i32 && rs.vertex == split.vertex0;
-    let from1 = rs.back_edge == split.edge as i32 + 1 && rs.vertex == split.vertex1;
-    if !from0 && !from1 {
-        return None;
-    }
+    let from0 = trace_egress(r, st, split, |edge| {
+        append(&mut line, &edge_line(r.net, edge as usize));
+        edges.push(edge);
+    })?;
     let full = edge_line(r.net, split.edge as usize);
     let seg = split.seg as usize;
     let mut partial: Line = if from0 {
@@ -589,11 +611,42 @@ pub(super) fn egress_line(
         split.distance1_mm
     };
     if partial_mm > 0 {
-        edges.push(rs.back_edge as u32);
+        edges.push(if from0 { split.edge } else { split.edge + 1 });
     }
     append(&mut line, &[[d.1, d.0]]);
     if line.len() == 1 {
         line.push(line[0]);
     }
     Some((line, edges))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn egress_screen_and_geometry_agree_on_valid_and_unrelated_seeds() {
+        let graph = crate::build_from_bytes(
+            include_bytes!("../../../../tests/fixtures/grid.osm.pbf"),
+            &[],
+            &crate::BuildOptions::default(),
+        )
+        .unwrap();
+        let net = graph.street();
+        let d = (38.905, -77.0405);
+        let split = find_split(net, d.0, d.1, Mode::Walk, &mut Vec::new()).unwrap();
+        let other = find_split(net, 38.909, -77.03, Mode::Walk, &mut Vec::new()).unwrap();
+        assert_ne!(split.edge, other.edge);
+        let mut r = Router::new(net, Mode::Walk, ItineraryParams::default().req(), true);
+        r.time_limit = 300;
+        assert!(r.set_egress_origin(split));
+        r.route(&crate::CancelToken::new());
+        assert!(r.states.len() > 2);
+        for id in 0..r.states.len() as u32 {
+            for (end, expected) in [(split, true), (other, false)] {
+                assert_eq!(valid_egress(&r, id, &end), expected);
+                assert_eq!(egress_line(&r, id, &end, d).is_some(), expected);
+            }
+        }
+    }
 }
