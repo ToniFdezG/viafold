@@ -2,6 +2,22 @@
 
 ## 2026-12-28
 
+### Trace stay-seated connections back to the first pickup
+
+Follow incoming scheduled links from an eligible exit within the same
+boarding round. Build one reverse permutation lazily, charge it before
+cache admission and avoid allocating static rows filled with zeros.
+Tested branches, a merge, cycles, missed connections, closed platforms,
+midnight, strict events, worker reuse and direct routes. Ran workspace
+checks, examples and diagram verification.
+
+On the [deadline panels](docs/measurements.md#follow-through-services-backwards)
+against `73b8cd7`, all 17,080 cells and 288 route replies matched.
+Median CPU on the station graph fell from 2.495 to 0.613 seconds per
+1,372 cells. Peak RSS rose by 0.7 MiB. Single-journey CPU on the
+other two graphs rose by 2.6% and 2.0%. Aggregates and notes are in
+`research-evidence/2026-12-28-reverse-continuations/`.
+
 ### Predict the last boarding on frequency service
 
 Extended the reverse timetable scan to exact departure grids and both

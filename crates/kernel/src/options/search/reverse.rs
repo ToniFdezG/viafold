@@ -8,6 +8,7 @@ use crate::transit::layer::Pattern;
 use crate::RouteError;
 
 mod headway;
+mod through;
 
 const UNREACHED: i32 = i32::MIN;
 
@@ -19,6 +20,12 @@ pub(crate) struct DepartureTable {
 }
 
 impl DepartureTable {
+    /// Even an instantaneous ride cannot alight before the probe starts.
+    #[inline]
+    pub(super) fn can_alight(&self, stop: u32, departure: i32) -> bool {
+        self.alight[stop as usize] >= departure
+    }
+
     /// An alighting can finish by egress, another boarding, or a
     /// directed transfer. An access or transfer already made must
     /// board again. Extra restrictions can only tighten these clocks.
@@ -86,8 +93,8 @@ fn within(start: i32, deadline: i32, best: i32) -> Option<i32> {
 impl Network<'_> {
     /// Each reverse round adds one boarding. A stop can be reached from
     /// the previous vehicle directly or by one directed transfer. Waiting
-    /// is free. Skip the hint for through services and invalid
-    /// running times. Refinement handles every network.
+    /// is free. Skip the hint for invalid running times. Refinement
+    /// handles every network.
     pub(crate) fn departure_hint(
         &self,
         access: &[StopLeg],
@@ -147,7 +154,7 @@ impl Network<'_> {
         let Some(graph) = &self.graph else {
             return Ok(None);
         };
-        if self.links.sources().next().is_some() || start == deadline {
+        if start == deadline {
             return Ok(None);
         }
         let timing = self.cfg.timing;
@@ -155,6 +162,11 @@ impl Network<'_> {
         let mut latest = vec![UNREACHED; n];
         let mut board = vec![UNREACHED; n];
         let mut half = headway::HalfWaits::default();
+        let mut chains = self
+            .links
+            .sources()
+            .next()
+            .map(|_| through::Chains::default());
         let mut marked = vec![false; self.runs.len()];
         let improve = |latest: &mut [i32], marked: &mut [bool], stop: u32, at: i32| {
             let s = stop as usize;
@@ -187,6 +199,9 @@ impl Network<'_> {
                 start: start.max(best),
                 deadline,
             };
+            if let Some(chains) = &mut chains {
+                scan.through(self, &marked, cancel, chains)?;
+            }
             for (p, changed) in marked.iter_mut().enumerate() {
                 if p.is_multiple_of(32) {
                     cancel.check()?;

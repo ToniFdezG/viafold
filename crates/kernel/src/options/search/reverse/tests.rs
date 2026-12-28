@@ -63,6 +63,8 @@ fn reverse_rounds_match_unpruned_clocks_and_steps_on_timetables_and_headways() {
         include_bytes!("../../../../../../tests/fixtures/dense.zip"),
         include_bytes!("../../../../../../tests/fixtures/loop_frequencies.zip"),
         include_bytes!("../../../../../../tests/fixtures/headways.zip"),
+        include_bytes!("../../../../../../tests/fixtures/through.zip"),
+        include_bytes!("../../../../../../tests/fixtures/split.zip"),
         include_bytes!("../../../../../../tests/fixtures/headway_dwell.zip"),
         include_bytes!("../../../../../../tests/fixtures/frequency_dwell.zip"),
         include_bytes!("../../../../../../tests/fixtures/dense_frequency.zip"),
@@ -155,23 +157,51 @@ fn reverse_rounds_match_unpruned_clocks_and_steps_on_timetables_and_headways() {
 }
 
 #[test]
-fn linked_trips_use_full_refinement() {
+fn through_services_reach_closed_calls_and_require_only_one_boarding() {
     let token = CancelToken::new();
     for feed in [
         include_bytes!("../../../../../../tests/fixtures/through.zip").as_slice(),
         include_bytes!("../../../../../../tests/fixtures/split.zip"),
     ] {
         let graph = network(feed);
-        let sn = run(&graph, TimingPolicy::default());
-        let all: Vec<_> = (0..sn.layer.n_stops()).map(|s| leg(s, 0)).collect();
-        assert!(sn
-            .departure_table(&all, 28000, 31800, &token)
-            .unwrap()
-            .is_none());
-        assert_eq!(
-            sn.departure_hint(&all, &all, Some(300), 28000, 31800, &token),
-            Ok(None)
+        let mut sn = run(
+            &graph,
+            TimingPolicy {
+                board_slack_s: 0,
+                transfer_slack_s: 600,
+                ..TimingPolicy::default()
+            },
         );
+        sn.cfg.max_rides = 1;
+        let a = sn
+            .layer
+            .stop_ids
+            .iter()
+            .position(|s| s == "line:A")
+            .unwrap();
+        let b = sn
+            .layer
+            .stop_ids
+            .iter()
+            .position(|s| s == "line:B")
+            .unwrap();
+        let access = [leg(a, 7)];
+        let egress = [leg(b, 1)];
+        let deadline = 30_601;
+        let last = sn
+            .departure_hint(&access, &egress, None, 28_000, deadline, &token)
+            .unwrap();
+        assert_eq!(last, Some(28_913));
+        for end in [deadline - 1, deadline, deadline + 1] {
+            let table = sn
+                .departure_table(&egress, 28_000, end, &token)
+                .unwrap()
+                .unwrap();
+            assert_eq!(
+                table.hint(&access, None, 28_000, end, 0),
+                (end >= deadline).then_some(28_913)
+            );
+        }
     }
 }
 

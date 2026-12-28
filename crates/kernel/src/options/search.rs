@@ -1205,7 +1205,12 @@ impl Ctx<'_, '_> {
     /// Could an ordinary alighting reach any exit with the rides left?
     /// Through continuations are checked separately by scan_linked.
     fn can_finish(&self, stop: u32, rides: u32) -> bool {
-        let min = self.bounds.off[stop as usize][1];
+        let Some(&[_, min, _]) = self.bounds.off.get(stop as usize) else {
+            debug_assert!(self.bounds.off.is_empty());
+            return self
+                .ceiling
+                .is_none_or(|row| row.can_alight(stop, self.departure));
+        };
         min != INF && i64::from(min) <= self.rides_left(rides)
     }
 
@@ -1392,11 +1397,13 @@ impl Ctx<'_, '_> {
     /// Lower bounds of what label `l` can become at the destination.
     /// `None` when `l` cannot reach the destination within the limits.
     fn bound(&self, l: &Label) -> Option<Bound> {
-        let b = if l.is_ride() {
-            self.bounds.off[l.stop as usize]
+        let values = if l.is_ride() {
+            &self.bounds.off
         } else {
-            self.bounds.on[l.stop as usize]
+            &self.bounds.on
         };
+        debug_assert!(values.is_empty() || (l.stop as usize) < values.len());
+        let b = values.get(l.stop as usize).copied().unwrap_or([0; 3]);
         if b.contains(&INF) {
             return None;
         }

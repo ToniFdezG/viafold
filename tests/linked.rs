@@ -49,6 +49,62 @@ fn matrix(net: &Engine, q: &RouteRequest) -> Vec<Option<u32>> {
     values
 }
 
+/// Compare the shared deadline scan with the detailed route and its
+/// forward proof. The first deadline is just before the expected exit.
+fn verify_linked_deadlines(net: &Engine, q: &RouteRequest, arrival: u32) {
+    use viafold::{JourneyCell, JourneyMatrixRequest};
+    let mut limits = q.limits.clone();
+    limits.threads = 1;
+    let matrix = JourneyMatrixRequest {
+        mode: q.mode,
+        date: q.date,
+        at_s: vec![arrival - 1, arrival, arrival + 1, arrival],
+        arrive_by: true,
+        origins: vec![q.origin, q.destination, q.origin],
+        destinations: vec![q.destination, q.origin],
+        policy: q.policy.clone(),
+        allow_estimates: q.allow_estimates,
+        limits,
+        cell_budget: 24,
+    };
+    let mut cells = Vec::new();
+    net.journey_matrix(&matrix, |row| {
+        if row.origin != 1 {
+            cells.push(row.cells[0]);
+        }
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(cells.len(), 8);
+    assert_eq!(cells[..4], cells[4..]);
+    for (&deadline, &cell) in matrix.at_s.iter().zip(&cells) {
+        let mut req = q.clone();
+        req.arrive_by = true;
+        req.at_s = deadline;
+        let trip = net.route(&req).unwrap();
+        if deadline < arrival {
+            assert!(trip.is_none());
+            assert_eq!(cell, JourneyCell::Unreachable);
+            continue;
+        }
+        let trip = trip.unwrap();
+        assert_eq!(trip.arrival_s, arrival);
+        assert!(
+            matches!(cell,JourneyCell::Found {departure_s, arrival_s, boardings:1, ..}
+            if departure_s == trip.departure_s && arrival_s == arrival)
+        );
+        req.arrive_by = false;
+        req.at_s = trip.departure_s;
+        assert_eq!(net.route(&req).unwrap().unwrap().arrival_s, arrival);
+        req.at_s += 1;
+        assert!(
+            net.route(&req)
+                .unwrap()
+                .is_none_or(|next| next.arrival_s > deadline)
+        );
+    }
+}
+
 fn rides(c: &viafold::Candidate) -> Vec<&viafold::model::TransitLeg> {
     c.journey
         .legs
@@ -154,6 +210,9 @@ fn continuations_survive_closed_platforms_but_require_every_running_trip() {
                 .unwrap();
         assert_eq!(matrix(&changed, &q), [cell]);
         assert_eq!(changed.route(&q).unwrap().map(|c| c.arrival_s), arrival);
+        if let Some(at) = arrival {
+            verify_linked_deadlines(&changed, &q, at);
+        }
     }
     assert_eq!(base.route(&q).unwrap().unwrap().arrival_s, 30601);
 }
@@ -167,6 +226,7 @@ fn crossing_midnight_requires_the_next_service_date() {
     q.limits.adjacent_days = true;
     let c = base.route(&q).unwrap().unwrap();
     assert_eq!(c.arrival_s, 87601);
+    verify_linked_deadlines(&base, &q, 87601);
     assert_eq!(matrix(&base, &q), [Some(25)]);
     assert_eq!(c.journey.boardings, 1);
     let r = rides(&c);

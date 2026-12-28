@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+The [last departure search](docs/accuracy.md#check-a-continuation-in-reverse)
+now follows explicit stay-seated links across trip IDs, branches and
+midnight without charging a new boarding or a transfer margin.
+
 Arrival deadlines can now use a [reverse scan on frequency service](docs/accuracy.md#invert-a-frequency-period).
 The forward search still verifies the selected second. Both wait
 policies retain their previous interval endpoints and rounding.
