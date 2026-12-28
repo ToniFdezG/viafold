@@ -1,5 +1,10 @@
 # Source provenance
 
+The [MIT License](LICENSE) covers original Viafold contributions.
+Preserve the terms and attributions of the components below, including
+the Apache-2.0 files and notices. The project license does not replace
+any third-party grant or cover external maps and transit feeds.
+
 Viafold maintains a small set of Rust modules and test cases. Only the
 files described here belong in a new checkout. The initial snapshots
 are preserved in Git history at `7c66584` for provenance.

@@ -8,6 +8,8 @@ dynamic = ["version"]
 description = "Local transport routing and accessibility on one Rust graph"
 readme = "README.md"
 requires-python = ">=3.11"
+license = "MIT"
+# Prevent accidental registry uploads of local preview builds.
 classifiers = ["Private :: Do Not Upload"]
 dependencies = []
 license-files = [
@@ -26,6 +28,12 @@ license-files = [
     "licenses/chrono-tz/LICENSE",
     "licenses/sha2/LICENSE-MIT",
 ]
+
+[project.urls]
+Source = "https://github.com/ToniFdezG/viafold"
+Documentation = "https://github.com/ToniFdezG/viafold/blob/main/docs/README.md"
+Issues = "https://github.com/ToniFdezG/viafold/issues"
+Changelog = "https://github.com/ToniFdezG/viafold/blob/main/CHANGELOG.md"
 
 [tool.maturin]
 bindings = "bin"

@@ -7,6 +7,14 @@ is unavailable in the shell. On macOS the script honors an explicit
 `SDKROOT`, otherwise it selects the Command Line Tools' default SDK
 when available. The project requires no machine-wide configuration edits.
 
+## Contributions and licensing
+
+Submit original contributions under the [MIT License](LICENSE). When
+adapting existing work, identify the revision and the portions used,
+mark modifications and retain the original terms and notices in the
+[source record](THIRD_PARTY.md). Use synthetic examples that others
+can run without access to a private dataset.
+
 ## Packaging
 
 Run `./scripts/check_python` for static checks and follow the

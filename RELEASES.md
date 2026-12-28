@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+Viafold's original code and documentation are now under the
+[MIT License](LICENSE). The [third-party terms](THIRD_PARTY.md)
+remain in effect. The [repository](https://github.com/ToniFdezG/viafold)
+is public. [Build from source](docs/installation.md) for this preview.
+There is no registry release. Use the [private reporting channel](SECURITY.md)
+for security issues.
+
 [Detailed searches](ARCHITECTURE.md#station-transfer-rows) can reuse
 station transfer bounds when passengers change walking speeds or
 timing policies. The shared cache retains up to 2 MiB of slots and
@@ -53,11 +60,6 @@ support embedded color preferences.
 [Arrival matrices](docs/accuracy.md#verify-the-last-departure) can
 skip connections that miss every remaining departure or exit.
 The deadline and the last usable boarding second remain inclusive.
-
-The [repository](https://github.com/ToniFdezG/viafold) is now public.
-Use the [source installation guide](docs/installation.md). Package
-publication and [license terms](LICENSE) remain unchanged. Use the
-[private reporting channel](SECURITY.md) for security issues.
 
 [Journey matrices](docs/protocol.md#journey-matrix) share walking
 times across workers and can reuse the last layout when service
