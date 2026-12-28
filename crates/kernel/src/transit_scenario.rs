@@ -22,6 +22,7 @@
 mod lines;
 mod street_path;
 
+use crate::transit::events::EventTimes;
 use crate::transit::layer::{FrequencyEntry, Pattern, TransitLayer, TripSchedule};
 use crate::{Network, RouteError};
 use std::collections::{BTreeMap, HashSet};
@@ -578,7 +579,7 @@ impl Period {
         if trip.is_frequency() {
             trip.frequencies.iter().any(|e| self.part(e).is_some())
         } else {
-            trip.departures.first().is_some_and(|&d| self.holds(d))
+            trip.departures().first().is_some_and(|&d| self.holds(d))
         }
     }
 }
@@ -858,7 +859,7 @@ fn div_round(num: i64, den: i64) -> i64 {
 }
 
 fn first_departure(t: &TripSchedule) -> i32 {
-    t.departures.first().copied().unwrap_or(0)
+    t.departures().first().copied().unwrap_or(0)
 }
 
 /// The order of the trips of a pattern: by first departure, those of
@@ -1020,11 +1021,10 @@ fn scale(
                 sequence: from.sequence,
                 direction_id: from.direction_id,
                 headsign: from.headsign.clone(),
-                evidence: vec![32; from.arrivals.len()].into_boxed_slice(),
+                evidence: vec![32; from.arrivals().len()].into_boxed_slice(),
                 block_id: if kept { from.block_id.clone() } else { None },
                 service: from.service,
-                arrivals: moved(&from.arrivals)?,
-                departures: moved(&from.departures)?,
+                times: EventTimes::new(moved(from.arrivals())?, moved(from.departures())?),
                 frequencies: Vec::new(),
             });
         }
@@ -1078,9 +1078,9 @@ fn retimed(
     factor: f64,
     label: &str,
 ) -> Result<(Vec<i32>, Vec<i32>), RouteError> {
-    let n = trip.arrivals.len().min(trip.departures.len());
-    let arr: Vec<i64> = trip.arrivals.iter().map(|&t| i64::from(t)).collect();
-    let dep: Vec<i64> = trip.departures.iter().map(|&t| i64::from(t)).collect();
+    let n = trip.arrivals().len().min(trip.departures().len());
+    let arr: Vec<i64> = trip.arrivals().iter().map(|&t| i64::from(t)).collect();
+    let dep: Vec<i64> = trip.departures().iter().map(|&t| i64::from(t)).collect();
     let (mut new_arr, mut new_dep) = (arr.clone(), dep.clone());
     // the running time from the first stop of the stretch, before and
     // after
@@ -1135,8 +1135,7 @@ fn speed(
             counts.trips_after += 1;
             out.push(TripSchedule {
                 evidence: vec![32; arrivals.len()].into_boxed_slice(),
-                arrivals,
-                departures: departures_,
+                times: EventTimes::new(arrivals, departures_),
                 ..trip.clone()
             });
             continue;
@@ -1153,7 +1152,7 @@ fn speed(
                 .map(|e| departures(e.start, e.end, e.headway))
                 .sum()
         };
-        let same = arrivals == trip.arrivals && departures_ == trip.departures;
+        let same = arrivals == trip.arrivals() && departures_ == trip.departures();
         if same {
             // nothing to tell apart: the periods stay whole
             let whole: Vec<FrequencyEntry> = trip
@@ -1175,8 +1174,7 @@ fn speed(
         if outside.is_empty() {
             out.push(TripSchedule {
                 evidence: vec![32; arrivals.len()].into_boxed_slice(),
-                arrivals,
-                departures: departures_,
+                times: EventTimes::new(arrivals, departures_),
                 ..trip.clone()
             });
             continue;
@@ -1188,8 +1186,7 @@ fn speed(
         out.push(TripSchedule {
             trip_id: free_id(&trip.trip_id, 'a', &mut used),
             evidence: vec![32; arrivals.len()].into_boxed_slice(),
-            arrivals,
-            departures: departures_,
+            times: EventTimes::new(arrivals, departures_),
             frequencies: inside,
             ..trip.clone()
         });

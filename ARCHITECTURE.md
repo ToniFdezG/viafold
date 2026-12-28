@@ -57,6 +57,27 @@ sequence and keep the first row of each tie. [Reference tests](tests/reference.r
 compare the saved graph, timing evidence and shape cuts on two
 equivalent feeds with different row order.
 
+### Arrival and departure storage
+
+[Event times](crates/kernel/src/transit/events.rs) occupy one contiguous
+block per trip. With `n` calls, the first `n` signed 32-bit seconds
+are arrivals. If every departure equals its arrival, departures begin
+at offset zero. Otherwise they begin at `n` and use a further `n`
+values. Pickup, drop-off and clock evidence stay independent. The
+storage decision never depends on the network, city or clock range.
+
+An adjacent calendar shifts each stored value once. A prediction can
+introduce dwell at a single stop. Before writing distinct clocks, expand
+the private trip's single column into two. An update leaves unchanged
+dates and the base snapshot intact. Sampled RAPTOR and multi-criteria
+search use the same layout for their temporary trip-major and stop-major
+tables. One active trip with separate clocks requires both columns in
+the table. Pattern and service order remain unchanged.
+
+The file always carries both columns. The [reader](crates/kernel/src/transit/saved.rs)
+compares validated byte spans before decoding. See the [storage tests](crates/kernel/src/transit/events/tests.rs)
+and [process measurements](docs/measurements.md#compare-timetable-storage).
+
 ## Street compilation
 
 The [PBF reader](crates/kernel/src/osm/pbf.rs) visits the compressed

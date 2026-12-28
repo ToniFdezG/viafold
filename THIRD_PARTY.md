@@ -54,6 +54,13 @@ street costs reuse the endpoint rounding in `street/p2p.rs`.
 [Clock comparisons](tests/journey_traces.rs) check the ride chain
 against independent calls including loop positions and through trips.
 
+[Event times](crates/kernel/src/transit/events.rs) replace the independent
+trip columns in `transit/layer.rs` and the schedule arrays in
+`transit/raptor.rs` and `transit/mcraptor.rs`. The file layout in
+`transit/saved.rs` is unchanged. [Storage tests](crates/kernel/src/transit/events/tests.rs)
+check both orientations, signed offsets, one-second dwell and dated
+updates on a private copy.
+
 [Stop frontiers](crates/kernel/src/options/search/frontier.rs) replace
 the nested stop vectors and sorted label tuples in `options/search.rs`.
 The mark iterator from `transit/raptor.rs` now serves both paths in

@@ -31,7 +31,7 @@ pub(super) fn links(layer: &TransitLayer, date: u32, runs: &[Series]) -> HashMap
             // zero-duration trips have no safe order and could form a cycle.
             sources[&from] == 1
                 && targets[&to] == 1
-                && a.departures[0] < b.departures[0]
+                && a.departures()[0] < b.departures()[0]
                 && [a, b]
                     .iter()
                     .all(|t| t.block_id.as_deref().is_none_or(str::is_empty))

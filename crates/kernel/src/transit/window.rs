@@ -76,7 +76,7 @@ pub fn calendar_window(
     }
     let mut latest = 0;
     for trip in base.patterns.iter().flat_map(|p| p.trips.iter()) {
-        let last = trip.departures.last().copied().unwrap_or_default();
+        let last = trip.departures().last().copied().unwrap_or_default();
         let end = trip
             .frequencies
             .iter()
@@ -88,7 +88,7 @@ pub fn calendar_window(
         let invalid_start = if trip.is_frequency() {
             trip.frequencies.iter().any(|f| f.start < 0)
         } else {
-            trip.arrivals.first().is_none_or(|&t| t < 0)
+            trip.arrivals().first().is_none_or(|&t| t < 0)
         };
         if end > 48 * 3600 || invalid_start {
             return Err(invalid(
@@ -185,7 +185,7 @@ fn append_day(
                     adjust(&mut f.end)?;
                 }
             } else {
-                for v in shifted.arrivals.iter_mut().chain(&mut shifted.departures) {
+                for v in shifted.times.stored_mut() {
                     adjust(v)?;
                 }
             }
@@ -222,12 +222,12 @@ fn overlaps(t: &TripSchedule, offset: i32, through_s: i32) -> bool {
             f.start.saturating_add(offset) <= 52 * 3600
                 && f.end
                     .saturating_add(offset)
-                    .saturating_add(*t.departures.last().unwrap_or(&0))
+                    .saturating_add(*t.departures().last().unwrap_or(&0))
                     >= 0
         })
     } else {
-        t.arrivals[0].saturating_add(offset) <= through_s
-            && t.departures
+        t.arrivals()[0].saturating_add(offset) <= through_s
+            && t.departures()
                 .last()
                 .is_some_and(|v| v.saturating_add(offset) >= 0)
     }

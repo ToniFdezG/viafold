@@ -527,7 +527,9 @@ fn stop_positions(
                 continue;
             }
             for trip in &pat.trips {
-                if trip.departures[pp] == board_time && trip.arrivals[q] == board_time + ride_time {
+                if trip.departures()[pp] == board_time
+                    && trip.arrivals()[q] == board_time + ride_time
+                {
                     return Some((pp, q));
                 }
             }

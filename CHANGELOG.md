@@ -2,6 +2,19 @@
 
 ## 2026-12-28
 
+### Share identical timetable columns
+
+Store arrivals and departures together when every call agrees.
+Use the same representation for selected timetables in both scan
+orders. Preserve the format, full signed seconds and per-event evidence.
+
+The workspace and examples passed. The [comparison](docs/measurements.md#compare-timetable-storage)
+matched three graph builds and round trips, 221,892 matrix cells, 216
+full itinerary responses and 14,806 assignment rows. Loaded RSS medians
+fell by 2.7 to 22.7 MiB. Matrix peak reductions ranged from 4.8 to
+28.5 MiB. CPU changes varied, including a 0.7% increase on one panel.
+See `research-evidence/2026-12-28-event-times/`.
+
 ### Compare demand with vehicle capacity
 
 Add opt-in comparisons by trip, route and direction, mode and default.

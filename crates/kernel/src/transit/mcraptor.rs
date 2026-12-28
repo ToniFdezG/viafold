@@ -31,6 +31,7 @@
 //! trips before their last period of the day.
 
 mod through;
+use super::events::{EventTimes, Order};
 use super::layer::TransitLayer;
 use super::raptor::{Offsets, UNREACHED};
 use crate::fares::{FareBounds, FareCalculator, FareProgress};
@@ -392,8 +393,7 @@ struct Timetable {
     trips: Vec<u32>,
     /// `departures[pos * trips.len() + k]`: when the `k`-th running trip
     /// leaves the pattern's stop at `pos`; `arrivals` likewise.
-    departures: Vec<i32>,
-    arrivals: Vec<i32>,
+    times: EventTimes,
     /// Per running trip: the first position from which its arrivals never
     /// decrease to the end of the pattern (0 for a trip whose times are in
     /// order).
@@ -433,7 +433,7 @@ impl Schedules {
                         || !p.has_schedules
                         || p.has_frequencies
                         || p.trips.iter().any(|t| {
-                            t.is_frequency() || t.departures.len() != n || t.arrivals.len() != n
+                            t.is_frequency() || t.departures().len() != n || t.arrivals().len() != n
                         })
                     {
                         return None;
@@ -441,18 +441,11 @@ impl Schedules {
                     let trips: Vec<u32> = (0..p.trips.len() as u32)
                         .filter(|&t| active[p.trips[t as usize].service as usize])
                         .collect();
-                    let mut departures = Vec::with_capacity(n * trips.len());
-                    let mut arrivals = Vec::with_capacity(n * trips.len());
-                    for pos in 0..n {
-                        for &t in &trips {
-                            departures.push(p.trips[t as usize].departures[pos]);
-                            arrivals.push(p.trips[t as usize].arrivals[pos]);
-                        }
-                    }
+                    let times = EventTimes::table(p, &trips, Order::Stop);
                     let settled = trips
                         .iter()
                         .map(|&t| {
-                            let a = &p.trips[t as usize].arrivals;
+                            let a = p.trips[t as usize].arrivals();
                             let mut from = n.saturating_sub(1);
                             while from > 0 && a[from - 1] <= a[from] {
                                 from -= 1;
@@ -468,8 +461,7 @@ impl Schedules {
                         .collect();
                     Some(Timetable {
                         trips,
-                        departures,
-                        arrivals,
+                        times,
                         settled,
                         last_visit,
                         revisit,
@@ -978,8 +970,10 @@ impl<'a> McRaptor<'a> {
                         // `ride_frequencies`, one with both is an error at the
                         // first boarding)
                         let sched = &pattern.trips[trip as usize];
-                        let (arrival, board_time) =
-                            (sched.arrivals[pos], sched.departures[board_pos as usize]);
+                        let (arrival, board_time) = (
+                            sched.arrivals()[pos],
+                            sched.departures()[board_pos as usize],
+                        );
                         // the memo of this boarding: `put` emptied it, and the
                         // pattern and the board time are the same until the
                         // next `put` for the state (the board time comes from
@@ -1014,7 +1008,7 @@ impl<'a> McRaptor<'a> {
                             if !self.active[t.service as usize] {
                                 continue;
                             }
-                            if t.departures[pos] > s_time.wrapping_add(BOARD_SLACK) {
+                            if t.departures()[pos] > s_time.wrapping_add(BOARD_SLACK) {
                                 states.push(s);
                                 self.put(s, ti as i32, pos as i32);
                                 break;
@@ -1064,7 +1058,8 @@ impl<'a> McRaptor<'a> {
             if pattern.dropoffs[pos] {
                 for r in riders.iter_mut() {
                     let t = &pattern.trips[r.trip as usize];
-                    let travel = t.arrivals[pos].wrapping_sub(t.departures[r.board_pos as usize]);
+                    let travel =
+                        t.arrivals()[pos].wrapping_sub(t.departures()[r.board_pos as usize]);
                     let added = self.add_state(
                         stop,
                         r.board_pos as i32,
@@ -1097,8 +1092,8 @@ impl<'a> McRaptor<'a> {
                         let mut departure = f
                             .start
                             .wrapping_add(self.offsets.get(pat, ti, e))
-                            .wrapping_add(t.departures[pos]);
-                        let latest = f.end.wrapping_add(t.departures[pos]);
+                            .wrapping_add(t.departures()[pos]);
+                        let latest = f.end.wrapping_add(t.departures()[pos]);
                         if earliest > latest {
                             continue;
                         }
@@ -1254,6 +1249,8 @@ impl<'a> McRaptor<'a> {
     ) -> Result<(), String> {
         let layer = self.layer;
         let n = table.trips.len();
+        let arrivals = table.times.arrivals();
+        let departures = table.times.departures();
         // `add_state`'s first test
         let limit = self.req.to_time.wrapping_add(self.req.max_trip_s);
         // `fare_entry`'s two tests
@@ -1285,7 +1282,7 @@ impl<'a> McRaptor<'a> {
                 for r in 0..states.len() {
                     let mut rider = states[r];
                     let k = rider.k as usize;
-                    let arrival = table.arrivals[at + k];
+                    let arrival = arrivals[at + k];
                     if rider.at_last_visit
                         && pos as u32 >= table.settled[k]
                         && (arrival > limit
@@ -1321,12 +1318,9 @@ impl<'a> McRaptor<'a> {
             let (from, to) = self.before_range[stop as usize];
             for &(s, s_time) in &before[from as usize..to as usize] {
                 let earliest = s_time.wrapping_add(BOARD_SLACK);
-                if let Some(k) = table.departures[at..at + n]
-                    .iter()
-                    .position(|&d| d > earliest)
-                {
+                if let Some(k) = departures[at..at + n].iter().position(|&d| d > earliest) {
                     // `trip.departures[board_pos]` of the generic loop
-                    let board_time = table.departures[at + k];
+                    let board_time = departures[at + k];
                     if table.revisit[pos] {
                         for earlier in states.iter_mut().filter(|r| r.s == s) {
                             earlier.k = k as u32;
