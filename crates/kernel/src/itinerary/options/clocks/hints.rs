@@ -30,7 +30,6 @@ impl Rows {
                 .all(|w| w.arrive_by && w.start_s < w.deadline_s)
             && sn.graph.is_some()
             && sn.links.sources().next().is_none()
-            && sn.runs.iter().flatten().all(|r| r.freq.is_empty())
     }
 
     fn fits(&self, stops: usize) -> bool {
