@@ -7,6 +7,20 @@
   .key { font-size: 18px; fill: #415568 }
   .label { font-weight: 600; paint-order: stroke; stroke: white; stroke-width: 4px; stroke-linejoin: round }
   </style>
+  <style id="dark">
+    @media (prefers-color-scheme: dark) {
+      text { fill: #e5edf5 }
+      .key { fill: #bacbdd }
+      [fill="#acdcd7"] { fill: #1c5656 }
+      [fill="#d9efed"] { fill: #153942 }
+      [fill="#eff2f5"] { fill: #263443 }
+      [fill="white"] { fill: #101b27 }
+      [stroke="#006a72"] { stroke: #52d3c5 }
+      [stroke="#8293a0"] { stroke: #8198ad }
+      [stroke="#b4c1ca"] { stroke: #546a7f }
+      .label { stroke: #101b27 }
+    }
+  </style>
   <rect width="950" height="338" fill="white"/>
   <text x="24" y="36" text-anchor="start" class="head">Departure</text>
   <text x="224" y="36" text-anchor="middle" class="head">X</text>

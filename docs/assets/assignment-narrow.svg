@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="428" height="522" viewBox="0 0 428 522" role="img" aria-labelledby="title description">
+  <title id="title">Passenger movements at transfer stop X</title>
+  <desc id="description">R1 carries 14.25 riders from Alpha. At Transfer, 1.25 alight and finish. Thirteen change to R2 and four join them. R2 carries 17 riders to Bravo. Band thickness is proportional to passenger weight.</desc>
+  <style>
+    text { font: 20px "Helvetica Neue", Arial, sans-serif; font-variant-numeric: tabular-nums; fill: #162c40 }
+    .head { font-size: 24px; font-weight: 600 }
+    .key { font-size: 18px; fill: #415568 }
+    .label { font-weight: 600 }
+    .inside { fill: white; font-weight: 600 }
+    .number { fill: white; font-size: 28px; font-weight: 600 }
+  </style>
+  <style id="dark">
+    @media (prefers-color-scheme: dark) {
+      [fill="#006a72"] { fill: #52d3c5 }
+      [fill="#162c40"], text { fill: #e5edf5 }
+      [fill="#345a7a"] { fill: #90bafa }
+      .key { fill: #bacbdd }
+      [fill="#a5431f"] { fill: #ffab7b }
+      [fill="white"], .inside, .number { fill: #101b27 }
+      [stroke="#345a7a"] { stroke: #90bafa }
+      [stroke="#738ba0"] { stroke: #839fb8 }
+      [stroke="#c5d0d9"] { stroke: #475d73 }
+      [stroke="white"] { stroke: #101b27 }
+    }
+  </style>
+  <rect width="428" height="522" fill="white"/>
+  <text x="18" y="34" class="head">A · Alpha</text>
+  <text x="410" y="34" text-anchor="end" class="label">14.25 on R1</text>
+  <path d="M18 54H410M18 455H410" stroke="#c5d0d9" stroke-width="1.5" fill="none"/>
+  <path d="M18 253H410" stroke="#738ba0" stroke-width="1.5" fill="none" stroke-dasharray="5 6"/>
+  <path d="M156 78V104C156 171 71 140 71 223V242H81V223C81 151 166 182 166 104V78Z" fill="#a5431f" id="finish"/>
+  <rect x="166" y="78" width="104" height="352" fill="#006a72" id="change"/>
+  <path d="M326 264V283C326 313 270 333 270 391V430H302V391C302 341 358 321 358 283V264Z" fill="#345a7a" id="join"/>
+  <path d="M156 72h114v6H156ZM166 430h136v6H166ZM71 237h10v6H71ZM326 261h32v6H326Z" fill="#162c40"/>
+  <path d="M166 253H270" stroke="white" stroke-width="1.5" fill="none" stroke-dasharray="5 6"/>
+  <text x="218" y="199" text-anchor="middle" class="number">13</text>
+  <text x="218" y="226" text-anchor="middle" class="inside">change</text>
+  <text x="18" y="122" class="label">1.25 finish</text>
+  <text x="18" y="290" class="head">X · Transfer</text>
+  <text x="350" y="223" text-anchor="middle" class="label">4 start</text>
+  <path d="M342 234V251" stroke="#345a7a" stroke-width="2" fill="none"/>
+  <path d="M342 257l-5 -8l10 0Z" fill="#345a7a"/>
+  <text x="18" y="495" class="head">B · Bravo</text>
+  <text x="410" y="495" text-anchor="end" class="label">17 on R2</text>
+</svg>
