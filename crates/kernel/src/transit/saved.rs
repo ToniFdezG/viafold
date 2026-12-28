@@ -613,10 +613,15 @@ pub(crate) fn load_layer(
     from: &mut Source,
 ) -> Read<TransitLayer> {
     let off = from.offsets_any("shapes")?;
-    let lon: Vec<f64> = from.vec_of(off.total(), "shape points")?;
-    let lat: Vec<f64> = from.vec_of(off.total(), "shape points")?;
+    let lon = from.column::<f64>(off.total(), "shape points")?;
+    let lat = from.column::<f64>(off.total(), "shape points")?;
     let shapes: Vec<Vec<[f64; 2]>> = (0..off.n())
-        .map(|i| off.range(i).map(|k| [lon[k], lat[k]]).collect())
+        .map(|i| {
+            lon.slice(off.range(i))
+                .zip(lat.slice(off.range(i)))
+                .map(|(x, y)| [x, y])
+                .collect()
+        })
         .collect();
     let shape_ids = from.strings(off.n(), "shape ids")?;
     let n = patterns.patterns.len();

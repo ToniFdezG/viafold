@@ -26,6 +26,13 @@ hooks, cache manager, bindings, benchmark data, upstream tests and apps.
 [Independent comparisons](tests/reference.rs) exercise the production
 code and the unmodified reference on the same small inputs.
 
+Viafold's [column reader](crates/kernel/src/saved/columns.rs)
+streams the street arrays written by `street/saved.rs`. The shape
+reader takes coordinate pairs directly from the section in
+`transit/saved.rs`. [Round trips](crates/kernel/src/saved/tests.rs)
+check identical graph bytes, interrupted reads, damaged tables and
+files that change during loading.
+
 The [street search](crates/kernel/src/street/p2p.rs) keeps all
 stops within the time budget. The upstream cap could discard a useful
 stop just because 200 others were closer. [Boundary tests](tests/journey_matrix.rs)

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- [Graph loading](ARCHITECTURE.md#where-resources-go) uses less temporary
+  memory for large street and shape tables and rejects an incomplete
+  section header. Existing format 7 graphs remain compatible.
+
 - Cancelling a request now interrupts station transfer preparation
   between stops. [Concurrent callers](docs/http.md) can continue using
   the cached walking speed during a new calculation.

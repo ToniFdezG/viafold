@@ -2,7 +2,7 @@
 //! Saving a built network and reading it back ([`Network::save`],
 //! [`Network::load`], [`Network::to_bytes`], [`Network::from_bytes`]).
 //!
-//! # The format (version 1)
+//! # The format (version 7)
 //!
 //! Little-endian throughout. A header of 64 bytes:
 //!
@@ -20,7 +20,7 @@
 //! body, a whole number of 8-byte words. The checksum (64-bit FNV-1a over
 //! 8-byte words) is that of everything after the header followed by the
 //! header's first 56 bytes, so it covers every byte of the file but
-//! itself. The sections of version 1, in this order:
+//! itself. The sections of version 7, in this order:
 //!
 //! | tag | |
 //! |---|---|
@@ -33,7 +33,7 @@
 //! | `PATT` | routes, trip patterns, trips and their times |
 //! | `SHAP` | shapes and the stops' places along them |
 //! | `XFER` | transfers between stops |
-//! | `WALK` | the walking model radius, in millimeters |
+//! | `WALK` | egress radius in millimeters |
 //! | `NOTE` | the caller's notes ([`Network::set_note`]) |
 //! | `SCEN` | the summary of the scenarios the network was derived with |
 //!
@@ -45,13 +45,15 @@
 //!
 //! # Reading
 //!
-//! Reading trusts nothing: the signature, the version, the lengths and
-//! the checksum are checked, every length against the bytes that are
-//! there before anything is allocated from it, and every index against
-//! the table it points into, so that a file that is cut short, damaged or
-//! made up gives an error and never a network that fails later.
+//! Readers check the signature, version, lengths, checksum and table indices.
+//! The file reader decodes street columns in blocks and reuses a single
+//! buffer across subsequent sections. A matching regular file length allows
+//! bounded preallocation. Readers still check for short reads and extra data.
 
+pub(crate) mod columns;
 pub(crate) mod io;
+#[cfg(test)]
+mod tests;
 
 use crate::street::saved as street;
 use crate::transit::saved as transit;
@@ -66,6 +68,8 @@ const MAGIC: [u8; 8] = *b"\x89VIAFOLD";
 pub(crate) const FORMAT: u32 = 7;
 const HEADER: usize = 64;
 const SECTION_HEADER: usize = 16;
+// Limit the initial reservation, even when a sparse file matches its header.
+const MAX_HINT: u64 = 64 * 1024 * 1024;
 /// Bytes of the header kept for the version of the crate.
 const VERSION_BYTES: usize = 32;
 
@@ -242,7 +246,18 @@ impl Loader {
         // earlier ones is there
         let missing = || inconsistent("a section out of order");
         match self.done {
-            0 => self.arrays = Some(street::load_arrays(from)?),
+            0 => {
+                self.arrays = Some(
+                    columns::Columns::decode(
+                        &mut &*body,
+                        body.len() as u64,
+                        true,
+                        street::load_arrays,
+                    )
+                    .map_err(|e| e.to_string())??,
+                );
+            }
+
             1 => {
                 let n = self.arrays.as_ref().ok_or_else(missing)?.n_pairs();
                 self.index = Some(street::load_index(from, n)?);
@@ -389,14 +404,17 @@ impl<R: std::io::Read> std::io::Read for Summed<R> {
 /// whose checksum does not match, is reported as such, rather than by the
 /// first table of it that makes no sense: after such a table the rest of
 /// the stream is read through, and thrown away, to tell.
-fn from_reader(mut file: impl std::io::Read) -> Result<Result<Network, Bad>, std::io::Error> {
+fn from_reader(
+    mut file: impl std::io::Read,
+    file_len: Option<u64>,
+) -> Result<Result<Network, Bad>, std::io::Error> {
     let mut h = Vec::new();
     file.by_ref().take(HEADER as u64).read_to_end(&mut h)?;
     let (payload, checksum) = match read_header(&h) {
         Ok(x) => x,
         Err(e) => return Ok(Err(e)),
     };
-    if payload % 8 != 0 {
+    if payload % 8 != 0 || file_len.is_some_and(|n| n.checked_sub(HEADER as u64) != Some(payload)) {
         return Ok(Err(cut_short()));
     }
     let mut file = Summed {
@@ -407,27 +425,50 @@ fn from_reader(mut file: impl std::io::Read) -> Result<Result<Network, Bad>, std
     };
     let mut loader = Loader::default();
     let mut sections = || -> std::io::Result<Result<(), Bad>> {
-        // as much of `n` bytes as the stream has (the buffer grows with
-        // what is read, not with what a length field announces)
-        let mut take = |n: u64| -> std::io::Result<Vec<u8>> {
-            let mut buf = Vec::new();
-            file.by_ref().take(n).read_to_end(&mut buf)?;
-            Ok(buf)
-        };
+        // Reuse one buffer for the full load. Only preallocate when the
+        // announced payload matches the open regular file. Cap the hint
+        // even for sparse files and check every read in case the file changed.
+        let mut buf = Vec::new();
         let mut left = payload;
         while left > 0 {
-            let head = take(SECTION_HEADER as u64)?;
-            let len = match loader.expect(&head) {
-                Ok(len) if len <= left.saturating_sub(SECTION_HEADER as u64) => len,
+            let Some(available) = left.checked_sub(SECTION_HEADER as u64) else {
+                return Ok(Err(cut_short()));
+            };
+            buf.clear();
+            file.by_ref()
+                .take(SECTION_HEADER as u64)
+                .read_to_end(&mut buf)?;
+            let len = match loader.expect(&buf) {
+                Ok(len) if len <= available => len,
                 Ok(_) => return Ok(Err(cut_short())),
                 Err(e) => return Ok(Err(e)),
             };
-            let body = take(len)?;
-            if body.len() as u64 != len {
+            left = available - len;
+            if loader.done == 0 {
+                match columns::Columns::decode(
+                    &mut file,
+                    len,
+                    file_len.is_some(),
+                    street::load_arrays,
+                )? {
+                    Ok(arrays) => {
+                        loader.arrays = Some(arrays);
+                        loader.done += 1;
+                    }
+                    Err(e) => return Ok(Err(in_section(e))),
+                }
+                continue;
+            }
+            buf.clear();
+            if file_len.is_some() {
+                buf.try_reserve_exact(len.min(MAX_HINT) as usize)
+                    .map_err(std::io::Error::other)?;
+            }
+            file.by_ref().take(len).read_to_end(&mut buf)?;
+            if buf.len() as u64 != len {
                 return Ok(Err(cut_short()));
             }
-            left -= SECTION_HEADER as u64 + len;
-            if let Err(e) = loader.section(&body) {
+            if let Err(e) = loader.section(&buf) {
                 return Ok(Err(in_section(e)));
             }
         }
@@ -526,7 +567,12 @@ impl Network {
     pub fn load(path: impl AsRef<Path>) -> Result<Network, NetworkError> {
         let path = path.as_ref();
         let file = std::fs::File::open(path).map_err(|e| in_file(path, e))?;
-        match from_reader(file) {
+        let file_len = file
+            .metadata()
+            .ok()
+            .filter(|m| m.is_file())
+            .map(|m| m.len());
+        match from_reader(file, file_len) {
             Ok(Ok(network)) => Ok(network),
             Ok(Err(e)) => Err(NetworkError::saved(Some(path), e)),
             Err(e) => Err(in_file(path, e)),
