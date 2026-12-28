@@ -2,6 +2,17 @@
 
 ## 2026-12-28
 
+### Validate feed reports on graph reload
+
+A damaged graph with a valid checksum could lose a feed report or
+misstate the reasons for excluded trips. Reproduced the missing-report
+case before changing the [reader](crates/kernel/src/transit/saved.rs).
+Reject inconsistent lengths, disagreements for individual reasons
+and count overflow. The graph format and writer output are unchanged.
+The kernel suite passed 114 unit tests and seven documentation tests.
+These checks establish internal consistency only. Reconcile source
+files separately.
+
 ### Track adoption criteria and repeat reference checks
 
 The [roadmap](ROADMAP.md) separates verified workloads, current work

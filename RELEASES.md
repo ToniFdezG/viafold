@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+Graph loading now rejects inconsistent feed import reports, even with
+a valid checksum. Valid format 7 graphs require no rebuild.
+
 [Station transfers](ARCHITECTURE.md#station-transfer-rows) at a
 different walking speed now load as a search reaches each stop.
 The first query that actually uses a transfer can pay its calculation
