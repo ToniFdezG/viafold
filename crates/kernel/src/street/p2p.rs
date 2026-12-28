@@ -40,6 +40,7 @@
 //! the parts at the origin, and times the part at the destination by the
 //! mode of the state arriving at its vertex.
 
+mod foot;
 mod labels;
 use super::flags::*;
 use super::labels::cms_to_ms;
@@ -184,6 +185,7 @@ impl St {
 
 /// One `StreetRouter.State`.
 #[derive(Debug, Clone)]
+#[cfg_attr(test, derive(PartialEq, Eq))]
 pub(crate) struct St {
     credit: u16,
     pub(crate) vertex: u32,
@@ -343,6 +345,7 @@ pub(crate) struct Router<'a> {
     maps: Vec<RMap>,
     /// `bestStatesAtEdge`: per edge, its live states in insertion order.
     at_edge: Labels,
+    walk_tree: Option<foot::Tree>,
     queue: JavaQueue,
     dest: Option<Split>,
     /// A time-ordered transfer search can stop at the first arrival here.
@@ -452,6 +455,7 @@ impl<'a> Router<'a> {
             states: Vec::new(),
             maps: Vec::new(),
             at_edge: Labels::default(),
+            walk_tree: None,
             queue: JavaQueue::default(),
             dest: None,
             target_vertex: None,
@@ -1048,6 +1052,22 @@ impl<'a> Router<'a> {
         if cancel.is_cancelled() {
             return;
         }
+        if self.mode == Mode::Walk
+            && !self.req.walk_intersections
+            && self.dest.is_none()
+            && self.target_vertex.is_none()
+            && self.distance_limit_m == 0
+            && self.time_limit > 0
+        {
+            if let (Some((stops, 0)), Some(origin)) = (self.stop_search, self.origin_split) {
+                self.walk_stops(stops, origin.edge / 2, cancel);
+                return;
+            }
+        }
+        self.route_edges(cancel)
+    }
+
+    fn route_edges(&mut self, cancel: &crate::CancelToken) {
         let (plain, r5) = (false, false);
         if let (Some(d), Mode::Car, false) = (self.dest, self.mode, r5) {
             let net = self.net;
@@ -1185,6 +1205,9 @@ impl<'a> Router<'a> {
     /// `getStateAtVertex(v)`: over the edges into `v` (out of it in a
     /// reverse search), the least time, ties to the first edge.
     pub(crate) fn state_at_vertex(&self, v: u32) -> Option<u32> {
+        if let Some(tree) = &self.walk_tree {
+            return tree.at(v);
+        }
         let net = self.net;
         let mut ret: Option<u32> = None;
         for e in net.edges(v as usize, !self.reverse) {

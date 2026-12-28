@@ -2,6 +2,21 @@
 
 ## 2026-12-28
 
+### Expand a time-limited pedestrian edge only once
+
+Kept the original heap, predecessor records and equal-cost order.
+An arrival immediately after a link leaves other links available to
+a later unrestricted arrival. Other modes and intersection-aware
+walks keep the full edge search.
+
+Compared forward and reverse state arrays on three synthetic networks,
+including stair costs, directional access, stations and
+equal-time cycles. The workspace and demo passed. Two alternating
+release pairs matched complete responses for four workloads. On a
+private network the fixed 72-query workload used 0.25 s median CPU,
+down from 0.35 s. Its two peak RSS samples were both under 87 MiB.
+These values include loading.
+
 ### Skip impossible direct walks after transit access
 
 Used the reached street vertices as a necessary condition for
