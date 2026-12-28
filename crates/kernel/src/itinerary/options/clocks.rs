@@ -131,7 +131,7 @@ fn dispatch_clocks<T: Capture + Send, R: Send>(
     let tuned = if p.transit_modes.is_empty() {
         None
     } else {
-        network.at_speed(p.walk_speed, &p.cancel)?
+        network.at_pathway_speed(p.walk_speed, p.timing.pathway_timing, &p.cancel)?
     };
     dispatch(
         network.street(),

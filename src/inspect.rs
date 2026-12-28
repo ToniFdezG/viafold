@@ -158,7 +158,7 @@ impl Engine {
             profile: self.network.access_profile().as_str(),
             osm_stairs: self.network.has_stair_data(),
             version: env!("CARGO_PKG_VERSION"),
-            graph_format: viafold_kernel::GRAPH_FORMAT,
+            graph_format: self.network.graph_format(),
             snapshots: &self.snapshots,
             vertices: street.n_vertices(),
             directed_edges: street.n_edges(),

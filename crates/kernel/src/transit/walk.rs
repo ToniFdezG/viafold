@@ -91,7 +91,13 @@ impl<D: Labels> WalkSearch<D> {
         // The first timed edge must be reachable through a plain prefix.
         // Leave the common case on the allocation-free distance search.
         if timed {
-            self.station_costs::<REVERSE>(net, seeds, physical_mm, max_cost, speed_mms);
+            self.station_costs::<REVERSE>(
+                net,
+                seeds,
+                physical_mm,
+                max_cost,
+                super::station::Rate::per_step(speed_mms),
+            );
         }
         timed
     }
@@ -106,8 +112,9 @@ impl<D: Labels> WalkSearch<D> {
         seeds: &[(u32, i32)],
         physical_mm: i32,
         max_cost: i32,
-        speed_mms: i32,
+        rate: super::station::Rate,
     ) {
+        let speed_mms = rate.mms;
         self.reset();
         let queue = self.station.get_or_insert_with(Default::default);
         // The seeds are virtual, and must all be expanded before popping
@@ -158,8 +165,18 @@ impl<D: Labels> WalkSearch<D> {
                     continue;
                 }
                 let seconds = crate::street::flags::station_seconds(flags, mm, speed_mms);
+                // This search selects candidate platforms. Floor each
+                // fractional cost in speed-scaled units so that rounding
+                // here cannot rule out a feasible connection. Replaying
+                // the selected directed path settles its real clock.
                 let expense = if seconds > 0 {
-                    seconds.saturating_mul(speed_mms)
+                    if let Some(ms) = rate.fractional().then(|| net.pathway_ms(e, rate)).flatten() {
+                        (ms * i64::from(speed_mms) / 1000).min(i64::from(i32::MAX)) as i32
+                    } else {
+                        seconds.saturating_mul(speed_mms)
+                    }
+                } else if rate.fractional() {
+                    mm
                 } else {
                     mm.max(1)
                 };
@@ -503,7 +520,7 @@ pub(crate) fn transfer_costs<E>(
             patterns_for_stop,
             s,
             v as u32,
-            speed_mms,
+            super::station::Rate::per_step(speed_mms),
             reuse.is_some(),
         );
     }

@@ -457,6 +457,30 @@ second changes the boarding under `after_minimum`. A forbidden
 transfer stays forbidden under either policy. A scheduled departure
 exactly at the required second remains valid.
 
+### Compare a pathway clock with a complete journey
+
+Use [the comparison clock](stations.md#choose-how-station-walks-are-timed)
+and keep the same 120-second passenger margin. Hold the OTP boarding
+and alighting stops fixed in all 86 shared journeys. All 172 endpoint
+walks were reachable. The median signed difference fell to +3 seconds
+at each end. Matching the [elapsed time on individual edges](reference-checks.md#compare-station-walking-times)
+still leaves seven absolute journey differences over five minutes.
+
+| Cases | Observation at the connection |
+| ---: | --- |
+| 2 | For the reference vehicle, the exit walks took Viafold 66 and 165 seconds. Only 61 and 159 seconds remained. OTP used 61 and 120 seconds. |
+| 2 | For the Viafold vehicle, access took 636 and 46 seconds. The isolated OTP walks needed 671 and 285 seconds. Only 659 and 262 seconds remained. |
+| 2 | Both used the same 14-second access walk. A separate direct street query in OTP found no walk to that platform. |
+| 1 | The gap between vehicles was 780 seconds. Viafold walked 625 seconds. The isolated OTP path took 744 seconds. A zero-margin OTP control found the same vehicles with a 729-second change. |
+
+The last row shows why a standalone walk cannot certify the exact path
+a planner used in a transfer. In one of the two exit cases the street
+projection alone charged 27.233 seconds. For a passenger, removing
+that time would amount to ignoring a physical gap. Inspect the entry
+chosen on each graph, the path within the station, the first street
+edge and the endpoint gap independently. These cases are diagnostics,
+not grounds for changing public access permissions.
+
 ## Interpreting a disagreement
 
 - Verify the input hashes, graph version, route mode, date, service

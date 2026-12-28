@@ -16,6 +16,9 @@ pub struct StationRequest {
     pub to: String,
     #[serde(default = "standard_speed")]
     pub walk_kmh: f64,
+    /// Time model for GTFS station pathways.
+    #[serde(default)]
+    pub pathway_timing: crate::PathwayTiming,
     #[serde(default)]
     pub step_free: bool,
     #[serde(default)]
@@ -44,6 +47,9 @@ pub struct StationStep {
     pub to: String,
     pub sign: String,
     pub seconds: u32,
+    /// Unrounded elapsed milliseconds for a fractional station model.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub duration_ms: Option<u64>,
     pub distance_mm: Option<u32>,
     pub positioned: bool,
     pub time_source: String,
@@ -61,6 +67,7 @@ impl Engine {
         let layer = self.network.transit().ok_or("missing transit layer")?;
         let options = StationOptions {
             walk_kmh: q.walk_kmh,
+            pathway_timing: q.pathway_timing.into(),
             step_free: q.step_free,
             max_slope: q.max_slope,
             min_width_m: q.min_width_m,
@@ -90,6 +97,7 @@ impl From<viafold_kernel::StationStep<'_>> for StationStep {
             to: s.to.to_owned(),
             sign: s.sign.to_owned(),
             seconds: s.seconds,
+            duration_ms: s.duration_ms,
             distance_mm: s.distance_known.then_some(s.distance_mm),
             positioned: s.positioned,
             time_source: s.time_source.to_string(),

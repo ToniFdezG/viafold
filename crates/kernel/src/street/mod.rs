@@ -126,6 +126,8 @@ pub struct StreetNetwork {
     // (`forget_kept`).
     /// At least one edge was compiled from a GTFS station path.
     pub(crate) has_station_edges: bool,
+    /// Derived once per network from the checked station tables.
+    pub(crate) station_clocks: std::sync::Arc<[crate::transit::station::Clock]>,
     /// Vertex latitude, fixed-point 1e-7 degrees.
     pub(crate) v_lat: Vec<i32>,
     /// Vertex longitude, fixed-point 1e-7 degrees.

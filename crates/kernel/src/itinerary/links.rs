@@ -36,6 +36,7 @@ pub(crate) struct Links {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(super) struct StationTrace {
     pub(super) steps: Vec<(u32, u32)>,
+    pub(super) rate: crate::transit::station::Rate,
     pub(super) mixed: bool,
 }
 
@@ -69,7 +70,11 @@ impl Links {
             if !reverse {
                 steps.reverse();
             }
-            self.station = Some(Box::new(StationTrace { steps, mixed }));
+            self.station = Some(Box::new(StationTrace {
+                steps,
+                mixed,
+                rate: r.req.rate,
+            }));
         }
         self
     }

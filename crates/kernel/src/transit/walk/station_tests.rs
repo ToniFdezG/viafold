@@ -96,9 +96,21 @@ fn station_walks_match_exact_length_states_with_ties_and_reused_scratch() {
                     for cap in [1, 999, 1_000, 7_000, 50_000] {
                         let expected = by_distance(&street, &seeds, reverse, radius, cap, speed);
                         if reverse {
-                            scratch.station_costs::<true>(&street, &seeds, radius, cap, speed);
+                            scratch.station_costs::<true>(
+                                &street,
+                                &seeds,
+                                radius,
+                                cap,
+                                crate::transit::station::Rate::per_step(speed),
+                            );
                         } else {
-                            scratch.station_costs::<false>(&street, &seeds, radius, cap, speed);
+                            scratch.station_costs::<false>(
+                                &street,
+                                &seeds,
+                                radius,
+                                cap,
+                                crate::transit::station::Rate::per_step(speed),
+                            );
                         }
                         let mut actual = vec![i32::MAX; street.n_vertices()];
                         for (v, c) in scratch.reached() {

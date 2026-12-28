@@ -126,6 +126,7 @@ struct Index {
     allowed: Vec<bool>,
     active: Vec<bool>,
     equal_stops: bool,
+    transfer_rate: Option<crate::transit::station::Rate>,
     walk_mms: i32,
     max_transfer_mm: i32,
     runs: Arc<[Option<PatternRun>]>,
@@ -134,8 +135,15 @@ struct Index {
 }
 
 impl Index {
-    fn matches(&self, allowed: &[bool], active: &[bool], cfg: &Config) -> bool {
+    fn matches(
+        &self,
+        allowed: &[bool],
+        active: &[bool],
+        cfg: &Config,
+        transfers: &crate::transit::speed::Transfers,
+    ) -> bool {
         self.equal_stops == cfg.timing.equal_stops
+            && self.transfer_rate == transfers.rate()
             && self.walk_mms == cfg.walk_mms
             && self.max_transfer_mm == cfg.max_transfer_mm
             && self.active == active
@@ -236,7 +244,10 @@ impl<'a> Network<'a> {
         // A miss computes outside the lock. Racing writers may replace
         // the cached value, never an index in use by another search.
         if let Ok(guard) = cache.0.lock() {
-            if let Some(hit) = guard.as_ref().filter(|x| x.matches(allowed, active, &cfg)) {
+            if let Some(hit) = guard
+                .as_ref()
+                .filter(|x| x.matches(allowed, active, &cfg, transfers))
+            {
                 return Ok(Network {
                     station: station.into(),
                     layer,
@@ -341,6 +352,7 @@ impl<'a> Network<'a> {
             allowed: allowed.to_vec(),
             active: active.to_vec(),
             equal_stops: net.cfg.timing.equal_stops,
+            transfer_rate: net.transfers.rate(),
             walk_mms: net.cfg.walk_mms,
             max_transfer_mm: net.cfg.max_transfer_mm,
             runs: Arc::clone(&net.runs),
@@ -367,6 +379,7 @@ impl<'a> Network<'a> {
     /// stair changes the directed walk connecting these two platforms.
     pub(crate) fn replay_transfer(&self, from: u32, to: u32) -> bool {
         self.cfg.timing.replay_walks()
+            || self.transfers.fractional_from(from)
             || self.layer.mapped_station(from as usize)
             || self.layer.mapped_station(to as usize)
     }

@@ -626,3 +626,39 @@ fn transfer_minimum_applies_to_timed_rows_and_deadlines() {
         }
     }
 }
+
+#[test]
+fn fractional_station_walks_survive_cache_switches_and_worker_boundaries() {
+    use viafold::PathwayTiming::{Otp, PerStep, WalkSpeed};
+    let net = network(include_bytes!("fixtures/station_clock.zip"));
+    let mut q = query();
+    for (timing, speed, arrival) in [
+        (PerStep, 3.6, Some(31208)),
+        (Otp, 3.6, Some(30608)),
+        (WalkSpeed, 1.8, None),
+        (WalkSpeed, 3.6, Some(30608)),
+        (PerStep, 3.6, Some(31208)),
+        (Otp, 7.2, Some(30608)),
+    ] {
+        q.policy.pathway_timing = timing;
+        q.limits.walk_kmh = speed;
+        for reverse in [false, true] {
+            q.arrive_by = reverse;
+            q.at_s = if reverse {
+                vec![30608, 30607, 31208, 30608]
+            } else {
+                vec![28500, 28721, 28722, 28500]
+            };
+            q.limits.threads = 2;
+            let rows = run(&net, &q);
+            let first = match rows[0][1] {
+                JourneyCell::Found { arrival_s, .. } => Some(arrival_s),
+                _ => None,
+            };
+            assert_eq!(first, arrival.filter(|&s| !reverse || s <= 30608));
+            verify(&net, &q);
+            q.limits.threads = 1;
+            assert_eq!(rows, run(&net, &q));
+        }
+    }
+}

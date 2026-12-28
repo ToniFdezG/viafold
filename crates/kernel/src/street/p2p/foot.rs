@@ -116,7 +116,7 @@ impl Router<'_> {
                 if links_only && net.edge_flags[e as usize] & LINK == 0 {
                     continue;
                 }
-                let Some(next) = self.traverse_with(&s, id, e as usize, self.req) else {
+                let Some(next) = self.traverse_with(&s, id, e as usize, self.req.lts) else {
                     continue;
                 };
                 if next.dur >= self.time_limit || (e / 2 == origin_pair && !self.admit(&next)) {

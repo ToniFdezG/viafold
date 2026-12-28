@@ -113,6 +113,8 @@ pub struct TimingPolicy {
     pub walk_intersections: bool,
     /// Walking time multiplier for fixed OSM steps, 1..=10. Unit cost by default.
     pub stairs_time_factor: f64,
+    /// Which station clock to use on GTFS pathways.
+    pub pathway_timing: crate::PathwayTiming,
     /// Optional experiment. Waive station overhead on unambiguous OSM
     /// matches while retaining the actual street-link walking time.
     pub osm_boarding_links: bool,
@@ -138,6 +140,7 @@ impl Default for TimingPolicy {
             subway_access_s: 0,
             walk_intersections: false,
             stairs_time_factor: 1.0,
+            pathway_timing: Default::default(),
             osm_boarding_links: false,
             direct_walk_s: None,
         }
@@ -394,7 +397,7 @@ pub fn trip_options(
     let tuned = if p.transit_modes.is_empty() {
         None
     } else {
-        network.at_speed(p.walk_speed, &p.cancel)?
+        network.at_pathway_speed(p.walk_speed, p.timing.pathway_timing, &p.cancel)?
     };
     let (net, transit) = (network.street(), network.tuned_pair(&tuned));
     crate::itinerary::trip_options_impl(

@@ -4,7 +4,7 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
-/// Snapshot version accepted by this build.
+/// Snapshot version for newly built networks. See [`Network::graph_format`] for an individual graph.
 pub const GRAPH_FORMAT: u32 = saved::FORMAT;
 
 mod cancel;
@@ -98,7 +98,7 @@ pub use transit::matrix::{
 pub use transit::pareto::{ParetoFrontier, ParetoRow};
 pub use transit::raptor::TransitMode;
 pub use transit::routes::RouteSelection;
-pub use transit::station::{StationOptions, StationPath, StationStep};
+pub use transit::station::{PathwayTiming, StationOptions, StationPath, StationStep};
 pub use transit::update::{apply_trip_updates, CallChange, CallUpdate, Prediction, TripUpdate};
 pub use transit::window::{calendar_window, CalendarWindow};
 pub use transit_scenario::{
