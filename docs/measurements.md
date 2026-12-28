@@ -810,3 +810,34 @@ per build, five passes each, used 1.015 s of warm CPU on `737cdb3`,
 0.987 s on `304ef32` and 0.884 s with the index. The earlier 4.5%
 increase between the first two builds did not repeat. The index used
 less CPU than both in this run.
+
+## Share deadline predictions
+
+An arrival matrix can reuse the latest possible boarding at each stop
+when several origins share a destination and service window. The
+[worker](../crates/kernel/src/itinerary/options/clocks/hints.rs)
+computes a fresh access time, direct path and forward proof for every
+pair. See the [clock tests](../tests/journey_matrix.rs) for mixed
+service types, duplicate windows, separate chunks and workers.
+
+Compared `5b2ce41` with this change in release mode with HTTP enabled
+and other optional features disabled. Both processes read the same
+saved graph. Used macOS arm64, ten logical CPUs, 24 GiB and Rust 1.97.1.
+Each process used two workers, three alternating process pairs per
+input. Each of five requests used a 20 × 20 grid sampled with seed
+599621. Arrival seconds were 30,200, 53,011, 30,400, 30,200 and the
+list [29,899, 30,200, 29,899]. The third request required strict event
+times. All other requests allowed estimates. Used a 20-minute walk
+at 3.6 km/h, three rides, a two-hour budget and zero boarding margins.
+All 8,400 cells matched byte for byte, including misses and evidence.
+
+| Input | Graph MiB | Found / 2,800 | CPU s | Elapsed s | Peak MiB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Scheduled | 50.0 | 2,037 | 1.273 → 0.819 | 0.659 → 0.429 | 81.7 → 83.0 |
+| Six feeds with headways | 168.3 | 2,556 | 12.473 → 12.386 | 6.350 → 6.302 | 273.0 → 271.4 |
+| Station paths | 216.0 | 2,418 | 5.893 → 5.844 | 3.020 → 3.000 | 309.5 → 309.4 |
+
+CPU and peak memory are child process medians. Elapsed time includes
+startup and pipes. Only the scheduled panel showed a substantial CPU
+reduction. Its median peak rose by 1.3 MiB. The other inputs still
+spent most of their time in forward searches and transfer walks.

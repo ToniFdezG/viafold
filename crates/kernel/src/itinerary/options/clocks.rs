@@ -2,6 +2,7 @@
 //! and reverse lower bounds serves every clock requested for the pair.
 mod area;
 mod batch;
+mod hints;
 mod targets;
 mod traces;
 pub use traces::{journey_traces, JourneyRide, JourneyTrace};
@@ -157,6 +158,7 @@ struct Destination {
     split: Option<Split>,
     legs: Vec<StopLeg>,
     bounds: Bounds,
+    hints: hints::Rows,
 }
 
 /// Keep only stop clocks, never full street search trees. The caller
@@ -269,11 +271,11 @@ fn clocks<T: Capture>(
     let out = if access.is_empty() {
         street_times(windows, direct)
     } else {
-        if endpoints
+        let repeated = endpoints
             .last
             .as_ref()
-            .is_none_or(|last| last.key != key(d))
-        {
+            .is_some_and(|last| last.key == key(d));
+        if !repeated {
             // Release old bounds before allocating the next reverse search.
             endpoints.last.take();
             endpoints.targets.take();
@@ -284,9 +286,10 @@ fn clocks<T: Capture>(
                 split,
                 legs,
                 bounds,
+                hints: hints::Rows::default(),
             });
         }
-        let dest = endpoints.last.as_ref().expect("destination prepared");
+        let dest = endpoints.last.as_mut().expect("destination prepared");
         if dest.legs.is_empty() {
             street_times(windows, direct)
         } else {
@@ -301,7 +304,12 @@ fn clocks<T: Capture>(
                 direct,
                 bounds: &dest.bounds,
             }
-            .clocks(search, windows, &sh.p.cancel)?
+            .clocks(
+                search,
+                windows,
+                &sh.p.cancel,
+                repeated.then_some(&mut dest.hints),
+            )?
         }
     };
     if let Cow::Owned(entry) = origin {
@@ -316,6 +324,7 @@ impl JourneyScan<'_> {
         search: &mut Search,
         windows: &[JourneyWindow],
         cancel: &crate::CancelToken,
+        mut hints: Option<&mut hints::Rows>,
     ) -> Result<Vec<T>, RouteError> {
         let relaxed = self.sn.with_estimates();
         let mut fallback = relaxed.as_ref().map(|sn| JourneyScan {
@@ -326,17 +335,21 @@ impl JourneyScan<'_> {
         let mut out = Vec::with_capacity(windows.len());
         for w in windows {
             cancel.check()?;
-            let result = if let Some((_, answer)) = self.query::<T>(search, w)? {
-                answer
-            } else if let Some(scan) = &mut fallback {
-                if scan.query::<JourneyOutcome>(search, w)?.is_some() {
-                    T::empty(JourneyOutcome::EstimatesRequired)
+            let result =
+                if let Some((_, answer)) = self.query::<T>(search, w, hints.as_deref_mut())? {
+                    answer
+                } else if let Some(scan) = &mut fallback {
+                    if scan
+                        .query::<JourneyOutcome>(search, w, hints.as_deref_mut())?
+                        .is_some()
+                    {
+                        T::empty(JourneyOutcome::EstimatesRequired)
+                    } else {
+                        T::empty(JourneyOutcome::Unreachable)
+                    }
                 } else {
                     T::empty(JourneyOutcome::Unreachable)
-                }
-            } else {
-                T::empty(JourneyOutcome::Unreachable)
-            };
+                };
             out.push(result);
         }
         Ok(out)
@@ -354,7 +367,7 @@ impl JourneyScan<'_> {
             arrive_by: true,
         };
         Ok(self
-            .query::<JourneyOutcome>(search, &w)?
+            .query::<JourneyOutcome>(search, &w, None)?
             .map(|(time, _)| time))
     }
 
@@ -362,18 +375,15 @@ impl JourneyScan<'_> {
         &mut self,
         search: &mut Search,
         w: &JourneyWindow,
+        hints: Option<&mut hints::Rows>,
     ) -> Result<Option<(JourneyTime, T)>, RouteError> {
         if !w.arrive_by {
             return self.fastest(search, w.start_s, w.deadline_s);
         }
-        let hint = self.sn.departure_hint(
-            self.access,
-            self.egress,
-            self.direct.map(|d| d.0),
-            w.start_s,
-            w.deadline_s,
-            &self.planner.p.cancel,
-        )?;
+        let hint = match hints {
+            Some(rows) => rows.predict(self, w)?,
+            None => self.single_hint(w)?,
+        };
         crate::options::deadline::latest(
             w.start_s,
             w.deadline_s,
