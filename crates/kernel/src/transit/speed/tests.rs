@@ -1,0 +1,250 @@
+use super::*;
+use crate::{build_from_bytes, Network};
+
+fn source() -> Network {
+    build_from_bytes(
+        include_bytes!("../../../../../tests/fixtures/grid.osm.pbf"),
+        &[
+            (
+                "west.zip",
+                include_bytes!("../../../../../tests/fixtures/pathways.zip"),
+            ),
+            (
+                "east.zip",
+                include_bytes!("../../../../../tests/fixtures/through.zip"),
+            ),
+        ],
+        &Default::default(),
+    )
+    .unwrap()
+}
+
+fn rows(graph: &Network, kmh: f64, cancel: &CancelToken) -> Transfers {
+    graph.at_speed(kmh, cancel).unwrap().unwrap().transfers
+}
+
+fn fresh(graph: &Network, speed: i32) -> TransferRows {
+    let layer = graph.layer();
+    crate::transit::walk::transfer_costs(
+        layer,
+        &layer.patterns_for_stop,
+        graph.street(),
+        speed,
+        None,
+        || Ok::<_, ()>(()),
+    )
+    .unwrap()
+    .0
+}
+
+fn cold(table: &Transfers) -> usize {
+    table
+        .view
+        .as_ref()
+        .unwrap()
+        .rows
+        .ready
+        .iter()
+        .filter(|s| s.get().is_none())
+        .count()
+}
+
+#[test]
+fn materialize_only_requested_origins_and_keep_order_after_reload_and_eviction() {
+    let original = source();
+    for graph in [
+        &original,
+        &Network::from_bytes(&original.to_bytes()).unwrap(),
+    ] {
+        let token = CancelToken::new();
+        let base = graph.to_bytes();
+        let (_, data) = graph.transit_pair().unwrap();
+        assert!(graph.at_speed(3.6, &token).unwrap().is_none());
+        let first = rows(graph, 4.4, &token);
+        let count = data.timed_origins.iter().filter(|&&m| m).count();
+        assert!(count > 1);
+        assert_eq!(cold(&first), count);
+        let reference = fresh(graph, 1222);
+        let stop = data.timed_origins.iter().position(|&x| x).unwrap();
+        assert_eq!(first.row(stop), Some(reference[stop].as_slice()));
+        assert_eq!(cold(&first), count - 1);
+        let same = rows(graph, 4.4, &token);
+        assert_eq!(cold(&same), count - 1);
+        let fast = rows(graph, 7.2, &token);
+        let expected = fresh(graph, 2000);
+        assert_ne!(expected, reference);
+        assert_eq!(fast.row(stop), Some(expected[stop].as_slice()));
+        let again = rows(graph, 4.4, &token);
+        assert_eq!(cold(&again), count);
+        for i in (0..graph.layer().n_stops()).rev() {
+            assert_eq!(first.row(i), Some(reference[i].as_slice()));
+            assert_eq!(fast.row(i), Some(expected[i].as_slice()));
+            assert_eq!(again.row(i), first.row(i));
+        }
+        assert_eq!(cold(&same), 0);
+        assert_eq!(graph.to_bytes(), base);
+    }
+}
+
+fn marked(table: &Transfers) -> Vec<usize> {
+    let rows = &table.view.as_ref().unwrap().rows;
+    (0..table.base.len())
+        .filter(|&i| rows.slot(i).is_some())
+        .collect()
+}
+
+#[test]
+fn cancelled_work_cannot_replace_the_last_ready_speed() {
+    let graph = source();
+    let token = CancelToken::new();
+    let current = rows(&graph, 4.4, &token);
+    let s = marked(&current)[0];
+    current.row(s).unwrap();
+    let stop = CancelToken::new();
+    let next = rows(&graph, 7.2, &stop);
+    stop.cancel();
+    assert!(matches!(
+        graph.at_speed(7.2, &stop),
+        Err(crate::RouteError::Cancelled)
+    ));
+    assert!(next.row(s).is_none());
+    assert_eq!(cold(&next), marked(&next).len());
+    let again = rows(&graph, 4.4, &token);
+    assert!(Arc::ptr_eq(
+        &again.view.as_ref().unwrap().rows,
+        &current.view.as_ref().unwrap().rows
+    ));
+    let live = rows(&graph, 7.2, &token);
+    assert_eq!(live.row(s), Some(fresh(&graph, 2000)[s].as_slice()));
+    assert_eq!(cold(&next) + 1, marked(&next).len());
+}
+
+#[test]
+fn waiting_has_its_own_deadline_and_cached_reads_do_not_queue() {
+    let graph = source();
+    let token = CancelToken::new();
+    let current = rows(&graph, 4.4, &token);
+    let ids = marked(&current);
+    let result = current.row(ids[0]).unwrap();
+    let view = current.view.as_ref().unwrap();
+    let slot = view.rows.slot(ids[1]).unwrap();
+    let guard = view.work.acquire(&token, slot).unwrap();
+    assert_eq!(current.row(ids[0]), Some(result));
+    let short = CancelToken::with_deadline(std::time::Instant::now() + Duration::from_millis(20));
+    let waiting = rows(&graph, 4.4, &short);
+    assert!(waiting.row(ids[1]).is_none());
+    assert!(short.is_cancelled());
+    assert!(slot.get().is_none());
+    drop(guard);
+    assert!(current.row(ids[1]).is_some());
+}
+
+#[test]
+fn concurrent_misses_for_one_speed_share_the_completed_rows_and_release_scratch() {
+    use std::sync::Barrier;
+    let graph = source();
+    let token = CancelToken::new();
+    let table = rows(&graph, 4.4, &token);
+    let view = table.view.as_ref().unwrap();
+    let workspace = Arc::downgrade(&view.work);
+    let cache = view.cache.clone();
+    let barrier = Barrier::new(8);
+    let expected = fresh(&graph, 1222);
+    std::thread::scope(|scope| {
+        for k in 0..8 {
+            let b = &barrier;
+            let source = &graph;
+            let reference = &expected;
+            scope.spawn(move || {
+                let reader = rows(source, 4.4, &CancelToken::new());
+                b.wait();
+                assert!(Arc::ptr_eq(&reader.view.as_ref().unwrap().rows, &view.rows));
+                for j in 0..reference.len() {
+                    let i = (j + k) % reference.len();
+                    assert_eq!(reader.row(i), Some(reference[i].as_slice()));
+                }
+            });
+        }
+    });
+    assert_eq!(cold(&table), 0);
+    drop(table);
+    assert!(workspace.upgrade().is_none());
+    assert!(cache.state.lock().unwrap().current.is_some());
+    let reopened = rows(&graph, 4.4, &token);
+    assert_eq!(cold(&reopened), 0);
+    for (i, row) in expected.iter().enumerate() {
+        assert_eq!(reopened.row(i), Some(row.as_slice()));
+    }
+    assert!(reopened
+        .view
+        .as_ref()
+        .unwrap()
+        .work
+        .state
+        .lock()
+        .unwrap()
+        .builder
+        .is_none());
+}
+
+#[test]
+fn one_ride_matrix_does_not_prepare_a_station_row() {
+    let graph = source();
+    let table = rows(&graph, 4.4, &CancelToken::new());
+    let count = cold(&table);
+    let mut params = crate::TransitParams {
+        date: 20260715,
+        departure_time: 28500,
+        time_window: 1,
+        walk_speed: 4.4,
+        max_walk_time: 5,
+        max_rides: 1,
+        seed: Some(5),
+        ..Default::default()
+    };
+    let run = |p: &crate::TransitParams| {
+        crate::transit_travel_time_matrix(&graph, &[(38.9, -77.05)], &[(38.91, -77.03)], p).unwrap()
+    };
+    run(&params);
+    assert_eq!(cold(&table), count);
+    params.max_rides = 2;
+    run(&params);
+    assert!(cold(&table) < count);
+}
+
+#[test]
+fn calendar_and_prediction_copies_can_fill_a_shared_workspace_in_any_order() {
+    let graph = source();
+    // Both feeds cancel service on the 16th. Check the exception separately.
+    let closed = crate::calendar_window(&graph, 20260715, &[(20260716, 86400)], 144000).unwrap();
+    assert_eq!(
+        closed.network().layer().n_patterns(),
+        graph.layer().n_patterns()
+    );
+    let window = crate::calendar_window(&graph, 20260714, &[(20260715, 86400)], 144000).unwrap();
+    let prediction = crate::apply_trip_updates(
+        &graph,
+        "west",
+        20260715,
+        &[crate::TripUpdate {
+            trip: "A:1".into(),
+            delay_s: Some(180),
+            ..Default::default()
+        }],
+    )
+    .unwrap();
+    let token = CancelToken::new();
+    let table = rows(&graph, 4.4, &token);
+    let ids = marked(&table);
+    table.row(ids[0]).unwrap();
+    for other in [window.network(), &prediction] {
+        assert!(other.layer().n_patterns() > graph.layer().n_patterns());
+        let next = rows(other, 4.4, &token);
+        let reference = fresh(other, 1222);
+        for (i, expected) in reference.iter().enumerate() {
+            assert_eq!(next.row(i), Some(expected.as_slice()));
+            assert_eq!(table.row(i), next.row(i));
+        }
+    }
+    assert_eq!(cold(&table), 0);
+}

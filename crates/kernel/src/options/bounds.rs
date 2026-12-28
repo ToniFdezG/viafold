@@ -159,7 +159,8 @@ impl Graph {
             dwell[pi] = w;
         }
         let mut rev_transfers = vec![Vec::new(); n];
-        for (s, list) in net.transfers.iter().enumerate() {
+        for s in 0..n {
+            let list = net.transfers.row(s)?;
             for &(t, mm) in list {
                 if mm <= net.cfg.max_transfer_mm {
                     rev_transfers[t as usize].push((s as u32, mm / net.cfg.walk_mms));
@@ -418,6 +419,7 @@ mod tests {
         for mm in [59_999, 60_000, 60_001] {
             let mut transfers = vec![Vec::new(); layer.n_stops()];
             transfers[id("first:X") as usize].push((id("second:X"), mm));
+            let transfers = transfers.into();
             let sn = Network::new(
                 layer,
                 &transfers,

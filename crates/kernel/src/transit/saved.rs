@@ -229,7 +229,7 @@ fn save_lists(lists: &[&[(u32, i32)]], to: &mut Sink) {
 pub(crate) fn save_transfers(data: Option<&TransitData>, to: &mut Sink) {
     to.bool(data.is_some());
     let lists: Vec<&[(u32, i32)]> = data.map_or(Vec::new(), |d| {
-        d.transfers.iter().map(Vec::as_slice).collect()
+        d.transfers.base.iter().map(Vec::as_slice).collect()
     });
     save_lists(&lists, to);
     if let Some(data) = data {

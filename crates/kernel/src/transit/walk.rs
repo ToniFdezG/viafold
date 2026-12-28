@@ -2,13 +2,18 @@
 //! Walking transfer radii and destination linkage. Only the stop-to-stop
 //! transfers survive graph compilation. See last_mile.rs for point egress.
 
+mod labels;
+mod transfers;
+
 use super::TransitLayer;
-use crate::jcompat::TroveIntKeys;
 use crate::street::flags::{ALLOWS_PEDESTRIAN, LINK};
 use crate::street::geom::FIXED_FACTOR;
 use crate::street::link::Split;
 use crate::street::router::{split_starts, walk_edge_seconds, walk_to_point, RadixHeap};
 use crate::street::StreetNetwork;
+use labels::Labels;
+pub(super) use labels::Pages;
+pub(super) use transfers::TransferBuilder;
 
 /// Transfer search limit (R5 `TRANSFER_DISTANCE_LIMIT_METERS`), inclusive.
 pub const TRANSFER_LIMIT_MM: i32 = 1_000_000;
@@ -22,8 +27,10 @@ const EARTH_CIRCUMFERENCE_M: f64 = 40_041.438_5 * 1000.0;
 /// arrival over a non-link allows every continuation that a link allows.
 /// Keep the other label only if strictly faster. Forward trees serve
 /// transfers and grids, incoming trees serve point destinations.
-pub(super) struct WalkScratch {
-    best: Vec<[i32; 2]>,
+pub(super) type WalkScratch = WalkSearch<Vec<[i32; 2]>>;
+
+pub(super) struct WalkSearch<D> {
+    best: D,
     touched: Vec<u32>,
     heap: RadixHeap,
     station: Option<Box<StationQueue>>,
@@ -36,10 +43,10 @@ struct StationQueue {
     costs: Vec<i32>,
 }
 
-impl WalkScratch {
+impl<D: Labels> WalkSearch<D> {
     pub(super) fn new(net: &StreetNetwork) -> Self {
         Self {
-            best: vec![[i32::MAX; 2]; net.n_vertices()],
+            best: D::new(net.n_vertices()),
             touched: Vec::new(),
             heap: RadixHeap::default(),
             station: None,
@@ -206,9 +213,8 @@ impl WalkScratch {
     }
 
     fn reset(&mut self) {
-        for v in self.touched.drain(..) {
-            self.best[v as usize] = [i32::MAX; 2];
-        }
+        self.best.reset(&self.touched);
+        self.touched.clear();
     }
 
     fn relax<const REVERSE: bool>(
@@ -477,35 +483,10 @@ pub(crate) fn transfer_costs<E>(
 ) -> Result<(TransferRows, Vec<bool>), E> {
     checkpoint()?;
     let n = layer.stop_ids.len();
-    // stopForStreetVertex: TIntIntHashMap(nStops, 0.5), keys = stop vertices
-    // inserted in stop order (unlinked stops put key -1, skipped later).
-    let mut by_vertex = TroveIntKeys::with_capacity(n, 0.5);
-    use crate::street::stops::StopIndex;
-    for &v in layer.stop_vertex.iter() {
-        by_vertex.insert(v);
-    }
-    let vertex_order: Vec<i32> = by_vertex.iteration_order().filter(|&v| v != -1).collect();
-    // Position of each stop vertex in that order, and the stop it maps to.
-    let pos_of_vertex = StopIndex::new(&vertex_order, |_| true);
-    let order_stop: Vec<u32> = {
-        let stops = StopIndex::new(&layer.stop_vertex, |_| true);
-        vertex_order
-            .iter()
-            .map(|&v| stops.at(v as u32).expect("vertex from stop list"))
-            .collect()
-    };
-
-    let n_patterns = layer.patterns.len();
-    // Dense per-stop and per-pattern scratch, reset through touched lists.
-    let mut dist = vec![i32::MAX; n];
-    let mut best_on_pattern = vec![u32::MAX; n_patterns];
-    let mut touched_patterns: Vec<u32> = Vec::new();
-    let mut keep = vec![false; n];
-    let mut hits: Vec<(u32, i32)> = Vec::new();
-
     let mut transfers = vec![Vec::new(); n];
     let mut timed = vec![false; n];
-    let mut scratch = WalkScratch::new(net);
+    let mut builder: TransferBuilder =
+        TransferBuilder::new(net, &layer.stop_vertex, layer.patterns.len());
     for (s, &v) in layer.stop_vertex.iter().enumerate() {
         checkpoint()?;
         if v < 0 {
@@ -516,78 +497,15 @@ pub(crate) fn transfer_costs<E>(
                 transfers[s].clone_from(&rows[s]);
                 continue;
             }
-            // The original distance pass already found a reachable
-            // station edge. A walking speed does not change that prefix.
-            scratch.station_costs::<false>(
-                net,
-                &[(v as u32, 0)],
-                TRANSFER_LIMIT_MM,
-                i32::MAX - 1,
-                speed_mms,
-            );
-            timed[s] = true;
-        } else {
-            timed[s] = scratch.walk_cost::<false>(
-                net,
-                &[(v as u32, 0)],
-                TRANSFER_LIMIT_MM,
-                i32::MAX - 1,
-                speed_mms,
-            );
         }
-        // getReachedStops: a TIntIntHashMap filled in stopForStreetVertex
-        // order, i.e. the stop vertices of the tree within the limit, sorted
-        // by their position in `vertex_order`.
-        hits.clear();
-        hits.extend(
-            scratch
-                .reached()
-                .filter_map(|(v, d)| pos_of_vertex.at(v).map(|k| (k, d))),
+        (transfers[s], timed[s]) = builder.row(
+            net,
+            patterns_for_stop,
+            s,
+            v as u32,
+            speed_mms,
+            reuse.is_some(),
         );
-        hits.sort_unstable();
-        let mut reached = TroveIntKeys::new();
-        for &(k, d) in &hits {
-            let stop = order_stop[k as usize];
-            reached.insert(stop as i32);
-            dist[stop as usize] = d;
-        }
-        // the source itself is not a transfer
-        dist[s] = i32::MAX;
-        // retainClosestStopsOnPatterns: first stop seen wins a tie
-        let order: Vec<u32> = reached
-            .iteration_order()
-            .map(|k| k as u32)
-            .filter(|&k| dist[k as usize] != i32::MAX)
-            .collect();
-        for &stop in &order {
-            let d = dist[stop as usize];
-            for &p in &patterns_for_stop[stop as usize] {
-                let cur = &mut best_on_pattern[p as usize];
-                if *cur == u32::MAX {
-                    touched_patterns.push(p);
-                    *cur = stop;
-                } else if dist[*cur as usize] > d {
-                    *cur = stop;
-                }
-            }
-        }
-        for &p in &touched_patterns {
-            keep[best_on_pattern[p as usize] as usize] = true;
-        }
-        transfers[s] = order
-            .iter()
-            .filter(|&&t| keep[t as usize])
-            .map(|&t| (t, dist[t as usize]))
-            .collect();
-        // reset the scratch
-        for &p in &touched_patterns {
-            keep[best_on_pattern[p as usize] as usize] = false;
-            best_on_pattern[p as usize] = u32::MAX;
-        }
-        touched_patterns.clear();
-        for &(k, _) in &hits {
-            dist[order_stop[k as usize] as usize] = i32::MAX;
-        }
     }
     Ok((transfers, timed))
 }
