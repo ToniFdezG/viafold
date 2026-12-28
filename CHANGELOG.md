@@ -2,6 +2,20 @@
 
 ## 2026-12-28
 
+### Compute station transfers on demand
+
+Reuse base distances. Calculate the complete outgoing row for a marked
+origin at the requested speed, with one shared workspace and sparse
+street labels. Keep cache publication independent of expired callers.
+
+Workspace, example and minimal build checks passed. The [comparison](docs/measurements.md#compare-station-transfers-at-different-walking-speeds)
+matched 109,299 ordered transfer rows, 240,372 matrix cells, 216 detailed
+responses and three graph build pairs. The panel with timed station
+edges used 0.915 instead of 2.828 CPU seconds and peaked at 334.4 MiB
+instead of 336.8. The first transfer after a direct query may take
+longer. The two controls had no timed transfer origins.
+See `research-evidence/2026-12-28-station-rows/`.
+
 ### Share block identifiers and trip headsigns
 
 Keep immutable trip IDs and share repeated optional strings. Validate

@@ -1,150 +1,287 @@
-//! Per-graph cache for transfers involving a fixed or rounded station time.
-//! Keep the current table readable while a single replacement is prepared.
-use super::walk::TransferRows;
-use crate::{shared::Shared, CancelToken, RouteError};
-use std::sync::{Condvar, Mutex, MutexGuard};
+//! Speed-specific station transfers. A request borrows the compiled
+//! distances and materializes only the affected rows it actually visits.
+use super::{
+    walk::{TransferBuilder, TransferRows},
+    TransitLayer,
+};
+use crate::{shared::Shared, CancelToken, StreetNetwork};
+use std::sync::{Arc, Condvar, Mutex, OnceLock, Weak};
 use std::time::Duration;
 
-#[derive(Default, Debug)]
+type Row = [(u32, i32)];
+
+/// Only the immutable reference table is serialized. A derived view
+/// holds its own token. Neither the cache nor its entries retain a token.
+#[derive(Clone)]
+pub(crate) struct Transfers {
+    pub(super) base: Shared<TransferRows>,
+    view: Option<Arc<View>>,
+}
+impl std::fmt::Debug for Transfers {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Transfers")
+            .field("stops", &self.base.len())
+            .field(
+                "speed_mms",
+                &self.view.as_ref().map_or(1000, |v| v.rows.speed),
+            )
+            .finish()
+    }
+}
+
+impl From<TransferRows> for Transfers {
+    fn from(base: TransferRows) -> Self {
+        Self {
+            base: base.into(),
+            view: None,
+        }
+    }
+}
+
+impl Transfers {
+    /// None means cancellation while preparing a cold row. An empty
+    /// slice is a complete search that found no outgoing transfers.
+    #[inline]
+    pub(crate) fn row(&self, stop: usize) -> Option<&Row> {
+        if let Some(view) = &self.view {
+            if let Some(slot) = view.rows.slot(stop) {
+                return view.get(stop, slot);
+            }
+        }
+        Some(&self.base[stop])
+    }
+
+    pub(crate) fn cancelled(&self) -> bool {
+        self.view.as_ref().is_some_and(|v| v.cancel.is_cancelled())
+    }
+}
+
+/// One resident speed per graph in addition to the base. An active
+/// view pins its speed across replacement. The graph only keeps a
+/// weak reference to the search buffers used for cold rows.
+#[derive(Debug)]
 pub(super) struct SpeedCache {
     state: Mutex<State>,
-    available: Condvar,
+    vertices: Shared<Vec<i32>>,
+    patterns: Shared<Vec<Vec<u32>>>,
+    count: usize,
 }
 
-#[derive(Default, Debug)]
+#[derive(Debug, Default)]
 struct State {
-    ready: Option<(i32, Shared<TransferRows>)>,
-    building: bool,
+    current: Option<Arc<Rows>>,
+    pending: Weak<Rows>,
+    work: Weak<Workspace>,
 }
 
-/// Always release the build slot, including on early return and unwind.
-struct Builder<'a>(&'a SpeedCache);
-impl Drop for Builder<'_> {
-    fn drop(&mut self) {
-        self.0.lock().building = false;
-        self.0.available.notify_all();
+#[derive(Debug)]
+struct Rows {
+    speed: i32,
+    positions: Vec<usize>,
+    ready: Vec<OnceLock<Box<Row>>>,
+}
+
+impl Rows {
+    fn new(speed: i32, timed: &[bool]) -> Self {
+        let mut n = 0;
+        let positions = timed
+            .iter()
+            .map(|&marked| {
+                if !marked {
+                    return usize::MAX;
+                }
+                n += 1;
+                n - 1
+            })
+            .collect();
+        Self {
+            speed,
+            positions,
+            ready: (0..n).map(|_| OnceLock::new()).collect(),
+        }
+    }
+
+    fn slot(&self, stop: usize) -> Option<&OnceLock<Box<Row>>> {
+        self.ready.get(self.positions[stop])
     }
 }
 
 impl SpeedCache {
-    fn lock(&self) -> MutexGuard<'_, State> {
-        self.state.lock().unwrap_or_else(|e| e.into_inner())
+    // These are the stop memberships of the reference graph. A date
+    // window or a prediction can add a copy of an existing pattern.
+    // The copy has the same stops. Keep scratch dimensions and transfer
+    // selection tied to the original graph even across such views.
+    pub(super) fn new(layer: &TransitLayer) -> Self {
+        Self {
+            vertices: layer.stop_vertex.clone(),
+            patterns: layer.patterns_for_stop.clone(),
+            count: layer.patterns.len(),
+            state: Mutex::default(),
+        }
     }
-
-    pub(super) fn get(
-        &self,
+    pub(super) fn view(
+        self: &Arc<Self>,
+        base: &Transfers,
+        net: &Arc<StreetNetwork>,
+        timed: &[bool],
         speed: i32,
         cancel: &CancelToken,
-        compute: impl FnOnce() -> Result<TransferRows, RouteError>,
-    ) -> Result<Shared<TransferRows>, RouteError> {
-        let mut state = self.lock();
+    ) -> Transfers {
+        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        let work = state.work.upgrade().unwrap_or_else(|| {
+            let work = Arc::new(Workspace::default());
+            state.work = Arc::downgrade(&work);
+            work
+        });
+        let rows = if let Some(current) = state.current.as_ref().filter(|r| r.speed == speed) {
+            current.clone()
+        } else if let Some(pending) = state.pending.upgrade().filter(|r| r.speed == speed) {
+            pending
+        } else {
+            let rows = Arc::new(Rows::new(speed, timed));
+            state.pending = Arc::downgrade(&rows);
+            rows
+        };
+        drop(state);
+        Transfers {
+            base: base.base.clone(),
+            view: Some(Arc::new(View {
+                net: net.clone(),
+                cache: self.clone(),
+                work,
+                rows,
+                cancel: cancel.clone(),
+            })),
+        }
+    }
+
+    /// Keep a ready speed until another request actually builds a row.
+    /// An old reader finishing later cannot evict a newer speed.
+    fn publish(&self, rows: &Arc<Rows>) {
+        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        if state.pending.as_ptr() == Arc::as_ptr(rows) {
+            state.pending = Weak::new();
+            let old = state.current.replace(rows.clone());
+            drop(state);
+            drop(old);
+        }
+    }
+}
+
+struct View {
+    net: Arc<StreetNetwork>,
+    cache: Arc<SpeedCache>,
+    work: Arc<Workspace>,
+    rows: Arc<Rows>,
+    cancel: CancelToken,
+}
+
+impl View {
+    fn get<'a>(&self, stop: usize, slot: &'a OnceLock<Box<Row>>) -> Option<&'a Row> {
+        if let Some(row) = slot.get() {
+            return Some(row);
+        }
+        self.compute(stop, slot)
+    }
+
+    #[cold]
+    fn compute<'a>(&self, stop: usize, slot: &'a OnceLock<Box<Row>>) -> Option<&'a Row> {
+        let mut guard = self.work.acquire(&self.cancel, slot)?;
+        if let Some(row) = slot.get() {
+            return Some(row);
+        }
+        let vertex = self.cache.vertices[stop];
+        let row = if vertex < 0 {
+            Vec::new()
+        } else {
+            guard
+                .builder
+                .get_or_insert_with(|| {
+                    TransferBuilder::new(&self.net, &self.cache.vertices, self.cache.count)
+                })
+                .row(
+                    &self.net,
+                    &self.cache.patterns,
+                    stop,
+                    vertex as u32,
+                    self.rows.speed,
+                    true,
+                )
+                .0
+        };
+        if self.cancel.is_cancelled() {
+            return None;
+        }
+        let result = slot.get_or_init(|| row.into_boxed_slice());
+        self.cache.publish(&self.rows);
+        Some(result)
+    }
+}
+
+/// At most one graph-sized search workspace among active views.
+/// A cancelled waiter leaves the owner and any completed rows alone.
+#[derive(Default)]
+struct Workspace {
+    state: Mutex<Pool>,
+    available: Condvar,
+}
+#[derive(Default)]
+struct Pool {
+    busy: bool,
+    builder: Option<TransferBuilder<super::walk::Pages>>,
+}
+
+struct Lease<'a> {
+    workspace: &'a Workspace,
+    builder: Option<TransferBuilder<super::walk::Pages>>,
+    owned: bool,
+}
+impl Workspace {
+    fn acquire(&self, cancel: &CancelToken, slot: &OnceLock<Box<Row>>) -> Option<Lease<'_>> {
+        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
         loop {
-            cancel.check()?;
-            if let Some((_, rows)) = state.ready.as_ref().filter(|(s, _)| *s == speed) {
-                return Ok(rows.clone());
+            if cancel.is_cancelled() {
+                return None;
             }
-            if !state.building {
-                break;
+            if slot.get().is_some() {
+                return Some(Lease {
+                    workspace: self,
+                    builder: None,
+                    owned: false,
+                });
             }
-            // A token can change without a notification from this cache.
-            // Wake periodically even if the current builder has a long row.
+            if !state.busy {
+                state.busy = true;
+                return Some(Lease {
+                    workspace: self,
+                    builder: state.builder.take(),
+                    owned: true,
+                });
+            }
             (state, _) = self
                 .available
                 .wait_timeout(state, Duration::from_millis(5))
                 .unwrap_or_else(|e| e.into_inner());
         }
-        state.building = true;
+    }
+}
+impl Drop for Lease<'_> {
+    fn drop(&mut self) {
+        if !self.owned {
+            return;
+        }
+        let mut state = self
+            .workspace
+            .state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if !std::thread::panicking() {
+            state.builder = self.builder.take();
+        }
+        state.busy = false;
         drop(state);
-        let _builder = Builder(self);
-        let rows: Shared<_> = compute()?.into();
-        cancel.check()?;
-        // Never hold the mutex while searching or dropping old rows.
-        let old = self.lock().ready.replace((speed, rows.clone()));
-        drop(old);
-        Ok(rows)
+        self.workspace.available.notify_all()
     }
 }
-
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::{sync::mpsc::channel, time::Instant};
-
-    fn sample(value: i32) -> Result<TransferRows, RouteError> {
-        Ok(vec![vec![(0, value)]])
-    }
-
-    #[test]
-    fn cancelled_work_cannot_replace_the_last_complete_table() {
-        let cache = SpeedCache::default();
-        let fresh = CancelToken::new();
-        let current = cache.get(1200, &fresh, || sample(1)).unwrap();
-        let stop = CancelToken::new();
-        assert_eq!(
-            cache
-                .get(1300, &stop, || {
-                    stop.cancel();
-                    sample(2)
-                })
-                .unwrap_err(),
-            RouteError::Cancelled
-        );
-        assert_eq!(cache.get(1200, &fresh, || panic!()).unwrap(), current);
-        assert_eq!(cache.get(1300, &fresh, || sample(3)).unwrap()[0], [(0, 3)]);
-        assert_eq!(current[0], [(0, 1)]);
-        assert_eq!(
-            cache.get(1300, &stop, || panic!()).unwrap_err(),
-            RouteError::Cancelled
-        );
-    }
-
-    #[test]
-    fn waiting_has_its_own_deadline_and_cached_reads_do_not_queue() {
-        let cache = SpeedCache::default();
-        let fresh = CancelToken::new();
-        cache.get(1200, &fresh, || sample(1)).unwrap();
-        std::thread::scope(|scope| {
-            let (started, waiting) = channel();
-            let (resume, go) = channel();
-            let shared = &cache;
-            let worker = scope.spawn(move || {
-                shared.get(1300, &CancelToken::new(), || {
-                    started.send(()).unwrap();
-                    go.recv_timeout(Duration::from_secs(5)).unwrap();
-                    sample(2)
-                })
-            });
-            waiting.recv_timeout(Duration::from_secs(5)).unwrap();
-            assert_eq!(cache.get(1200, &fresh, || panic!()).unwrap()[0], [(0, 1)]);
-            let token = CancelToken::with_deadline(Instant::now() + Duration::from_millis(15));
-            assert_eq!(
-                cache.get(1300, &token, || panic!()).unwrap_err(),
-                RouteError::Cancelled
-            );
-            resume.send(()).unwrap();
-            assert_eq!(worker.join().unwrap().unwrap()[0], [(0, 2)]);
-            assert_eq!(cache.get(1300, &fresh, || panic!()).unwrap()[0], [(0, 2)]);
-        });
-    }
-
-    #[test]
-    fn concurrent_misses_for_one_speed_compute_once() {
-        use std::sync::atomic::{AtomicUsize, Ordering};
-        let cache = SpeedCache::default();
-        let calls = AtomicUsize::new(0);
-        std::thread::scope(|scope| {
-            for _ in 0..8 {
-                scope.spawn(|| {
-                    let result = cache
-                        .get(1200, &CancelToken::new(), || {
-                            calls.fetch_add(1, Ordering::SeqCst);
-                            sample(9)
-                        })
-                        .unwrap();
-                    assert_eq!(result[0], [(0, 9)]);
-                });
-            }
-        });
-        assert_eq!(calls.into_inner(), 1);
-    }
-}
+mod tests;

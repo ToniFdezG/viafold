@@ -230,21 +230,34 @@ settles. The [distance oracle](crates/kernel/src/transit/walk/station_tests.rs)
 checks both directions against every attainable length on a small
 network, including ties and zero-length edges.
 
+### Station transfer rows
+
 A [stop index](crates/kernel/src/street/stops.rs) stores a small vertex
 interval or a sparse map. Shared stop attachments have a list so that
-a reverse lookup returns every stop. The [speed cache](crates/kernel/src/transit/speed.rs)
-retains one complete alternative transfer table keyed by integer
-millimetres per second. It belongs to the graph's transfer data. A
-street or stop geometry change builds fresh transfer data. A timetable
-view using the same walking links can share it. The original 1 m/s
-table always remains available.
+a reverse lookup returns every stop. Each [transfer row](crates/kernel/src/transit/walk/transfers.rs)
+contains the nearest stop on each pattern, with the original iteration
+order for ties. The same reducer runs during construction and at query
+time.
 
-Only one alternate table can be in preparation. Readers can use
-the current table during a build. On a miss, waiters check their
-own cancellation token while waiting. The builder checks between
-origins and before publication. A successful replacement evicts the
-previous speed. Active readers keep references to their own table.
-A cancelled build discards its partial rows and wakes waiting callers.
+The reference table at 1 m/s stays available. A [speed view](crates/kernel/src/transit/speed.rs)
+at any other integer speed in mm/s borrows unchanged rows. RAPTOR
+requests additional rows when a ride reaches a marked stop and needs
+a transfer. Computing reverse bounds for detailed journeys can read
+the whole table. A completed empty row is a valid result. A cancelled
+wait or search is distinct and never yields a partial row.
+
+A graph retains at most one alternate speed after its readers finish.
+On the first completed row of a pending speed, that speed replaces the
+previous entry. Concurrent readers can continue using their pinned
+rows. Cold computations share a single workspace. A waiting reader
+checks its own cancellation token. Reads of completed rows bypass the
+workspace lock. [Walking labels](crates/kernel/src/transit/walk/labels.rs)
+allocate a block of 64 vertices on first write. The workspace survives
+only while a reader holds it. Changing stop geometry or pattern
+membership creates new transfer data. Dated copies and predictions of
+the same stop sequence can share the original memberships. See the
+[measurements](docs/measurements.md#compare-station-transfers-at-different-walking-speeds).
+
 Destination cache keys include walking speed when there are station
 connections. See [the worked example](docs/stations.md).
 

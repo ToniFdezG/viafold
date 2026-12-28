@@ -54,6 +54,13 @@ street costs reuse the endpoint rounding in `street/p2p.rs`.
 [Clock comparisons](tests/journey_traces.rs) check the ride chain
 against independent calls including loop positions and through trips.
 
+The [transfer reducer](crates/kernel/src/transit/walk/transfers.rs)
+extracts stop ordering and pattern selection from `transit/walk.rs`.
+Viafold's [speed cache](crates/kernel/src/transit/speed.rs) computes
+individual rows for `transit/raptor.rs`, `transit/mcraptor.rs` and
+`options/search.rs`. The [comparisons](crates/kernel/src/transit/speed/tests.rs)
+use full distance searches, eviction and concurrent requests.
+
 [Trip labels](crates/kernel/src/transit/labels.rs) replace per-trip
 copies of optional text in `transit/layer.rs`. The `saved/io.rs`
 reader lends checked slices to `transit/saved.rs`. Fleet reporting

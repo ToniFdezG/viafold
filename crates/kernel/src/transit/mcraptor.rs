@@ -324,7 +324,7 @@ impl Bits {
 /// The router. Build it once per origin (it holds the per-draw state).
 pub(crate) struct McRaptor<'a> {
     layer: &'a TransitLayer,
-    transfers: &'a [Vec<(u32, i32)>],
+    transfers: &'a crate::transit::speed::Transfers,
     /// Per pattern: running on the date and of an allowed mode.
     allowed: &'a [bool],
     /// Per service: running on the date.
@@ -486,7 +486,7 @@ impl<'a> McRaptor<'a> {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn new(
         layer: &'a TransitLayer,
-        transfers: &'a [Vec<(u32, i32)>],
+        transfers: &'a crate::transit::speed::Transfers,
         allowed: &'a [bool],
         active: &'a [bool],
         schedules: &'a Schedules,
@@ -672,7 +672,14 @@ impl<'a> McRaptor<'a> {
             }
             self.mark_patterns();
             self.round += 1;
-            while self.do_one_round()? && self.round < self.req.max_rides as i32 + 1 {}
+            while self.do_one_round()? && self.round < self.req.max_rides as i32 + 1 {
+                if cancel.is_cancelled() {
+                    return Ok(());
+                }
+            }
+            if cancel.is_cancelled() {
+                return Ok(());
+            }
             if self.egress.is_some() {
                 self.propagate_to_destination(&mut final_states);
                 sink(dep, DrawOut::Final(&self.arena, &final_states));
@@ -1402,9 +1409,12 @@ impl<'a> McRaptor<'a> {
             // state that walks is added with pattern -1, which goes to the
             // `best` list of its stop only: no non-transfer list changes
             // during the loop, and this one can be lent instead of copied.
+            let Some(row) = self.transfers.row(stop) else {
+                break;
+            };
             let nt = std::mem::take(&mut self.bags[stop].nt);
             for e in &nt {
-                for &(to, mm) in &self.transfers[stop] {
+                for &(to, mm) in row {
                     let walk = (f64::from(mm) / self.req.walk_mms) as i32;
                     let time = e.time.wrapping_add(walk);
                     let from = FareFrom::Walk(e.fare());

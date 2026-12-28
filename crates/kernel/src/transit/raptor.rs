@@ -687,7 +687,7 @@ impl RaptorRequest {
 
 struct Worker<'a> {
     layer: &'a TransitLayer,
-    transfers: &'a [Vec<(u32, i32)>],
+    transfers: &'a crate::transit::speed::Transfers,
     filtered: &'a Filtered,
     req: &'a RaptorRequest,
     n_stops: usize,
@@ -989,11 +989,11 @@ impl Worker<'_> {
         }
     }
 
-    fn transfers_round<const P: bool>(&self, state: &mut State<P>) {
+    fn transfers_round<const P: bool>(&self, state: &mut State<P>) -> Option<()> {
         let max_mm = self.req.walk_mms.saturating_mul(self.req.max_walk_min * 60);
         let from: Vec<usize> = state.nt_updated.ones().collect();
         for stop in from {
-            for &(target, mm) in &self.transfers[stop] {
+            for &(target, mm) in self.transfers.row(stop)? {
                 if mm < max_mm {
                     // saturating: past i32::MAX is past any max_duration
                     let t = state.best_nt[stop].saturating_add(mm / self.req.walk_mms);
@@ -1001,6 +1001,7 @@ impl Worker<'_> {
                 }
             }
         }
+        Some(())
     }
 }
 
@@ -1224,7 +1225,7 @@ impl StopTimes {
 /// `cancel` is cancelled meanwhile.
 pub(crate) fn route_stop_major(
     layer: &TransitLayer,
-    transfers: &[Vec<(u32, i32)>],
+    transfers: &crate::transit::speed::Transfers,
     filtered: &Filtered,
     access: &[(u32, i32)],
     req: &RaptorRequest,
@@ -1268,7 +1269,7 @@ pub(crate) fn route_stop_major(
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn route_paths_into(
     layer: &TransitLayer,
-    transfers: &[Vec<(u32, i32)>],
+    transfers: &crate::transit::speed::Transfers,
     filtered: &Filtered,
     access: &[(u32, i32)],
     req: &RaptorRequest,
@@ -1302,7 +1303,7 @@ pub(crate) fn route_paths_into(
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn route_expected_paths_into(
     layer: &TransitLayer,
-    transfers: &[Vec<(u32, i32)>],
+    transfers: &crate::transit::speed::Transfers,
     filtered: &Filtered,
     access: &[(u32, i32)],
     req: &RaptorRequest,
@@ -1333,7 +1334,7 @@ pub(crate) fn route_expected_paths_into(
 #[allow(clippy::too_many_arguments)]
 fn route_impl<const P: bool>(
     layer: &TransitLayer,
-    transfers: &[Vec<(u32, i32)>],
+    transfers: &crate::transit::speed::Transfers,
     filtered: &Filtered,
     access: &[(u32, i32)],
     req: &RaptorRequest,
@@ -1401,8 +1402,8 @@ fn route_impl<const P: bool>(
                     };
                     w.frequency_round(&mut sched, r, mode, &offsets);
                 }
-                if r < req.max_rides {
-                    w.transfers_round(&mut sched[r]);
+                if r < req.max_rides && w.transfers_round(&mut sched[r]).is_none() {
+                    return;
                 }
             }
         }
@@ -1424,8 +1425,8 @@ fn route_impl<const P: bool>(
                     min_merge_previous(f, r);
                     w.scheduled_round(f, r);
                     w.frequency_round(f, r, FreqMode::MonteCarlo, &offsets);
-                    if r < req.max_rides {
-                        w.transfers_round(&mut f[r]);
+                    if r < req.max_rides && w.transfers_round(&mut f[r]).is_none() {
+                        return;
                     }
                 }
                 if P {

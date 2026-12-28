@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+[Station transfers](ARCHITECTURE.md#station-transfer-rows) at a
+different walking speed now load as a search reaches each stop.
+The first query that actually uses a transfer can pay its calculation
+cost. The base graph and walking rules stay unchanged.
+
 [Trip labels](ARCHITECTURE.md#trip-labels) can share memory across
 vehicles. Existing graphs, identifiers, destination signs and fleet
 reports keep their format.
