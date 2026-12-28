@@ -73,6 +73,8 @@ fn check_bounds(vary_zero_margins: bool) {
         include_bytes!("../../../../../../tests/fixtures/headways.zip"),
         include_bytes!("../../../../../../tests/fixtures/dense_frequency.zip"),
         include_bytes!("../../../../../../tests/fixtures/frequency_dwell.zip"),
+        include_bytes!("../../../../../../tests/fixtures/split.zip"),
+        include_bytes!("../../../../../../tests/fixtures/reboard.zip"),
     ] {
         let g = build_from_bytes(
             include_bytes!("../../../../../../tests/fixtures/grid.osm.pbf"),
@@ -174,7 +176,7 @@ fn check_bounds(vary_zero_margins: bool) {
                         if !(start..=deadline).contains(&departure) {
                             continue;
                         }
-                        let mut probe = |ceiling| {
+                        let mut probe = |ceiling, lower: &Bounds| {
                             let arrivals = single.run(
                                 &sn,
                                 Probe {
@@ -185,12 +187,15 @@ fn check_bounds(vary_zero_margins: bool) {
                                 &access,
                                 &exit,
                                 direct.map(|s| (s, s)),
-                                &unbounded,
+                                lower,
                                 &cancel,
                             );
                             arrivals.first().map(|&a| read(&single, a))
                         };
-                        assert_eq!(probe(Some(table)), probe(None));
+                        let expected = probe(None, &unbounded);
+                        assert_eq!(probe(Some(table), &unbounded), expected);
+                        assert_eq!(probe(Some(table), &Bounds::without_rows()), expected);
+                        assert_eq!(probe(None, &Bounds::without_rows()), expected);
                     }
                     certified += usize::from(winner.as_ref().is_some_and(|p| p.rides > 0));
                 }

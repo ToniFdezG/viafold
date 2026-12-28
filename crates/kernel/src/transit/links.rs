@@ -152,6 +152,8 @@ pub(crate) type Vehicle = (u32, u32);
 pub(crate) struct Runs {
     next: Vec<(Vehicle, Vehicle)>,
     previous: Vec<(u32, u32)>,
+    // Sort references to dated edges only if a deadline needs them.
+    incoming: std::sync::OnceLock<Box<[usize]>>,
 }
 
 impl Runs {
@@ -244,12 +246,18 @@ impl Runs {
         next.sort_unstable();
         previous.sort_unstable();
         previous.dedup();
-        Self { next, previous }
+        Self {
+            next,
+            previous,
+            incoming: Default::default(),
+        }
     }
 
     pub fn payload(&self) -> usize {
         self.next.capacity() * size_of::<(Vehicle, Vehicle)>()
             + self.previous.capacity() * size_of::<(u32, u32)>()
+            // Charge the maximum lazy payload before cache admission.
+            + self.next.len() * size_of::<usize>()
     }
 
     pub fn starts(&self, p: u32) -> impl Iterator<Item = u32> + '_ {
@@ -271,6 +279,38 @@ impl Runs {
             .iter()
             .take_while(move |&&(q, _)| q == p)
             .map(|&(_, q)| q)
+    }
+
+    fn incoming(&self) -> &[usize] {
+        self.incoming.get_or_init(|| {
+            let mut ids: Vec<_> = (0..self.next.len()).collect();
+            ids.sort_unstable_by_key(|&i| (self.next[i].1, i));
+            ids.into_boxed_slice()
+        })
+    }
+
+    /// Dated vehicles in this pattern which can receive a through rider.
+    pub fn receiving(&self, p: u32) -> impl Iterator<Item = Vehicle> + '_ {
+        let edges = self.incoming();
+        let pattern = |i: usize| {
+            let (_, (target, _)) = self.next[i];
+            target
+        };
+        let start = edges.partition_point(|&i| pattern(i) < p);
+        let end = edges.partition_point(|&i| pattern(i) <= p);
+        edges[start..end]
+            .chunk_by(|&a, &b| self.next[a].1 == self.next[b].1)
+            .map(|group| self.next[group[0]].1)
+    }
+
+    /// The actual earlier vehicles, with no expansion of branches or chains.
+    pub fn before(&self, v: Vehicle) -> impl Iterator<Item = Vehicle> + '_ {
+        let edges = self.incoming();
+        let start = edges.partition_point(|&i| self.next[i].1 < v);
+        edges[start..]
+            .iter()
+            .take_while(move |&&i| self.next[i].1 == v)
+            .map(|&i| self.next[i].0)
     }
 
     pub fn continues(&self, v: Vehicle) -> bool {
@@ -350,7 +390,7 @@ mod tests {
                 (v(3), v(4)),
                 (v(4), v(0)),
             ],
-            previous: vec![],
+            ..Runs::default()
         };
         let mut reached = vec![];
         runs.walk(v(0), 0, |node, n| {
@@ -361,5 +401,13 @@ mod tests {
         assert_eq!(reached, [(1, 0), (2, 1), (3, 1), (4, 2)]);
         assert_eq!(runs.starts(1).collect::<Vec<_>>(), [0]);
         assert_eq!(runs.starts(8).count(), 0);
+        let charged = runs.payload();
+        assert!(runs.incoming.get().is_none());
+        assert_eq!(runs.receiving(4).collect::<Vec<_>>(), [v(4)]);
+        assert_eq!(runs.before(v(4)).collect::<Vec<_>>(), [v(2), v(3)]);
+        assert_eq!(runs.before(v(1)).collect::<Vec<_>>(), [v(0)]);
+        assert_eq!(runs.before(v(0)).collect::<Vec<_>>(), [v(4)]);
+        assert_eq!(runs.before((4, 1)).count(), 0);
+        assert_eq!(runs.payload(), charged);
     }
 }

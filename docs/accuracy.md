@@ -99,6 +99,23 @@ a late connection. The forward search decides whether a connection
 that remains is feasible. [Tests](../crates/kernel/src/options/search/reverse/tests.rs)
 compare the selected steps with those from a search without these limits.
 
+### Check a continuation in reverse
+
+A late inbound can be the only trip that continues on another line.
+In the [three-line example](protocol.md#staying-on-board), the last
+vehicle reaches the platform at 08:30:00. One second of egress makes
+08:30:01 feasible. The 08:02:00 pickup, a 61-second passenger
+margin and one second of access give 08:00:58 as the latest start.
+Leaving one second later misses that pickup. No intermediate margin
+is due at 08:12:30 or 08:20:00.
+
+[Regression cases](../tests/linked.rs) repeat the search after a
+cancellation, a delay that leaves exactly zero seconds between
+trips, a delay one second longer and a change of service date.
+Each matrix clock is checked against the detailed trip and forward
+searches at the proposed second and its successor. A type 5 link
+always requires another boarding.
+
 ### Invert a frequency period
 
 In a [frequency period](protocol.md#frequency-waits) let `a` and `b` be

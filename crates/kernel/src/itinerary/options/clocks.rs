@@ -300,7 +300,7 @@ fn clocks<T: Capture>(
             let bounds = if grid.is_some() && hints::Rows::covers(sn, windows) {
                 // All pairs for this destination can use the stronger
                 // timetable clocks. The unbounded fallback is exact too.
-                Bounds::none(sn.layer.n_stops())
+                Bounds::without_rows()
             } else {
                 Bounds::new(sn, &legs)
             };
