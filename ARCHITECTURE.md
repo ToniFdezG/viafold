@@ -101,7 +101,18 @@ cutoffs even on a short time budget.
 
 At build time record which origins can reach a station edge within the
 transfer radius. At other walking speeds only their transfers require
-another search. Retain one alternative transfer table per network.
+another search. Reuse that decision when changing speed. The monotone
+queue holds elapsed cost, physical length and the incoming edge.
+The first settled cost at a vertex is the result. For each connector
+state only a shorter length can extend the search after that state
+settles. The [distance oracle](crates/kernel/src/transit/walk/station_tests.rs)
+checks both directions against every attainable length on a small
+network, including ties and zero-length edges.
+
+A [stop index](crates/kernel/src/street/stops.rs) stores a small vertex
+interval or a sparse map. Shared stop attachments have a list so that
+a reverse lookup returns every stop. Retain one alternative transfer
+table per network.
 Destination cache keys include walking speed when there are station
 connections. See [the worked example](docs/stations.md).
 

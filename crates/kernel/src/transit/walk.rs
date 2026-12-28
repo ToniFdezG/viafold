@@ -26,6 +26,14 @@ pub(super) struct WalkScratch {
     best: Vec<[i32; 2]>,
     touched: Vec<u32>,
     heap: RadixHeap,
+    station: Option<Box<StationQueue>>,
+}
+
+/// Additional scratch only for walks reaching station facilities.
+#[derive(Default)]
+struct StationQueue {
+    heap: RadixHeap<(u32, i32)>,
+    costs: Vec<i32>,
 }
 
 impl WalkScratch {
@@ -34,6 +42,7 @@ impl WalkScratch {
             best: vec![[i32::MAX; 2]; net.n_vertices()],
             touched: Vec::new(),
             heap: RadixHeap::default(),
+            station: None,
         }
     }
 
@@ -92,32 +101,38 @@ impl WalkScratch {
         max_cost: i32,
         speed_mms: i32,
     ) {
-        use std::{
-            cmp::Reverse,
-            collections::{BinaryHeap, HashMap},
-        };
         self.reset();
-        let mut settled = HashMap::<(usize, bool), i32>::new();
-        let mut heap = BinaryHeap::new();
-        // Virtual roots do not count as reached vertices in the R5 model.
-        for &(v, cost) in seeds {
-            if cost <= max_cost {
-                heap.push(Reverse((cost, 0, v as usize, false, true)));
-            }
-        }
-        while let Some(Reverse((cost, d, v, link, root))) = heap.pop() {
-            if !root {
-                let best = settled.entry((v, link)).or_insert(i32::MAX);
-                if *best <= d {
+        let queue = self.station.get_or_insert_with(Default::default);
+        // The seeds are virtual, and must all be expanded before popping
+        // the first key. They can have different, unordered initial costs.
+        let mut starts = seeds.iter().copied().filter(|&(_, c)| c <= max_cost);
+        loop {
+            let (cost, d, v, link) = if let Some((v, cost)) = starts.next() {
+                (cost, 0_i32, v as usize, false)
+            } else if let Some((cost, (edge, d))) = queue.heap.pop() {
+                let e = edge as usize;
+                let v = if REVERSE {
+                    net.edge_from(e)
+                } else {
+                    net.edge_to(e)
+                };
+                let link = net.edge_flags[e] & LINK != 0;
+                // The queue is ordered by cost. Reuse the two distance
+                // slots as minimum settled lengths. A shorter equal-cost
+                // arrival can still improve a continuation.
+                let lengths = &mut self.best[v];
+                if lengths[usize::from(link)] <= d {
                     continue;
                 }
-                *best = d;
-                let label = &mut self.best[v];
-                if *label == [i32::MAX; 2] {
+                if *lengths == [i32::MAX; 2] {
                     self.touched.push(v as u32);
+                    queue.costs.push(cost);
                 }
-                label[usize::from(link)] = label[usize::from(link)].min(cost);
-            }
+                lengths[usize::from(link)] = d;
+                (cost, d, v, link)
+            } else {
+                break;
+            };
             for edge in net.edges(v, REVERSE) {
                 let e = edge as usize;
                 let flags = net.edge_flags[e];
@@ -132,11 +147,7 @@ impl WalkScratch {
                 };
                 let mm = net.pair_length_mm[e / 2];
                 let len = d.saturating_add(mm.max(0));
-                if len > physical_mm
-                    || settled
-                        .get(&(u, next_link))
-                        .is_some_and(|best| *best <= len)
-                {
+                if len > physical_mm || self.best[u][usize::from(next_link)] <= len {
                     continue;
                 }
                 let seconds = crate::street::flags::station_seconds(flags, mm, speed_mms);
@@ -147,9 +158,15 @@ impl WalkScratch {
                 };
                 let time = cost.saturating_add(expense);
                 if time <= max_cost && time < i32::MAX {
-                    heap.push(Reverse((time, len, u, next_link, false)));
+                    queue.heap.push(time, (edge, len));
                 }
             }
+        }
+        queue.heap.clear();
+        // After the search callers only need the cheapest arrival over
+        // both link states. The first settled cost is that minimum.
+        for (&v, cost) in self.touched.iter().zip(queue.costs.drain(..)) {
+            self.best[v as usize] = [cost, i32::MAX];
         }
     }
 
@@ -457,23 +474,20 @@ pub(crate) fn transfer_costs(
     // stopForStreetVertex: TIntIntHashMap(nStops, 0.5), keys = stop vertices
     // inserted in stop order (unlinked stops put key -1, skipped later).
     let mut by_vertex = TroveIntKeys::with_capacity(n, 0.5);
-    let mut stop_of_vertex = std::collections::HashMap::new();
-    for (s, &v) in layer.stop_vertex.iter().enumerate() {
+    use crate::street::stops::StopIndex;
+    for &v in layer.stop_vertex.iter() {
         by_vertex.insert(v);
-        stop_of_vertex.insert(v, s as u32); // a later put overwrites
     }
     let vertex_order: Vec<i32> = by_vertex.iteration_order().filter(|&v| v != -1).collect();
     // Position of each stop vertex in that order, and the stop it maps to.
-    let max_v = vertex_order.iter().copied().max().unwrap_or(0).max(0) as usize;
-    let mut pos_of_vertex = vec![u32::MAX; max_v + 1];
-    let order_stop: Vec<u32> = vertex_order
-        .iter()
-        .enumerate()
-        .map(|(k, &v)| {
-            pos_of_vertex[v as usize] = k as u32;
-            stop_of_vertex[&v]
-        })
-        .collect();
+    let pos_of_vertex = StopIndex::new(&vertex_order, |_| true);
+    let order_stop: Vec<u32> = {
+        let stops = StopIndex::new(&layer.stop_vertex, |_| true);
+        vertex_order
+            .iter()
+            .map(|&v| stops.at(v as u32).expect("vertex from stop list"))
+            .collect()
+    };
 
     let n_patterns = layer.patterns.len();
     // Dense per-stop and per-pattern scratch, reset through touched lists.
@@ -495,14 +509,25 @@ pub(crate) fn transfer_costs(
                 transfers[s].clone_from(&rows[s]);
                 continue;
             }
+            // The original distance pass already found a reachable
+            // station edge. A walking speed does not change that prefix.
+            scratch.station_costs::<false>(
+                net,
+                &[(v as u32, 0)],
+                TRANSFER_LIMIT_MM,
+                i32::MAX - 1,
+                speed_mms,
+            );
+            timed[s] = true;
+        } else {
+            timed[s] = scratch.walk_cost::<false>(
+                net,
+                &[(v as u32, 0)],
+                TRANSFER_LIMIT_MM,
+                i32::MAX - 1,
+                speed_mms,
+            );
         }
-        timed[s] = scratch.walk_cost::<false>(
-            net,
-            &[(v as u32, 0)],
-            TRANSFER_LIMIT_MM,
-            i32::MAX - 1,
-            speed_mms,
-        );
         // getReachedStops: a TIntIntHashMap filled in stopForStreetVertex
         // order, i.e. the stop vertices of the tree within the limit, sorted
         // by their position in `vertex_order`.
@@ -510,10 +535,7 @@ pub(crate) fn transfer_costs(
         hits.extend(
             scratch
                 .reached()
-                .filter_map(|(v, d)| match pos_of_vertex.get(v as usize) {
-                    Some(&k) if k != u32::MAX => Some((k, d)),
-                    _ => None,
-                }),
+                .filter_map(|(v, d)| pos_of_vertex.at(v).map(|k| (k, d))),
         );
         hits.sort_unstable();
         let mut reached = TroveIntKeys::new();
@@ -716,6 +738,9 @@ pub(crate) fn egress_cost(d0: i32, d1: i32, sp: &Split) -> Option<i32> {
     let c = via(d0, sp.distance0_mm).min(via(d1, sp.distance1_mm));
     (c != i32::MAX).then_some(c)
 }
+
+#[cfg(test)]
+mod station_tests;
 
 #[cfg(test)]
 mod tests {

@@ -5,6 +5,7 @@ use std::collections::HashMap;
 /// Stop vertices normally form a short interval at the end of the
 /// street graph. A modified graph may instead scatter them among the
 /// original vertices. In both cases scratch space scales with stops.
+#[derive(Debug)]
 pub(crate) enum StopIndex {
     Span { first: u32, ids: Vec<i32> },
     Sparse(HashMap<u32, u32>),
@@ -12,6 +13,14 @@ pub(crate) enum StopIndex {
 
 impl StopIndex {
     pub(crate) fn new(vertices: &[i32], include: impl Fn(usize) -> bool) -> Self {
+        Self::build(vertices, include, |_, _| {})
+    }
+
+    fn build(
+        vertices: &[i32],
+        include: impl Fn(usize) -> bool,
+        mut displaced: impl FnMut(usize, u32),
+    ) -> Self {
         let linked = vertices.iter().copied().filter(|&v| v >= 0);
         let Some(first) = linked.clone().min() else {
             return Self::Span {
@@ -20,20 +29,33 @@ impl StopIndex {
             };
         };
         let span = (linked.max().unwrap() - first) as usize + 1;
-        let entries = vertices.iter().enumerate().filter_map(|(stop, &vertex)| {
-            (vertex >= 0 && include(stop)).then_some((vertex as u32, stop as u32))
-        });
         // Allow up to three intervening street vertices per stop before
         // switching to a sparse map. Never allocate by the largest ID.
-        if span > vertices.len().saturating_mul(4) {
-            return Self::Sparse(entries.collect());
+        let mut index = if span > vertices.len().saturating_mul(4) {
+            Self::Sparse(HashMap::new())
+        } else {
+            Self::Span {
+                first: first as u32,
+                ids: vec![-1; span],
+            }
+        };
+        for (stop, &v) in vertices.iter().enumerate() {
+            if v < 0 || !include(stop) {
+                continue;
+            }
+            let vertex = v as u32;
+            let old = match &mut index {
+                Self::Sparse(map) => map.insert(vertex, stop as u32),
+                Self::Span { first, ids } => {
+                    let old = std::mem::replace(&mut ids[(vertex - *first) as usize], stop as i32);
+                    (old >= 0).then_some(old as u32)
+                }
+            };
+            if let Some(other) = old {
+                displaced(stop, other);
+            }
         }
-        let first = first as u32;
-        let mut ids = vec![-1; span];
-        for (vertex, stop) in entries {
-            ids[(vertex - first) as usize] = stop as i32;
-        }
-        Self::Span { first, ids }
+        index
     }
 
     #[inline]
@@ -49,9 +71,82 @@ impl StopIndex {
     }
 }
 
+/// All stops on a vertex. Allocate a chain only if at least two stops
+/// actually share a street attachment.
+#[derive(Debug)]
+pub(crate) struct StopChains {
+    head: StopIndex,
+    next: Vec<u32>,
+}
+
+impl StopChains {
+    pub(crate) fn new(vertices: &[i32]) -> Self {
+        let mut next = Vec::new();
+        let head = StopIndex::build(
+            vertices,
+            |_| true,
+            |stop, old| {
+                if next.is_empty() {
+                    next.resize(vertices.len(), u32::MAX);
+                }
+                next[stop] = old;
+            },
+        );
+        Self { head, next }
+    }
+    #[inline]
+    pub(crate) fn at(&self, vertex: u32) -> impl Iterator<Item = u32> + '_ {
+        std::iter::successors(self.head.at(vertex), |&s| {
+            self.next
+                .get(s as usize)
+                .copied()
+                .filter(|&n| n != u32::MAX)
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn chains_retain_all_shared_stops_without_a_city_sized_table() {
+        for vertices in [
+            vec![],
+            vec![-1, -1],
+            vec![1_000_000, 1_000_001, -1, 1_000_002],
+            vec![1_000_001, 1_000_000, 1_000_001, -1, 1_000_001, 1_000_000],
+            vec![i32::MAX, 0, 0, i32::MAX, -1, 17, 0],
+        ] {
+            let chains = StopChains::new(&vertices);
+            let mut shared = false;
+            for v in [
+                0,
+                1,
+                17,
+                999999,
+                1000000,
+                1000001,
+                1000002,
+                1000003,
+                i32::MAX as u32,
+                u32::MAX,
+            ] {
+                let expected: Vec<_> = vertices
+                    .iter()
+                    .enumerate()
+                    .rev()
+                    .filter_map(|(i, &id)| (id >= 0 && id as u32 == v).then_some(i as u32))
+                    .collect();
+                assert_eq!(chains.at(v).collect::<Vec<_>>(), expected);
+                shared |= expected.len() > 1;
+            }
+            assert_eq!(chains.next.is_empty(), !shared);
+            if let StopIndex::Span { ids, .. } = chains.head {
+                assert!(ids.len() <= vertices.len() * 4);
+            }
+        }
+    }
 
     #[test]
     fn only_eligible_stops_occupy_the_index() {
