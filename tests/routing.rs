@@ -1043,3 +1043,50 @@ fn a_longer_endpoint_allowance_does_not_leak_into_intermediate_segments() {
     q.visits[1].point = point([0., 91.]);
     assert!(engine().via(&q).is_err());
 }
+
+#[test]
+fn transit_retains_the_exact_direct_walk_including_ties_and_endpoint_splits() {
+    // The only service is a bus. Selecting rail leaves the full transit
+    // preparation in place but only a direct walk can win.
+    let net = engine();
+    let mut matched = 0;
+    let mut missing = 0;
+    for start in [A, X, [-77.04965, 38.9]] {
+        for end in [start, W, X, [-77.04955, 38.9], [-77.045, 38.9025], B] {
+            for (walk_minutes, direct) in [
+                (1, None),
+                (3, Some(0)),
+                (2, Some(112)),
+                (1, Some(1800)),
+                (20, None),
+            ] {
+                for reverse in [true, false] {
+                    for turns in [true, false] {
+                        let mut q = route(START, reverse);
+                        q.origin = point(start);
+                        q.destination = point(end);
+                        q.limits.walk_minutes = walk_minutes;
+                        q.policy.direct_walk_s = direct;
+                        q.policy.walk_intersections = turns;
+                        q.mode = viafold::TravelMode::Walk;
+                        let expected = net.route(&q).unwrap();
+                        if expected.is_some() {
+                            matched += 1;
+                        } else {
+                            missing += 1;
+                        }
+                        q.mode = viafold::TravelMode::Transit;
+                        q.limits.transit_modes = Some(vec!["RAIL".into()]);
+                        let actual = net.route(&q).unwrap();
+                        assert_eq!(
+                            serde_json::to_value(actual).unwrap(),
+                            serde_json::to_value(expected).unwrap(),
+                            "{q:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+    assert!(matched > 0 && missing > 0);
+}

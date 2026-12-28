@@ -102,7 +102,11 @@ tables after a change of speed.
 The [platform walks](crates/kernel/src/itinerary/options/endpoints.rs)
 extract the searches in `itinerary/options.rs` for direct use by
 [stop access](src/stop_access.rs). [Directional tests](tests/stop_access.rs)
-cover the boundary seconds, station gates and stop identity.
+cover the boundary seconds, station gates and stop identity. The
+[detailed planner](crates/kernel/src/itinerary/options.rs) checks
+the complete access search before launching a separate walk. [Route
+tests](tests/routing.rs) compare those results with independent street
+queries including ties and split edges.
 
 Detailed projections use the original [street split](crates/kernel/src/inspect.rs)
 distance to report the [connector clock](docs/protocol.md#check-projections).

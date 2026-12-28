@@ -2,6 +2,20 @@
 
 ## 2026-12-28
 
+### Skip impossible direct walks after transit access
+
+Used the reached street vertices as a necessary condition for
+walking to another segment. A shared segment or a larger direct
+budget still runs the original search. When either list of transit
+stops is empty, the remaining choice is the direct trip.
+
+Compared 360 combinations against the street-only planner, then
+the full workspace and demo. Two alternating release pairs matched
+response bytes across 72 fixed queries, 120 fresh pairs and 360
+mixed requests. On the 120 fresh pairs median CPU fell from 0.76
+to 0.55 s. Peak RSS stayed near 87 MiB. A feasible walk can still
+require an extra search while the access and egress trees are live.
+
 ### Measure graph construction on immutable inputs
 
 Added a CLI comparison that alternates order and rejects missing,

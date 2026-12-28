@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- [Journey planning](ARCHITECTURE.md#where-resources-go) skips a
+  direct walk search when the access walk already rules it out.
+
 - [First journey](docs/first-journey.md) walks through a graph,
   connection and service closure. The [migration guide](docs/migration.md)
   maps common analysis and journey planning tasks to the Viafold API.
