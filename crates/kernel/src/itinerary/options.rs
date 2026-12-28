@@ -24,7 +24,10 @@ use crate::street::{Mode, StreetNetwork};
 use crate::transit::matrix::TransitData;
 use crate::transit::raptor::route_type_mode;
 use crate::{RouteError, TransitLayer};
-pub use clocks::{journey_times, JourneyOutcome, JourneyTime, JourneyWindow};
+pub use clocks::{
+    journey_times, journey_traces, JourneyOutcome, JourneyRide, JourneyTime, JourneyTrace,
+    JourneyWindow,
+};
 use endpoints::StopPaths;
 pub use endpoints::{stop_walks, StopWalk, StopWalkParams, StopWalks};
 use std::collections::BTreeMap;
@@ -83,8 +86,7 @@ pub(crate) fn path_of(s: &Search, a: &Arrival, egress: &[StopLeg], departure: i3
             } => {
                 let before = s.arena[l.back as usize].time;
                 legs.push(PathLeg::Ride {
-                    stay_seated: s.arena[l.back as usize].rides == l.rides
-                        && matches!(s.arena[l.back as usize].step, Step::Ride { .. }),
+                    stay_seated: l.stay_seated(&s.arena),
                     trip,
                     pattern,
                     board_pos,
@@ -685,29 +687,6 @@ impl JourneyScan<'_> {
                 return Ok(results);
             }
         }
-    }
-
-    fn latest(
-        &mut self,
-        search: &mut Search,
-        start: i32,
-        deadline: i32,
-    ) -> Result<Option<JourneyTime>, RouteError> {
-        let hint = self.sn.departure_hint(
-            self.access,
-            self.egress,
-            self.direct.map(|d| d.0),
-            start,
-            deadline,
-            &self.planner.p.cancel,
-        )?;
-        crate::options::deadline::latest(
-            start,
-            deadline,
-            hint,
-            |dep| self.fastest(search, dep, deadline),
-            |trip| trip.arrival_s,
-        )
     }
 }
 
