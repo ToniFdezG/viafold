@@ -3,10 +3,12 @@
 //! become a routable timetable (calendars for a date, missing times,
 //! patterns) is decided by the transit layer, following R5.
 
+pub(super) mod sequences;
+
 use super::csv::{for_each_row, CsvError, Header, ReadError, Row};
 use super::jparse::{parse_double, parse_int, INT_MISSING};
 use super::zip::{Archive, Limits, ZipError};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::fmt;
 
 #[derive(Debug)]
@@ -137,18 +139,20 @@ pub struct Trip {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct StopTime {
-    pub trip_id: String,
     /// Seconds after midnight of the service day; `None` when blank or not
     /// a time gtfs-lib reads (its `INT_MISSING`).
     pub arrival: Option<i32>,
     pub departure: Option<i32>,
-    pub stop_id: String,
+    /// Source row of the last stop with this ID. An unknown stop has
+    /// no row (usize::MAX). Consumers resolve it with slice.get().
+    pub stop_row: usize,
     /// 0 when blank, [`INT_MISSING`] when not a number.
     pub stop_sequence: i32,
-    /// 0 regular, 1 none, 2 phone, 3 coordinate with driver; 0 when blank,
-    /// other numbers as given.
+    /// The published timepoint code differs from 1. Blank defaults to 1.
     pub approximate: bool,
+    /// 0 regular, 1 none, 2 phone, 3 coordinate with driver.
     pub pickup_type: i32,
+    /// Same codes as pickup_type. Unknown numeric values are preserved.
     pub drop_off_type: i32,
     /// `shape_dist_traveled`, NaN when blank or missing (gtfs-lib's
     /// `getDoubleField`; a value out of range is kept, with a LOW error).
@@ -226,7 +230,8 @@ pub struct Feed {
     pub stops: Vec<Stop>,
     pub routes: Vec<Route>,
     pub trips: Vec<Trip>,
-    pub stop_times: Vec<StopTime>,
+    /// Calls in stop_sequence order keyed by trip ID.
+    pub stop_times: HashMap<String, Vec<StopTime>>,
     pub calendars: Vec<Calendar>,
     pub calendar_dates: Vec<CalendarDate>,
     pub frequencies: Vec<Frequency>,
@@ -236,13 +241,8 @@ pub struct Feed {
     pub clocks: Vec<String>,
     pub connections: Vec<Connection>,
     pub pathways: Vec<Pathway>,
-    /// `shapes.txt`: the points of each shape as `(lon, lat)`, by
-    /// `shape_pt_sequence` (a repeated sequence keeps the last row, as in
-    /// gtfs-lib's map).
-    pub shapes: HashMap<String, BTreeMap<i32, (f64, f64)>>,
-    /// Per shape and sequence, the point's `shape_dist_traveled` (NaN when
-    /// blank or missing), kept like the points.
-    pub shape_dists: HashMap<String, BTreeMap<i32, f64>>,
+    /// Points and optional distances in shape_pt_sequence order.
+    pub shapes: HashMap<String, Vec<sequences::ShapePoint>>,
     /// Trips with a GTFS-Flex stop time (gtfs-lib's `flexTripIds`): R5
     /// leaves them out of the timetable.
     pub flex_trips: std::collections::HashSet<String>,
@@ -255,14 +255,7 @@ pub struct Feed {
 /// `TimeParseError` and keeps `INT_MISSING`. Out-of-range parts (`25:61:00`)
 /// are kept, as gtfs-lib keeps them (with a `RangeError`).
 pub(crate) fn gtfs_time(s: &str) -> Option<i32> {
-    let mut parts: Vec<&str> = s.split(':').collect();
-    while parts.last() == Some(&"") {
-        parts.pop();
-    }
-    let [h, m, sec] = parts[..] else {
-        return None;
-    };
-    let (h, m, sec) = (parse_int(h)?, parse_int(m)?, parse_int(sec)?);
+    let [h, m, sec] = super::jparse::clock_parts(s)?;
     let v = h
         .wrapping_mul(3600)
         .wrapping_add(m.wrapping_mul(60))
@@ -434,37 +427,7 @@ impl Feed {
             });
         })?;
 
-        // StopTime.Loader.detectRowIsFlex: a table with a GTFS-Flex column,
-        // a row with a value in one
-        let mut table_has_flex = None;
-        table(a, "stop_times.txt", |f| {
-            if f.opt("trip_id").is_none() {
-                return; // belongs to no trip
-            }
-            let has_flex = *table_has_flex.get_or_insert_with(|| {
-                super::validate::FLEX_FIELDS
-                    .iter()
-                    .any(|c| f.h.col(c).is_some())
-            });
-            if has_flex
-                && super::validate::FLEX_FIELDS
-                    .iter()
-                    .any(|c| f.opt(c).is_some())
-            {
-                feed.flex_trips.insert(f.string("trip_id"));
-            }
-            feed.stop_times.push(StopTime {
-                trip_id: f.string("trip_id"),
-                arrival: f.time("arrival_time"),
-                departure: f.time("departure_time"),
-                stop_id: f.string("stop_id"),
-                stop_sequence: f.int("stop_sequence", 0),
-                approximate: f.int("timepoint", 1) != 1,
-                pickup_type: f.int("pickup_type", 0),
-                drop_off_type: f.int("drop_off_type", 0),
-                shape_dist: f.double("shape_dist_traveled"),
-            });
-        })?;
+        feed.read_calls(a)?;
 
         const DAYS: [&str; 7] = [
             "monday",
@@ -506,29 +469,7 @@ impl Feed {
             });
         })?;
 
-        // Shapes are only drawn (transit_network_to_sf()), never
-        // routed on.
-        table(a, "shapes.txt", |f| {
-            let Some(id) = f.opt("shape_id") else {
-                return;
-            };
-            let seq = f.int("shape_pt_sequence", 0);
-            let point = (f.double("shape_pt_lon"), f.double("shape_pt_lat"));
-            let dist = f.double("shape_dist_traveled");
-            feed.shape_dists
-                .entry(id.to_string())
-                .or_default()
-                .insert(seq, dist);
-            match feed.shapes.get_mut(id) {
-                Some(s) => {
-                    s.insert(seq, point);
-                }
-                None => {
-                    feed.shapes
-                        .insert(id.to_string(), BTreeMap::from([(seq, point)]));
-                }
-            }
-        })?;
+        feed.read_shapes(a)?;
         Ok(feed)
     }
 }

@@ -2,7 +2,7 @@
 //! IDs to one feed. Resolve each pair again after calendar and vehicle
 //! updates. Neither a shared block nor a matching stop proves continuity.
 use super::layer::{FrequencyEntry, TransitLayer};
-use crate::gtfs::feed::{Feed, Stop, StopTime, Trip};
+use crate::gtfs::feed::{Feed, Trip};
 use crate::saved::io::{all_below, Read, Sink, Source};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -29,10 +29,8 @@ impl Links {
     pub fn add(
         &mut self,
         feed: &Feed,
-        stops: &BTreeMap<&str, &Stop>,
-        index: &HashMap<&str, u32>,
+        stop_rows: &[u32],
         trips: &BTreeMap<&str, &Trip>,
-        times: &HashMap<&str, BTreeMap<i32, &StopTime>>,
         freqs: &HashMap<&str, Vec<FrequencyEntry>>,
     ) -> Result<(), String> {
         for row in feed.connections.iter().filter(|r| matches!(r.kind, 4 | 5)) {
@@ -50,25 +48,21 @@ impl Links {
                     return Err("linked route does not match trip".into());
                 }
                 template |= freqs.contains_key(id);
-                let calls = times.get(id).ok_or("linked trip has no calls")?;
-                let call = if k == 0 {
-                    calls.last_key_value()
-                } else {
-                    calls.first_key_value()
-                }
-                .ok_or("missing terminal call")?
-                .1;
-                let stop = stops
-                    .get(call.stop_id.as_str())
+                let calls = feed.stop_times.get(id).ok_or("linked trip has no calls")?;
+                let call = if k == 0 { calls.last() } else { calls.first() }
+                    .ok_or("missing terminal call")?;
+                let stop = feed
+                    .stops
+                    .get(call.stop_row)
                     .ok_or("linked trip has unknown endpoint")?;
                 let selector = &row.stops[k];
                 if !selector.is_empty()
-                    && selector != &call.stop_id
+                    && selector != &stop.stop_id
                     && selector != &stop.parent_station
                 {
                     return Err("linked stop does not match the terminal call".into());
                 }
-                ends[k] = index[call.stop_id.as_str()];
+                ends[k] = stop_rows[call.stop_row];
                 clock[k] = if k == 0 {
                     call.arrival.or(call.departure)
                 } else {
