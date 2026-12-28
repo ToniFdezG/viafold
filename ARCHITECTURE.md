@@ -210,6 +210,15 @@ and directed paths.
   boards. Drop boardings beyond the deadline. Scanning in boarding
   order can stop at an arrival already reached, unless every vehicle
   identity matters. Fall back to the full scan for unproven clocks.
+- [Transfer paths](crates/kernel/src/itinerary/transfer_paths.rs)
+  keep the ordered street edges and indoor steps for at most eight
+  walking connections of up to 256 edges each. The same origin and
+  destination pair reuses this evidence while selecting a trip and
+  drawing it. The timetable still supplies the charged duration.
+  Longer paths, overflow and advanced OSM link reports use the full
+  street replay. A journey matrix stores no drawings. No transfer
+  paths survive beyond one pair.
+
 - [The stream](src/bin/viafold/wire.rs) reads one bounded line at a time, writes
   borrowed rows to a buffered sink and flushes at request boundaries.
   Backpressure limits output accumulation. Callers must bound the number

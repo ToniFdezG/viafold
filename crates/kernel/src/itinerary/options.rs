@@ -9,6 +9,7 @@
 mod clocks;
 use super::geom::minutes_1dp;
 use super::mc::{RawLeg, RawTrip};
+use super::transfer_paths::TransferPaths;
 use super::transit::{valid_egress, Planner};
 use super::via::ViaOrders;
 use super::{direct_trip, ItineraryParams, Trip};
@@ -536,6 +537,7 @@ struct StopSearches<'a> {
     egress_split: Option<Split>,
     access_legs: Vec<StopLeg>,
     egress_legs: Vec<StopLeg>,
+    traces: TransferPaths,
     /// The origin `(lat, lon)`.
     origin: (f64, f64),
 }
@@ -653,6 +655,7 @@ fn connected_stops<'a>(
         egress_split,
         access_legs,
         egress_legs,
+        traces: TransferPaths::default(),
         origin: o,
     })
 }
@@ -666,6 +669,7 @@ struct JourneyScan<'a> {
     egress: &'a [StopLeg],
     direct: Option<(i32, i32)>,
     bounds: &'a crate::options::bounds::Bounds,
+    traces: Option<&'a mut TransferPaths>,
 }
 impl JourneyScan<'_> {
     /// Start with distance lower bounds. Only transfers on a surviving path
@@ -674,7 +678,7 @@ impl JourneyScan<'_> {
     /// pass fixes a previously unknown directed arc. The finite table is
     /// shared by all deadline probes for one pair and cleared for the next.
     fn arrivals(
-        &self,
+        &mut self,
         search: &mut Search,
         dep: i32,
         deadline: Option<i32>,
@@ -716,9 +720,15 @@ impl JourneyScan<'_> {
                         if let std::collections::hash_map::Entry::Vacant(slot) =
                             search.transfer_times.entry(key)
                         {
-                            let time = planner
-                                .transfer_path(key.0, key.1)
-                                .map_or(i32::MAX, |(r, last)| r.states[last as usize].dur);
+                            let time = planner.transfer_path(key.0, key.1).map_or(
+                                i32::MAX,
+                                |(r, last)| {
+                                    if let Some(paths) = self.traces.as_deref_mut() {
+                                        paths.remember(key, &r, last);
+                                    }
+                                    r.states[last as usize].dur
+                                },
+                            );
                             slot.insert(time);
                             let actual = time
                                 .saturating_add(sn.connection(key.0))
@@ -736,7 +746,7 @@ impl JourneyScan<'_> {
     }
 
     fn latest(
-        &self,
+        &mut self,
         search: &mut Search,
         start: i32,
         deadline: i32,
@@ -825,10 +835,11 @@ fn plan_pair(
     let mut searches = None;
     match (&sh.planner, &sh.search_net) {
         (Some(planner), Some(sn)) => {
-            let ss = connected_stops(planner, sn, o, d, scratch, &mut via)?;
+            let mut ss = connected_stops(planner, sn, o, d, scratch, &mut via)?;
             let bounds = crate::options::bounds::Bounds::new(sn, &ss.egress_legs);
             search.transfer_times.clear();
-            let scan = JourneyScan {
+            let mut scan = JourneyScan {
+                traces: (p.itineraries && !p.osm_link_ids).then_some(&mut ss.traces),
                 planner,
                 sn,
                 access: &ss.access_legs,
@@ -1027,6 +1038,7 @@ fn build_trip(
         ss.origin,
         d,
         sh.calc.is_some(),
+        Some(&ss.traces),
         scratch,
     )?;
     // Street geometry excludes station traversal. Preserve the searched

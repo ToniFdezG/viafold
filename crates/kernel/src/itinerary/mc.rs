@@ -11,6 +11,7 @@
 use super::geom::line_length_m;
 use super::hops::ride_line;
 use super::links::{self, Links};
+use super::transfer_paths::TransferPaths;
 use super::transit::{egress_line, Planner};
 use super::via::ViaOrders;
 use super::{access_distance, street_path_line, Leg, RideRef, Trip};
@@ -335,6 +336,7 @@ impl Planner<'_> {
                 o,
                 d,
                 fares.is_some(),
+                None,
                 scratch,
             )? {
                 out.push(t);
@@ -356,6 +358,7 @@ impl Planner<'_> {
         o: (f64, f64),
         d: (f64, f64),
         with_fares: bool,
+        traces: Option<&TransferPaths>,
         scratch: &mut Vec<u32>,
     ) -> Result<Option<Trip>, RouteError> {
         let (net, layer, p) = (self.net, self.layer, self.p);
@@ -373,7 +376,9 @@ impl Planner<'_> {
                     fare,
                 } => {
                     let mut leg = self.stop_transfer_leg(from, to, duration);
-                    self.route_transfer(&mut leg, from, to, scratch);
+                    if !traces.is_some_and(|paths| paths.draw(net, from, to, &mut leg)) {
+                        self.route_transfer(&mut leg, from, to, scratch);
+                    }
                     out.push(leg);
                     fares.push(fare);
                     if first_board.is_none() {

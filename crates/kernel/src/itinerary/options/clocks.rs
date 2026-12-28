@@ -210,6 +210,7 @@ fn clocks(
         } else {
             search.transfer_times.clear();
             JourneyScan {
+                traces: None,
                 planner,
                 sn,
                 access,
@@ -228,19 +229,23 @@ fn clocks(
 
 impl JourneyScan<'_> {
     fn clocks(
-        &self,
+        &mut self,
         search: &mut Search,
         windows: &[JourneyWindow],
         cancel: &crate::CancelToken,
     ) -> Result<Vec<JourneyOutcome>, RouteError> {
         let relaxed = self.sn.with_estimates();
-        let fallback = relaxed.as_ref().map(|sn| JourneyScan { sn, ..*self });
+        let mut fallback = relaxed.as_ref().map(|sn| JourneyScan {
+            sn,
+            traces: None,
+            ..*self
+        });
         let mut out = Vec::with_capacity(windows.len());
         for w in windows {
             cancel.check()?;
             let result = if let Some(t) = self.query(search, w)? {
                 JourneyOutcome::Found(t)
-            } else if let Some(scan) = &fallback {
+            } else if let Some(scan) = &mut fallback {
                 if scan.query(search, w)?.is_some() {
                     JourneyOutcome::EstimatesRequired
                 } else {
@@ -255,7 +260,7 @@ impl JourneyScan<'_> {
     }
 
     fn query(
-        &self,
+        &mut self,
         search: &mut Search,
         w: &JourneyWindow,
     ) -> Result<Option<JourneyTime>, RouteError> {
@@ -267,7 +272,7 @@ impl JourneyScan<'_> {
     }
 
     pub(super) fn fastest(
-        &self,
+        &mut self,
         search: &mut Search,
         dep: i32,
         deadline: i32,
