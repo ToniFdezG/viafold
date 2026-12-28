@@ -46,6 +46,10 @@ head -n 1 examples/transfer.ndjson | curl -fsS -N \
 | `GET /v1/info` | The inventory record, equivalent to `{"op":"info"}` | `application/json` |
 | `POST /v1/query` | One or more newline-delimited records for one JSON request | `application/x-ndjson` |
 
+[Stop and line queries](catalogue.md) return one record per page.
+Send the returned `next` object as `after` with the same filters. An
+HTTP reload can change the snapshot between pages. Restart on a change.
+
 For a matrix the example returns two rows followed by `{"type":"end","rows":2}`.
 For a [journey matrix](protocol.md#journey-matrix) expect one `journey_row`
 per origin and clock, followed by the same `end` record.

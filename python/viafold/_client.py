@@ -11,6 +11,7 @@ from types import TracebackType
 from typing import Literal, Self, Unpack, cast
 
 from ._assignment import AssignmentQuery, AssignmentRow
+from ._catalogue import Routes, RoutesQuery, Stops, StopsQuery
 from ._types import (
     Candidate,
     Catchment,
@@ -55,6 +56,8 @@ _SINGLE = {
     "export",
     "info",
     "snap",
+    "routes",
+    "stops",
     "stop_access",
     "stop_board",
     "station_path",
@@ -509,6 +512,14 @@ class Network:
         if decay is not None:
             request["decay"] = decay
         return cast(Catchment, self._one(request))
+
+    def stops(self, **query: Unpack[StopsQuery]) -> Stops:
+        """Find GTFS locations. Use stop_access to test an actual walk."""
+        return cast(Stops, self._one({**query, "op": "stops"}))
+
+    def routes(self, **query: Unpack[RoutesQuery]) -> Routes:
+        """Browse transit lines and count matching trips and templates."""
+        return cast(Routes, self._one({**query, "op": "routes"}))
 
     def stop_access(self, **query: Unpack[StopAccessQuery]) -> StopAccess:
         """Find platforms in walking time order, without checking service."""

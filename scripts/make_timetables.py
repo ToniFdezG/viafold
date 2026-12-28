@@ -128,6 +128,21 @@ R2,WKD,T2,0,in
 
 def generate(folder: Path) -> None:
     ordered, shuffled = sequence_cases()
+    # Inventory counts follow retained patterns. Trips without calls and
+    # backwards clocks must remain distinguishable after a graph reload.
+    rejected = TABLES | {
+        "stops": TABLES["stops"].replace("X,Transfer", "X ,Transfer"),
+        "routes": TABLES["routes"] + "R3,fixture,R3,Unused,3\n",
+        "trips": TABLES["trips"] + """R3,WKD,Empty,0
+R1,WKD,Backwards,0
+R2,WKD,Dwell,0
+""",
+        "stop_times": TABLES["stop_times"] + """Backwards,08:00:00,08:00:00,A,1
+Backwards,07:59:59,08:05:00,X,2
+Dwell,09:00:00,09:00:00,X,1
+Dwell,09:05:00,09:04:59,B,2
+""",
+    }
     # A shared block changes lines and overlaps T3. The second vehicle
     # pair tests exact and nearby terminal matching at a one-minute turn.
     fleet = TABLES | {
@@ -223,6 +238,7 @@ T4,08:35:00,08:35:00,B,2
 """,
     }
     for name, tables in [
+        ("rejected", rejected),
         ("instant", instant), ("single_call", single_call),
         ("fleet", fleet), ("fixture", TABLES), ("headways", headways), ("dense", dense),
         ("loop_frequencies", loop_frequencies()),

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+[Browse stops and lines](docs/catalogue.md) from Rust, Python, the CLI
+or HTTP. Limit results by service date, search near a point and follow
+`next` for later pages. The graph inventory now includes
+`dropped_trips` by feed and reason. Rust callers constructing `Inventory`
+as a struct literal must include this new field.
+
 Graph loading now rejects inconsistent feed import reports, even with
 a valid checksum. Valid format 7 graphs require no rebuild.
 

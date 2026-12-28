@@ -235,6 +235,13 @@ The forward solver verifies the cutoff. [Tests](crates/kernel/src/options/search
 check the prediction on scheduled feeds and the fallback for linked
 and frequency service.
 
+The [catalogue](src/catalogue) reads the retained pattern and service
+columns through [borrowed visitors](crates/kernel/src/itinerary/source/catalogue.rs).
+It uses the existing distance calculation from `geo.rs` and reads
+station position flags. [Tests](tests/catalogue.rs) check scoped IDs,
+missing indoor positions and retained records from the synthetic feeds,
+including the rejected trip cases in [the generator](scripts/make_timetables.py).
+
 The [stop board](src/stop_board.rs) visits the kernel's existing
 per-stop pattern lists and shares [call evidence](crates/kernel/src/itinerary/source.rs)
 with timetable inspection. [Board tests](tests/stop_board.rs) exercise

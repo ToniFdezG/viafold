@@ -39,12 +39,26 @@ def verify(binary: Path, graph: Path, port: int, updates: Path | None) -> None:
     assert json.loads(health) == {"status": "ok"}
     inventory = request("GET", "/v1/info")
     assert json.loads(inventory)["linked_stops"] > 0
+    assert json.loads(inventory)["dropped_trips"][0]["feed"] == "fixture"
     assert inventory == request("POST", url, b'{"op":"info"}', **content)
     clock = b'{"op":"clock","date":20260715,"times":[{"local":"2026-07-15T07:55:00"},{"at_s":30601},{"instant":"2026-07-15T12:30:01Z"},{"unix_s":1784118601}]}'
     conversions = json.loads(request("POST", url, clock, **content))
     assert conversions["type"] == "clock"
     assert [row["at_s"] for row in conversions["times"]] == [28500, 30601, 30601, 30601]
     assert conversions["times"][1]["local"] == "2026-07-15T08:30:01-04:00"
+    nearby = b'{"op":"stops","near":{"point":[-77.05,38.9],"radius_m":0}}'
+    locations = json.loads(request("POST", url, nearby, **content))
+    assert locations["type"] == "stops" and locations["next"] is None
+    assert [s["id"] for s in locations["stops"]] == ["A"]
+    first = b'{"op":"routes","feed":"fixture","stop":"X","max_results":1}'
+    lines = json.loads(request("POST", url, first, **content))
+    assert lines["type"] == "routes" and lines["next"] == {
+        "feed": "fixture",
+        "id": "R1",
+    }
+    second = json.dumps({**json.loads(first), "after": lines["next"]}).encode()
+    lines = json.loads(request("POST", url, second, **content))
+    assert lines["next"] is None and lines["routes"][0]["id"] == "R2"
     access = b'{"op":"stop_access","point":[-77.05,38.9],"walk_minutes":5}'
     stops = json.loads(request("POST", url, access, **content))
     assert stops["type"] == "stop_access" and stops["status"] == "connected"
