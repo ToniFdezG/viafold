@@ -509,3 +509,33 @@ fn shared_departures_replay_only_the_transfers_that_need_a_real_walk() {
         }
     }
 }
+
+#[test]
+fn shared_deadline_rows_keep_origin_walks_windows_and_evidence_independent() {
+    for feed in [
+        include_bytes!("fixtures/fixture.zip").as_slice(),
+        include_bytes!("fixtures/evidence.zip"),
+        include_bytes!("fixtures/through.zip"),
+        include_bytes!("fixtures/dense.zip"),
+    ] {
+        let graph = network(feed);
+        for allow_estimates in [false, true] {
+            let mut q = query();
+            q.limits.threads = 1;
+            q.arrive_by = true;
+            q.allow_estimates = allow_estimates;
+            q.at_s = vec![30600, 30599, 30601, 31201, 30600];
+            let [a, b] = [q.origins[0], q.origins[1]];
+            let c = q.destinations[1];
+            q.origins = vec![a, b, a, c, b, a];
+            q.destinations = vec![c, b, c];
+            verify(&graph, &q);
+            let shared = run(&graph, &q);
+            q.cell_budget = q.at_s.len() * q.destinations.len();
+            assert_eq!(shared, run(&graph, &q));
+            q.cell_budget *= q.origins.len();
+            q.limits.threads = 3;
+            assert_eq!(shared, run(&graph, &q));
+        }
+    }
+}

@@ -2,6 +2,20 @@
 
 ## 2026-12-28
 
+### Share reverse predictions across origins
+
+Kept one bounded set of boarding clocks per worker and destination.
+[Forward checks](crates/kernel/src/options/search/reverse/tests.rs)
+cover intermediate transfers, strict service, missed connections,
+empty frontiers with a direct walk and cancellation. Compared
+individual journeys, one-origin chunks and three concurrent workers.
+Ran the workspace checks, examples, diagrams and minimal build.
+
+All 8,400 cells from three [deadline panels](docs/measurements.md#share-deadline-predictions)
+matched `23d3155`. On scheduled service CPU fell by 36% and median
+peak memory rose 1.3 MiB. Headways and station walks remain costly.
+Local aggregates are in `research-evidence/2026-12-28-deadline-predictions/`.
+
 ### Skip inactive frequency periods
 
 Added [bounds for active service periods](ARCHITECTURE.md)
