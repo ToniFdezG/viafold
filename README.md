@@ -71,6 +71,7 @@ use longitude first. The clock uses GTFS service seconds measured from local noo
 | [Via](docs/protocol.md#visit-a-sequence) | A fixed sequence of activities with durations, time windows and a final deadline |
 | [Journey matrix](docs/protocol.md#journey-matrix) | Departure and arrival times, walking, boardings and timing evidence for each pair and deadline |
 | [Sampled matrix](docs/protocol.md#matrix) | Independent departure windows, seeded headway draws, percentiles and explicit missing cells |
+| [Service and fleet](docs/service.md) | Headways, vehicle work, block conflicts, peak demand for vehicles and run assignments |
 | [Facilities](docs/protocol.md#facilities-and-catchments) | Site selection, catchments and supply per resident using a single matrix slice |
 | [Accessibility](docs/protocol.md#accessibility) | Weighted opportunities by cutoff, using seconds before rounding |
 | [Reach](docs/protocol.md#reach) | Sampled travel-time contours as GeoJSON multipolygons |
@@ -89,7 +90,7 @@ and per-departure breakdowns.
 
 | Engine | Journey planning | Network analysis | Interfaces |
 | --- | --- | --- | --- |
-| **Viafold** | Multimodal routes, arrival deadlines, ordered visits, step-free access, stop boards and real-time updates | Departure and arrival matrices, travel-time percentiles, isochrones, facility location and access to opportunities | Rust, Python, CLI, HTTP |
+| **Viafold** | Multimodal routes, arrival deadlines, ordered visits, step-free access, stop boards and real-time updates | Matrices, travel-time percentiles, isochrones, accessibility, facility location and fleet planning | Rust, Python, CLI, HTTP |
 | [OpenTripPlanner 2](https://docs.opentripplanner.org/en/latest/) | Multimodal routes, shared mobility, real-time updates and alerts | [Recommends R5 for travel-time analysis](https://docs.opentripplanner.org/en/latest/Analysis/) | [GraphQL](https://docs.opentripplanner.org/en/latest/apis/GTFS-GraphQL-API/) |
 | [r5r](https://github.com/ipea/r5r) ([R5](https://github.com/conveyal/r5)) | Detailed itineraries, transfers and fares | Departure and arrival matrices, travel-time breakdowns and access to opportunities | R |
 | [MOTIS](https://github.com/motis-project/motis) | Multimodal routes, real-time updates and shared mobility | [Reachable stops and one-to-many street routing](https://github.com/motis-project/motis/blob/master/openapi.yaml) | REST |

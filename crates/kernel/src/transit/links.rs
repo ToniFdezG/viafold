@@ -156,6 +156,20 @@ pub(crate) struct Runs {
 
 impl Runs {
     pub fn new(layer: &TransitLayer, allowed: &[bool], active: &[bool]) -> Self {
+        Self::collect(layer, allowed, active, true)
+    }
+
+    /// Vehicle accounting considers all trips, including vehicles a
+    /// passenger profile cannot board. Keep the same temporal validation.
+    pub(crate) fn for_fleet(
+        layer: &TransitLayer,
+        allowed: &[bool],
+        active: &[bool],
+    ) -> Vec<(Vehicle, Vehicle)> {
+        Self::collect(layer, allowed, active, false).next
+    }
+
+    fn collect(layer: &TransitLayer, allowed: &[bool], active: &[bool], passengers: bool) -> Self {
         let rules = &layer.changes.links.pairs;
         if rules.is_empty() {
             return Self::default();
@@ -183,7 +197,7 @@ impl Runs {
                     || t.arrivals.len() != pat.stops.len()
                     || t.departures.len() != pat.stops.len()
                     || t.is_frequency()
-                    || !layer.paths.profile.permits(t.wheelchair)
+                    || (passengers && !layer.paths.profile.permits(t.wheelchair))
                     || !wanted.contains(t.trip_id.as_str())
                 {
                     continue;
@@ -221,7 +235,9 @@ impl Runs {
                     .is_some_and(|&a| a <= target.departures[0])
                 {
                     next.push(((p, t), (q, u)));
-                    previous.push((q, p));
+                    if passengers {
+                        previous.push((q, p));
+                    }
                 }
             }
         }

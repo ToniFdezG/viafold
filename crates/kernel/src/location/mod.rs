@@ -40,7 +40,7 @@ mod budget;
 mod capacity;
 mod catchment;
 mod cover;
-mod distance;
+pub(crate) mod distance;
 mod median;
 mod table;
 

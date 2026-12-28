@@ -2,6 +2,26 @@
 
 ## 2026-12-28
 
+### Measure scheduled service and assign vehicles
+
+Added compressed frequency bands, a bounded cache of exact pattern lengths
+and chronological fleet accounting. The [example](examples/service.rs)
+checks three turnaround policies. The network distinguishes the peak in
+service from all vehicles assigned. Explicit blocks can cross lines.
+A one-call dwell now has a separate exclusion count. A zero-duration
+run with two or more calls stays visible and occupies no elapsed time.
+
+Checked 2,048 expanded period combinations, graph reload and scenario
+isolation, feed scope, late connections, cancellation and synthetic
+fixtures. Compared two external networks using projected service.
+The matched inputs agreed on 1,549 directional groups for trip counts,
+first and last departures, maximum gaps, duration quantiles and running
+seconds. All 299,328 five-minute vehicle counts agreed. The second raw
+input included two one-call trips. After excluding them in both inputs,
+88 shared blocks and four simultaneous turns explain the difference
+in total assigned vehicles. See [measurement details](docs/measurements.md#service-and-fleet).
+Local records are in `research-evidence/2026-12-28-service/`.
+
 ### Use routed costs for site selection and catchments
 
 Connected both studies to the resident engine, command line, HTTP
