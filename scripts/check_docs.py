@@ -10,7 +10,7 @@ from xml.etree import ElementTree
 ROOT = Path(__file__).resolve().parents[1]
 FENCES = re.compile(r"^~~~.*?^~~~|^```.*?^```", re.MULTILINE | re.DOTALL)
 LINK = re.compile(
-    r"!?\[[^\]]*\]\(([^ )]+)(?: [^)]*)?\)|<(?:img|a) [^>]*(?:src|href)=\"([^\"]+)\""
+    r"!?\[[^\]]*\]\(([^ )]+)(?: [^)]*)?\)|<(?:img|source|a) [^>]*(?:src|srcset|href)=\"([^\"]+)\""
 )
 SVG = "{http://www.w3.org/2000/svg}"
 

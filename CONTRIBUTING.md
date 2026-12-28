@@ -28,6 +28,7 @@ internal wheels for seven days. No job releases to a package registry.
 ```sh
 ./scripts/check
 cargo build --locked
+uv run --no-project --python 3.13 python -IB scripts/render_examples.py target/debug/viafold
 uv run --no-project --python 3.13 python -IB scripts/check_http.py target/debug/viafold
 uv run --no-project --python 3.13 python -IB scripts/compare_clocks.py target/debug/viafold
 cargo check --locked --no-default-features
@@ -44,6 +45,13 @@ and [their assertions](tests/examples.rs) in sync. Format with
 `cargo test --locked --test routing` for transfer, clock, chunk and
 frequency regressions. Use `cargo test --locked --test stream` for
 mixed requests, malformed lines, overwrite protection and corrupt files.
+
+[The illustrated guide](docs/computations.md) uses CLI results from
+the transfer fixture. Run `scripts/render_examples.py` as above to
+verify the data diagrams. To update them, review any mismatch, edit
+the renderer, add `--write` to that command and inspect each SVG at
+both wide and narrow widths. Update the text equivalents in the same
+commit. Keep the fixture and its assertions independent of the renderer.
 
 For import and storage changes with a stable file format, compare
 [graph builds](docs/measurements.md#compare-graph-builds) on immutable
