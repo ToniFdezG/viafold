@@ -54,6 +54,15 @@ disjoint slices of one final vector. The [row allocator and tests](crates/kernel
 replace the temporary rows and concatenation in the port. The two
 reducers keep their own rounding and opportunity rules.
 
+[Transit batches](crates/kernel/src/transit/matrix/batch.rs) reuse the
+destination and origin work from the point matrix across independent
+times. [RAPTOR](crates/kernel/src/transit/raptor.rs) keeps the active
+frequency templates separate from a changing selection. The
+[grouping test](crates/kernel/src/transit/raptor/grouped.rs) empties
+a window and returns to the original start before checking each draw.
+[Reference tests](tests/reference.rs) compare sampled minutes and
+opportunity weights against the unmodified Peabiru implementation.
+
 Viafold generalizes the [street radix heap](crates/kernel/src/street/router.rs)
 to carry physical length with a station label. The [station tests](crates/kernel/src/transit/walk/station_tests.rs)
 enumerate attainable lengths independently and check the transfer

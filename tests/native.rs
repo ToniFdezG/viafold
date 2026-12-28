@@ -149,6 +149,35 @@ fn fare_thresholds_and_sorted_frontiers() {
 }
 
 #[test]
+fn transit_batches_keep_the_sampling_clock_and_fare_policy_separate() {
+    let net = base();
+    let mut p = query();
+    for priced in [false, true] {
+        if priced {
+            p.fare_structure = Some(Arc::new(
+                k::setup_fare_structure(&net, 2.50, "GENERIC").unwrap(),
+            ));
+            p.max_fare = 2.50;
+        }
+        let mut batch = k::TransitBatch::new(&net, &[A], &[X, B], &p)
+            .unwrap()
+            .reuse_access();
+        for start in [28500, 28800, 27423, 29711, 28500] {
+            let mut independent = p.clone();
+            independent.departure_time = start;
+            let actual = batch.matrix(start, 0..1).unwrap();
+            assert_eq!(actual.row(0), travel(&net, &independent));
+            if !priced && start == 28500 {
+                assert_eq!(actual.row(0), [Some(15), Some(35)]);
+            }
+            if start == 28800 {
+                assert_eq!(actual.row(0), [None, None]);
+            }
+        }
+    }
+}
+
+#[test]
 fn expanded_tracks_each_ride_and_departure() {
     let net = base();
     let mut p = query();

@@ -2,7 +2,7 @@
 use crate::{Coordinate, Engine, Limits, MatrixMode, location};
 use serde::{Deserialize, Serialize};
 use viafold_kernel::{
-    RouteParams, StreetEngine, TransitParams, street_travel_time_matrix, transit_travel_time_matrix,
+    RouteParams, StreetEngine, TransitBatch, TransitParams, street_travel_time_matrix,
 };
 
 fn default_cells() -> usize {
@@ -83,6 +83,24 @@ pub(crate) struct Analysis<'a> {
 }
 
 impl Analysis<'_> {
+    pub(crate) fn batch<'a>(
+        &'a self,
+        request: &MatrixRequest,
+        origins: &'a [(f64, f64)],
+        destinations: &[(f64, f64)],
+    ) -> Result<Option<TransitBatch<'a>>, String> {
+        if request.mode != MatrixMode::Transit {
+            return Ok(None);
+        }
+        let batch = TransitBatch::new(&self.view, origins, destinations, &self.transit)
+            .map_err(|e| e.to_string())?;
+        Ok(Some(if request.departures_s.len() > 1 {
+            batch.reuse_access()
+        } else {
+            batch
+        }))
+    }
+
     pub(crate) fn use_cancel(&mut self, cancel: &crate::CancelToken) {
         self.transit.cancel = cancel.clone();
         self.street.cancel = cancel.clone();
@@ -274,31 +292,31 @@ impl Engine {
             rows_per_chunk,
         } = self.prepare(q, q.destinations.len())?;
         params.use_cancel(cancel);
-        let p = &mut params.transit;
+        let mut batch = params.batch(q, &origins, &destinations)?;
+        let p = &params.transit;
         let np = p.percentiles.len();
         let mut column = Vec::new();
         for (sample, &departure_s) in q.departures_s.iter().enumerate() {
-            p.departure_time = departure_s as i32;
             for (chunk, points) in origins.chunks(rows_per_chunk).enumerate() {
                 crate::checkpoint(cancel)?;
-                let mut values = match q.mode {
-                    MatrixMode::Transit => {
-                        transit_travel_time_matrix(&params.view, points, &destinations, p)
-                            .map_err(|e| e.to_string())?
-                            .into_vec()
-                    }
-                    street => street_travel_time_matrix(
+                let start = chunk * rows_per_chunk;
+                let mut values = match &mut batch {
+                    Some(b) => b
+                        .matrix(departure_s as i32, start..start + points.len())
+                        .map_err(|e| e.to_string())?
+                        .into_vec(),
+                    None => street_travel_time_matrix(
                         &params.view,
                         points,
                         &destinations,
-                        street.street(),
+                        q.mode.street(),
                         &params.street,
                     )
                     .map_err(|e| e.to_string())?
                     .into_vec(),
                 };
                 for (offset, row) in values.chunks_exact_mut(destinations.len() * np).enumerate() {
-                    let origin = chunk * rows_per_chunk + offset;
+                    let origin = start + offset;
                     if allowed_from.as_ref().is_some_and(|a| !a[origin]) {
                         row.fill(None);
                     } else if let Some(cols) = &allowed_to {

@@ -24,13 +24,18 @@ pub(super) struct Group {
     periods: Vec<Period>,
 }
 
-pub(super) fn group(pattern: &Pattern, trips: &[u32], slots: &[usize]) -> Vec<Group> {
-    if trips.len() < 4 {
+pub(super) fn group(
+    pattern: &Pattern,
+    trips: impl ExactSizeIterator<Item = u32>,
+    slots: &[usize],
+) -> Vec<Group> {
+    let count = trips.len();
+    if count < 4 {
         return Vec::new();
     }
     let mut keys = HashMap::new();
     let mut groups = Vec::<Group>::new();
-    for &ti in trips {
+    for ti in trips {
         let template = ti as usize;
         let trip = &pattern.trips[template];
         let key = (trip.arrivals.as_slice(), trip.departures.as_slice());
@@ -71,7 +76,7 @@ pub(super) fn group(pattern: &Pattern, trips: &[u32], slots: &[usize]) -> Vec<Gr
             g.periods.push(period);
         }
     }
-    if groups.len() * 2 > trips.len() {
+    if groups.len() * 2 > count {
         return Vec::new();
     }
     for g in &mut groups {
@@ -177,7 +182,12 @@ mod tests {
                 filtered.restrict_window(layer, start, 4, 3600);
                 filtered
             };
-            let optimized = make();
+            let mut optimized = make();
+            // Reusing a filter for an empty late window must leave every
+            // original trip available again on a return to the morning.
+            optimized.restrict_window(layer, 100000, 1, 1200);
+            assert!(optimized.groups.iter().all(Vec::is_empty));
+            optimized.restrict_window(layer, start, 4, 3600);
             assert!(optimized.groups.iter().any(|g| !g.is_empty()));
             let mut reference = make();
             reference.groups.clear();

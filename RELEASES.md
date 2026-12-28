@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- [Transit matrices](docs/protocol.md#matrix) and accessibility reuse
+  street times and destination links within a request. Rust callers can
+  use [TransitBatch](docs/advanced.md#reuse-a-transit-query-across-departure-times)
+  to choose the next departure and origin range.
+
 - [Transit matrices and accessibility](ARCHITECTURE.md#where-resources-go)
   use one output buffer per chunk, reducing peak memory on wide rows.
 

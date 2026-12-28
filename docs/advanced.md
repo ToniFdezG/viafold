@@ -21,6 +21,44 @@ calls and active dates. Set the second argument of `transit_patterns` to
 in a pattern are distinct. A trip can visit a stop more than once.
 Inspect `gtfs_errors` on each trusted ZIP before building a larger region.
 
+## Reuse a transit query across departure times
+
+When positions, speed and calendar stay fixed, prepare a `TransitBatch`.
+The CLI and Python APIs do this for [sampled matrices](protocol.md#matrix)
+and [accessibility](protocol.md#accessibility). In Rust the batch also
+lets you control which origins to return. This example uses the
+[demo graph](../README.md#try-it).
+
+```rust
+use viafold::kernel::{TransitBatch, TransitParams};
+
+let origins = [(38.900, -77.050)];
+let destinations = [(38.905, -77.040), (38.910, -77.030)];
+let mut p = TransitParams::default();
+p.date = 20260715;
+p.departure_time = 28500;
+p.time_window = 1;
+p.max_trip_duration = 60;
+p.max_walk_time = 5;
+p.max_rides = 2;
+p.seed = Some(1729);
+
+let mut batch = TransitBatch::new(engine.network(), &origins, &destinations, &p)?
+    .reuse_access();
+let early = batch.matrix(28500, 0..1)?;
+let late = batch.matrix(28800, 0..1)?;
+assert_eq!(early.row(0), [Some(15), Some(35)]);
+assert_eq!(late.row(0), [None, None]);
+```
+
+An origin range is half-open. Output indices start at zero even if
+the requested range starts later. For scores, pass each column in
+destination order to `batch.accessibility`. Times are reduced to
+seconds before applying the decay function. Calls can arrive in any
+order. Dropping the batch releases its street times and timetable view.
+[Tests](../tests/reference.rs) compare overlapping chunks and repeated
+windows with independent queries.
+
 ## Test a service change
 
 ```rust
