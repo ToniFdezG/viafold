@@ -20,7 +20,7 @@ pub(crate) mod raptor;
 pub(crate) mod routes;
 pub(crate) mod rules;
 pub(crate) mod saved;
-mod speed;
+pub(crate) mod speed;
 pub(crate) mod station;
 pub(crate) mod update;
 pub(crate) mod walk;

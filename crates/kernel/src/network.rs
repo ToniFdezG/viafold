@@ -269,7 +269,7 @@ impl Network {
         let Some(data) = self.data.as_ref() else {
             return Ok(None);
         };
-        data.at_speed(&self.street, &self.layer, kmh, cancel)
+        data.at_speed(&self.street, kmh, cancel)
     }
 
     pub(crate) fn tuned_pair<'a>(

@@ -450,19 +450,18 @@ type Alternate = Arc<super::speed::SpeedCache>;
 /// Transfer lists and a graph-local, bounded last-mile index.
 #[derive(Debug, Clone)]
 pub struct TransitData {
-    pub(crate) transfers: Shared<walk::TransferRows>,
+    pub(crate) transfers: super::speed::Transfers,
     pub(crate) timed_origins: Shared<Vec<bool>>,
     alternate: Option<Alternate>,
     pub(crate) last_mile: Arc<super::last_mile::LastMile>,
 }
 
 impl TransitData {
-    /// Recalculate only rows that could reach a station pathway. Keep
-    /// the static reference table and at most one alternate walking speed.
+    /// Attach a lazy speed view. Only a query that reaches a marked
+    /// origin needs to search its outgoing transfers.
     pub(crate) fn at_speed(
         &self,
-        net: &StreetNetwork,
-        layer: &TransitLayer,
+        net: &Arc<StreetNetwork>,
         kmh: f64,
         cancel: &CancelToken,
     ) -> Result<Option<Self>, RouteError> {
@@ -473,19 +472,9 @@ impl TransitData {
         if speed <= 0 || speed == 1000 {
             return Ok(None);
         }
-        let rows = alternate.get(speed, cancel, || {
-            let (rows, _) = walk::transfer_costs(
-                layer,
-                &layer.patterns_for_stop,
-                net,
-                speed,
-                Some((&self.transfers, &self.timed_origins)),
-                || cancel.check(),
-            )?;
-            Ok(rows)
-        })?;
+        cancel.check()?;
         let mut next = self.clone();
-        next.transfers = rows;
+        next.transfers = alternate.view(&self.transfers, net, &self.timed_origins, speed, cancel);
         Ok(Some(next))
     }
 
@@ -500,7 +489,10 @@ impl TransitData {
     ) -> Self {
         Self {
             transfers: transfers.into(),
-            alternate: timed.iter().any(|&v| v).then(Alternate::default),
+            alternate: timed
+                .iter()
+                .any(|&v| v)
+                .then(|| Arc::new(super::speed::SpeedCache::new(layer))),
             timed_origins: timed.into(),
             last_mile: Arc::new(super::last_mile::LastMile::new(net, layer)),
         }

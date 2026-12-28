@@ -150,10 +150,10 @@ fn speed_specific_transfers_match_a_fresh_search_including_row_order() {
                 .unwrap()
             };
             let fresh = compute(None);
-            let updated = compute(Some((&*data.transfers, &data.timed_origins[..])));
+            let updated = compute(Some((&*data.transfers.base, &data.timed_origins[..])));
             assert_eq!(updated, fresh);
             if speed == 1000 {
-                assert_eq!(fresh.0, *data.transfers);
+                assert_eq!(fresh.0, *data.transfers.base);
             }
         }
     }
@@ -178,7 +178,7 @@ fn an_interrupted_recalculation_stops_between_rows_and_returns_no_table() {
         &layer.patterns_for_stop,
         source.street(),
         1222,
-        Some((&data.transfers, &data.timed_origins)),
+        Some((&data.transfers.base, &data.timed_origins)),
         || {
             checks += 1;
             if checks == 3 {

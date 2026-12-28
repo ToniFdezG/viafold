@@ -183,7 +183,7 @@ pub(crate) fn station_costs(layer: &TransitLayer, timing: super::TimingPolicy) -
 /// The network side of a search, built once per call.
 pub(crate) struct Network<'a> {
     pub(crate) layer: &'a TransitLayer,
-    pub(crate) transfers: &'a [Vec<(u32, i32)>],
+    pub(crate) transfers: &'a crate::transit::speed::Transfers,
     pub(crate) fare: Option<FareModel<'a>>,
     pub(crate) runs: Arc<[Option<PatternRun>]>,
     pub(crate) links: Arc<Runs>,
@@ -221,7 +221,7 @@ impl<'a> Network<'a> {
     /// headway that is not positive (R5 fails such a network too).
     pub(crate) fn new(
         layer: &'a TransitLayer,
-        transfers: &'a [Vec<(u32, i32)>],
+        transfers: &'a crate::transit::speed::Transfers,
         allowed: &[bool],
         active: &[bool],
         fare: Option<FareModel<'a>>,
@@ -341,7 +341,7 @@ impl<'a> Network<'a> {
             links: Arc::clone(&net.links),
             graph: net.graph.clone(),
         };
-        if entry.payload() <= 16 * 1024 * 1024 {
+        if !net.transfers.cancelled() && entry.payload() <= 16 * 1024 * 1024 {
             if let Ok(mut guard) = cache.0.lock() {
                 *guard = Some(entry);
             }
@@ -834,7 +834,10 @@ impl Search {
                         continue;
                     }
                     let from = self.arena[id as usize];
-                    for &(to, mm) in &net.transfers[from.stop as usize] {
+                    let Some(row) = net.transfers.row(from.stop as usize) else {
+                        return Vec::new();
+                    };
+                    for &(to, mm) in row {
                         if mm > net.cfg.max_transfer_mm {
                             continue;
                         }
