@@ -25,7 +25,7 @@ http = ["dep:axum", "dep:tokio", "dep:tokio-stream"]
 # Stable snapshot identities let the service keep a warm graph on unchanged updates.
 sha2 = { version = "0.10", default-features = false }
 # Map absolute GTFS-Realtime timestamps onto the agency's service clock.
-chrono = { version = "0.4", default-features = false, features = ["std"] }
+chrono = { version = "0.4", default-features = false, features = ["std", "serde"] }
 chrono-tz = { version = "0.10", default-features = false }
 # Use the low-level column writer without Arrow arrays or native compression libraries.
 parquet = { version = "60.3", default-features = false, features = ["snap"], optional = true }

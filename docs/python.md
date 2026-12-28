@@ -68,6 +68,33 @@ with viafold.Network("example.viafold") as network:
 Review build warnings before using a graph. They can identify your input
 files. For detailed diagnostics on trusted inputs run the CLI locally.
 
+## Convert a local time
+
+Use the graph's time zone to get routing seconds. No host time zone
+configuration is needed. The [demo](../README.md#try-it) arrival
+at 08:30:01 is 12:30:01 UTC in July.
+
+```python
+import viafold
+
+with viafold.Network("demo.viafold") as network:
+    clock = network.clock(
+        date=20260715,
+        times=[{"local": "2026-07-15T07:55:00"}, {"at_s": 30601}],
+    )
+    print(clock["times"][0]["at_s"])  # 28500
+    print(clock["times"][1]["utc"])   # 2026-07-15T12:30:01Z
+```
+
+On 1 November 2026 the agency clock shows 01:30 twice. Pass either
+`{"instant": "2026-11-01T01:30:00-04:00"}` or
+`{"instant": "2026-11-01T01:30:00-05:00"}` with `date=20261101`.
+These correspond to 1,800 and 5,400 seconds respectively. The
+[service origin](protocol.md#convert-a-service-clock) is 05:00 UTC
+that day. To query an earlier instant, anchor the search on the
+previous service day and choose the appropriate
+[overnight options](protocol.md#overnight-trips).
+
 ## Which platforms are within a five-minute walk?
 
 ```python
@@ -168,6 +195,7 @@ as keyword arguments. Use `arrive_by=True` for an arrival deadline.
 | Method | Result |
 | --- | --- |
 | `network.info()` | Inventory, format revision and source diagnostics |
+| `network.clock(date=…, times=…)` | [Service seconds and local, UTC and Unix timestamps](protocol.md#convert-a-service-clock) in input order |
 | `network.alerts()` | Operator text and selectors for [loaded snapshots](realtime.md) |
 | `network.refresh()` | Reload all configured local updates and return snapshot metadata |
 | `network.stop_board(feed=…, stop=…, date=…, start_s=…, end_s=…)` | [Departures or arrivals](protocol.md#check-departures-and-arrivals), including optional predictions |

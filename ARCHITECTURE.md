@@ -371,6 +371,13 @@ Updates start from the original graph and a request pins its chosen view.
 The service locks only the reference swap. A reader can temporarily keep
 an older view alive. Budget for overlap during replacement.
 
+[Service time](src/clock.rs) has one origin for clock conversions,
+predictions and adjacent dates. Resolve local noon once per date and
+subtract 43,200 seconds on the UTC axis. Parsing a local label requires
+a unique instant. A batch reuses the time zone and origin, keeps one
+zoned instant per result and formats the timestamps during serialization.
+It never requests or replaces a calendar window.
+
 [Adjacent dates](src/calendar.rs) use a single cached
 [calendar window](crates/kernel/src/transit/window.rs) per graph revision.
 It shares the streets, walking distances and original timetable. It adds
@@ -405,8 +412,7 @@ path reconstruction only. Time-only matrices need no path history.
 [Tests](tests/linked.rs) compare fare frontiers, sampled and detailed
 times before and after a missed connection.
 
-Unsupported areas include automatic feed downloads, civil-time parsing
-and multi-zone routing. There is no automatic routing
+Unsupported areas include automatic feed downloads and multi-zone routing. There is no automatic routing
 fallback. Compare complete days offline before switching an application.
 Key caches by the exact engine, graph revision, feed order, service clock
 and all query options. Switch an entire revision together and retain a

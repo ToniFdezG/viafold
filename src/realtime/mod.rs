@@ -1,8 +1,7 @@
 //! GTFS-Realtime snapshots on a single local service day.
 mod codec;
 use crate::Engine;
-use chrono::{NaiveDate, TimeZone};
-use chrono_tz::Tz;
+use crate::clock::ServiceDay;
 pub use codec::{Alert, EntitySelector, Translation, TripDescriptor};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -93,19 +92,6 @@ pub(crate) fn installed(net: &Network) -> Result<Vec<SnapshotInfo>, String> {
         .map(|s| serde_json::from_str(s).map_err(|_| "invalid snapshot metadata".to_owned()))
         .transpose()
         .map(Option::unwrap_or_default)
-}
-
-// GTFS counts seconds from local noon minus 12 hours. Resolving civil
-// midnight instead would shift absolute predictions on DST transition days.
-pub(crate) fn epoch(zone: &str, date: u32) -> Result<i64, String> {
-    let tz = zone
-        .parse::<Tz>()
-        .map_err(|_| "unknown agency IANA time zone")?;
-    let noon = NaiveDate::from_ymd_opt((date / 10000) as i32, date / 100 % 100, date % 100)
-        .and_then(|d| d.and_hms_opt(12, 0, 0))
-        .and_then(|v| tz.from_local_datetime(&v).single())
-        .ok_or("service day has no unambiguous local noon")?;
-    Ok(noon.timestamp() - 43_200)
 }
 
 fn start_time(text: &str) -> Result<i32, String> {
@@ -218,7 +204,7 @@ impl Engine {
             return Err("apply a replacement snapshot to the static graph".into());
         }
         viafold_kernel::validate_date(date).map_err(|e| e.to_string())?;
-        let origin = epoch(layer.agency_timezone(), date)?;
+        let origin = ServiceDay::new(layer.agency_timezone(), date)?.origin;
         let decoded = codec::decode(bytes).map_err(|e| e.to_string())?;
         let timestamp_s = decoded.header.timestamp;
         if let Some(f) = freshness {
@@ -292,20 +278,5 @@ impl Engine {
             .map(|s| serde_json::from_str(s).map_err(|_| "invalid alert data".to_owned()))
             .transpose()
             .map(Option::unwrap_or_default)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn service_day_reference_is_anchored_at_local_noon() {
-        // Local noon moves from UTC-5 to UTC-4. The next local midnight
-        // is not the reference for a 24:xx event on the preceding day.
-        let start = |d| epoch("America/New_York", d).unwrap();
-        assert_eq!(start(20260308) - start(20260307), 23 * 3600);
-        assert_eq!(start(20261101) - start(20261031), 25 * 3600);
-        assert_eq!(epoch("UTC", 20260715).unwrap() + 4 * 3600, start(20260715));
-        assert!(epoch("Bad/Zone", 20260715).is_err());
     }
 }

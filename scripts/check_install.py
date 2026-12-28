@@ -31,6 +31,26 @@ class Wheel(unittest.TestCase):
             shutil.copyfile(ROOT / "tests/fixtures" / name, cls.folder / name)
         viafold.build(cls.folder, cls.graph)
 
+    def test_service_clock_resolves_both_sides_of_a_fold(self) -> None:
+        with viafold.Network(self.graph) as net:
+            with self.assertRaisesRegex(viafold.QueryError, "ambiguous"):
+                net.clock(date=20261101, times=[{"local": "2026-11-01T01:30:00"}])
+            result: viafold.ServiceClock = net.clock(
+                date=20261101,
+                times=[
+                    {"instant": "2026-11-01T01:30:00-04:00"},
+                    {"instant": "2026-11-01T01:30:00-05:00"},
+                    {"at_s": 5400},
+                    {"unix_s": 1793514600},
+                ],
+            )
+            self.assertEqual(result["origin_unix_s"], 1793509200)
+            self.assertEqual(
+                [r["at_s"] for r in result["times"]], [1800, 5400, 5400, 5400]
+            )
+            self.assertEqual(result["times"][1]["utc"], "2026-11-01T06:30:00Z")
+            self.assertEqual(result["times"][3]["local"], "2026-11-01T01:30:00-05:00")
+
     def test_route_filter_is_local_to_the_call(self) -> None:
         skip: viafold.RouteFilter = {"exclude": [{"feed": "fixture", "route": "R2"}]}
         limits = {**ROUTE["limits"], "route_filter": skip}

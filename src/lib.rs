@@ -15,6 +15,8 @@ pub use stop_access::{
 pub use stop_board::{BoardEntry, StopBoard, StopBoardRequest, StopEvent};
 mod accessibility;
 mod calendar;
+mod clock;
+pub use clock::{ClockInput, ClockReading, ClockRequest, ServiceClock};
 mod journey;
 mod journey_matrix;
 pub use accessibility::{AccessibilityRequest, Decay, Score};

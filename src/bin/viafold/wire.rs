@@ -9,6 +9,7 @@ pub(super) const MAX_LINE: u64 = 1 << 20;
 #[serde(tag = "op", rename_all = "snake_case")]
 enum Request {
     Info(Empty),
+    Clock(viafold::ClockRequest),
     Alerts(Empty),
     Snap(viafold::SnapRequest),
     StopAccess(viafold::StopAccessRequest),
@@ -39,6 +40,7 @@ struct Plan {
 #[serde(tag = "type", rename_all = "snake_case")]
 enum Response<'a> {
     Info(viafold::Inventory<'a>),
+    Clock(viafold::ServiceClock<'a>),
     StopAccess(viafold::StopAccess<'a>),
     StopBoard(viafold::StopBoard<'a>),
     Alerts {
@@ -114,6 +116,10 @@ pub(super) fn dispatch(
         },
         Request::Reach(q) => match engine.reach_with_cancel(&q, cancel) {
             Ok(r) => write(out, Response::Reach(r)),
+            Err(message) => write(out, Response::Error { message: &message }),
+        },
+        Request::Clock(q) => match engine.clock_with_cancel(&q, cancel) {
+            Ok(clock) => write(out, Response::Clock(clock)),
             Err(message) => write(out, Response::Error { message: &message }),
         },
         Request::StopBoard(q) => match engine.stop_board_with_cancel(&q, cancel) {
