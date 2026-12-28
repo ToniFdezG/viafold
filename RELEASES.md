@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+The [repository](https://github.com/ToniFdezG/viafold) is now public.
+Use the [source installation guide](docs/installation.md). Package
+publication and [license terms](LICENSE) remain unchanged. Use the
+[private reporting channel](SECURITY.md) for security issues.
+
 [Journey matrices](docs/protocol.md#journey-matrix) share walking
 times across workers and can reuse the last layout when service
 times change. A network may retain projected locations until
@@ -290,7 +295,7 @@ per projected destination. Exact walking filters remain in force.
 The [advanced analysis guide](docs/advanced.md) explains how to inspect
 a network, compare service changes and fares, and interpret arrival grids.
 
-Install the typed Python package and command together from a private
+Install the typed Python package and command together from a local
 platform wheel or use Cargo for the CLI. See [installation](docs/installation.md)
 and [Python](docs/python.md) for executable examples and cancellation.
 
@@ -361,7 +366,7 @@ file records walking rules and transfers, and reconstructs last-mile
 distances on demand. The production library uses a focused Rust kernel. The standalone demo no longer requires vendor data.
 The model is available at `viafold::model`.
 
-Private Rust preview. Build a reusable graph from OSM and GTFS, then
+Rust preview. Build a reusable graph from OSM and GTFS, then
 stream walking and transit matrices and individual journeys in one
 process. The [protocol](docs/protocol.md) is experimental. Use static
 single-clock service data and inspect quality flags before relying on

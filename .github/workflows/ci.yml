@@ -98,7 +98,7 @@ jobs:
         run: |
           uv run --no-project --python 3.13 --with gtfs-realtime-bindings==3.0.0 --with protobuf==7.37.1 python -IB scripts/make_updates.py "$RUNNER_TEMP"
           for file in tests/fixtures/*.pb; do cmp "$RUNNER_TEMP/${file##*/}" "$file"; done
-      - name: Build and verify the private platform wheel
+      - name: Build and verify the platform wheel
         run: |
           ./scripts/package
           cd dist
@@ -112,13 +112,3 @@ jobs:
       - name: Verify typed Parquet and CSV records with an independent reader
         run: |
           uv run --no-project --python 3.13 --with duckdb==1.5.6 --with dist/*.whl sh -ec 'python -IB scripts/compare_tables.py --axis 257 --repeats 1 --binary "$(command -v viafold)"'
-      - name: Retain verified internal wheels on manual private builds
-        if: github.event_name == 'workflow_dispatch' && github.event.repository.private && github.ref == 'refs/heads/main'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: viafold-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
-          path: |
-            dist/*.whl
-            dist/SHA256SUMS
-          if-no-files-found: error
-          retention-days: 7

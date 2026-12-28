@@ -1,10 +1,10 @@
 # Security and privacy
 
-Viafold is a local prototype for trusted inputs. Keep the GitHub project
-private. Use the repository owner's private reporting channel for suspected
-security issues. Send a minimal synthetic reproduction and the affected
-revision. Exclude credentials, environment dumps, passenger data and raw
-request logs.
+Viafold processes trusted inputs on a local machine. The repository
+and its workflow logs are public. [Report a vulnerability privately](https://github.com/ToniFdezG/viafold/security/advisories/new)
+with a minimal synthetic reproduction and the affected revision.
+Exclude credentials, environment dumps, passenger data and raw request
+logs. Keep sensitive details out of issues and pull requests.
 
 ## Operating boundary
 
@@ -30,6 +30,7 @@ request logs.
   routine logs or issue reports. Avoid shell histories containing trips.
 - Keep data, private benchmarks, consumer code and graphs outside Git.
   Use synthetic tests. Review all staged paths before pushing.
-- Before a public release, review the entire history, dependency and data
-  licenses, third-party notices, automation permissions and release scope.
-  No public release or package upload is configured.
+- Before publishing a release, review the source history, dependency
+  and data licenses, third-party notices, automation permissions and
+  release scope. CI has read-only access and does not upload packages.
+  See the [license terms](LICENSE) and [source record](THIRD_PARTY.md).
