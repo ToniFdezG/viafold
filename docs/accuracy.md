@@ -175,6 +175,39 @@ request, the revised walk still missed the deadline by 110 seconds. Check
 and a path under construction both need local evidence before anyone
 can assert a passable route. This experiment supplies neither.
 
+### Explain the eight gaps above five minutes
+
+For each of the 61 matched requests in the fifth row we held each
+planner's vehicles fixed and asked OTP to walk each leg separately.
+We allowed 120 seconds per transfer in addition to the walk. All 61 OTP
+selections and 52 Viafold selections passed this clock check. Four
+Viafold journeys missed a boarding, five missed a transfer and two
+missed a deadline. The counts overlap. A direct walk between two
+stops is a diagnostic approximation to a planner's internal transfer.
+
+| Better endpoint | Requests | What changed when we replayed the legs |
+| --- | ---: | --- |
+| OTP | 2 | Viafold reached the first platform 74 and 30 seconds too late for OTP's vehicle. |
+| OTP | 2 | Both OTP journeys used the footway in the construction test above. |
+| Viafold | 1 | OTP's walk and transfer margin exceeded the interval by 12 seconds. |
+| Viafold | 1 | The same check missed a transfer by 391 seconds and the final deadline by 149 seconds. |
+| Viafold | 1 | OTP's last walk missed the deadline by 15 seconds. |
+| Viafold | 1 | The vehicles were feasible in both engines. OTP returned them under a different walking cost. |
+
+In the last case, OTP's initial candidates all failed the client's
+limits. The client retried with `walk.reluctance` set to 8. OTP returned
+a valid journey on the same three routes as Viafold, arriving 1,103
+seconds later. Increasing only that weight to 12 brought the same
+three **vehicles** into the response. The arrival gap fell to 23
+seconds. Walking speed, time limits, the 30-minute search window
+and the 15-result request stayed fixed.
+
+Across all 72 requests, a weight of 12 on **every** search improved
+two selected endpoints and worsened 16, with unchanged coverage.
+Changing only the seven retries improved one endpoint and left the
+rest unchanged. One successful retry does not establish a general
+setting. Compare the candidate lists before changing the timetable.
+
 ## Interpreting a disagreement
 
 - Verify the input hashes, graph version, route mode, date, service
