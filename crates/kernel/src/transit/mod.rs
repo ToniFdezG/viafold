@@ -6,6 +6,7 @@ pub(crate) mod accessibility;
 pub(crate) mod bitset;
 pub(crate) mod decay;
 pub(crate) mod egress;
+pub(crate) mod events;
 pub(crate) mod expanded;
 mod last_mile;
 pub(crate) mod layer;

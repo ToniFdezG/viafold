@@ -133,7 +133,7 @@ fn replacement(
     }
     let mut changed = t.clone();
     if changed.evidence.is_empty() {
-        changed.evidence = vec![0; t.arrivals.len()].into_boxed_slice();
+        changed.evidence = vec![0; t.arrivals().len()].into_boxed_slice();
     }
     let mut pattern = p.clone();
     let mut previous = None;
@@ -166,22 +166,23 @@ fn replacement(
                     }
                     // If only departure was supplied, shift both events to keep dwell.
                     // An arrival alone carries its delay into the departure and onward.
-                    let a = arrival.map(|v| prediction(v, t.arrivals[i])).transpose()?;
+                    let a = arrival
+                        .map(|v| prediction(v, t.arrivals()[i]))
+                        .transpose()?;
                     let d = departure
-                        .map(|v| prediction(v, t.departures[i]))
+                        .map(|v| prediction(v, t.departures()[i]))
                         .transpose()?;
                     arrival_delay = a.or(d);
                     delay = d.or(a);
                 }
             }
         }
-        let a = shifted(t.arrivals[i], arrival_delay)?;
-        let d = shifted(t.departures[i], delay)?;
-        if a > d || i > 0 && a < changed.departures[i - 1] {
+        let a = shifted(t.arrivals()[i], arrival_delay)?;
+        let d = shifted(t.departures()[i], delay)?;
+        if a > d || i > 0 && a < changed.departures()[i - 1] {
             return Err(invalid("nonmonotone trip predictions"));
         }
-        changed.arrivals[i] = a;
-        changed.departures[i] = d;
+        changed.times.set(i, a, d);
         if arrival_delay.is_some() {
             changed.evidence[i] |= 64;
         }
@@ -276,7 +277,7 @@ pub fn apply_trip_updates(
             if u.route.as_ref().is_some_and(|r| r != &p.route_id)
                 || u.direction
                     .is_some_and(|d| t.direction_id.map(u32::from) != Some(d))
-                || u.start_s.is_some_and(|s| s != t.departures[0])
+                || u.start_s.is_some_and(|s| s != t.departures()[0])
             {
                 return Err(invalid(
                     "trip descriptor conflicts with the static timetable",
@@ -320,8 +321,10 @@ mod tests {
             evidence: vec![0, 3, 3 | 64 | 128, 3, 0].into_boxed_slice(),
             sequence: 0,
             service: 0,
-            arrivals: vec![100, 152, 290, 295, 300],
-            departures: vec![100, 152, 292, 295, 300],
+            times: crate::transit::events::EventTimes::new(
+                vec![100, 152, 290, 295, 300],
+                vec![100, 152, 292, 295, 300],
+            ),
             frequencies: Vec::new(),
         };
         // A prediction splits a block with three missing GTFS clocks.

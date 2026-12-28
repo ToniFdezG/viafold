@@ -19,6 +19,7 @@ use super::{
 };
 use crate::itinerary::pattern_hops;
 use crate::street::StreetNetwork;
+use crate::transit::events::EventTimes;
 use crate::transit::layer::{
     FrequencyEntry, Pattern, RouteInfo, Service, ShapeCuts, TransitLayer, TripSchedule,
 };
@@ -758,8 +759,7 @@ pub(super) fn add_route(
             service,
             sequence: 0,
             evidence: vec![32; arrivals.len()].into_boxed_slice(),
-            arrivals,
-            departures: departures_,
+            times: EventTimes::new(arrivals, departures_),
             frequencies,
         }]
         .into(),
@@ -785,9 +785,9 @@ fn rerouted(
     dwell: i32,
     label: &str,
 ) -> Result<(Vec<i32>, Vec<i32>), RouteError> {
-    let n = trip.arrivals.len().min(trip.departures.len());
+    let n = trip.arrivals().len().min(trip.departures().len());
     let wide = |t: &[i32]| t.iter().map(|&x| i64::from(x)).collect::<Vec<i64>>();
-    let (arr, dep) = (wide(&trip.arrivals), wide(&trip.departures));
+    let (arr, dep) = (wide(trip.arrivals()), wide(trip.departures()));
     let mut new_arr: Vec<i64> = arr[..=a].to_vec();
     let mut new_dep: Vec<i64> = dep[..=a].to_vec();
     let mut t = dep[a];
@@ -911,8 +911,7 @@ pub(super) fn reroute(
                 go.push(TripSchedule {
                     sequence: 0,
                     evidence: vec![32; arrivals.len()].into_boxed_slice(),
-                    arrivals,
-                    departures: departures_,
+                    times: EventTimes::new(arrivals, departures_),
                     ..trip.clone()
                 });
                 continue;
@@ -943,8 +942,7 @@ pub(super) fn reroute(
                 trip_id,
                 sequence: 0,
                 evidence: vec![32; arrivals.len()].into_boxed_slice(),
-                arrivals,
-                departures: departures_,
+                times: EventTimes::new(arrivals, departures_),
                 frequencies: inside,
                 ..trip.clone()
             });

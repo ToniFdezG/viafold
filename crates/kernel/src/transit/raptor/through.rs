@@ -45,16 +45,16 @@ impl Worker<'_> {
             let trip = &pat.trips[t as usize];
             let end = pat.stops.len() - 1;
             let limit = states[r].departure + states[r].max_duration;
-            if trip.arrivals[end] >= limit {
+            if trip.arrivals()[end] >= limit {
                 continue;
             }
             let Some(i) = (0..end).find(|&i| {
                 let s = pat.stops[i] as usize;
                 pat.pickups[i]
                     && stop_was_updated(states, r - 1, s, true)
-                    && trip.departures[i]
+                    && trip.departures()[i]
                         > states[r - 1].best[s].saturating_add(MINIMUM_BOARD_WAIT_SEC)
-                    && trip.departures[i] <= trip.arrivals[end]
+                    && trip.departures()[i] <= trip.arrivals()[end]
             }) else {
                 continue;
             };
@@ -65,8 +65,8 @@ impl Worker<'_> {
                         pattern: pi as u32,
                         board_stop: pat.stops[i],
                         alight_stop: pat.stops[end],
-                        board_time: trip.departures[i],
-                        ride_time: trip.arrivals[end] - trip.departures[i],
+                        board_time: trip.departures()[i],
+                        ride_time: trip.arrivals()[end] - trip.departures()[i],
                         transfer_time: 0,
                         stay_seated: false,
                         linked: Some((t, i as u32, end as u32)),
@@ -76,7 +76,7 @@ impl Worker<'_> {
             links.walk((pi as u32, t), start, |(p, u), parent| {
                 let next = &self.layer.patterns[p as usize];
                 let vehicle = &next.trips[u as usize];
-                let departure = vehicle.departures[0];
+                let departure = vehicle.departures()[0];
                 if departure >= limit {
                     return None;
                 }
@@ -88,7 +88,7 @@ impl Worker<'_> {
                             board_stop: next.stops[0],
                             alight_stop: next.stops[j],
                             board_time: departure,
-                            ride_time: vehicle.arrivals[j] - departure,
+                            ride_time: vehicle.arrivals()[j] - departure,
                             transfer_time: 0,
                             stay_seated: true,
                             linked: Some((u, 0, j as u32)),
@@ -98,7 +98,7 @@ impl Worker<'_> {
                 let mut onward = None;
                 for (j, &stop) in next.stops.iter().enumerate().skip(1) {
                     let s = stop as usize;
-                    let a = vehicle.arrivals[j];
+                    let a = vehicle.arrivals()[j];
                     if a < departure || a >= limit {
                         continue;
                     }
@@ -109,7 +109,7 @@ impl Worker<'_> {
                             a,
                             p as i32,
                             pat.stops[i] as i32,
-                            trip.departures[i],
+                            trip.departures()[i],
                             false,
                         );
                     let more = j + 1 == next.stops.len() && links.continues((p, u));

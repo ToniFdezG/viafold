@@ -11,6 +11,7 @@ use std::{collections::HashMap, sync::Arc};
 use through::Trail;
 
 use super::bitset::BitSet;
+use super::events::{EventTimes, Order};
 use super::layer::{Pattern, TransitLayer};
 use crate::jcompat::{objects_hash_int_double_double, MersenneTwister, TroveIntKeys};
 use crate::CancelToken;
@@ -369,8 +370,8 @@ struct Template {
 
 impl Template {
     fn new(index: usize, t: &super::layer::TripSchedule) -> Self {
-        let d = &t.departures;
-        let a = &t.arrivals;
+        let d = t.departures();
+        let a = t.arrivals();
         let monotone = a.len() == d.len()
             && (0..d.len()).all(|i| d[i] >= a[i])
             && (1..d.len()).all(|i| a[i] >= d[i - 1]);
@@ -383,17 +384,6 @@ impl Template {
     }
 }
 
-/// The running scheduled trips of a pattern copied into flat trip-major
-/// tables, `arrivals[t * n_stops + i]` for the `t`-th running trip at the
-/// pattern's `i`-th stop, so the scheduled round reads one array instead of
-/// following a pointer per trip.
-#[derive(Default)]
-struct ScheduleTable {
-    n_stops: usize,
-    arrivals: Vec<i32>,
-    departures: Vec<i32>,
-}
-
 /// Patterns running on the request date (R5 `FilteredPatterns`).
 pub struct Filtered {
     draw_plan: std::sync::Arc<DrawPlan>,
@@ -401,7 +391,7 @@ pub struct Filtered {
     /// frequency trips, and whether scheduled trips never overtake.
     patterns: Vec<Option<RunningTrips>>,
     /// Per pattern, the running scheduled trips' times (empty if none).
-    tables: Vec<ScheduleTable>,
+    tables: Vec<EventTimes>,
     /// Local template indices, grouped by pattern. Refilled for each
     /// independent window without rebuilding scheduled arrival tables.
     selected: Vec<u32>,
@@ -442,7 +432,7 @@ impl Filtered {
         for (pi, p) in layer.patterns.iter().enumerate() {
             if !allowed[pi] {
                 f.patterns.push(None);
-                f.tables.push(ScheduleTable::default());
+                f.tables.push(EventTimes::default());
                 continue;
             }
             let mut sched = Vec::new();
@@ -458,28 +448,26 @@ impl Filtered {
             }
             let overtakes = sched.windows(2).any(|w| {
                 let (a, b) = (&p.trips[w[0] as usize], &p.trips[w[1] as usize]);
-                a.departures.iter().zip(&b.departures).any(|(x, y)| x > y)
+                a.departures()
+                    .iter()
+                    .zip(b.departures())
+                    .any(|(x, y)| x > y)
             });
-            let mut table = ScheduleTable {
-                n_stops: p.stops.len(),
-                arrivals: Vec::with_capacity(sched.len() * p.stops.len()),
-                departures: Vec::with_capacity(sched.len() * p.stops.len()),
-            };
             for &t in &sched {
                 let trip = &p.trips[t as usize];
                 // GTFS loading gives every trip one time per pattern stop
-                if trip.arrivals.len() != p.stops.len() || trip.departures.len() != p.stops.len() {
+                if trip.arrivals().len() != p.stops.len()
+                    || trip.departures().len() != p.stops.len()
+                {
                     return Err(format!(
                         "trip {} has {} times for {} stops",
                         trip.trip_id,
-                        trip.arrivals.len(),
+                        trip.arrivals().len(),
                         p.stops.len()
                     ));
                 }
-                table.arrivals.extend_from_slice(&trip.arrivals);
-                table.departures.extend_from_slice(&trip.departures);
             }
-            f.tables.push(table);
+            f.tables.push(EventTimes::table(p, &sched, Order::Trip));
             let start = f.selected.len();
             f.selected.extend(0..freq.len() as u32);
             f.patterns.push(Some(RunningTrips {
@@ -748,8 +736,10 @@ impl Worker<'_> {
             };
             self.through_round(states, r, pi);
             let table = &self.filtered.tables[pi];
-            let ns = table.n_stops;
             let pattern: &Pattern = &self.layer.patterns[pi];
+            let ns = pattern.stops.len();
+            let arrivals = table.arrivals();
+            let departures = table.departures();
             let mut on_trip: Option<usize> = None; // index into `sched`
             let mut board_time = -1;
             let mut board_stop = -1;
@@ -759,7 +749,7 @@ impl Worker<'_> {
                     if pattern.dropoffs[i] {
                         states[r].set_time_at_stop(
                             stop,
-                            table.arrivals[t * ns + i],
+                            arrivals[t * ns + i],
                             pi as i32,
                             board_stop,
                             board_time,
@@ -770,11 +760,11 @@ impl Worker<'_> {
                 if stop_was_updated(states, r - 1, stop, true) && pattern.pickups[i] {
                     let earliest = states[r - 1].best[stop] + MINIMUM_BOARD_WAIT_SEC;
                     if let Some(t) = on_trip {
-                        if earliest >= table.departures[t * ns + i] {
+                        if earliest >= departures[t * ns + i] {
                             continue;
                         }
                     }
-                    let dep = |t: usize| table.departures[t * ns + i];
+                    let dep = |t: usize| departures[t * ns + i];
                     let new_trip = match on_trip {
                         Some(cur) if *no_overtaking => {
                             let mut best = cur;
@@ -926,7 +916,7 @@ impl Worker<'_> {
                         let stop = stop as usize;
                         if board_time > -1 && pattern.dropoffs[i] {
                             let alight = board_time.wrapping_add(
-                                trip.arrivals[i].wrapping_sub(trip.departures[board_pos]),
+                                trip.arrivals()[i].wrapping_sub(trip.departures()[board_pos]),
                             );
                             states[r].set_time_at_stop(
                                 stop,
@@ -943,7 +933,7 @@ impl Worker<'_> {
                             let earliest =
                                 states[r - 1].best[stop].wrapping_add(MINIMUM_BOARD_WAIT_SEC);
                             let h = entry.headway;
-                            let tt = trip.departures[i];
+                            let tt = trip.departures()[i];
                             // getRandomFrequencyDepartureTime and
                             // getWorstCaseFrequencyDepartureTime, in Java int
                             // arithmetic (h > 0: see Filtered::new)
@@ -983,7 +973,7 @@ impl Worker<'_> {
                             };
                             let stay = if board_time > -1 {
                                 board_time.wrapping_add(
-                                    trip.departures[i].wrapping_sub(trip.departures[board_pos]),
+                                    trip.departures()[i].wrapping_sub(trip.departures()[board_pos]),
                                 )
                             } else {
                                 i32::MAX

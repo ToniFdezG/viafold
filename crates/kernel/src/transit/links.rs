@@ -194,8 +194,8 @@ impl Runs {
             let day = days[layer.window_days.partition_point(|&(start, _)| start <= pi)];
             for (ti, t) in pat.trips.iter().enumerate() {
                 if !active[t.service as usize]
-                    || t.arrivals.len() != pat.stops.len()
-                    || t.departures.len() != pat.stops.len()
+                    || t.arrivals().len() != pat.stops.len()
+                    || t.departures().len() != pat.stops.len()
                     || t.is_frequency()
                     || (passengers && !layer.paths.profile.permits(t.wheelchair))
                     || !wanted.contains(t.trip_id.as_str())
@@ -230,9 +230,9 @@ impl Runs {
                 // A late incoming vehicle cannot meet a departure in the past.
                 // Never infer an extra day or a hold from a real-time update.
                 if source
-                    .arrivals
+                    .arrivals()
                     .last()
-                    .is_some_and(|&a| a <= target.departures[0])
+                    .is_some_and(|&a| a <= target.departures()[0])
                 {
                     next.push(((p, t), (q, u)));
                     if passengers {

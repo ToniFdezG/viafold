@@ -426,6 +426,12 @@ impl<'a> Source<'a> {
 pub(crate) struct Column<'a, T>(&'a [u8], std::marker::PhantomData<T>);
 
 impl<'a, T: Le + 'a> Column<'a, T> {
+    /// Compare the encoded bytes for two already checked column spans.
+    pub(crate) fn same_range(&self, other: &Column<'_, T>, range: std::ops::Range<usize>) -> bool {
+        let bytes = range.start * T::SIZE..range.end * T::SIZE;
+        self.0[bytes.clone()] == other.0[bytes]
+    }
+
     /// The values of `range` (which is within the table).
     pub(crate) fn slice(&self, range: std::ops::Range<usize>) -> impl Iterator<Item = T> + 'a {
         self.0[range.start * T::SIZE..range.end * T::SIZE]
