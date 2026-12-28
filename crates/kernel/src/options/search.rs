@@ -602,7 +602,8 @@ struct Bound {
 /// A departure probe. For a deadline, waiting in a queue or on a
 /// platform cannot make a late label feasible. Keep the end inclusive.
 #[derive(Clone, Copy)]
-pub(crate) struct Probe {
+pub(crate) struct Probe<'a> {
+    pub ceiling: Option<&'a DepartureTable>,
     pub departure: i32,
     pub deadline: Option<i32>,
 }
@@ -690,6 +691,7 @@ impl Search {
             }
         }
         let Probe {
+            ceiling,
             departure,
             deadline,
         } = probe;
@@ -701,6 +703,7 @@ impl Search {
         // original strict trip horizon can only get tighter.
         let horizon = departure.saturating_add(net.cfg.max_t);
         let ctx = Ctx {
+            ceiling,
             net,
             departure,
             limit,
@@ -1130,7 +1133,11 @@ impl Search {
         if l.time >= ctx.horizon || ctx.out_of_bounds_fare(&l.fare, l.rides) {
             return None;
         }
-        if ctx.pruned(&self.dest, &l) {
+        if ctx
+            .ceiling
+            .is_some_and(|table| !table.permits(&l, ctx.net.cfg.timing))
+            || ctx.pruned(&self.dest, &l)
+        {
             return None;
         }
         let s = l.stop as usize;
@@ -1170,6 +1177,7 @@ impl Search {
 
 /// One search's constants.
 struct Ctx<'n, 'a> {
+    ceiling: Option<&'n DepartureTable>,
     net: &'n Network<'a>,
     departure: i32,
     /// Exclusive bound at intermediate stops.

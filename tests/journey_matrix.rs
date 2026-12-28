@@ -568,3 +568,24 @@ fn dense_street_legs_match_individual_walks_at_projection_and_turn_boundaries() 
         }
     }
 }
+
+#[test]
+fn full_strict_batch_falls_back_without_losing_a_clock_or_changing_a_status() {
+    let net = network(include_bytes!("fixtures/evidence.zip"));
+    let mut q = query();
+    q.allow_estimates = false;
+    q.limits.threads = 1;
+    q.arrive_by = true;
+    q.at_s = (30_569..30_633).collect();
+    q.destinations = vec![q.destinations[1]];
+    q.origins.push(q.origins[0]);
+    // A strict miss can require two reverse rows per clock. Exercise
+    // both sides of the last available row and then revisit the column.
+    verify(&net, &q);
+    let all = run(&net, &q);
+    q.at_s.reverse();
+    let reversed = run(&net, &q);
+    for (a, b) in all.chunks(q.at_s.len()).zip(reversed.chunks(q.at_s.len())) {
+        assert!(a.iter().eq(b.iter().rev()));
+    }
+}

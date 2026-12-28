@@ -640,6 +640,7 @@ impl JourneyScan<'_> {
         search: &mut Search,
         dep: i32,
         deadline: Option<i32>,
+        ceiling: Option<&search::DepartureTable>,
     ) -> Result<Vec<Arrival>, RouteError> {
         let (planner, sn) = (self.planner, self.sn);
         loop {
@@ -647,6 +648,7 @@ impl JourneyScan<'_> {
             let results = search.run(
                 sn,
                 search::Probe {
+                    ceiling,
                     departure: dep,
                     deadline,
                 },
@@ -806,7 +808,7 @@ fn plan_pair(
             for k in 0..p.time_window {
                 p.cancel.check()?;
                 let dep = first + k * 60;
-                let arrivals = scan.arrivals(search, dep, p.arrive_by_s)?;
+                let arrivals = scan.arrivals(search, dep, p.arrive_by_s, None)?;
                 let arrivals = sn.coarse_frontier(&arrivals, p.walk_resolution, p.time_resolution);
                 for a in arrivals {
                     if p.arrive_by_s.is_some_and(|t| dep + a.total > t) {

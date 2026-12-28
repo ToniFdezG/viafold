@@ -44,6 +44,15 @@ a missed second journey prove the cutoff when a traveler can wait.
 [Boundary tests](../crates/kernel/src/options/deadline.rs) also cover
 predictions that are early, late or unavailable.
 
+In a [journey matrix](protocol.md#journey-matrix) several origins can
+share one reverse scan. At Transfer, an incoming ride at 08:13:59
+still qualifies for the 08:15 bus. A ride at 08:14:00 is too late
+unless there is another way to finish. Viafold keeps the latest
+usable time over all such alternatives. A complete row can exclude
+a late connection. The forward search decides whether a connection
+that remains is feasible. [Tests](../crates/kernel/src/options/search/reverse/tests.rs)
+compare the selected steps with those from a search without these limits.
+
 ## Investigating differences with OpenTripPlanner
 
 On 2026-12-27 we compared static schedules on one private metropolitan
