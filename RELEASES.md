@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+The [network overview](ARCHITECTURE.md) shows how trips link to
+streets. Follow [station choices](docs/stations.md) and compare
+[vehicle assignments with peak service](docs/service.md#follow-six-departures).
+All ten figures now have narrow layouts and a dark palette in viewers
+that support embedded color preferences.
+
 [Arrival matrices](docs/accuracy.md#verify-the-last-departure) can
 skip connections that miss every remaining departure or exit.
 The deadline and the last usable boarding second remain inclusive.

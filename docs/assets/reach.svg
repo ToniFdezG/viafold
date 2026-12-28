@@ -7,6 +7,18 @@
   .key { font-size: 18px; fill: #415568 }
   .label { font-weight: 600; paint-order: stroke; stroke: white; stroke-width: 4px; stroke-linejoin: round }
   </style>
+  <style id="dark">
+    @media (prefers-color-scheme: dark) {
+      [fill="#162c40"], text { fill: #e5edf5 }
+      .key { fill: #bacbdd }
+      [fill="#8ed7cd"] { fill: #175951 }
+      [fill="white"] { fill: #101b27 }
+      [stroke="#006a72"] { stroke: #52d3c5 }
+      [stroke="#162c40"] { stroke: #e5edf5 }
+      [stroke="#a8b7c1"] { stroke: #587187 }
+      .label { stroke: #101b27 }
+    }
+  </style>
   <rect width="960" height="300" fill="white"/>
   <g transform="translate(32 63)">
   <text x="0" y="-26" text-anchor="start" class="head">5 min</text>

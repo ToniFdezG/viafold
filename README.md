@@ -100,7 +100,10 @@ asks three questions in one process. At 07:55 the two destinations are
 15 and 35 whole minutes away. At 08:00 both cells are null because the
 first bus has already left by the time the traveler reaches its stop.
 
-![Time–stop diagram for routes R1 and R2, with a five-minute transfer](docs/assets/transfer.svg)
+<picture>
+  <source media="(max-width: 640px)" srcset="docs/assets/transfer-narrow.svg">
+  <img src="docs/assets/transfer.svg" alt="R1 leaves Alpha at 08:00 and reaches Transfer at 08:10. After five minutes R2 leaves at 08:15 and reaches Bravo at 08:30.">
+</picture>
 
 The second bus reaches Bravo at 08:30. The final walk takes one second.
 To arrive by **08:30:01**, leave at **07:58:58** or earlier. The

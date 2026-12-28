@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="299" viewBox="0 0 960 299" role="img" aria-labelledby="title description">
+  <title id="title">One-way gates and a choice of station paths</title>
+  <desc id="description">Enter at N and cross the one-way gate to G. Stairs or a lift lead to platform A. The bus goes to H:1. An escalator or a passage connects H:1 with H:2. Take a train to B and leave through the one-way gate to O.</desc>
+  <style>
+    text { font: 20px "Helvetica Neue", Arial, sans-serif; font-variant-numeric: tabular-nums; fill: #162c40 }
+    .head { font-size: 24px; font-weight: 600 }
+    .key { font-size: 18px; fill: #415568 }
+    .label { font-weight: 600 }
+    .node { font-size: 18px; font-weight: 600 }
+  </style>
+  <style id="dark">
+    @media (prefers-color-scheme: dark) {
+      [fill="#006a72"] { fill: #52d3c5 }
+      text { fill: #e5edf5 }
+      [fill="#345a7a"] { fill: #90bafa }
+      [fill="#415568"], .key { fill: #bacbdd }
+      [fill="#a5431f"] { fill: #ffab7b }
+      [fill="white"] { fill: #101b27 }
+      [stroke="#006a72"] { stroke: #52d3c5 }
+      [stroke="#162c40"] { stroke: #e5edf5 }
+      [stroke="#345a7a"] { stroke: #90bafa }
+      [stroke="#415568"] { stroke: #bacbdd }
+      [stroke="#a5431f"] { stroke: #ffab7b }
+      [stroke="#c5d0d9"] { stroke: #475d73 }
+    }
+  </style>
+  <rect width="960" height="299" fill="white"/>
+  <path d="M56 145L138 145" stroke="#415568" stroke-width="3" fill="none"/>
+  <path d="M148 145l-10 6l0 -12Z" fill="#415568"/>
+  <text x="114" y="123" text-anchor="middle" class="label">Gate</text>
+  <text x="114" y="177" text-anchor="middle" class="key">5 s</text>
+  <path d="M172 145v-70H365v70" stroke="#a5431f" stroke-width="3.8" fill="none" stroke-linejoin="round"/>
+  <path d="M253.5 75l10 -6l0 12Z" fill="#a5431f"/>
+  <path d="M283.5 75l-10 6l0 -12Z" fill="#a5431f"/>
+  <text x="268.5" y="59" text-anchor="middle" class="label">Stairs · 10 s</text>
+  <path d="M172 145v70H365v-70" stroke="#006a72" stroke-width="3.8" fill="none" stroke-linejoin="round"/>
+  <path d="M253.5 215l10 -6l0 12Z" fill="#006a72"/>
+  <path d="M283.5 215l-10 6l0 -12Z" fill="#006a72"/>
+  <text x="268.5" y="247" text-anchor="middle" class="label">Lift · 45 s</text>
+  <path d="M365 145L454 145" stroke="#006a72" stroke-width="6" fill="none"/>
+  <path d="M464 145l-13 8l0 -16Z" fill="#006a72"/>
+  <text x="429" y="123" text-anchor="middle" class="label">Bus</text>
+  <text x="429" y="177" text-anchor="middle" class="key">08:00</text>
+  <path d="M493 145v-70H696v70" stroke="#a5431f" stroke-width="3.8" fill="none" stroke-linejoin="round"/>
+  <path d="M579.5 75l10 -6l0 12Z" fill="#a5431f"/>
+  <path d="M609.5 75l-10 6l0 -12Z" fill="#a5431f"/>
+  <text x="594.5" y="59" text-anchor="middle" class="label">Escalator · 30 s</text>
+  <path d="M493 145v70H696v-70" stroke="#006a72" stroke-width="3.8" fill="none" stroke-linejoin="round"/>
+  <path d="M579.5 215l10 -6l0 12Z" fill="#006a72"/>
+  <path d="M609.5 215l-10 6l0 -12Z" fill="#006a72"/>
+  <text x="594.5" y="247" text-anchor="middle" class="label">Passage · 245 s</text>
+  <path d="M696 145L783 145" stroke="#345a7a" stroke-width="6" fill="none"/>
+  <path d="M793 145l-13 8l0 -16Z" fill="#345a7a"/>
+  <text x="756.5" y="123" text-anchor="middle" class="label">Train</text>
+  <path d="M817 145L888 145" stroke="#415568" stroke-width="3" fill="none"/>
+  <path d="M898 145l-10 6l0 -12Z" fill="#415568"/>
+  <text x="869.5" y="123" text-anchor="middle" class="label">Gate</text>
+  <text x="869.5" y="177" text-anchor="middle" class="key">7 s</text>
+  <circle cx="56" cy="145" r="19" stroke="#162c40" stroke-width="3" fill="white"/>
+  <text x="56" y="151" text-anchor="middle" class="node">N</text>
+  <text x="56" y="85" text-anchor="middle" class="key">Entrance</text>
+  <circle cx="172" cy="145" r="19" stroke="#162c40" stroke-width="3" fill="white"/>
+  <text x="172" y="151" text-anchor="middle" class="node">G</text>
+  <circle cx="365" cy="145" r="19" stroke="#162c40" stroke-width="3" fill="white"/>
+  <text x="365" y="151" text-anchor="middle" class="node">A</text>
+  <circle cx="493" cy="145" r="24" stroke="#162c40" stroke-width="3" fill="white"/>
+  <text x="493" y="151" text-anchor="middle" class="node">H:1</text>
+  <circle cx="696" cy="145" r="24" stroke="#162c40" stroke-width="3" fill="white"/>
+  <text x="696" y="151" text-anchor="middle" class="node">H:2</text>
+  <circle cx="817" cy="145" r="19" stroke="#162c40" stroke-width="3" fill="white"/>
+  <text x="817" y="151" text-anchor="middle" class="node">B</text>
+  <circle cx="922" cy="145" r="19" stroke="#162c40" stroke-width="3" fill="white"/>
+  <text x="922" y="151" text-anchor="middle" class="node">O</text>
+  <text x="922" y="85" text-anchor="middle" class="key">Exit</text>
+  <path d="M22 267H938" stroke="#c5d0d9" stroke-width="1.3" fill="none"/>
+  <text x="22" y="291" class="key">G is the concourse. Both gates are one-way.</text>
+  <text x="938" y="291" text-anchor="end" class="key">Use the lift and passage to avoid steps.</text>
+</svg>

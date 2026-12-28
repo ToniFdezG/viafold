@@ -7,12 +7,15 @@ physical path, stop events and routing objective separately.
 
 ## Check a scheduled trip
 
-![Stop and time plot with two scheduled rides and a five-minute wait at Transfer](assets/transfer.svg)
+<picture>
+  <source media="(max-width: 640px)" srcset="assets/transfer-narrow.svg">
+  <img src="assets/transfer.svg" alt="R1 leaves Alpha at 08:00 and reaches Transfer at 08:10. After five minutes R2 leaves at 08:15 and reaches Bravo at 08:30.">
+</picture>
 
 The [example](../examples/transfer.ndjson) uses three stops. Solid
 segments are scheduled rides. Dashed segments are time at a stop before
-boarding. The horizontal axis is local time and vertical spacing is
-categorical. Street connectors are excluded from the plot.
+boarding. Read local time along the clock axis and stop names along
+the other. The plot excludes street connectors.
 
 | Event | Local clock | Constraint |
 | --- | --- | --- |

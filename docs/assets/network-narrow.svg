@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="428" height="700" viewBox="0 0 428 700" role="img" aria-labelledby="title description">
+  <title id="title">One graph for travel and service queries</title>
+  <desc id="description">OpenStreetMap streets and optional GTFS trips meet at stop links. The same in-memory network serves journeys, matrices, accessibility and service planning. Save it as a .viafold file to load it again.</desc>
+  <style>
+    text { font: 20px "Helvetica Neue", Arial, sans-serif; font-variant-numeric: tabular-nums; fill: #162c40 }
+    .head { font-size: 24px; font-weight: 600 }
+    .key { font-size: 18px; fill: #415568 }
+    .label { font-weight: 600 }
+  </style>
+  <style id="dark">
+    @media (prefers-color-scheme: dark) {
+      [fill="#006a72"] { fill: #52d3c5 }
+      [fill="#162c40"], text { fill: #e5edf5 }
+      [fill="#415568"], .key { fill: #bacbdd }
+      [fill="#eff5f7"] { fill: #1b2b3c }
+      [fill="white"] { fill: #101b27 }
+      [stroke="#006a72"] { stroke: #52d3c5 }
+      [stroke="#162c40"] { stroke: #e5edf5 }
+      [stroke="#345a7a"] { stroke: #90bafa }
+      [stroke="#415568"] { stroke: #bacbdd }
+      [stroke="#738ba0"] { stroke: #839fb8 }
+      [stroke="#a5431f"] { stroke: #ffab7b }
+      [stroke="#adc0ce"] { stroke: #486177 }
+      [stroke="white"] { stroke: #101b27 }
+    }
+  </style>
+  <rect width="428" height="700" fill="white"/>
+  <text x="18" y="34" class="label">GTFS schedules</text>
+  <text x="18" y="59" class="key">Optional ZIP files</text>
+  <text x="409" y="34" text-anchor="end" class="label">OSM streets</text>
+  <text x="409" y="59" text-anchor="end" class="key">Required PBF</text>
+  <path d="M18 76V123Q18 135 30 135H44M410 76V252Q410 264 398 264H384" stroke="#415568" stroke-width="2" fill="none"/>
+  <path d="M50 135l-8 5l0 -10Z" fill="#415568"/>
+  <path d="M378 264l8 -5l0 10Z" fill="#415568"/>
+  <g aria-label="Street intersections">
+    <path d="M64 264l150 -80 150 80 -150 80Z" fill="#eff5f7"/>
+    <path d="M64 264l150 80M64 264l150 -80" stroke="#738ba0" stroke-width="1.7" fill="none"/>
+    <path d="M79 256l150 80M79 272l150 -80" stroke="#adc0ce" stroke-width="1.2" fill="none"/>
+    <path d="M94 248l150 80M94 280l150 -80" stroke="#adc0ce" stroke-width="1.2" fill="none"/>
+    <path d="M109 240l150 80M109 288l150 -80" stroke="#adc0ce" stroke-width="1.2" fill="none"/>
+    <path d="M124 232l150 80M124 296l150 -80" stroke="#adc0ce" stroke-width="1.2" fill="none"/>
+    <path d="M139 224l150 80M139 304l150 -80" stroke="#adc0ce" stroke-width="1.2" fill="none"/>
+    <path d="M154 216l150 80M154 312l150 -80" stroke="#adc0ce" stroke-width="1.2" fill="none"/>
+    <path d="M169 208l150 80M169 320l150 -80" stroke="#adc0ce" stroke-width="1.2" fill="none"/>
+    <path d="M184 200l150 80M184 328l150 -80" stroke="#adc0ce" stroke-width="1.2" fill="none"/>
+    <path d="M199 192l150 80M199 336l150 -80" stroke="#adc0ce" stroke-width="1.2" fill="none"/>
+    <path d="M214 184l150 80M214 344l150 -80" stroke="#738ba0" stroke-width="1.7" fill="none"/>
+  </g>
+  <g aria-label="Stop links">
+    <path d="M64 145V264" stroke="#a5431f" stroke-width="2.6" fill="none" stroke-dasharray="6 5"/>
+    <circle cx="64" cy="264" r="5" stroke="#a5431f" stroke-width="3" fill="white"/>
+    <path d="M214 145V264" stroke="#a5431f" stroke-width="2.6" fill="none" stroke-dasharray="6 5"/>
+    <circle cx="214" cy="264" r="5" stroke="#a5431f" stroke-width="3" fill="white"/>
+    <path d="M364 145V264" stroke="#a5431f" stroke-width="2.6" fill="none" stroke-dasharray="6 5"/>
+    <circle cx="364" cy="264" r="5" stroke="#a5431f" stroke-width="3" fill="white"/>
+    <text x="289" y="183" text-anchor="middle" class="key">Stop links</text>
+    <path d="M339 177h25" stroke="#a5431f" stroke-width="1.5" fill="none"/>
+  </g>
+  <g aria-label="Transit trips">
+    <path d="M64 135H214" stroke="#006a72" stroke-width="7" fill="none"/>
+    <path d="M214 135H364" stroke="#345a7a" stroke-width="7" fill="none"/>
+    <circle cx="64" cy="135" r="8" stroke="#162c40" stroke-width="3.5" fill="white"/>
+    <text x="64" y="112" text-anchor="middle" class="label">Alpha</text>
+    <circle cx="214" cy="135" r="11" stroke="#162c40" stroke-width="3.5" fill="white"/>
+    <circle cx="214" cy="135" r="4" stroke="#162c40" stroke-width="0" fill="#162c40"/>
+    <text x="214" y="112" text-anchor="middle" class="label">Transfer</text>
+    <circle cx="364" cy="135" r="8" stroke="#162c40" stroke-width="3.5" fill="white"/>
+    <text x="364" y="112" text-anchor="middle" class="label">Bravo</text>
+    <text x="139" y="121" text-anchor="middle" class="key">R1</text>
+    <path d="M135 131l5 4 -5 4" stroke="white" stroke-width="2.5" fill="none"/>
+    <text x="289" y="121" text-anchor="middle" class="key">R2</text>
+    <path d="M285 131l5 4 -5 4" stroke="white" stroke-width="2.5" fill="none"/>
+  </g>
+  <path d="M220 351V377M240 351V380" stroke="#006a72" stroke-width="2.2" fill="none"/>
+  <path d="M220 382l-5 -8l10 0Z" fill="#006a72"/>
+  <path d="M240 346l5 8l-10 0Z" fill="#006a72"/>
+  <text x="230" y="410" text-anchor="middle" class="key">Save or load a .viafold file</text>
+  <path d="M64 279V648Q64 659 75 659H87M64 452H87M64 521H87M64 590H87" stroke="#415568" stroke-width="2.5" fill="none"/>
+  <path d="M95 452l-10 6l0 -12Z" fill="#415568"/>
+  <circle cx="64" cy="452" r="4" stroke="#415568" stroke-width="0" fill="#415568"/>
+  <path d="M95 521l-10 6l0 -12Z" fill="#415568"/>
+  <circle cx="64" cy="521" r="4" stroke="#415568" stroke-width="0" fill="#415568"/>
+  <path d="M95 590l-10 6l0 -12Z" fill="#415568"/>
+  <circle cx="64" cy="590" r="4" stroke="#415568" stroke-width="0" fill="#415568"/>
+  <path d="M95 659l-10 6l0 -12Z" fill="#415568"/>
+  <text x="112" y="447" class="label">Journeys</text>
+  <text x="112" y="474" class="key">Legs, stops and transfers</text>
+  <text x="112" y="516" class="label">Matrices</text>
+  <text x="112" y="543" class="key">Durations and percentiles</text>
+  <text x="112" y="585" class="label">Access to places</text>
+  <text x="112" y="612" class="key">Scores and contours</text>
+  <text x="112" y="654" class="label">Service planning</text>
+  <text x="112" y="681" class="key">Loads and vehicles</text>
+</svg>

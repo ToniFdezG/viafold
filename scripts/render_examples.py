@@ -3,6 +3,7 @@
 import argparse
 import json
 import math
+import re
 import shutil
 import subprocess
 import tempfile
@@ -17,6 +18,69 @@ Record = dict[str, Any]
 INK = "#162c40"
 TEAL = "#006a72"
 RUST = "#a5431f"
+
+
+# Preserve the original paint attributes for print and viewers without CSS.
+# Only the colors used by a diagram need an override in its embedded sheet.
+DARK = {
+    "white": "#101b27",
+    INK: "#e5edf5",
+    "#415568": "#bacbdd",
+    TEAL: "#52d3c5",
+    "#345a7a": "#90bafa",
+    RUST: "#ffab7b",
+    "#8ed7cd": "#175951",
+    "#acdcd7": "#1c5656",
+    "#d9efed": "#153942",
+    "#dcefed": "#205451",
+    "#eff2f5": "#263443",
+    "#eff5f7": "#1b2b3c",
+    "#718493": "#8fa7be",
+    "#738ba0": "#839fb8",
+    "#8293a0": "#8198ad",
+    "#94a4b3": "#698096",
+    "#a8b7c1": "#587187",
+    "#adc0ce": "#486177",
+    "#b4c1ca": "#546a7f",
+    "#c4cdd5": "#536a80",
+    "#c5d0d9": "#475d73",
+    "#d4dce1": "#42566e",
+}
+
+
+def with_theme(source: str) -> str:
+    """Replace only the dark palette. Keep geometry and light colors intact."""
+    source = re.sub(r'  <style id="dark">.*?</style>\n', "", source, flags=re.DOTALL)
+    selectors: dict[tuple[str, str], list[str]] = {}
+    for prop, color in re.findall(r'(fill|stroke)="(white|#[0-9a-f]{6})"', source):
+        pair = (prop, color)
+        if pair not in selectors:
+            selectors[pair] = [f'[{prop}="{color}"]']
+    for selector, rules in re.findall(
+        r"^\s*([.\w]+)\s*\{([^}]*)\}", source, re.MULTILINE
+    ):
+        for prop, color in re.findall(r"(fill|stroke): (white|#[0-9a-f]{6})", rules):
+            selectors.setdefault((prop, color), []).append(selector)
+    lines = ['  <style id="dark">', "    @media (prefers-color-scheme: dark) {"]
+    for (prop, color), targets in sorted(selectors.items()):
+        lines.append(f"      {', '.join(targets)} {{ {prop}: {DARK[color]} }}")
+    lines.extend(["    }", "  </style>", ""])
+    return source.replace("  </style>\n", "  </style>\n" + "\n".join(lines), 1)
+
+
+def verify_asset(
+    name: str, narrow: bool, write: bool, drawing: str | None = None
+) -> None:
+    suffix = "-narrow" if narrow else ""
+    target = ASSETS / f"{name}{suffix}.svg"
+    if drawing is None:
+        drawing = target.read_text(encoding="utf-8")
+    expected = with_theme(drawing)
+    if write:
+        target.write_text(expected, encoding="utf-8")
+    elif expected != target.read_text(encoding="utf-8"):
+        raise SystemExit(f"Review the data and colors in {target.name}")
+    print(f"Verified {target.name}")
 
 
 def svg(title: str, description: str, width: int, height: int, marks: list[str]) -> str:
@@ -596,7 +660,7 @@ def main() -> None:
     parser.add_argument(
         "--write",
         action="store_true",
-        help="Replace the generated diagrams in docs/assets",
+        help="Update generated diagrams and the dark palette in docs/assets",
     )
     args = parser.parse_args()
     base = json.loads((ROOT / "examples/transfer.ndjson").read_text().splitlines()[0])
@@ -613,16 +677,12 @@ def main() -> None:
             ("frequency", frequency),
         ]:
             for narrow in (False, True):
-                data = draw(binary, graph, base, narrow)
-                suffix = "-narrow" if narrow else ""
-                path_out = ASSETS / f"{name}{suffix}.svg"
-                if args.write:
-                    path_out.write_text(data, encoding="utf-8")
-                elif data != path_out.read_text(encoding="utf-8"):
-                    raise SystemExit(
-                        f"Review {path_out.name} against current CLI output"
-                    )
-                print(f"Verified {path_out.name}")
+                verify_asset(
+                    name, narrow, args.write, draw(binary, graph, base, narrow)
+                )
+    for name in ("network", "station", "fleet", "assignment", "transfer"):
+        for narrow in (False, True):
+            verify_asset(name, narrow, args.write)
 
 
 if __name__ == "__main__":
