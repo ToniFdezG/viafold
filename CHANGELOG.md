@@ -1,5 +1,20 @@
 # Engineering log
 
+## 2026-12-28
+
+### Preserve feasible trips at walking limits and in dense networks
+
+Reproduced three false misses. The stop search cut off the last
+second of access and egress, transfer search and its reverse bounds
+excluded the exact distance limit, and 200 nearer platforms could
+hide a useful departure. Corrected all three. Verified 59, 60 and
+61 seconds in both directions, transfers one millimetre either side
+of the limit, and 201 closer platforms without morning service at
+both ends. Regenerated 46 fixtures byte for byte. All 149 workspace
+tests, documentation checks and demo passed. The two static OTP
+panels kept their coverage and timing medians. A dense walking
+catchment can require more work.
+
 ## 2026-12-27
 
 ### Verify server answers with concurrent clients

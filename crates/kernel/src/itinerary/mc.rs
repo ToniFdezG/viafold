@@ -184,7 +184,7 @@ impl Planner<'_> {
         // access and egress stop searches (findAccessPaths, findEgressPaths)
         let mut access = Router::new(net, p.mode, p.req(), false);
         access.stop_search(&self.vertex_stop);
-        access.time_limit = p.max_time_s(p.mode);
+        access.time_limit = p.stop_search_limit(p.mode);
         via.prepare(&mut access);
         let access_split = find_split(net, o.0, o.1, p.mode, scratch);
         if let Some(os) = access_split {
@@ -194,7 +194,7 @@ impl Planner<'_> {
         via.collect(&mut access);
         let mut egress = Router::new(net, p.egress_mode, p.req(), true);
         egress.stop_search(&self.vertex_stop);
-        egress.time_limit = p.max_time_s(p.egress_mode);
+        egress.time_limit = p.stop_search_limit(p.egress_mode);
         via.prepare(&mut egress);
         let egress_split: Option<Split> = find_split(net, d.0, d.1, p.egress_mode, scratch);
         let mut egress_ok = false;

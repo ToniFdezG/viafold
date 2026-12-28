@@ -26,6 +26,11 @@ hooks, cache manager, bindings, benchmark data, upstream tests and apps.
 [Independent comparisons](tests/reference.rs) exercise the production
 code and the unmodified reference on the same small inputs.
 
+The [street search](crates/kernel/src/street/p2p.rs) keeps all
+stops within the time budget. The upstream cap could discard a useful
+stop just because 200 others were closer. [Boundary tests](tests/journey_matrix.rs)
+exercise both search directions and the last permitted walking second.
+
 Viafold adds [explicit trip links](crates/kernel/src/transit/links.rs)
 and adapts [journey search](crates/kernel/src/options/search/linked.rs),
 [time matrices](crates/kernel/src/transit/raptor/through.rs) and

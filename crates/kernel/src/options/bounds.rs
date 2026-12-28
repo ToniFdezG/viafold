@@ -153,7 +153,7 @@ impl Graph {
         let mut rev_transfers = vec![Vec::new(); n];
         for (s, list) in net.transfers.iter().enumerate() {
             for &(t, mm) in list {
-                if mm < net.cfg.max_transfer_mm {
+                if mm <= net.cfg.max_transfer_mm {
                     rev_transfers[t as usize].push((s as u32, mm / net.cfg.walk_mms));
                 }
             }
@@ -377,6 +377,86 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    #[test]
+    fn transfer_limit_is_inclusive_in_both_search_directions() {
+        let line = include_bytes!("../../../../tests/fixtures/fixture.zip").as_slice();
+        let network = build_from_bytes(
+            include_bytes!("../../../../tests/fixtures/grid.osm.pbf"),
+            &[("first.zip", line), ("second.zip", line)],
+            &BuildOptions::default(),
+        )
+        .unwrap();
+        let (layer, _) = network.transit_parts().unwrap();
+        let id = |name| layer.stop_ids.iter().position(|k| k == name).unwrap() as u32;
+        let leg = |stop| StopLeg {
+            stop,
+            secs: 1,
+            walk: 1,
+        };
+        let access = [leg(id("first:A"))];
+        let egress = [leg(id("second:B"))];
+        // The only path between the feeds is this directed arc. A single
+        // millimetre over budget must fail even when the clock rounds down.
+        for mm in [59_999, 60_000, 60_001] {
+            let mut transfers = vec![Vec::new(); layer.n_stops()];
+            transfers[id("first:X") as usize].push((id("second:X"), mm));
+            let sn = Network::new(
+                layer,
+                &transfers,
+                &vec![true; layer.n_patterns()],
+                &vec![true; layer.n_services()],
+                None,
+                Config {
+                    timing: TimingPolicy::default(),
+                    max_rides: 2,
+                    max_t: 3600,
+                    walk_mms: 1000,
+                    max_transfer_mm: 60_000,
+                    criteria: Criteria {
+                        time: true,
+                        ..Default::default()
+                    },
+                    max_fare: i32::MAX,
+                },
+                &Cache::default(),
+            )
+            .unwrap();
+            let solve = |bounds: &Bounds| {
+                Search::default()
+                    .run(
+                        &sn,
+                        crate::options::search::Probe {
+                            departure: 28500,
+                            deadline: Some(30601),
+                        },
+                        &access,
+                        &egress,
+                        None,
+                        bounds,
+                        &CancelToken::default(),
+                    )
+                    .into_iter()
+                    .map(|a| (a.total, a.walk, a.rides))
+                    .collect::<Vec<_>>()
+            };
+            let expected = if mm <= 60_000 {
+                vec![(2101, 2 + mm / 1000, 2)]
+            } else {
+                vec![]
+            };
+            assert_eq!(
+                solve(&Bounds::none(layer.n_stops())),
+                expected,
+                "{mm} mm without pruning"
+            );
+            assert_eq!(
+                solve(&Bounds::new(&sn, &egress)),
+                expected,
+                "{mm} mm with pruning"
+            );
         }
     }
 

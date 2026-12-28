@@ -83,7 +83,7 @@ pub(crate) struct Config {
     pub(crate) max_t: i32,
     /// `(int)(walkSpeed * 1000)`, mm/s, for the walks between stops.
     pub(crate) walk_mms: i32,
-    /// Walks between stops shorter than this, millimetres.
+    /// Inclusive maximum distance between stops in millimetres.
     pub(crate) max_transfer_mm: i32,
     pub(crate) criteria: Criteria,
     /// Highest total fare, cents (`i32::MAX`: none).
@@ -754,7 +754,7 @@ impl Search {
                     }
                     let from = self.arena[id as usize];
                     for &(to, mm) in &net.transfers[from.stop as usize] {
-                        if mm >= net.cfg.max_transfer_mm {
+                        if mm > net.cfg.max_transfer_mm {
                             continue;
                         }
                         let optimistic = mm / net.cfg.walk_mms;
