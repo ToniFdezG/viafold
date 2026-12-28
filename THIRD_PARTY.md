@@ -145,7 +145,10 @@ streams the street arrays written by `street/saved.rs`. The shape
 reader takes coordinate pairs directly from the section in
 `transit/saved.rs`. [Round trips](crates/kernel/src/saved/tests.rs)
 check identical graph bytes, interrupted reads, damaged tables and
-files that change during loading.
+files that change during loading. The [feed reader](crates/kernel/src/transit/saved.rs)
+also verifies one report per feed, all rejection counters and their
+sum. Its tests serialize internally inconsistent data with a valid
+checksum.
 
 The [projection search](crates/kernel/src/street/link.rs) evaluates
 unsorted cell members, bounds segment distances and probes nearby
@@ -231,6 +234,13 @@ existing pattern lists, boarding evidence and incoming transfer edges.
 The forward solver verifies the cutoff. [Tests](crates/kernel/src/options/search/reverse/tests.rs)
 check the prediction on scheduled feeds and the fallback for linked
 and frequency service.
+
+The [catalogue](src/catalogue) reads the retained pattern and service
+columns through [borrowed visitors](crates/kernel/src/itinerary/source/catalogue.rs).
+It uses the existing distance calculation from `geo.rs` and reads
+station position flags. [Tests](tests/catalogue.rs) check scoped IDs,
+missing indoor positions and retained records from the synthetic feeds,
+including the rejected trip cases in [the generator](scripts/make_timetables.py).
 
 The [stop board](src/stop_board.rs) visits the kernel's existing
 per-stop pattern lists and shares [call evidence](crates/kernel/src/itinerary/source.rs)

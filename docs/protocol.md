@@ -524,6 +524,25 @@ cost. Timetables include `wheelchair_accessible` for the vehicle and
 `wheelchair_boarding` on individual calls when declared. Transit legs
 also distinguish boarding and alighting. Missing declarations are unknown.
 
+### Find stops and lines
+
+With the transfer example, find stop X, then list R1 and R2 one page
+at a time. The last request looks up stops for R2 within a map area.
+
+```json
+{"op":"stops","text":"transfer","date":20260715,"near":{"point":[-77.04,38.905],"radius_m":500}}
+{"op":"routes","feed":"fixture","stop":"X","mode":"BUS","date":20260715,"max_results":1}
+{"op":"routes","feed":"fixture","stop":"X","mode":"BUS","date":20260715,"max_results":1,"after":{"feed":"fixture","id":"R1"}}
+{"op":"stops","feed":"fixture","route":"R2","bbox":[-77.05,38.9,-77.03,38.91]}
+```
+
+Each operation emits one record. The array has the name of the
+operation. `next` is null on the last page. Keep exact `id` values
+scoped by `feed`. The [catalogue](catalogue.md) describes the filters,
+distance order, repeated stops, trip counts and cursor validity.
+`info.dropped_trips` reports static import exclusions per feed across
+all dates. Review these counts before interpreting missing lines.
+
 ### Check departures and arrivals
 
 Ask for pickups or drop-offs at one stop. In the demo, T1 reaches X at

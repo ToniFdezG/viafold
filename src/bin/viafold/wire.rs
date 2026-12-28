@@ -13,6 +13,8 @@ enum Request {
     Clock(viafold::ClockRequest),
     Alerts(Empty),
     Snap(viafold::SnapRequest),
+    Stops(viafold::StopsRequest),
+    Routes(viafold::RoutesRequest),
     StopAccess(viafold::StopAccessRequest),
     StopBoard(viafold::StopBoardRequest),
     Supply(viafold::SupplyRequest),
@@ -47,6 +49,8 @@ struct Plan {
 enum Response<'a> {
     Info(viafold::Inventory<'a>),
     Clock(viafold::ServiceClock<'a>),
+    Stops(viafold::Stops<'a>),
+    Routes(viafold::Routes<'a>),
     StopAccess(viafold::StopAccess<'a>),
     StopBoard(viafold::StopBoard<'a>),
     Alerts {
@@ -139,6 +143,14 @@ pub(super) fn dispatch(
         },
         Request::Clock(q) => match engine.clock_with_cancel(&q, cancel) {
             Ok(clock) => write(out, Response::Clock(clock)),
+            Err(message) => write(out, Response::Error { message: &message }),
+        },
+        Request::Stops(q) => match engine.stops_with_cancel(&q, cancel) {
+            Ok(stops) => write(out, Response::Stops(stops)),
+            Err(message) => write(out, Response::Error { message: &message }),
+        },
+        Request::Routes(q) => match engine.routes_with_cancel(&q, cancel) {
+            Ok(routes) => write(out, Response::Routes(routes)),
             Err(message) => write(out, Response::Error { message: &message }),
         },
         Request::StopBoard(q) => match engine.stop_board_with_cancel(&q, cancel) {

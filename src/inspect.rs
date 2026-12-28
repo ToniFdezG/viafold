@@ -2,6 +2,43 @@
 use crate::{Engine, Interpolation, model::EventEvidence};
 use serde::{Deserialize, Serialize};
 
+/// Counts from one static feed at import, across every service date.
+/// A malformed trip is counted once, at its first rejection reason.
+/// Unsupported demand-responsive service is outside these counters.
+#[derive(Clone, Copy, Debug, Serialize)]
+pub struct FeedExclusions<'a> {
+    /// Graph namespace. File paths and provider messages are omitted.
+    pub feed: &'a str,
+    /// Trips without any stop time rows.
+    pub no_stop_times: usize,
+    /// Trips referring to a missing stop.
+    pub unknown_stop: usize,
+    /// Trips referring to a missing route.
+    pub unknown_route: usize,
+    /// Trips with a service ID absent from both calendar tables.
+    pub unknown_service: usize,
+    /// Trips that cannot be timed at an endpoint.
+    pub missing_end_time: usize,
+    /// A negative travel or dwell time, including a clock running backwards.
+    pub negative_time: usize,
+    /// Frequency templates without a retained period.
+    pub invalid_frequencies: usize,
+}
+impl<'a> FeedExclusions<'a> {
+    fn new(feed: &'a str, counts: viafold_kernel::DroppedTrips) -> Self {
+        Self {
+            feed,
+            no_stop_times: counts.no_stop_times,
+            unknown_stop: counts.unknown_stop,
+            unknown_route: counts.unknown_route,
+            unknown_service: counts.unknown_service,
+            missing_end_time: counts.missing_end_time,
+            negative_time: counts.negative_time,
+            invalid_frequencies: counts.invalid_frequencies,
+        }
+    }
+}
+
 /// Inventory of one graph. Counts include inactive services.
 #[derive(Debug, Serialize)]
 pub struct Inventory<'a> {
@@ -17,6 +54,8 @@ pub struct Inventory<'a> {
     pub directed_edges: usize,
     pub restrictions: usize,
     pub feeds: &'a [String],
+    /// Fixed-schedule import exclusions in feed order, before live updates.
+    pub dropped_trips: Vec<FeedExclusions<'a>>,
     pub stops: usize,
     pub linked_stops: usize,
     /// Declared connections in pathways.txt, excluding inferred connectors.
@@ -125,6 +164,11 @@ impl Engine {
             directed_edges: street.n_edges(),
             restrictions: street.n_restrictions(),
             feeds: layer.map_or(&[][..], |l| l.feed_ids()),
+            dropped_trips: layer
+                .into_iter()
+                .flat_map(|l| l.feed_ids().iter().zip(l.feed_reports()))
+                .map(|(id, report)| FeedExclusions::new(id, report.dropped_trips))
+                .collect(),
             stops: layer.map_or(0, |l| l.n_stops()),
             linked_stops: layer.map_or(0, |l| l.n_linked_stops()),
             pathways: layer.map_or(0, |l| l.n_pathways()),

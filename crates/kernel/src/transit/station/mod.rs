@@ -151,6 +151,14 @@ impl TransitLayer {
             .count()
     }
 
+    /// Indoor anchors are usable for indexing but have no published point.
+    pub(crate) fn has_stop_position(&self, index: usize) -> bool {
+        self.paths
+            .access
+            .get(index)
+            .is_none_or(|v| v & UNPLACED == 0)
+    }
+
     /// Number of GTFS pathways in the source feeds, counting a two-way link once.
     pub fn n_pathways(&self) -> usize {
         self.paths.links.iter().filter(|l| l.mode != 0).count()

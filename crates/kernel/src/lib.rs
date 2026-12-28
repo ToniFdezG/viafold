@@ -54,9 +54,9 @@ pub use isochrone::{
 };
 pub use itinerary::{
     journey_times, journey_traces, stop_walks, write_itineraries_csv, write_itineraries_csv_with,
-    Call, EventSource, Itinerary, ItineraryColumns, ItineraryLeg, ItineraryNotes, ItineraryParams,
-    JourneyOutcome, JourneyRide, JourneyTime, JourneyTrace, JourneyWindow, Platform, RideSource,
-    StopWalk, StopWalkParams, StopWalks, Vehicle,
+    Call, Catalogue, CataloguePattern, EventSource, Itinerary, ItineraryColumns, ItineraryLeg,
+    ItineraryNotes, ItineraryParams, JourneyOutcome, JourneyRide, JourneyTime, JourneyTrace,
+    JourneyWindow, Platform, RideSource, StopWalk, StopWalkParams, StopWalks, Vehicle,
 };
 pub use location::{
     allocate_budget, allocate_budget_with, distance_pairs, floating_catchment, locate_facilities,

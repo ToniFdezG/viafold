@@ -31,6 +31,46 @@ class Wheel(unittest.TestCase):
             shutil.copyfile(ROOT / "tests/fixtures" / name, cls.folder / name)
         viafold.build(cls.folder, cls.graph)
 
+    def test_catalogue_pages_and_dated_lines(self) -> None:
+        with viafold.Network(self.graph) as net:
+            query: viafold.StopsQuery = {
+                "near": {"point": [-77.05, 38.9], "radius_m": 3000},
+                "bbox": (-78, 38, -77, 39),
+                "date": 20260715,
+                "max_results": 2,
+            }
+            first: viafold.Stops = net.stops(**query)
+            self.assertEqual([s["id"] for s in first["stops"]], ["A", "X"])
+            self.assertEqual(first["stops"][0]["distance_m"], 0)
+            cursor = first["next"]
+            assert cursor is not None
+            self.assertEqual(cursor, {"feed": "fixture", "id": "X"})
+            query["after"] = cursor
+            last = net.stops(**query)
+            self.assertEqual([s["id"] for s in last["stops"]], ["B"])
+            self.assertIsNone(last["next"])
+            lines: viafold.Routes = net.routes(
+                feed=cursor["feed"],
+                stop=cursor["id"],
+                text="Route",
+                mode="BUS",
+                date=20260715,
+                max_results=1,
+            )
+            line = lines["routes"][0]
+            self.assertEqual((line["id"], line["scheduled_trips"]), ("R1", 1))
+            trip = line["example_trip"]
+            assert trip is not None
+            calls = net.timetable(feed=line["feed"], trip=trip, date=20260715)
+            assert calls is not None
+            self.assertEqual(calls["route"], line["id"])
+            self.assertEqual(net.routes(date=20260718)["routes"], [])
+            with self.assertRaises(viafold.QueryError):
+                net.stops(route=line["id"])
+            with self.assertRaises(viafold.QueryError):
+                net.routes(after=cursor)
+            self.assertEqual(len(net.routes()["routes"]), 2)
+
     def test_supply_and_fleet_stream_on_one_graph(self) -> None:
         with viafold.Network(self.graph) as net:
             bands: list[viafold.SupplyRow] = list(
@@ -369,6 +409,8 @@ class Wheel(unittest.TestCase):
                 child = net._child
                 inventory = net.info()
                 self.assertEqual(inventory["feeds"], ["fixture"])
+                self.assertEqual(inventory["dropped_trips"][0]["feed"], "fixture")
+                self.assertEqual(inventory["dropped_trips"][0]["negative_time"], 0)
                 self.assertGreater(inventory["linked_stops"], 0)
                 self.assertTrue(inventory["osm_stairs"])
                 snap = net.snap([ROUTE["origin"], [0, 0]])
