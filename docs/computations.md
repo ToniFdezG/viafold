@@ -174,7 +174,12 @@ cargo run --locked --example assignment
 The [renderer](../scripts/render_examples.py) builds a fresh example
 in a temporary directory. It compares the street access, reach,
 departure and decay diagrams with CLI results. It checks the
-nearest ranks and the five weighting formulas independently. The
-[timetable check](../scripts/check_docs.py) compares the transfer dots
+nearest ranks and the five weighting formulas independently.
+Contour traversal can start at different vertices across platforms.
+For drawing, it rotates each closed ring to a consistent start and
+sorts the components and holes. The winding, vertices and association
+of holes with shells stay intact. The original GeoJSON is unchanged.
+
+The [timetable check](../scripts/check_docs.py) compares the transfer dots
 to GTFS stop times. The passenger diagram uses the weights and
 capacities in the [Rust assignment example](../examples/assignment.rs).

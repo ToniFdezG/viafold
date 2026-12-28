@@ -22,6 +22,13 @@ diagram labels for clipping and overlap. GitHub's presentation can
 differ from these local previews. Screenshots and checks are under
 `research-evidence/2026-12-28-computations/`.
 
+The first Linux check differed on the 20-minute contour. Reproduced
+the difference using both contour traversal orders on the same host.
+All three bands agreed at full precision after rotating the rings
+and sorting the polygons. Updated the renderer and added tests for
+repeated vertices, interior rings, winding and closure. The API
+still returns the original geometry and vertex order.
+
 ### Compare sampled windows with r5r
 
 On the same `e67da23` archive and prepared graphs as the previous
