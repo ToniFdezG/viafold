@@ -397,3 +397,49 @@ fn bounds_follow_the_destination_and_endpoint_clocks_are_scoped_to_the_request()
     q.cell_budget = q.at_s.len() * q.destinations.len();
     assert_eq!(run(&graph, &q), initial);
 }
+
+#[test]
+fn direct_clocks_match_street_only_with_and_without_access_coverage() {
+    // The fixture only runs buses. Selecting rail retains the transit
+    // searches and their access extents, while only a direct walk can win.
+    use viafold::Coordinate;
+    let net = network(include_bytes!("fixtures/fixture.zip"));
+    let mut q = query();
+    q.at_s = vec![28_500];
+    q.limits.threads = 1;
+    q.origins
+        .extend([Coordinate::new(-77.04965, 38.9), q.origins[0]]);
+    q.destinations.extend([
+        Coordinate::new(-77.04955, 38.9),
+        Coordinate::new(-77.05, 38.901),
+        Coordinate::new(-77.045, 38.9025),
+        q.origins[0],
+        q.destinations[0],
+    ]);
+    for (minutes, direct) in [
+        (1, None),
+        (3, Some(0)),
+        (2, Some(112)),
+        (1, Some(1_800)),
+        (20, None),
+    ] {
+        q.limits.walk_minutes = minutes;
+        q.policy.direct_walk_s = direct;
+        for turns in [false, true] {
+            q.policy.walk_intersections = turns;
+            for reverse in [false, true] {
+                q.arrive_by = reverse;
+                q.mode = TravelMode::Walk;
+                q.limits.transit_modes = None;
+                let expected = run(&net, &q);
+                q.mode = TravelMode::Transit;
+                q.limits.transit_modes = Some(vec!["RAIL".into()]);
+                assert_eq!(
+                    run(&net, &q),
+                    expected,
+                    "{minutes} {direct:?} {turns} {reverse}"
+                );
+            }
+        }
+    }
+}

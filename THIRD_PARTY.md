@@ -171,6 +171,10 @@ direct street path and [timetable search](crates/kernel/src/itinerary/options.rs
 with the adapted itinerary code. A new [clock evaluator](crates/kernel/src/itinerary/options/clocks.rs)
 reports individual results without materializing every trip. Tests
 compare those results with reconstructed journeys on the same graph.
+A [walking extent](crates/kernel/src/itinerary/options/clocks/area.rs)
+rules out impossible direct trips without keeping a search tree.
+Street-only results serve as an independent reference at the walking
+limit, on split edges and when the direct budget is larger.
 
 The GTFS stop validator uses the compressed quarter-degree population
 mask from the upstream core. Attribution to CIESIN, Columbia University

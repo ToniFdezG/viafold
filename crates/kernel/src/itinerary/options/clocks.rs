@@ -1,9 +1,13 @@
 //! Time-only output from the detailed search. One set of street searches
 //! and reverse lower bounds serves every clock requested for the pair.
-use super::{dispatch, JourneyScan, Point, Shared, StopPaths, ViaOrders, Worker};
+mod area;
+use super::{dispatch, JourneyScan, Point, Shared, Split, StopPaths, ViaOrders, Worker};
 use crate::options::bounds::Bounds;
 use crate::options::search::{Arrival, Search, Step, StopLeg, NONE};
+use crate::street::link::find_split;
 use crate::{Criterion, Mode, Network, RouteError, TransitLayer, TripOptionsParams};
+use area::WalkArea;
+use std::borrow::Cow;
 use std::collections::HashMap;
 
 /// One closed interval of service seconds on a single query clock.
@@ -104,8 +108,15 @@ fn key(point: Point) -> Key {
     (point.0.to_bits(), point.1.to_bits())
 }
 
+#[derive(Clone)]
+struct Origin {
+    legs: Box<[StopLeg]>,
+    area: Option<WalkArea>,
+}
+
 struct Destination {
     key: Key,
+    split: Option<Split>,
     legs: Vec<StopLeg>,
     bounds: Bounds,
 }
@@ -115,7 +126,7 @@ struct Destination {
 /// Exact input bits prevent reusing results across nearby projections.
 #[derive(Default)]
 pub(super) struct Endpoints {
-    access: HashMap<Key, Box<[StopLeg]>>,
+    access: HashMap<Key, Origin>,
     bytes: usize,
     last: Option<Destination>,
 }
@@ -124,13 +135,36 @@ const MAX_ORIGINS: usize = 1024;
 const MAX_LEG_BYTES: usize = 512 * 1024;
 
 impl Endpoints {
-    fn retain_origin(&mut self, key: Key, legs: Vec<StopLeg>) {
-        let bytes = std::mem::size_of_val(legs.as_slice());
+    fn retain_origin(&mut self, key: Key, origin: Origin) {
+        let bytes = std::mem::size_of_val(&*origin.legs);
         if self.access.len() < MAX_ORIGINS && bytes <= MAX_LEG_BYTES - self.bytes {
-            self.access.insert(key, legs.into_boxed_slice());
+            self.access.insert(key, origin);
             self.bytes += bytes;
         }
     }
+}
+
+fn street_times(windows: &[JourneyWindow], direct: Option<(i32, i32)>) -> Vec<JourneyOutcome> {
+    windows
+        .iter()
+        .map(|w| {
+            let (duration, walking_s) = direct?;
+            let departure_s = if w.arrive_by {
+                w.deadline_s - duration
+            } else {
+                w.start_s
+            };
+            let arrival_s = departure_s + duration;
+            (departure_s >= w.start_s && arrival_s <= w.deadline_s).then_some(JourneyTime {
+                departure_s,
+                arrival_s,
+                walking_s,
+                boardings: 0,
+                estimated: false,
+            })
+        })
+        .map(|t| t.map_or(JourneyOutcome::Unreachable, JourneyOutcome::Found))
+        .collect()
 }
 
 fn clocks(
@@ -150,46 +184,44 @@ fn clocks(
     }
     let mut via = ViaOrders::as_stated();
     let limit = sh.ip.direct_limit_s(sh.p.timing.direct_walk_s);
-    let direct = super::super::direct_path(sh.net, sh.ip, o, d, scratch, &mut via, limit)
-        .map(|path| path.duration)
-        .filter(|&t| t <= limit)
-        .map(|t| (t, if sh.p.mode == Mode::Walk { t } else { 0 }));
-    let street = || {
-        windows
-            .iter()
-            .map(|w| {
-                let (duration, walking_s) = direct?;
-                let departure_s = if w.arrive_by {
-                    w.deadline_s - duration
-                } else {
-                    w.start_s
-                };
-                let arrival_s = departure_s + duration;
-                (departure_s >= w.start_s && arrival_s <= w.deadline_s).then_some(JourneyTime {
-                    departure_s,
-                    arrival_s,
-                    walking_s,
-                    boardings: 0,
-                    estimated: false,
-                })
-            })
-            .map(|t| t.map_or(JourneyOutcome::Unreachable, JourneyOutcome::Found))
-            .collect()
+    let direct = |scratch: &mut Vec<u32>, via: &mut ViaOrders| {
+        super::super::direct_path(sh.net, sh.ip, o, d, scratch, via, limit)
+            .map(|path| path.duration)
+            .filter(|&t| t <= limit)
+            .map(|t| (t, if sh.p.mode == Mode::Walk { t } else { 0 }))
     };
     let (Some(planner), Some(sn)) = (&sh.planner, &sh.search_net) else {
-        return Ok(street());
+        return Ok(street_times(windows, direct(scratch, &mut via)));
     };
     let paths = StopPaths::from_planner(planner, sn, None);
-    let mut fresh = None;
-    let access = match endpoints.access.get(&key(o)) {
-        Some(legs) => legs.as_ref(),
+    let origin = match endpoints.access.get(&key(o)) {
+        Some(stored) => Cow::Borrowed(stored),
         None => {
-            let (_, legs) = paths.access(o, scratch, &mut via);
-            fresh.insert(legs).as_slice()
+            let (walk, legs) = paths.access(o, scratch, &mut via);
+            Cow::Owned(Origin {
+                legs: legs.into_boxed_slice(),
+                area: WalkArea::from_access(&walk, limit),
+            })
         }
     };
+    sh.p.cancel.check()?;
+    let possible = origin.area.is_none_or(|area| {
+        let split = endpoints
+            .last
+            .as_ref()
+            .filter(|last| last.key == key(d) && sh.ip.egress_mode == Mode::Walk)
+            .map(|last| last.split)
+            .unwrap_or_else(|| find_split(sh.net, d.0, d.1, Mode::Walk, scratch));
+        split.is_some_and(|ds| area.possible(sh.net, &ds))
+    });
+    let direct = if possible {
+        direct(scratch, &mut via)
+    } else {
+        None
+    };
+    let access = &origin.legs;
     let out = if access.is_empty() {
-        street()
+        street_times(windows, direct)
     } else {
         if endpoints
             .last
@@ -198,17 +230,18 @@ fn clocks(
         {
             // Release old bounds before allocating the next reverse search.
             endpoints.last.take();
-            let (_, _, legs) = paths.egress(d, scratch, &mut via)?;
+            let (_, split, legs) = paths.egress(d, scratch, &mut via)?;
             let bounds = Bounds::new(sn, &legs);
             endpoints.last = Some(Destination {
                 key: key(d),
+                split,
                 legs,
                 bounds,
             });
         }
         let dest = endpoints.last.as_ref().expect("destination prepared");
         if dest.legs.is_empty() {
-            street()
+            street_times(windows, direct)
         } else {
             search.transfer_times.clear();
             JourneyScan {
@@ -223,8 +256,8 @@ fn clocks(
             .clocks(search, windows, &sh.p.cancel)?
         }
     };
-    if let Some(legs) = fresh {
-        endpoints.retain_origin(key(o), legs);
+    if let Cow::Owned(entry) = origin {
+        endpoints.retain_origin(key(o), entry);
     }
     Ok(out)
 }
@@ -336,18 +369,22 @@ mod tests {
             walk: 17,
             secs: 17,
         };
+        let entry = |count| Origin {
+            legs: vec![leg; count].into_boxed_slice(),
+            area: None,
+        };
         let n = MAX_LEG_BYTES / size_of::<StopLeg>();
-        endpoints.retain_origin((1, 2), vec![leg; n + 1]);
+        endpoints.retain_origin((1, 2), entry(n + 1));
         assert!(endpoints.access.is_empty());
-        endpoints.retain_origin((1, 2), vec![leg; n]);
-        endpoints.retain_origin((3, 4), vec![leg; 1]);
+        endpoints.retain_origin((1, 2), entry(n));
+        endpoints.retain_origin((3, 4), entry(1));
         assert_eq!(endpoints.access.len(), 1);
         assert!(endpoints.bytes <= MAX_LEG_BYTES);
         for i in 0..MAX_ORIGINS {
-            endpoints.retain_origin((5, i as u64), vec![]);
+            endpoints.retain_origin((5, i as u64), entry(0));
         }
         assert_eq!(endpoints.access.len(), MAX_ORIGINS);
-        assert_eq!(endpoints.access[&(1, 2)].len(), n);
+        assert_eq!(endpoints.access[&(1, 2)].legs.len(), n);
         assert!(!endpoints.access.contains_key(&(5, MAX_ORIGINS as u64 - 1)));
     }
 }
