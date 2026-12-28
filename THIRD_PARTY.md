@@ -48,6 +48,12 @@ fixed stairways in the pair class. Detailed walks price partial
 segments and complete flights in both directions. [Stair tests](tests/stair_time.rs)
 cover connectors, transfer replay, arrival deadlines and graph reloads.
 
+[Sampled travel times](crates/kernel/src/transit/matrix.rs) and
+[accessibility](crates/kernel/src/transit/accessibility.rs) send workers
+disjoint slices of one final vector. The [row allocator and tests](crates/kernel/src/transit/matrix/rows.rs)
+replace the temporary rows and concatenation in the port. The two
+reducers keep their own rounding and opportunity rules.
+
 Viafold generalizes the [street radix heap](crates/kernel/src/street/router.rs)
 to carry physical length with a station label. The [station tests](crates/kernel/src/transit/walk/station_tests.rs)
 enumerate attainable lengths independently and check the transfer

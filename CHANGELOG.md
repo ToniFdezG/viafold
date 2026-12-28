@@ -2,6 +2,22 @@
 
 ## 2026-12-28
 
+### Fill analytical result rows in place
+
+[Row workers](crates/kernel/src/transit/matrix/rows.rs) now write into
+one result allocation, including accessibility. Checked empty axes,
+overflow, output order, concurrent errors and cancellation. All 213
+Rust tests and demo passed.
+
+Compared release builds against 21ce1c9 in eight alternating process
+pairs on macOS arm64 with Rust 1.97.1. On the synthetic transfer
+network, 256 × 256 cells at four percentiles used 7.01 MiB median peak
+RSS with one thread, down from 9.01 MiB. Four threads used 7.24 MiB,
+down from 9.20. With 16 opportunity columns and eight cutoffs on 32
+destinations, the peak fell from 7.19 to 6.17 MiB. Two city samples
+had smaller rows and similar memory peaks. All response bytes matched.
+CPU differences were small and changed sign across tests.
+
 ### Convert clocks on the graph's time zone
 
 [Clock conversions](docs/protocol.md#convert-a-service-clock), realtime

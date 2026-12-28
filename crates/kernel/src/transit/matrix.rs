@@ -23,6 +23,7 @@ use crate::street::StreetNetwork;
 use crate::{CancelToken, RouteError};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+pub(super) mod rows;
 
 /// Public transport routing parameters (modes, access, egress and transfers),
 /// with a default for everything but the date and departure time, which
@@ -1147,8 +1148,10 @@ pub(crate) fn transit_travel_time_matrix(
     percentiles.sort_unstable();
     let nd = destinations.len();
     let np = percentiles.len();
-    let rows = par_origins(p.n_threads, origins.len(), &p.cancel, |i, scratch| {
-        let mut row = vec![None; nd * np];
+    let width = nd
+        .checked_mul(np)
+        .ok_or_else(|| RouteError::Invalid("matrix row is too wide".into()))?;
+    let minutes = rows::fill(p, origins.len(), width, None, |i, scratch, row| {
         q.route_origin(origins[i], scratch, |j, tt| {
             // TravelTimeReducer.extractTravelTimePercentilesAndRecord
             tt.sort_unstable();
@@ -1160,13 +1163,8 @@ pub(crate) fn transit_travel_time_matrix(
                 }
             }
         })?;
-        Ok::<_, RouteError>(row)
+        Ok(())
     })?;
-    let mut minutes = Vec::with_capacity(origins.len() * nd * np);
-    for row in rows {
-        let row: Vec<Option<u32>> = row?;
-        minutes.extend_from_slice(&row);
-    }
     Ok(TransitMatrix {
         n_origins: origins.len(),
         n_destinations: nd,

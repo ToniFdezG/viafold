@@ -13,9 +13,7 @@
 //! raw double, unrounded.
 
 use super::decay::{Decay, DecayFunction};
-use super::matrix::{
-    check_percentiles, par_origins, percentile_index, Query, TransitData, TransitParams,
-};
+use super::matrix::{check_percentiles, percentile_index, rows, Query, TransitData, TransitParams};
 use super::raptor::UNREACHED;
 use super::TransitLayer;
 use crate::street::router::{travel_time_seconds, Mode, RouteParams};
@@ -313,18 +311,16 @@ pub(crate) fn transit_accessibility(
     .map_err(RouteError::Invalid)?;
     let q = Query::new(net, layer, data, destinations.points, p)?;
     let per = r.per_origin();
-    let rows = par_origins(p.n_threads, origins.len(), &p.cancel, |i, scratch| {
-        let mut acc = vec![0.0; per];
+    let values = rows::fill(p, origins.len(), per, 0.0, |i, scratch, acc| {
         let mut pct = Vec::with_capacity(r.percentiles.len());
         // An unlinked origin records nothing: all zeros
         // (TravelTimeComputer.java:313-317).
         q.route_origin(origins[i], scratch, |j, times| {
-            r.record(j, times, &mut pct, &mut acc)
+            r.record(j, times, &mut pct, acc)
         })?;
-        Ok(acc)
+        Ok(())
     })?;
-    let rows = rows.into_iter().collect::<Result<Vec<_>, RouteError>>()?;
-    Ok(r.finish(origins.len(), rows.concat()))
+    Ok(r.finish(origins.len(), values))
 }
 
 /// The work of [`crate::street_accessibility`].
