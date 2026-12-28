@@ -14,6 +14,7 @@
 //! calls, which a loaded network makes again when it first needs them.
 
 use super::{StreetNetwork, TurnRestriction};
+use crate::saved::columns::Columns;
 use crate::saved::io::{all_below, Read, Sink, Source};
 
 /// The section of vertices and edges.
@@ -90,7 +91,7 @@ impl Arrays {
 /// Read the section of vertices and edges: an error unless the arrays
 /// have the lengths that go together and every edge joins two vertices
 /// that exist and has its geometry inside the saved points.
-pub(crate) fn load_arrays(from: &mut Source) -> Read<Arrays> {
+pub(crate) fn load_arrays(from: &mut Columns) -> Read<Arrays> {
     let v_lat: Vec<i32> = from.vec()?;
     let nv = v_lat.len();
     // vertices are also held as `i32` (the vertex of a stop) and `u32`
@@ -116,29 +117,31 @@ pub(crate) fn load_arrays(from: &mut Source) -> Read<Arrays> {
     let has_envelope = from.bool()?;
     let e: Vec<i32> = from.vec_of(4, "envelope")?;
     let envelope = has_envelope.then_some((e[0], e[1], e[2], e[3]));
-    let starts: Vec<u32> = from.vec_of(np, "edge geometry")?;
-    let ends: Vec<u32> = from.vec_of(np, "edge geometry")?;
-    let lats: Vec<i32> = from.vec()?;
-    let lons: Vec<i32> = from.vec_of(lats.len(), "edge geometry points")?;
-    if starts.iter().zip(&ends).any(|(a, b)| a > b) {
+    let pair_geom: Vec<(u32, u32)> = from.pairs(Some(np), "edge geometry")?;
+    let geom: Vec<(i32, i32)> = from.pairs(None, "edge geometry points")?;
+    if pair_geom.iter().any(|(a, b)| a > b) {
         return Err("edge geometry: a range that ends before it starts".to_string());
     }
-    all_below(&ends, lats.len() + 1, "edge geometry")?;
-    // differences of coordinates are taken in 32 bits: no two points of
-    // the network may be 2^31 units (214.7 degrees) apart or more
-    for (what, [a, b]) in [
-        ("latitudes", [&v_lat, &lats]),
-        ("longitudes", [&v_lon, &lons]),
-    ] {
-        let all = || a.iter().chain(b.iter()).map(|&x| i64::from(x));
-        if let (Some(lo), Some(hi)) = (all().min(), all().max()) {
-            if hi - lo > i64::from(i32::MAX) {
-                return Err(format!("streets: {what} more than 2^31 units apart"));
-            }
-        }
+    if let Some((_, end)) = pair_geom.iter().find(|&&(_, v)| v as usize > geom.len()) {
+        return Err(format!("edge geometry: index {end} of {}", geom.len() + 1));
     }
-    let pair_geom = starts.into_iter().zip(ends).collect();
-    let geom = lats.into_iter().zip(lons).collect();
+    // Differences of coordinates are taken in 32 bits. Check the range
+    // across vertices and intermediate points in each dimension.
+    fn check_span(points: impl Iterator<Item = i32>, what: &str) -> Read<()> {
+        let (lo, hi) = points.fold((i32::MAX, i32::MIN), |(lo, hi), v| (lo.min(v), hi.max(v)));
+        if i64::from(hi) - i64::from(lo) > i64::from(i32::MAX) {
+            return Err(format!("streets: {what} more than 2^31 units apart"));
+        }
+        Ok(())
+    }
+    check_span(
+        v_lat.iter().copied().chain(geom.iter().map(|p| p.0)),
+        "latitudes",
+    )?;
+    check_span(
+        v_lon.iter().copied().chain(geom.iter().map(|p| p.1)),
+        "longitudes",
+    )?;
     let pair_in_brad = from.vec_of(np, "edge bearings")?;
     let pair_out_brad = from.vec_of(np, "edge bearings")?;
     let edge_flags: Vec<u32> = from.vec_of(2 * np, "edge flags")?;
@@ -148,7 +151,6 @@ pub(crate) fn load_arrays(from: &mut Source) -> Read<Arrays> {
     if (0..2 * np).any(|e| open_to_cars(e) && edge_speed_cms[e] <= 0) {
         return Err("edge speeds: a speed of 0 or less on an edge open to cars".to_string());
     }
-    from.end()?;
     Ok(Arrays {
         v_lat,
         v_lon,

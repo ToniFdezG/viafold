@@ -231,7 +231,7 @@ pub(crate) struct Source<'a> {
     pos: usize,
 }
 
-fn truncated() -> Bad {
+pub(super) fn truncated() -> Bad {
     "a table ends before its announced length".to_string()
 }
 

@@ -158,6 +158,14 @@ and directed paths.
   library's `save` method explicitly replaces its target atomically. Do not assume compatibility between
   format revisions. Rebuild legacy Peabiru graphs. Preserve the feed filenames and loading
   order, which can affect ties, with the input manifest.
+- [Graph loading](crates/kernel/src/saved/mod.rs) reads the street
+  columns in blocks of up to 256 KiB. It fills paired coordinates and
+  geometry ranges in place. The other sections reuse a single buffer,
+  so the largest remaining section can still affect peak memory.
+  A matching length on the open file allows a reservation of up to
+  64 MiB per allocation. Larger arrays grow as data arrives. The reader
+  checks section boundaries, padding, checksum and the end of the stream
+  even if the file changed after the initial length check.
 - [Route filters](crates/kernel/src/transit/routes.rs) validate feed
   and route IDs against the timetable before endpoint projection.
   The two RAPTOR variants and detailed searches select eligible

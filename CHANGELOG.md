@@ -2,6 +2,27 @@
 
 ## 2026-12-28
 
+### Read large street tables in blocks
+
+The [file reader](crates/kernel/src/saved/columns.rs) fills street
+columns in blocks of up to 256 KiB. Transit shapes borrow their
+source columns while decoding. Reproduced an underflow on a short
+payload followed by a plausible section header. Tested interrupted
+reads, changes in file length, invalid sizes and padding, exact block
+boundaries and byte round trips. All 196 Rust tests and the demo
+passed. Compared 27 graph builds and six rejected inputs across
+three profiles with bba376b.
+
+On macOS arm64 with 24 GiB and ten logical CPUs, Rust 1.97.1 release,
+ran seven alternating process pairs per graph. For a graph inventory
+request on 50, 168 and 216 MiB files, median maximum RSS fell from
+156 to 82, 495 to 307 and 652 to 338 MiB, respectively. Median process
+CPU went from 31 to 25, 115 to 99 and 131 to 104 ms. Four further
+alternating pairs with eight matrices on each network returned the
+same 221,892 cells including nulls. Those panels used synthetic
+queries on projected and published timetables. Peak RSS includes
+the allocator and depends on the platform and section sizes.
+
 ### Interrupt transfer setup without blocking readers
 
 Reproduced a blocked worker when a client disconnected during a
