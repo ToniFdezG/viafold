@@ -7,6 +7,18 @@
   .key { font-size: 18px; fill: #415568 }
   .label { font-weight: 600; paint-order: stroke; stroke: white; stroke-width: 4px; stroke-linejoin: round }
   </style>
+  <style id="dark">
+    @media (prefers-color-scheme: dark) {
+      [fill="#162c40"], text { fill: #e5edf5 }
+      .key { fill: #bacbdd }
+      [fill="#a5431f"] { fill: #ffab7b }
+      [fill="white"] { fill: #101b27 }
+      [stroke="#006a72"] { stroke: #52d3c5 }
+      [stroke="#718493"] { stroke: #8fa7be }
+      [stroke="#d4dce1"] { stroke: #42566e }
+      [stroke="white"], .label { stroke: #101b27 }
+    }
+  </style>
   <rect width="990" height="296" fill="white"/>
   <g transform="translate(36 0)">
   <text x="74" y="34" text-anchor="middle">Step</text>

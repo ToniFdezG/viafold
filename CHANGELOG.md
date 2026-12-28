@@ -2,6 +2,23 @@
 
 ## 2026-12-28
 
+### Show how one graph serves different searches
+
+Redrew the [architecture](ARCHITECTURE.md), station paths, fleet
+schedule, transfer and passenger flows. Documented optional graph
+storage and the distinction between sampled times and journey clocks.
+Checked the [transfer events](scripts/check_docs.py), traversal times,
+vehicle rows and running counts against the synthetic timetables.
+The [renderer](scripts/render_examples.py) maintains an embedded
+dark palette and preserves the original colors for print.
+
+Ran workspace checks, Rust examples, Python checks, contrast tests
+and [diagram tests](scripts/test_diagrams.py). Local Markdown renders
+of eight pages in Chromium and WebKit passed at eight widths from
+320 to 1,440 pixels in both color schemes. Checked labels in all
+20 SVGs. Other viewers can use the wide, light fallback. Evidence
+is in `research-evidence/2026-12-28-technical-diagrams/`.
+
 ### Bound forward probes by the last usable service
 
 Kept two stop clocks per complete reverse row under the existing

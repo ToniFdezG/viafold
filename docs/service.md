@@ -28,23 +28,17 @@ Trips T1 and T2 share a block across lines. Trip T3 has the same block
 ID, but starts five minutes before T1 finishes. A second vehicle must
 cover that overlap. The remaining trips have no block.
 
-```mermaid
-gantt
-    title Vehicle assignments on a synthetic weekday
-    dateFormat HH:mm
-    axisFormat %H:%M
-    section Vehicle 1
-    R1 T1 :a, 08:00, 10m
-    R2 T2 :b, 08:15, 15m
-    section Vehicle 2
-    R1 T3 :c, 08:05, 12m
-    section Vehicle 3
-    R1 T4 :d, 08:20, 12m
-    R1 T5 :e, 08:33, 7m
-    R1 T6 :f, 08:41, 16m
-```
+The diagram uses a 60-second minimum turn and a 35-metre terminal
+radius. Follow one row to see which trips a vehicle covers. Read down
+at any time to count the vehicles in service.
 
-The bars represent time in service. The gaps on one row are idle time.
+<picture>
+  <source media="(max-width: 640px)" srcset="assets/fleet-narrow.svg">
+  <img src="assets/fleet.svg" alt="Vehicle 1 covers T1 and T2, vehicle 2 covers T3, and vehicle 3 covers T4 to T6. At most two vehicles run at once.">
+</picture>
+
+Each bar spans one trip. T2 is the only trip on R2. The lower line
+counts active trips, excluding the idle gaps on each vehicle's row.
 The first two vehicles overlap at 08:05, the first second of the peak.
 Vehicle 3 finishes T4 at Alpha at 08:32. Its next trip departs at 08:33
 from another stop about 33 metres away.

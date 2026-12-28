@@ -9,21 +9,19 @@ A platform with explicit street access remains directly reachable.
 ## Reproduce a transfer
 
 The [synthetic feed](../scripts/make_network_cases.py) has two services
-and a station with a short escalator and a longer passage. The graph
-below shows the alternatives in the same trip. The arrows at the
-entrance and exit are one-way.
+and a station with a short escalator and a longer passage. Enter
+through the gate from N to concourse G. The stairs or lift lead to
+platform A. Take the bus to H:1, change to a train at H:2 and leave
+through the exit gate from B to O.
 
-```mermaid
-flowchart LR
-  N[Entrance N] -->|Gate · 5 s| G[Concourse]
-  G <-->|Stairs · 10 s| A[Platform A]
-  G <-->|Lift · 45 s| A
-  A -->|08:00 bus| H1[H · 1]
-  H1 <-->|Escalator · 30 s| H2[H · 2]
-  H1 <-->|Passage · 245 s| H2
-  H2 -->|Train| B[Platform B]
-  B -->|Exit gate · 7 s| O[Exit O]
-```
+<picture>
+  <source media="(max-width: 640px)" srcset="assets/station-narrow.svg">
+  <img src="assets/station.svg" alt="The entry and exit gates are one-way. Stairs take 10 seconds, the lift 45. Between H:1 and H:2 the escalator takes 30 seconds and the passage 245.">
+</picture>
+
+The two branches at each change are bidirectional. On a step-free
+graph only the lift and the passage qualify. The diagram shows the
+paths for this trip. Other entrances are omitted.
 
 From the repository root, with the [CLI installed](installation.md),
 use a new temporary directory and run

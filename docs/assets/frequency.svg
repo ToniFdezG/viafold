@@ -7,6 +7,17 @@
   .key { font-size: 18px; fill: #415568 }
   .label { font-weight: 600; paint-order: stroke; stroke: white; stroke-width: 4px; stroke-linejoin: round }
   </style>
+  <style id="dark">
+    @media (prefers-color-scheme: dark) {
+      [fill="#006a72"] { fill: #52d3c5 }
+      text { fill: #e5edf5 }
+      .key { fill: #bacbdd }
+      [fill="white"] { fill: #101b27 }
+      [stroke="#006a72"] { stroke: #52d3c5 }
+      [stroke="#a5431f"] { stroke: #ffab7b }
+      .label { stroke: #101b27 }
+    }
+  </style>
   <rect width="960" height="348" fill="white"/>
   <text x="24" y="34" text-anchor="start" class="head">At the stop at 08:00:01</text>
   <text x="24" y="78" text-anchor="start" class="key">Service</text>

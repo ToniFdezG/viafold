@@ -70,21 +70,30 @@ def check_diagram(path: Path) -> None:
             ids.add(key)
         if node.tag in (SVG + "image", SVG + "script", SVG + "foreignObject"):
             raise ValueError(f"{path.name} should use only static diagram primitives")
-    for ref in root.get("aria-labelledby", "").split():
+    names = root.get("aria-labelledby", "").split()
+    if root.get("role") != "img" or not names:
+        raise ValueError(f"{path.name} needs a programmatic label")
+    for ref in names:
         if ref not in ids:
             raise ValueError(f"{path.name} is missing {ref}")
 
 
-def check_timetable() -> None:
-    """Check station rows, line labels and event x coordinates against the fixture."""
-    svg = ElementTree.parse(ROOT / "docs/assets/transfer.svg")
+def check_timetable(narrow: bool) -> None:
+    """Compare every plotted stop and event time with the scheduled fixture."""
+    name = "transfer-narrow.svg" if narrow else "transfer.svg"
+    svg = ElementTree.parse(ROOT / "docs/assets" / name)
+    time, stop = ("y", "x") if narrow else ("x", "y")
     labels = {node.text: node for node in svg.iter(SVG + "text")}
+    # Clock labels in the narrow plot sit six units below their time.
     times = {
-        label: node.attrib["x"]
+        label: int(node.attrib[time]) - (6 if narrow else 0)
         for label, node in labels.items()
         if label and re.fullmatch(r"[0-9]{2}:[0-9]{2}", label)
     }
-    dots = {(n.attrib["cx"], int(n.attrib["cy"])) for n in svg.iter(SVG + "circle")}
+    dots = {
+        (int(n.attrib[f"c{time}"]), int(n.attrib[f"c{stop}"]))
+        for n in svg.iter(SVG + "circle")
+    }
     with ZipFile(ROOT / "tests/fixtures/fixture.zip") as archive:
 
         def table(name: str) -> csv.DictReader:
@@ -97,16 +106,17 @@ def check_timetable() -> None:
         expected = set()
         for row in table("stop_times"):
             station = labels[stops[row["stop_id"]]]
-            # The type baseline sits seven SVG units below the station line.
-            y = int(station.attrib["y"]) - 7
+            # Wide labels use a baseline seven units below the stop line.
+            position = int(station.attrib[stop]) - (0 if narrow else 7)
             for key in ("arrival_time", "departure_time"):
-                expected.add((times[row[key][:5]], y))
+                expected.add((times[row[key][:5]], position))
         if expected != dots:
             raise ValueError("Diagram events and timetable disagree")
 
 
 def main() -> None:
-    check_timetable()
+    for narrow in (False, True):
+        check_timetable(narrow)
     pages = sorted([*ROOT.glob("*.md"), *(ROOT / "docs").rglob("*.md")])
     pages.extend((ROOT / "tests").rglob("*.md"))
     count = sum(check_page(page) for page in pages)

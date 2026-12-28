@@ -51,9 +51,12 @@ The [service clock](protocol.md#convert-a-service-clock) converts
 It takes one more second to reach the destination. The matrix reports
 whole minutes. Check the actual arrival against the deadline.
 
-![Two scheduled rides from Alpha via Transfer to Bravo](assets/transfer.svg)
+<picture>
+  <source media="(max-width: 640px)" srcset="assets/transfer-narrow.svg">
+  <img src="assets/transfer.svg" alt="R1 leaves Alpha at 08:00 and reaches Transfer at 08:10. After five minutes R2 leaves at 08:15 and reaches Bravo at 08:30.">
+</picture>
 
-The horizontal gap at Transfer lasts five minutes. The first
+The wait at Transfer lasts five minutes. The first
 boarding requires 61 seconds of margin after the one-second walk.
 See the [event-by-event calculation](accuracy.md#check-a-scheduled-trip).
 To check both deadlines in a batch, run

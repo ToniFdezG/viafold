@@ -16,9 +16,13 @@ as the tutorial and checks the [seven demand records](../examples/assignment.jso
 cargo run --locked --example assignment
 ```
 
-![Passenger counts before and after the transfer at X](assets/assignment.svg)
+<picture>
+  <source media="(max-width: 640px)" srcset="assets/assignment-narrow.svg">
+  <img src="assets/assignment.svg" alt="Of 14.25 riders on R1, 1.25 finish at X. Thirteen change to R2 and four join them, so 17 reach Bravo.">
+</picture>
 
-R1 leaves A with 14.25 riders. At X, 1.25 end their journeys and
+Band thickness is proportional to passenger weight. R1 leaves A
+with 14.25 riders. At X, 1.25 end their journeys and
 13 change to R2. Four more board R2 at X. R2 carries 17 riders to B.
 The fractional values can represent expansion weights from a survey.
 For this example the totals must satisfy both checks.

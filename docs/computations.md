@@ -57,11 +57,14 @@ Setting `max_snap_m` to 25 rejects this projection. The
 Return to the original point at Alpha for the rest of the guide.
 Even here the walk to the platform takes one second.
 
-![R1 runs from Alpha at 08:00 to Transfer at 08:10. After five minutes R2 runs to Bravo and arrives at 08:30](assets/transfer.svg)
+<picture>
+  <source media="(max-width: 640px)" srcset="assets/transfer-narrow.svg">
+  <img src="assets/transfer.svg" alt="R1 leaves Alpha at 08:00 and reaches Transfer at 08:10. After five minutes R2 leaves at 08:15 and reaches Bravo at 08:30.">
+</picture>
 
-The three rows represent stops. Time runs to the right. Solid
-lines show scheduled rides and dashes show time waiting. The diagram
-omits the one-second walk at each end.
+Read time from left to right on a wide screen and from top to bottom
+on a phone. Solid lines show scheduled rides and dashes show time
+waiting. The diagram omits the one-second walk at each end.
 
 For a deadline of **08:30:01**, the last walk leaves exactly enough
 time to use R2. R1 reaches Transfer at 08:10, five minutes before R2
@@ -189,7 +192,10 @@ Use the same trips with synthetic demand weights. The widths show
 passengers on each segment. At X, 1.25 passengers finish and four
 start. The 13 continuing riders board a second time.
 
-![R1 carries 14.25 riders. Thirteen change to R2 and four join them, bringing R2 to 17](assets/assignment.svg)
+<picture>
+  <source media="(max-width: 640px)" srcset="assets/assignment-narrow.svg">
+  <img src="assets/assignment.svg" alt="Of 14.25 riders on R1, 1.25 finish at X. Thirteen change to R2 and four join them, so 17 reach Bravo.">
+</picture>
 
 There are **18.25 passengers and 31.25 boardings**. A vehicle capacity
 of 16 on R2 leaves one passenger above capacity. The
@@ -204,6 +210,9 @@ Run from the root of the checkout with the [development tools](../CONTRIBUTING.m
 cargo build --locked
 uv run --no-project --python 3.13 python -IB scripts/render_examples.py target/debug/viafold
 cargo run --locked --example assignment
+cargo run --locked --example service
+uv run --no-project --python 3.13 python -IB scripts/check_docs.py
+uv run --no-project --python 3.13 python -B -m unittest discover -s scripts -p 'test_diagrams.py'
 ```
 
 The [renderer](../scripts/render_examples.py) builds a fresh example
@@ -215,6 +224,14 @@ For drawing, it rotates each closed ring to a consistent start and
 sorts the components and holes. The winding, vertices and association
 of holes with shells stay intact. The original GeoJSON is unchanged.
 
-The [timetable check](../scripts/check_docs.py) compares the transfer dots
-to GTFS stop times. The passenger diagram uses the weights and
-capacities in the [Rust assignment example](../examples/assignment.rs).
+All figures have a narrow layout and an embedded dark palette.
+The renderer checks both versions. Use `--write` to refresh the
+calculated figures and the palette in each SVG after reviewing
+the underlying values.
+
+The [timetable check](../scripts/check_docs.py) compares the transfer
+dots in both layouts with GTFS stop times. [Diagram tests](../scripts/test_diagrams.py)
+check the [fleet chart](service.md#follow-six-departures) against
+the trips and the [station paths](stations.md#reproduce-a-transfer)
+against traversal times. The passenger bands use the weights in the
+[Rust assignment example](../examples/assignment.rs).

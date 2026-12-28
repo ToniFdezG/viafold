@@ -1,32 +1,40 @@
 # One resident network
 
-```mermaid
-flowchart TD
-    OSM[OSM streets] --> Build
-    GTFS[GTFS schedules] --> Build
-    Build --> File[Versioned .viafold file]
-    File -->|load once| Engine
-    Engine -->|shared streets and timetable| Analysis
-    Engine -->|shared streets and timetable| Search[Journey search]
-    Analysis --> Rows[Matrix rows and accessibility scores]
-    Analysis --> Grid[Travel times on a grid]
-    Analysis --> Service[Headways and vehicle assignments]
-    Rows --> Export[Stream, Parquet or CSV]
-    Grid --> Contours[GeoJSON contours]
-    Search --> Replay[Replay clocks and check constraints]
-    Replay --> Legs[Legs, stops and timing evidence]
-    Replay --> Times[Journey times and status]
-    Times --> Export
-```
+[Engine](src/lib.rs) owns a street graph and, when available, a
+timetable. Stop links connect the two. A matrix and an itinerary can
+read the same streets, boarding rules and service calendars.
 
-For a worked calculation, follow [the two-bus network](docs/computations.md)
-from the access walk through departure sampling and passenger loading.
+<picture>
+  <source media="(max-width: 640px)" srcset="docs/assets/network-narrow.svg">
+  <img src="docs/assets/network.svg" alt="OSM streets and optional GTFS trips meet at stop links in one graph. Journey, matrix, accessibility and service queries share it. Saving and loading are optional.">
+</picture>
 
-[Engine](src/lib.rs) owns a single logical Viafold network for both
-operations. Applications can share the engine by reference. The CLI
-runs in one process. Detailed journeys and matrices read the same
-timetable and street geometry. An exhaustive enumeration
-checks the tiny scheduled feed in [integration tests](tests/support/timetable.rs).
+The diagram shows the [two-bus example](docs/computations.md). Each
+circle on the timetable connects to a junction in the street grid.
+In a real network a stop may link to the middle of a street or through
+a [station entrance](docs/stations.md).
+
+**Build and reuse.** In Rust, `Engine::build` returns a usable engine.
+`save_new` writes a versioned `.viafold` file for another process.
+`Engine::load` opens it without rebuilding from OSM and GTFS. The
+[CLI](docs/protocol.md) separates building and loading. A stream or
+[HTTP server](docs/http.md) keeps the loaded engine across requests.
+Each independent process needs its own copy.
+
+**Choose a search.** The same timetable supports different guarantees.
+
+| Request | Work on the graph | Result |
+| --- | --- | --- |
+| [Journey](src/search.rs) | Search by second and replay the selected legs | Stops, geometry and timing evidence |
+| [Journey matrix](src/journey_matrix.rs) | Check departures or deadlines without drawing each route | Clocks, boardings, walking and status per pair |
+| [Sampled matrix](docs/protocol.md#matrix) | Scan several departure times and rank observations | Percentiles in whole minutes |
+| [Access to places](docs/computations.md#map-reachable-areas) | Score destinations or trace a surface | Weighted counts or GeoJSON contours |
+| [Operations](docs/service.md) | Count runs, assign vehicles or [load passengers](docs/assignment.md) | Headways, vehicle needs and loads |
+
+Read the [accuracy contract](#accuracy-contract) before substituting a
+sampled result for a deadline. An [independent timetable enumeration](tests/support/timetable.rs)
+checks the small example. For large inputs, [stream or export rows](docs/export.md)
+instead of collecting an entire matrix in memory.
 
 ## Timetable rows
 
