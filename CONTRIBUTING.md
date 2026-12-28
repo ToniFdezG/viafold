@@ -15,6 +15,19 @@ mark modifications and retain the original terms and notices in the
 [source record](THIRD_PARTY.md). Use synthetic examples that others
 can run without access to a private dataset.
 
+### Working from an older checkout
+
+The public history starts with the first build using selected components.
+If your checkout predates the history change, keep any local work and
+clone the current repository into a separate directory. Apply your own
+changes there as patches. Merging an old branch can bring back entire
+source trees through its parents.
+
+The [source check](scripts/provenance) rejects a top-level `vendor/`
+directory, including one added and removed in a branch's history.
+CI fetches the complete history for this check. Shallow checkouts and
+source archives can only check the current files.
+
 ## Packaging
 
 Run `./scripts/check_python` for static checks and follow the
