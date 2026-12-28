@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+The Rust kernel accepts borrowed matrix rows for facility planning,
+supply-to-demand ratios, straight-line distance pairs and budget allocation.
+
 The [development checks](CONTRIBUTING.md) use the same Rust engine as
 the package. Compare releases with the [route driver](docs/measurements.md#compare-native-journeys).
 New scenario lines without a calendar use the synthetic service ID

@@ -131,6 +131,13 @@ Expanded records and fare frontiers are materialized. Keep origin batches
 small, set `n_threads` and pass a `CancelToken` when cancellation matters.
 The high-level matrix and accessibility interfaces stream bounded rows.
 
+## Evaluate a facility plan
+
+Read the [clinic example](facilities.md) for maximum coverage, set
+covering, p-median, p-center, capacity, group budgets and floating
+catchments. `distance_pairs` accepts longitude first. The siting
+algorithms also accept fractional costs computed outside the engine.
+
 ## File exports
 
 Use `kernel::CsvOutput` to route chunks of origins and write matrix,

@@ -23,6 +23,7 @@ evaluation and network analysis. Pick a question to get started.
 | Compare departure windows or headways | [Sampled matrix](protocol.md#matrix) | Whole minutes per percentile |
 | Check many fixed times or deadlines | [Journey matrix](protocol.md#journey-matrix) | Status and seconds per pair |
 | Count jobs or services within a budget | [Accessibility](protocol.md#accessibility) | Weighted totals by cutoff |
+| Choose sites and measure local supply | [Facility planning](facilities.md) | Coverage, assignments, travel time and supply per resident |
 | Map reachable areas | [Reach](protocol.md#reach) | A sampled surface and GeoJSON contours |
 | Measure the effect of closing a line | [Service change example](first-journey.md#measure-the-effect-of-a-closure) | Two sets of scores on one graph |
 | Change streets, service or fare assumptions | [Advanced Rust operations](advanced.md) | Isolated scenarios, fare choices and individual samples |

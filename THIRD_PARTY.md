@@ -25,11 +25,20 @@ The original core module paths are relative to `crates/kernel/src`.
 Viafold also adds its own modules. The [last-mile index](crates/kernel/src/transit/last_mile.rs),
 [transfer compiler](crates/kernel/src/transit/walk.rs) and
 [storage layout](crates/kernel/src/saved/mod.rs) work together. The
-kernel never loads an upstream binary. It removes the assignment and
-facility-location toolchains, supply reporting, cross-language export
-hooks, cache manager, bindings, benchmark data, upstream tests and apps.
+kernel never loads an upstream binary. It omits upstream applications,
+assignment and supply tools, cross-language export
+hooks, cache manager, bindings, benchmark data, upstream tests and data.
 [Independent comparisons](tests/reference.rs) exercise the production
 code against [independent outputs](tests/reference/README.md) for the same small inputs.
+
+The [facility models](crates/kernel/src/location) adapt the original
+`location/{mod,cover,median,capacity,catchment,budget,distance}.rs`
+algorithms to [sparse streamed costs](crates/kernel/src/location/table.rs).
+Viafold adds bounded [exact coverage](crates/kernel/src/location/cover/exact.rs),
+fused reductions, cancellation during assignment, integer-minute decay
+reuse and indexed polar queries. [Independent tests](crates/kernel/src/location/tests.rs)
+check every three-by-three binary reachability matrix and hand-worked
+examples for capacity, budget, distances and weight conservation.
 
 The [GTFS ZIP reader](crates/kernel/src/gtfs/zip.rs) and
 [CSV decoder](crates/kernel/src/gtfs/csv.rs) replace whole-table

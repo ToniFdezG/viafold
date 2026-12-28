@@ -230,6 +230,22 @@ two-label walk search used for point egress. Tests compare both
 directions against a separate per-edge implementation, including links
 and directed paths.
 
+## Facility analysis
+
+[Facility planning](docs/facilities.md) has no separate graph. Its
+[table](crates/kernel/src/location/table.rs) is a projection of one
+demand-to-site cost per pair. Missing pairs occupy no slots in a site
+column. Every column iterates demand indices in the same order. Candidate
+evaluations can therefore run on different workers without changing the
+summation order. Existing sites remain fixed.
+
+For exact maximum coverage the [bounded search](crates/kernel/src/location/cover/exact.rs)
+keeps one 64-bit candidate mask per demand point. Its incumbent comes
+from the heuristic. A node is pruned only if the weighted union of
+selected and undecided sites cannot improve it. Failure to finish
+produces an error. Thread count and search budget do not change the
+definition of coverage.
+
 ## Where resources go
 
 - [Build and load](src/lib.rs) use a single PBF reader and versioned
