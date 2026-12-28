@@ -95,7 +95,7 @@ and per-departure breakdowns.
 Viafold runs journey planning and network analysis on one graph.
 Existing r5r and OpenTripPlanner clients need an adapter for the
 [Viafold API](docs/protocol.md). See [why journey times differ](docs/accuracy.md)
-and [how to measure CPU and memory use](docs/measurements.md).
+and [native CPU, memory and accuracy results](docs/measurements.md#native-results-on-two-networks).
 
 ## Limits that matter
 

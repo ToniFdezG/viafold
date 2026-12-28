@@ -42,6 +42,12 @@ and [their assertions](tests/examples.rs) in sync. Format with
 frequency regressions. Use `cargo test --locked --test stream` for
 mixed requests, malformed lines, overwrite protection and corrupt files.
 
+For changes to sampled transit run the [native comparison](docs/measurements.md#compare-native-routers)
+on a fixed workload before and after the change. The two references
+serve different purposes. [Small fixtures](tests/reference.rs) show
+which assertion failed. The native comparison measures CPU and memory
+across the entire workload and checks its output digest.
+
 The [fixture generator](scripts/make_grid.py) uses the Python standard
 library. An 11 by 11 grid retains enough connected street vertices after
 small-component pruning. Its nodes align with the scheduled test stops.
