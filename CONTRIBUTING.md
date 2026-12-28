@@ -47,6 +47,11 @@ For import and storage changes with a stable file format, compare
 inputs and check the resulting bytes. With an intentional migration
 compare behavior on both revisions and document the rebuild.
 
+For detailed searches, [compare routes](docs/measurements.md#compare-native-journeys)
+with a previous release on a shared graph. Include new endpoints, shifted
+clocks and warm requests. Treat changes in coverage separately from
+elapsed time. The optional VIGO comparison needs a local executable.
+
 For changes to sampled transit run the [native comparison](docs/measurements.md#compare-native-routers)
 on a fixed workload before and after the change. The two references
 serve different purposes. [Small fixtures](tests/reference.rs) show

@@ -2,6 +2,20 @@
 
 ## 2026-12-28
 
+### Measure identical Viafold queries and compare coverage with VIGO
+
+Added a native stream comparison for synthetic requests. It checks full
+response bytes across Viafold revisions. With VIGO, it separates
+coverage from the chosen arrival or departure time. The report excludes
+requests, raw results, paths and individual response hashes.
+
+Exercised both modes with a generated PBF, the two-ride feed and VIGO
+1.1.0. Checked four Python tests, lint, formatting, strict typing and
+documentation links. CI uses the self-comparison and synthetic contract
+tests with no external engine. On the private workload, VIGO still
+used less CPU and Viafold used less peak memory. See [measurements](docs/measurements.md#native-journey-results-on-one-network)
+for the full settings, cold and warm timings and mismatched clocks.
+
 ### Avoid impossible direct walks in journey matrices
 
 Retained the fixed-point extent of each origin's reached vertices

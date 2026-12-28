@@ -1,0 +1,111 @@
+"""Synthetic responses for the native comparison tool. No external binaries."""
+
+import json
+import unittest
+
+from compare_routes import Answer, Case, Record, answer, compare, report
+
+
+def request(reverse: bool = False) -> Record:
+    return {
+        "date": "2026-07-15",
+        "origin": [-77.05, 38.9],
+        "destination": [-77.03, 38.91],
+        "at_s": 30601 if reverse else 28500,
+        "arrive_by": reverse,
+    }
+
+
+class ComparisonTests(unittest.TestCase):
+    def test_strict_translation_and_clocks(self) -> None:
+        for reverse in (False, True):
+            case = Case.parse(request(reverse))
+            first = json.loads(case.encode(0, False, False))
+            other = json.loads(case.encode(0, True, True))
+            self.assertEqual(first["date"], 20260715)
+            self.assertEqual(other["time"], "08:30:01" if reverse else "07:55:00")
+            self.assertEqual(
+                other["timePreference"], "arrive_by" if reverse else "depart_at"
+            )
+            self.assertEqual(first["limits"]["rides"], other["maxTransfers"] + 1)
+            self.assertEqual(first["origin"], other["origin"]["coordinate"])
+            self.assertTrue(other["disableCache"])
+        invalid: list[Record] = [
+            {"arrive_by": 1},
+            {"at_s": 86_400},
+            {"origin": [0, float("nan")]},
+            {"origin": [0, 91]},
+            {"date": "2026-02-29"},
+            {"unrecognized": True},
+        ]
+        for bad in invalid:
+            with self.assertRaises((ValueError, TypeError)):
+                Case.parse({**request(), **bad})
+
+    def test_a_missing_journey_is_distinct_from_a_failed_search(self) -> None:
+        case = Case.parse(request())
+        vigo = {"id": "0", "schema": "vigo.route.v1", "status": "not_found"}
+        self.assertIsNone(answer(json.dumps(vigo).encode(), case, 0, True).endpoint)
+        self.assertIsNone(
+            answer(b'{"type":"route","candidate":null}', case, 0, False).endpoint
+        )
+        for field in (
+            {"id": "1"},
+            {"status": "error"},
+            {"status": "ok"},
+            {"schema": ""},
+        ):
+            with self.assertRaises(ValueError):
+                answer(json.dumps({**vigo, **field}).encode(), case, 0, True)
+        with self.assertRaises(ValueError):
+            answer(b'{"type":"error"}', case, 0, False)
+
+    def test_detect_missed_deadlines_and_distinguish_coverage_from_timing(self) -> None:
+        forward, reverse = (Case.parse(request(r)) for r in (False, True))
+        journey = {
+            "departureTime": "07:58:58",
+            "arrivalTime": "08:30:01",
+            "durationSeconds": 1863,
+            "legs": [{"type": "walk"}],
+        }
+        line = json.dumps({"type": "route", "candidate": {"journey": journey}}).encode()
+        a, b = answer(line, forward, 0, False), answer(line, reverse, 1, False)
+        self.assertEqual((a.endpoint, b.endpoint), (30601, 28738))
+        self.assertEqual(a.shapes, 0)
+        miss = Answer(b"missing", None)
+        metrics = compare(
+            [forward, reverse, forward, reverse, forward],
+            [a, b, a, miss, miss],
+            [Answer(b"a", 30600), Answer(b"b", 28739), miss, b, miss],
+            False,
+        )
+        self.assertEqual(metrics["earlier_arrival_or_later_departure_viafold"], 2)
+        self.assertEqual(metrics["median_absolute_gap_s"], 1)
+        self.assertEqual(
+            (metrics["neither"], metrics["reference_only"], metrics["viafold_only"]),
+            (1, 1, 1),
+        )
+        with self.assertRaises(ValueError):
+            compare([forward], [a], [Answer(b"different", 30601, 1)], True)
+        earlier = Case.parse({**request(True), "at_s": 30600})
+        with self.assertRaises(ValueError):
+            answer(line, earlier, 0, False)
+
+    def test_no_warm_results_when_there_was_one_pass(self) -> None:
+        stats = report(
+            [
+                {
+                    "cpu_s": 1,
+                    "elapsed_s": 1,
+                    "peak_bytes": 10,
+                    "startup_and_first_reply_ms": 8,
+                    "first_pass": [2.0, 4.0],
+                    "replays": [],
+                }
+            ],
+            [],
+        )
+        self.assertEqual(stats["first_pass"]["p50_ms"], 3.0)
+        self.assertEqual(stats["first_pass"]["p95_ms"], 4.0)
+        self.assertIsNone(stats["replays"]["p50_ms"])
+        self.assertEqual(stats["replays"]["responses"], 0)

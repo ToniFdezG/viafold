@@ -46,5 +46,7 @@ Read the [architecture](../ARCHITECTURE.md) and [source map](../THIRD_PARTY.md).
 The [contribution guide](../CONTRIBUTING.md) covers local checks, packaging
 and test coverage. Run `cargo doc --locked --workspace --no-deps --open`
 from the checkout for the generated Rust API reference.
+Compare [native journey searches](measurements.md#compare-native-journeys)
+or [matrix kernels](measurements.md#compare-native-routers) on the same inputs.
 
 [Project home](../README.md) · [Security](../SECURITY.md) · [Engineering log](../CHANGELOG.md)
