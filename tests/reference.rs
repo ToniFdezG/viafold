@@ -4,6 +4,12 @@ use viafold_kernel as compact;
 const GRID: &[u8] = include_bytes!("fixtures/grid.osm.pbf");
 const TIMETABLE: &[u8] = include_bytes!("fixtures/fixture.zip");
 const HEADWAYS: &[u8] = include_bytes!("fixtures/headways.zip");
+const FEEDS: [&[u8]; 4] = [
+    TIMETABLE,
+    HEADWAYS,
+    include_bytes!("fixtures/dense.zip"),
+    include_bytes!("fixtures/loop_frequencies.zip"),
+];
 type Point = (f64, f64);
 
 fn points() -> Vec<Point> {
@@ -54,7 +60,7 @@ fn remove_resident_trees_without_trusting_corrupt_files() {
 #[test]
 fn compare_every_matrix_cell_at_different_speeds_loads_and_seeds() {
     let pts = points();
-    for feed in [TIMETABLE, HEADWAYS, include_bytes!("fixtures/dense.zip")] {
+    for feed in FEEDS {
         let (a, b) = networks(feed);
         let reopened = compact::Network::from_bytes(&a.to_bytes()).unwrap();
         for (i, (start, speed, walk)) in [
@@ -105,7 +111,7 @@ fn compare_every_matrix_cell_at_different_speeds_loads_and_seeds() {
 fn grid_walks_match_every_reference_cell_and_percentile() {
     let places = points();
     let places = &places[..5];
-    for feed in [TIMETABLE, HEADWAYS, include_bytes!("fixtures/dense.zip")] {
+    for feed in FEEDS {
         let (a, b) = networks(feed);
         for (start, minutes, speed, zoom) in [
             (28500, 5, 3.6, 12),
@@ -153,7 +159,7 @@ fn reordered_independent_windows_match_peabiru_in_every_chunk_and_percentile() {
         vec![1.; pts.len()],
         (0..pts.len()).map(|i| (i % 5) as f64).collect(),
     ];
-    for feed in [TIMETABLE, HEADWAYS, include_bytes!("fixtures/dense.zip")] {
+    for feed in FEEDS {
         let (net, reference) = networks(feed);
         for threads in [1, 3] {
             macro_rules! params {

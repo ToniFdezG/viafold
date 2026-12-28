@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- [Sampled transit](docs/protocol.md#matrix) and accessibility
+  scan fewer stops and periods on frequency routes. The arrival
+  calculations and seeded samples retain their original units and order.
+
 - [Transit matrices](docs/protocol.md#matrix) and accessibility reuse
   street times and destination links within a request. Rust callers can
   use [TransitBatch](docs/advanced.md#reuse-a-transit-query-across-departure-times)

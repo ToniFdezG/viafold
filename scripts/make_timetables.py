@@ -38,6 +38,51 @@ WKD,1,1,1,1,1,0,0,20260101,20261231
 }
 
 
+def loop_frequencies() -> dict[str, str]:
+    """Two visits to X, boarding restrictions and changing faster vehicles."""
+
+    def clock(seconds: int) -> str:
+        return f"{seconds // 3600:02}:{seconds // 60 % 60:02}:{seconds % 60:02}"
+
+    stops = TABLES["stops"]
+    for i in range(1, 20):
+        if i != 10:
+            stops += f"P{i},Point {i},{38.9 + i * 0.0005:.4f},{-77.05 + i * 0.001:.4f}\n"
+    visits = ["A", *(f"P{i}" for i in range(1, 10)), "X", "P7", "P8", "X"]
+    visits.extend(f"P{i}" for i in range(11, 20))
+    visits.append("B")
+    patterns = TABLES["trips"]
+    calls = ["trip_id,arrival_time,departure_time,stop_id,stop_sequence,pickup_type,drop_off_type"]
+    calls.extend(f"{row},0,0" for row in TABLES["stop_times"].splitlines()[1:])
+    periods = ["trip_id,start_time,end_time,headway_secs,exact_times"]
+    for i in range(28):
+        trip = f"L{i}"
+        patterns += f"R1,WKD,{trip},0\n"
+        time = 7 * 3600
+        # Seven profiles cross in the middle. Equal arrivals do not
+        # imply equal departures because only some vehicles dwell.
+        for j, stop in enumerate(visits):
+            if j:
+                time += 25 + (i % 7 if j <= 10 else 6 - i % 7)
+            arrival = clock(time)
+            if j in (5, 10, 18):
+                time += i % 7
+            pickup = int(j in (7, 10, 20))
+            dropoff = int(j in (4, 13))
+            calls.append(
+                f"{trip},{arrival},{clock(time)},{stop},{j + 1},{pickup},{dropoff}"
+            )
+        start = 7 * 3600 + 300 * (i // 7)
+        periods.append(f"{trip},{clock(start)},{clock(start + 3600)},{175 + i},0")
+        periods.append(f"{trip},08:20:00,08:20:17,360,0")
+    return TABLES | {
+        "stops": stops,
+        "trips": patterns,
+        "stop_times": "\n".join(calls) + "\n",
+        "frequencies": "\n".join(periods) + "\n",
+    }
+
+
 def generate(folder: Path) -> None:
     headways = TABLES | {
         "frequencies": """trip_id,start_time,end_time,headway_secs,exact_times
@@ -103,6 +148,7 @@ T4,08:35:00,08:35:00,B,2
     }
     for name, tables in [
         ("fixture", TABLES), ("headways", headways), ("dense", dense),
+        ("loop_frequencies", loop_frequencies()),
         ("evidence", evidence), ("interchange", interchange), ("night", night),
     ]:
         with ZipFile(folder / f"{name}.zip", "x") as archive:

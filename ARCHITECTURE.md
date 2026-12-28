@@ -252,15 +252,25 @@ and directed paths.
   original entry consumes its draw, even when it cannot supply a ride
   in this window. A conservative time bound only trims the lists scanned
   in each round. The draw order, tie handling and seed stay unchanged.
-  [Time-only scans](crates/kernel/src/transit/raptor/grouped.rs) can
-  share one traversal for trips on a pattern with identical arrival and
-  departure offset arrays. Subtract the stop offset from the ready
-  clock. The next vehicle is nondecreasing in that threshold. Recompute
-  it only for a new minimum. After boarding, the smallest base time
-  remains earliest at every downstream stop. Keep the one-second
-  exception on the first vehicle of each period. A path query retains
-  individual trips. Sparse patterns and unusual clock ranges use the
-  general scan.
+  [Time-only scans](crates/kernel/src/transit/raptor/grouped.rs)
+  collect boarding opportunities once per pattern from the previous
+  round. For identical arrival and departure offsets, subtract the
+  departure offset from each boarding clock. The next vehicle is
+  nondecreasing in that threshold. Recompute it only for a new minimum.
+  After boarding, the smallest base remains earliest downstream until
+  another boarding improves it. Alight before boarding at each call.
+  Different offset profiles can overtake one another. Merge their
+  arrival minima by position before updating the stops, including
+  repeated visits on a loop.
+
+  The first vehicle alone can board one second early. For a period
+  shorter than one headway, its first draw can also fall after the
+  period ends. The last possible readiness is bounded by the larger of
+  `end` and `start + headway` in template seconds. Scanning periods by
+  start time preserves each draw's original slot. Unusual clocks,
+  unrepresentable slots, path queries and expected waits retain the
+  individual scan. The [differential tests](crates/kernel/src/transit/raptor/grouped/tests.rs)
+  compare every stop and draw, including the exclusive duration limit.
 - [Street search states](crates/kernel/src/street/p2p/labels.rs)
   keep the usual single state ID in the edge map. A second list is
   needed only if two alternatives survive on the same edge. Examples
