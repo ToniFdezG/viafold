@@ -25,6 +25,41 @@ impl Tree {
 }
 
 impl Router<'_> {
+    /// Seconds to a projected point from a complete walking tree.
+    /// Without turn penalties the partial edge costs the same from
+    /// every incoming edge at a vertex. The caller adds the connector.
+    /// With penalties, inspect all incoming edges. That path already
+    /// includes the connector before rounding to whole seconds.
+    pub(crate) fn walk_to_split(&mut self, to: &super::Split) -> Option<i32> {
+        debug_assert!(self.mode == super::Mode::Walk && !self.reverse);
+        let from = self.origin_split?;
+        if self.req.walk_intersections {
+            return self
+                .state_at_split(to)
+                .map(|s| s.dur)
+                .into_iter()
+                .chain(self.along_segment(&from, to).map(|a| a.dur))
+                .min();
+        }
+        let end = |v, edge: u32, distance| {
+            let at = self.state_at_vertex(v)?;
+            let seconds = super::end_seconds(
+                distance,
+                self.stair_factor(edge as usize),
+                self.speed_on(edge as usize, self.mode),
+            );
+            Some(self.states[at as usize].dur.saturating_add(seconds))
+        };
+        [
+            end(to.vertex0, to.edge, to.distance0_mm),
+            end(to.vertex1, to.edge + 1, to.distance1_mm),
+            self.along_segment(&from, to).map(|a| a.dur),
+        ]
+        .into_iter()
+        .flatten()
+        .min()
+    }
+
     /// Walking without turn delays has a fixed nonnegative cost per
     /// directed edge. With no distance cap, the first eligible expansion
     /// minimizes the time through that edge. Keep every accepted edge

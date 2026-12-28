@@ -500,3 +500,63 @@ journey of zero seconds. All 104 transit outcomes, segment counts and
 summed loads stayed the same. The 1,278-second walk was still rejected.
 Check the [connector regression](../tests/coincident.rs) for the case
 where different points project onto the same spot.
+
+## Compare shared departures
+
+The [assignment test driver](../examples/measure_assignment.rs) loads a graph and
+hashes the complete stream, including ordered pair results and individual trip
+loads. Use an [assignment request](../examples/assignment.json) without the
+wire operation. Supply a third argument to override the record budget.
+
+```sh
+cargo build --locked --release --no-default-features --example measure_assignment
+target/release/examples/measure_assignment graph.viafold demand.json 40
+target/release/examples/measure_assignment graph.viafold demand.json 4096
+```
+
+Compare `digest` and `rows` first. For a destination-major square of
+40 × 40 points, each group of 40 records covers one destination. The
+larger budget makes the whole square available to the planner. Splitting
+a call also repeats setup work. Use identical budgets to measure a code
+change. The planner uses actual shared origins, deadlines and exits.
+The point counts here define test inputs only.
+
+Four pairs of fresh native processes alternated execution order. Each loaded
+one network, then assigned 1,600 records ordered by destination at 14:00
+with one worker, a 4,096-record budget and the route policy from the
+[passenger study](#compare-passenger-assignment). The first two networks
+had projected schedules. A third independent static schedule included
+indoor station paths. Its 40 points were sampled without replacement
+from sorted unique platform coordinates using seed 1729.
+The weight at zero-based index `i` was `(i % 7 + 1) / 4`. The baseline was
+`92fe083`. The driver read output fields directly. First call includes
+that work. Process CPU, elapsed time and peak resident memory also include
+graph loading. Values are medians on macOS arm64 with Rust 1.97.1.
+
+| Graph | Strategy | First call ms | CPU s | Wall s | Peak MiB |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 50 MiB | Pairwise | 294 | 0.318 | 0.322 | 85.3 |
+| 50 MiB | Shared | 110 | 0.136 | 0.138 | 84.8 |
+| 168 MiB | Pairwise | 3,427 | 3.502 | 3.513 | 317.4 |
+| 168 MiB | Shared | 884 | 0.964 | 0.968 | 319.0 |
+| 216 MiB | Pairwise | 729 | 0.826 | 0.831 | 343.4 |
+| 216 MiB | Shared | 399 | 0.505 | 0.511 | 344.5 |
+
+The journey components, summary, trip and segment counts and summed loads
+matched. A separate run with the digest driver matched every output row
+(2,863, 3,582 and 8,361) across the two budgets and across one and three
+workers. A 36 × 36 comparison on each network with estimates allowed
+and with strict event selection checked 7,776 queries against detailed
+itineraries. All 4,137 found journeys matched on clocks and walking seconds.
+All 7,092 rides matched on pattern, vehicle ID, stop positions and
+expected-wait and stay-seated flags. Both readers use the same timetable.
+The detailed control does not distinguish reasons for missing journeys.
+[Separate tests](../tests/journey_traces.rs) check strict miss categories.
+
+An earlier experiment repeated every selected transfer through a station.
+On the third graph this increased median process CPU to 1.369 s against
+0.795 s for its paired baseline. Now only a longer measured transfer
+requires a new search, with tighter bounds for the individual destination.
+The decision uses the requested exits and their actual paths. Peak
+memory can still increase slightly and a group spanning many exits can
+require more work than a few tightly pruned pairs.

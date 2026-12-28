@@ -1,7 +1,7 @@
 //! Keep only selected ride labels. Every deadline probe owns its result
 //! before the next search recycles the arena, including failed probes.
 use super::{
-    clocks, dispatch_clocks, Arrival, Capture, JourneyOutcome, JourneyTime, JourneyWindow, Network,
+    batch, dispatch_clocks, Arrival, Capture, JourneyOutcome, JourneyTime, JourneyWindow, Network,
     Point, RouteError, Search, Step, TripOptionsParams, NONE,
 };
 
@@ -103,11 +103,8 @@ pub fn journey_traces(
         network,
         origins,
         destinations,
-        windows,
+        batch::Windows::Individual(windows),
         params,
-        |sh, i, o, d, worker| {
-            let mut rows = clocks(sh, o, d, std::slice::from_ref(&windows[i]), worker)?;
-            Ok(rows.pop().expect("one result for the selected window"))
-        },
+        |mut rows: Vec<JourneyTrace>| rows.pop().expect("one result for the selected window"),
     )
 }

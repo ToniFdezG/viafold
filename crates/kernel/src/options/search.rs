@@ -50,6 +50,7 @@
 
 mod linked;
 mod reverse;
+mod sweep;
 use super::bounds::{Bounds, INF};
 use super::Criteria;
 use crate::fares::incremental::{FareModel, FareState};
@@ -348,6 +349,20 @@ impl<'a> Network<'a> {
         self.fare.is_some()
     }
 
+    /// A table duration may be optimistic when an entrance, turn or
+    /// stair changes the directed walk connecting these two platforms.
+    pub(crate) fn replay_transfer(&self, from: u32, to: u32) -> bool {
+        self.cfg.timing.replay_walks()
+            || self.layer.mapped_station(from as usize)
+            || self.layer.mapped_station(to as usize)
+    }
+
+    pub(crate) fn transfer_seconds(&self, from: u32, to: u32, street: i32) -> i32 {
+        street
+            .saturating_add(self.connection(from))
+            .saturating_add(self.connection(to))
+    }
+
     /// The trips of an exact frontier (`arrivals`, as [`Search::run`]
     /// returns them) still kept when time on foot is compared in steps of
     /// `walk_res` seconds and total time in steps of `time_res` seconds
@@ -588,6 +603,9 @@ pub(crate) struct Stats {
     pub(crate) rounds: u64,
 }
 
+/// Exact street seconds for one directed transfer, before allowances.
+pub(crate) type Correction = ((u32, u32), i32);
+
 /// Reused buffers of one thread's searches.
 #[derive(Default)]
 pub(crate) struct Search {
@@ -596,7 +614,8 @@ pub(crate) struct Search {
     pub(crate) arena: Vec<Label>,
     bags: Vec<Vec<u32>>,
     touched: Vec<u32>,
-    /// Per stop, the egress entry (index into the egress list), or `NONE`.
+    /// In a pair search, the index of the stop's egress leg. During
+    /// a shared departure, its earliest alighting label. `NONE` if absent.
     egress_at: Vec<u32>,
     dest: Dest,
     /// Marked labels of the round, grouped by stop.
@@ -631,6 +650,15 @@ pub(crate) struct Probe {
     pub deadline: Option<i32>,
 }
 
+enum Target<'a> {
+    Pair {
+        bounds: &'a Bounds,
+        egress: &'a [StopLeg],
+        direct: Option<(i32, i32)>,
+    },
+    Group(&'a Bounds),
+}
+
 impl Search {
     /// The Pareto set of trips leaving at `departure` (clock seconds):
     /// `access` and `egress` legs, and the direct trip `(seconds, seconds
@@ -647,6 +675,38 @@ impl Search {
         bounds: &Bounds,
         cancel: &CancelToken,
     ) -> Vec<Arrival> {
+        self.run_inner(
+            net,
+            probe,
+            access,
+            Target::Pair {
+                bounds,
+                egress,
+                direct,
+            },
+            cancel,
+        )
+    }
+
+    /// Group searches retain an alighting label per stop in the same
+    /// workspace used for the single pair's egress index.
+    fn run_inner(
+        &mut self,
+        net: &Network,
+        probe: Probe,
+        access: &[StopLeg],
+        target: Target<'_>,
+        cancel: &CancelToken,
+    ) -> Vec<Arrival> {
+        let group = matches!(target, Target::Group(_));
+        let (bounds, egress, direct) = match target {
+            Target::Pair {
+                bounds,
+                egress,
+                direct,
+            } => (bounds, egress, direct),
+            Target::Group(bounds) => (bounds, &[][..], None),
+        };
         let n_stops = net.layer.stop_ids.len();
         if self.bags.len() != n_stops {
             self.bags = vec![Vec::new(); n_stops];
@@ -692,6 +752,7 @@ impl Search {
             limit,
             horizon: deadline.map_or(horizon, |d| horizon.min(d.saturating_add(1))),
             bounds,
+            group,
         };
         if let Some((secs, walk)) = direct {
             ctx.add_arrival(
@@ -706,7 +767,7 @@ impl Search {
                 },
             );
         }
-        if egress.is_empty() {
+        if !group && egress.is_empty() {
             return self.dest.trips.clone();
         }
         let mut marked: Vec<u32> = Vec::new();
@@ -785,9 +846,7 @@ impl Search {
                         } else {
                             optimistic
                         };
-                        let secs = street
-                            .saturating_add(net.connection(from.stop))
-                            .saturating_add(net.connection(to));
+                        let secs = net.transfer_seconds(from.stop, to, street);
                         if secs > net.cfg.max_transfer_mm / net.cfg.walk_mms {
                             continue;
                         }
@@ -860,7 +919,7 @@ impl Search {
         let mut riding = std::mem::take(&mut self.riding);
         riding.clear();
         for (pos, &stop) in pattern.stops.iter().enumerate() {
-            if !riding.is_empty() && pattern.dropoffs[pos] {
+            if !riding.is_empty() && pattern.dropoffs[pos] && ctx.can_finish(stop, round) {
                 for &r in &riding {
                     let trip = &pattern.trips[r.trip as usize];
                     if !timing.allow_estimates && !trip.published(pos, false) {
@@ -968,7 +1027,6 @@ impl Search {
         let net = ctx.net;
         let pattern = &net.layer.patterns[p as usize];
         let run = net.runs[p as usize].as_ref().expect("running pattern");
-        let n = pattern.stops.len();
         let freq = if net.cfg.timing.allow_estimates || run.any_exact_period {
             run.freq.as_slice()
         } else {
@@ -977,8 +1035,18 @@ impl Search {
         if run.sched.is_empty() && freq.is_empty() {
             return;
         }
+        // Collect no vehicles beyond the last feasible alighting.
+        // Through trips use a separate scan, including closed platforms.
+        let Some(last) = pattern
+            .stops
+            .iter()
+            .enumerate()
+            .rposition(|(j, &s)| pattern.dropoffs[j] && ctx.can_finish(s, round))
+        else {
+            return;
+        };
         let mut cands = std::mem::take(&mut self.candidates);
-        for pos in 0..n.saturating_sub(1) {
+        for pos in 0..last {
             if !pattern.pickups[pos] {
                 continue;
             }
@@ -1067,8 +1135,8 @@ impl Search {
                 // ties on arrival go to the earlier departure, then to the
                 // trip listed first
                 cands.sort_unstable();
-                for (j, &alight) in pattern.stops.iter().enumerate().skip(pos + 1) {
-                    if !pattern.dropoffs[j] {
+                for (j, &alight) in pattern.stops[..=last].iter().enumerate().skip(pos + 1) {
+                    if !pattern.dropoffs[j] || !ctx.can_finish(alight, round) {
                         continue;
                     }
                     // (arrival, board time, at an expected time)
@@ -1166,7 +1234,15 @@ impl Search {
         self.bags[s].push(id);
         self.stats.max_bag = self.stats.max_bag.max(self.bags[s].len() as u64);
         self.arena.push(l);
-        if l.is_ride() {
+        if l.is_ride() && ctx.group {
+            let slot = &mut self.egress_at[s];
+            if *slot == NONE || {
+                let old = self.arena[*slot as usize];
+                (l.time, l.rides) < (old.time, old.rides)
+            } {
+                *slot = id;
+            }
+        } else if l.is_ride() {
             let e = self.egress_at[s];
             if e != NONE {
                 let leg = egress[e as usize];
@@ -1200,9 +1276,17 @@ struct Ctx<'n, 'a> {
     /// Inclusive limit on door-to-door duration in this probe.
     limit: i32,
     bounds: &'n Bounds,
+    group: bool,
 }
 
 impl Ctx<'_, '_> {
+    /// Could an ordinary alighting reach any exit with the rides left?
+    /// Through continuations are checked separately by scan_linked.
+    fn can_finish(&self, stop: u32, rides: u32) -> bool {
+        let min = self.bounds.off[stop as usize][1];
+        min != INF && i64::from(min) <= self.rides_left(rides)
+    }
+
     fn rides_left(&self, rides: u32) -> i64 {
         self.net.cfg.max_rides as i64 - i64::from(rides)
     }

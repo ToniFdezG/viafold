@@ -190,3 +190,75 @@ fn direct_trips_errors_and_cancellation_have_distinct_results() {
     p.cancel.cancel();
     assert!(k::journey_traces(&net, &[A], &[B], &[TRIP], &p).is_err());
 }
+
+#[test]
+fn shared_departures_reproduce_independent_time_queries_and_ride_chains() {
+    // Interleaved groups, two deadlines for one departure, a singleton,
+    // repeated coordinates, a missing snap and coincident endpoints.
+    let mut origins = vec![B];
+    let mut destinations = vec![A];
+    let mut windows = vec![TRIP];
+    for i in 0..32 {
+        let nearby = (A.0 + f64::from(i % 7) * 0.00005, A.1 + 0.0001);
+        for (o, end) in [(A, 30_600), (X, 32_100), (A, 30_601)] {
+            origins.push(o);
+            destinations.push([A, B, X, nearby, (0., 0.)][i as usize % 5]);
+            windows.push(Window {
+                deadline_s: end,
+                ..TRIP
+            });
+        }
+    }
+    for file in [
+        &include_bytes!("fixtures/fixture.zip")[..],
+        include_bytes!("fixtures/through.zip"),
+        include_bytes!("fixtures/specific_change.zip"),
+        include_bytes!("fixtures/loop.zip"),
+        include_bytes!("fixtures/headway_dwell.zip"),
+        include_bytes!("fixtures/exact_frequency.zip"),
+        include_bytes!("fixtures/pathways.zip"),
+    ] {
+        let net = graph(file);
+        for allow in [true, false] {
+            let mut p = params();
+            p.transit_modes.push(k::TransitMode::Rail);
+            p.timing.allow_estimates = allow;
+            let single: Vec<_> = (0..origins.len())
+                .map(|i| {
+                    k::journey_traces(
+                        &net,
+                        &origins[i..=i],
+                        &destinations[i..=i],
+                        &windows[i..=i],
+                        &p,
+                    )
+                    .unwrap()
+                    .remove(0)
+                })
+                .collect();
+            for threads in [1, 3] {
+                p.n_threads = threads;
+                let batch = k::journey_traces(&net, &origins, &destinations, &windows, &p).unwrap();
+                assert_eq!(batch, single);
+                let clocks = [windows[1], windows[2], windows[3], windows[1]];
+                let grid = k::journey_times(&net, &origins, &destinations, &clocks, &p).unwrap();
+                for i in 0..origins.len() {
+                    let j = clocks.iter().position(|&w| w == windows[i]).unwrap();
+                    assert_eq!(grid[i][j], single[i].outcome);
+                    assert_eq!(grid[i][0], grid[i][3]);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_large_batch_still_validates_every_point_and_observes_cancellation() {
+    let net = graph(include_bytes!("fixtures/fixture.zip"));
+    let p = params();
+    let mut to = vec![B; 48];
+    to[47].1 = f64::NAN;
+    assert!(k::journey_times(&net, &[A; 48], &to, &[TRIP], &p).is_err());
+    p.cancel.cancel();
+    assert!(k::journey_times(&net, &[A; 48], &[X; 48], &[TRIP], &p).is_err());
+}

@@ -13,6 +13,10 @@ travel policy. Keep city names, provider IDs, destinations, local calendars,
 tuning constants and product workflows out of search code. A benchmark
 from one network cannot justify a global default. Keep each network
 usable by analysis and detailed journey queries without a second engine.
+Choose search strategies from the actual request and graph structure.
+Never dispatch on a known dataset, operator, host or benchmark. Keep
+location-specific settings in the caller. Check optimizations against
+independent reference calls and structurally different networks.
 
 ## Before changing an area
 
