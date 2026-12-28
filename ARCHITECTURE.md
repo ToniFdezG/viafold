@@ -25,6 +25,24 @@ second copy of the timetable for detailed journeys. Viafold adapts typed
 journeys and geographic calculations from VIGO. An exhaustive enumeration
 checks the tiny scheduled feed in [integration tests](tests/support/vigo.rs).
 
+## Street compilation
+
+The [PBF reader](crates/kernel/src/osm/pbf.rs) visits the compressed
+blocks twice. A [way compiler](crates/kernel/src/street/build/attributes.rs)
+reads borrowed tags and keeps direction flags, speeds and classification.
+The retained ways determine which nodes need coordinates. It counts references from every non-building way, including
+ways excluded from routing. Only station and parking candidates and
+turn relations retain their original tag strings.
+
+The [builder](crates/kernel/src/street/build.rs) reuses the coordinate
+arrays and a temporary segment buffer. A way can split at an intersection
+or an impassable node. A raised kerb or other barrier can remove walking
+access on one segment without affecting the rest of the way. Resolve
+these decisions after splitting. Retain the original node sequences of
+relation members in ID order for [turn restrictions](crates/kernel/src/street/restrictions.rs).
+The restriction compiler reads the adjacency preceding park-and-ride
+splits. The final adjacency includes the new links.
+
 ## Street directions
 
 [Street construction](crates/kernel/src/street/build.rs) assigns two

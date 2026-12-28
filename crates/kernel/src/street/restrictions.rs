@@ -2,9 +2,9 @@
 //! Turn restrictions from OSM `type=restriction` relations (R5
 //! `StreetLayer.applyTurnRestriction`). Restrictions apply to cars only.
 
+use super::build::Extract;
 use super::StreetNetwork;
-use crate::osm::pbf::{tag, Extract, MemberKind, Way};
-use std::collections::HashMap;
+use crate::osm::pbf::{tag, MemberKind};
 
 /// A turn restriction over directed edges: from `from_edge`, through
 /// `via_edges` in order, onto `to_edge`. A `no_` restriction forbids reaching
@@ -33,11 +33,10 @@ pub(crate) fn apply_turn_restrictions(
     ex: &Extract,
     vertex_of: &dyn Fn(i64) -> Option<u32>,
 ) {
-    let ways: HashMap<i64, &Way> = ex.ways.iter().map(|w| (w.id, w)).collect();
     let mut relations: Vec<_> = ex.relations.iter().collect();
     relations.sort_by_key(|r| r.id);
     for rel in relations {
-        if let Some(r) = restriction_from_relation(net, ex, &ways, vertex_of, rel) {
+        if let Some(r) = restriction_from_relation(net, ex, vertex_of, rel) {
             // StreetLayer.addReverseTurnRestriction
             if r.only {
                 let remapped = remap(net, &r);
@@ -120,7 +119,6 @@ fn unique_edge_of_way(
 fn restriction_from_relation(
     net: &StreetNetwork,
     ex: &Extract,
-    ways: &HashMap<i64, &Way>,
     vertex_of: &dyn Fn(i64) -> Option<u32>,
     rel: &crate::osm::pbf::Relation,
 ) -> Option<TurnRestriction> {
@@ -192,12 +190,18 @@ fn restriction_from_relation(
     // ways to the to-way. Ways that are not routable have no edges, so the
     // restriction is dropped as R5 eventually does. The search gives up past
     // MAX_VIA_PATHS partial paths.
-    let from_way = ways.get(&from.id)?;
-    let to_way = ways.get(&to.id)?;
+    // Only via-way relations need this lookup. The extract retains
+    // member ways in ascending ID order, with duplicate IDs resolved.
+    let lookup = |id: &i64| {
+        let i = ex.ways.binary_search_by_key(id, |w| w.id).ok()?;
+        ex.ways.get(i)
+    };
+    let from_way = lookup(&from.id)?;
+    let to_way = lookup(&to.id)?;
     let via_ids: Vec<i64> = via.iter().map(|m| m.id).collect();
     let via_way_nodes: Vec<&[i64]> = via_ids
         .iter()
-        .map(|id| ways.get(id).map(|w| w.nodes.as_slice()))
+        .map(|id| lookup(id).map(|w| w.nodes.as_slice()))
         .collect::<Option<_>>()?;
 
     let mut nodes: Vec<Vec<i64>> = Vec::new();
@@ -218,7 +222,7 @@ fn restriction_from_relation(
     for round in 0..via.len() - 1 {
         let (prev_nodes, prev_paths) = (std::mem::take(&mut nodes), std::mem::take(&mut paths));
         for (pn, pw) in prev_nodes.iter().zip(&prev_paths) {
-            let way = ways.get(&pw[round])?;
+            let way = lookup(&pw[round])?;
             for &node in &way.nodes {
                 for (pos, &via_id) in via_ids.iter().enumerate() {
                     if pw.contains(&via_id) {
@@ -244,7 +248,7 @@ fn restriction_from_relation(
     let mut path_nodes: Option<Vec<i64>> = None;
     let mut path_ways: &[i64] = &[];
     for (pn, pw) in nodes.iter().zip(&paths) {
-        let final_way = ways.get(pw.last()?)?;
+        let final_way = lookup(pw.last()?)?;
         for &node in &final_way.nodes {
             for &to_node in &to_way.nodes {
                 if node == to_node {

@@ -2,6 +2,17 @@
 
 ## 2026-12-28
 
+### Compile street attributes while reading OSM
+
+Kept way-level flags, costs and compact node data instead of every
+tag string. Reused segment nodes, geometry and coordinate buffers.
+Retained parking and turn member data in the original order. Checked
+the workspace and demo, three street modes against Peabiru, clipped
+ways, barriers, signal changes and turn restrictions. Eight pairs of
+local builds on three extracts produced byte-identical graphs. Peak
+RSS on the street-only inputs fell by 37–44% in single pairs. Feeds
+added their own build cost. No graph migration.
+
 ### Native comparison with Peabiru
 
 The [comparison driver](scripts/compare_kernels.py) runs each Rust

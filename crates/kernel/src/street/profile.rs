@@ -1,5 +1,5 @@
 //! Accessibility evidence applied consistently at graph compilation.
-use super::labels::tag;
+use crate::osm::pbf::tag;
 
 /// Walking and boarding restrictions on a graph. These describe what
 /// the sources say, never an assurance of a barrier-free journey.
@@ -51,7 +51,7 @@ impl std::str::FromStr for AccessProfile {
 
 /// Preserve car and bicycle access separately. Unknown surfaces and slopes
 /// do not imply either access or a barrier.
-pub(super) fn obstruction(tags: &[(String, String)]) -> bool {
+pub(super) fn obstruction(tags: &[(&str, &str)]) -> bool {
     matches!(tag(tags, "highway"), Some("steps"))
         || matches!(tag(tags, "wheelchair"), Some("no" | "limited"))
         || matches!(

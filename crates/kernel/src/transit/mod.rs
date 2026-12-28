@@ -191,8 +191,7 @@ fn build<'a, F>(
 where
     F: Iterator<Item = Result<(PathBuf, Cow<'a, [u8]>), GtfsError>>,
 {
-    let (mut net, stations) = build_network_from_bytes(pbf_name, &pbf, opts)?;
-    drop(pbf);
+    let (mut net, stations) = build_network_from_bytes(pbf_name, pbf, opts)?;
     let check = if opts.ignore_gtfs_errors {
         layer::FeedCheck::None
     } else if opts.n_threads != 1 && crate::sys::cores() > 1 {
