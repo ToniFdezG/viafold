@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Loading and validating GTFS archives now reads CSV tables in
+  [bounded blocks](ARCHITECTURE.md#timetable-rows). Invalid ZIP64 size
+  claims fail without overflowing the compression ratio check.
+
 - A checked graph build decodes the two largest GTFS tables once.
   [Import behavior](ARCHITECTURE.md#timetable-rows) and graph
   compatibility are unchanged.
