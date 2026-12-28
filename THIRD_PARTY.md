@@ -36,6 +36,11 @@ extract the searches in `itinerary/options.rs` for direct use by
 [stop access](src/stop_access.rs). [Directional tests](tests/stop_access.rs)
 cover the boundary seconds, station gates and stop identity.
 
+Detailed projections use the original [street split](crates/kernel/src/inspect.rs)
+distance to report the [connector clock](docs/protocol.md#check-projections).
+[Timing tests](tests/stop_access.rs) compare both connectors against the
+same on-street trip at three speeds.
+
 The [car landmark calculator](crates/kernel/src/street/landmarks.rs)
 uses the street router's [radix queue](crates/kernel/src/street/router.rs)
 and writes one column at a time. Tests compare all directed bounds
