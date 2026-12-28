@@ -137,27 +137,12 @@ fn segment_fraction(p: [f64; 2], a: [f64; 2], b: [f64; 2]) -> f64 {
     }
 }
 
-/// `LocationIndexOfPoint.indexOf(pt)` on `line`; `None` for a line
-/// without segments.
-fn index_of(line: &[[f64; 2]], pt: [f64; 2]) -> Option<Loc> {
-    let mut min_distance = f64::MAX;
-    let mut best = None;
-    for i in 0..line.len().saturating_sub(1) {
-        let (a, b) = (line[i], line[i + 1]);
-        let d = point_to_segment(pt, a, b);
-        let frac = segment_fraction(pt, a, b);
-        if d < min_distance {
-            min_distance = d;
-            best = Some((i, frac));
-        }
-    }
-    best.map(|(i, f)| Loc::new(i as i64, f))
-}
+mod projection;
 
 /// `ExtractLineByLocation.computeLinear(start, end)`; `None` when JTS would
 /// not give a single line.
-fn compute_linear(line: &[[f64; 2]], start: Loc, end: Loc) -> Option<Line> {
-    let mut pts: Line = Vec::new();
+fn compute_linear(line: &[[f64; 2]], start: Loc, end: Loc, pts: &mut Line) -> Option<()> {
+    pts.clear();
     if !start.is_vertex() {
         pts.push(start.coordinate(line));
     }
@@ -185,19 +170,22 @@ fn compute_linear(line: &[[f64; 2]], start: Loc, end: Loc) -> Option<Line> {
     }
     match pts.len() {
         0 => None,
-        1 => Some(vec![pts[0], pts[0]]),
-        _ => Some(pts),
+        1 => {
+            pts.push(pts[0]);
+            Some(())
+        }
+        _ => Some(()),
     }
 }
 
 /// `ExtractLineByLocation.extract(line, start, end)`.
-fn extract(line: &[[f64; 2]], start: Loc, end: Loc) -> Option<Line> {
+fn extract(line: &[[f64; 2]], start: Loc, end: Loc, pts: &mut Line) -> Option<()> {
     if end.cmp(&start) == std::cmp::Ordering::Less {
-        let mut l = compute_linear(line, end, start)?;
-        l.reverse();
-        Some(l)
+        compute_linear(line, end, start, pts)?;
+        pts.reverse();
+        Some(())
     } else {
-        compute_linear(line, start, end)
+        compute_linear(line, start, end, pts)
     }
 }
 
@@ -207,17 +195,19 @@ fn stop_locations(
     layer: &TransitLayer,
     pattern: usize,
     shape: &[[f64; 2]],
-) -> Option<Vec<(usize, f32)>> {
+) -> Option<Vec<(u32, f32)>> {
     let first = shape.first()?;
     let x_scale = first[1].to_radians().cos().abs();
     let projected: Line = shape.iter().map(|p| [p[0] / x_scale, p[1]]).collect();
+    let mut index = projection::Projector::new(&projected, layer.patterns[pattern].stops.len());
     layer.patterns[pattern]
         .stops
         .iter()
         .map(|&s| {
             let s = s as usize;
             let pt = [layer.stop_lon[s] / x_scale, layer.stop_lat[s]];
-            index_of(&projected, pt).map(|l| (l.seg, l.frac as f32))
+            let l = index.locate(pt)?;
+            Some((u32::try_from(l.seg).ok()?, l.frac as f32))
         })
         .collect()
 }
@@ -225,25 +215,41 @@ fn stop_locations(
 /// The hops of a pattern with a GTFS shape: the shape cut at each pair of
 /// consecutive stops. `Err` with a reason when R5 would fail on this
 /// pattern.
-fn shape_hops(layer: &TransitLayer, pattern: usize, s: u32) -> Result<Vec<Line>, &'static str> {
+fn visit_hops(
+    layer: &TransitLayer,
+    pattern: usize,
+    s: u32,
+    mut emit: impl FnMut(usize, &mut Line),
+) -> Result<(), &'static str> {
     let shape = &layer.shapes[s as usize];
+    let projected;
     let locs = match layer
         .pattern_shape_cuts
         .get(pattern)
-        .and_then(Option::as_ref)
+        .and_then(Option::as_deref)
     {
-        Some(cuts) => cuts.iter().map(|&(seg, f)| (seg as usize, f)).collect(),
-        None => stop_locations(layer, pattern, shape)
-            .ok_or("a GTFS shape with fewer than two points")?,
+        Some(cuts) => cuts,
+        None if shape.len() < 2 => return Err("a GTFS shape with fewer than two points"),
+        None => {
+            projected = stop_locations(layer, pattern, shape)
+                .ok_or("a GTFS shape that cannot be projected")?;
+            &projected
+        }
     };
     // R5 cuts every hop of the pattern, and fails if any one fails
-    let mut hops = Vec::with_capacity(locs.len().saturating_sub(1));
-    for w in locs.windows(2) {
-        let a = Loc::new(w[0].0 as i64, f64::from(w[0].1));
-        let b = Loc::new(w[1].0 as i64, f64::from(w[1].1));
-        hops.push(extract(shape, a, b).ok_or("a GTFS shape that cannot be cut at its stops")?);
+    if locs.len() != layer.patterns[pattern].stops.len() {
+        return Err("a GTFS shape with a different number of cuts and stops");
     }
-    Ok(hops)
+    // Consumers that only need distances or part of the route can
+    // reuse the same storage. A scenario can take ownership of a hop.
+    let mut hop = Line::new();
+    for (i, w) in locs.windows(2).enumerate() {
+        let a = Loc::new(i64::from(w[0].0), f64::from(w[0].1));
+        let b = Loc::new(i64::from(w[1].0), f64::from(w[1].1));
+        extract(shape, a, b, &mut hop).ok_or("a GTFS shape that cannot be cut at its stops")?;
+        emit(i, &mut hop);
+    }
+    Ok(())
 }
 
 /// The hops of a pattern along its shape, one line per pair of
@@ -251,7 +257,12 @@ fn shape_hops(layer: &TransitLayer, pattern: usize, s: u32) -> Result<Vec<Line>,
 /// when its shape cannot be cut at its stops.
 pub(crate) fn pattern_hops(layer: &TransitLayer, pattern: usize) -> Option<Option<Vec<Line>>> {
     let s = layer.pattern_shape.get(pattern).copied().flatten()?;
-    Some(shape_hops(layer, pattern, s).ok())
+    let mut hops = Vec::new();
+    Some(
+        visit_hops(layer, pattern, s, |_, hop| hops.push(std::mem::take(hop)))
+            .ok()
+            .map(|()| hops),
+    )
 }
 
 /// The line of a ride from stop position `from` to `to` of a pattern:
@@ -269,10 +280,14 @@ pub(crate) fn ride_line(
     let mut out: Line = Vec::new();
     match layer.pattern_shape.get(pattern).copied().flatten() {
         Some(s) => {
-            let hops = shape_hops(layer, pattern, s)?;
-            for hop in &hops[from..to] {
-                out.extend_from_slice(hop);
+            if from > to || to >= pat.stops.len() {
+                return Err("ride positions outside the pattern");
             }
+            visit_hops(layer, pattern, s, |i, hop| {
+                if (from..to).contains(&i) {
+                    out.extend_from_slice(hop);
+                }
+            })?;
         }
         None => {
             let point = |stop: u32| {
@@ -299,22 +314,19 @@ pub(crate) fn stop_distances(
     net: &StreetNetwork,
     layer: &TransitLayer,
     pattern: usize,
+    meter: &mut crate::fastmath_trig::Length,
 ) -> Option<Vec<f64>> {
     let pat = &layer.patterns[pattern];
-    let length = |line: &[[f64; 2]]| -> f64 {
-        line.windows(2)
-            .map(|w| crate::fastmath_trig::haversine_m(w[0][1], w[0][0], w[1][1], w[1][0]))
-            .sum()
-    };
     let mut out = Vec::with_capacity(pat.stops.len());
     let mut acc = 0.0f64;
     out.push(acc);
     match layer.pattern_shape.get(pattern).copied().flatten() {
         Some(s) => {
-            for hop in shape_hops(layer, pattern, s).ok()? {
-                acc += length(&hop);
+            visit_hops(layer, pattern, s, |_, hop| {
+                acc += meter.metres(hop);
                 out.push(acc);
-            }
+            })
+            .ok()?;
         }
         None => {
             let point = |stop: u32| {
@@ -322,10 +334,32 @@ pub(crate) fn stop_distances(
                 Some([f64::from(net.v_lon[v]) / 1e7, f64::from(net.v_lat[v]) / 1e7])
             };
             for w in pat.stops.windows(2) {
-                acc += length(&[point(w[0])?, point(w[1])?]);
+                acc += meter.metres(&[point(w[0])?, point(w[1])?]);
                 out.push(acc);
             }
         }
     }
     (out.len() == pat.stops.len().max(1)).then_some(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn line_scratch_does_not_leak_vertices_between_forward_reverse_and_point_hops() {
+        let line = [[0., 0.], [8., 8.], [10., 6.], [12., 8.]];
+        let mut scratch = vec![[1., 1.]; 17];
+        let a = Loc::new(0, 0.5);
+        let b = Loc::new(2, 0.5);
+        let c = Loc::new(0, 1.0);
+        extract(&line, a, b, &mut scratch).unwrap();
+        assert_eq!(scratch, [[4., 4.], [8., 8.], [10., 6.], [11., 7.]]);
+        let ptr = scratch.as_ptr();
+        extract(&line, b, a, &mut scratch).unwrap();
+        assert_eq!(scratch, [[11., 7.], [10., 6.], [8., 8.], [4., 4.]]);
+        extract(&line, c, c, &mut scratch).unwrap();
+        assert_eq!(scratch, [[8., 8.], [8., 8.]]);
+        assert_eq!(scratch.as_ptr(), ptr);
+    }
 }
