@@ -16,9 +16,12 @@ and Python under isolated mode. Check supported interpreters, a missing
 graph, interrupted reads and every protocol example. Keep the executable
 and wrapper at the same revision. Never check wheels into source control.
 
-Each push verifies a Linux build. The manual Verify Viafold workflow on
-private main also builds for macOS and retains checksummed internal wheels
-for seven days. No job releases to a package registry.
+Each [pull request](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request)
+checks the proposed merge on Linux. A push to `main` checks the integrated
+commit. Topic branches use local checks until a pull request opens.
+Run the manual Verify Viafold workflow for a standalone branch check.
+Manual runs also build for macOS. On private `main` they retain checksummed
+internal wheels for seven days. No job releases to a package registry.
 
 ## Verification
 
@@ -122,3 +125,13 @@ in the verification plan.
 - Run `git diff --cached --check` and review `git diff --cached` before
   committing. Keep private workloads, credentials and generated networks
   out of version control. Publishing requires an explicit owner decision.
+
+## Integrating a change
+
+Work in a local clone. Push the topic branch and review its pull request.
+When the head changes, check the new diff and wait for fresh verification,
+coverage and package jobs. Use a merge commit to preserve the branch's
+history. Confirm that `main` now contains the reviewed head and that the
+post-merge checks complete. Delete the merged branch on the remote and
+in the local clone. Keep it if another commit arrived during the merge
+or a worktree still uses it. Never force a local deletion.
