@@ -95,7 +95,8 @@ host, tool versions, graph revision, workload, seeds, repetition count and
 the meaning of each metric. Keep previous measurements clearly dated.
 For documentation, execute examples, check links and verify diagrams
 against the code and text. Prefer accessible technical diagrams with a text
-equivalent. Preserve the approved logo.
+equivalent. Check the [reproducible diagrams](docs/computations.md#reproduce-the-diagrams)
+when changing the examples or calculations. Preserve the approved logo.
 
 ## Language, commits and delivery
 

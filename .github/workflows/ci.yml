@@ -48,13 +48,16 @@ jobs:
           mkdir "$RUNNER_TEMP/transfer"
           cp tests/fixtures/grid.osm.pbf tests/fixtures/fixture.zip "$RUNNER_TEMP/transfer/"
           target/debug/viafold build "$RUNNER_TEMP/transfer" "$RUNNER_TEMP/demo.viafold"
+          python3 -IB scripts/render_examples.py target/debug/viafold
+          cargo run --locked --example catalogue
+          cargo run --locked --example assignment
           cargo run --locked --example facilities
           cargo run --locked --example service
           cargo run --locked --example transfer -- "$RUNNER_TEMP/demo.viafold"
           python3 -IB scripts/compare_builds.py "$RUNNER_TEMP/transfer" --baseline target/debug/viafold --candidate target/debug/viafold --repeats 2
           cargo build --locked --example compare_kernels
           python3 -IB scripts/compare_kernels.py "$RUNNER_TEMP/transfer" examples/kernels.json --binary target/debug/examples/compare_kernels --repeats 1
-          python3 -B -m unittest discover -s scripts -p 'test_compare_routes.py'
+          python3 -B -m unittest discover -s scripts -p 'test_*.py'
           python3 -IB scripts/compare_routes.py "$RUNNER_TEMP/demo.viafold" examples/routes.ndjson --binary target/debug/viafold --baseline target/debug/viafold --passes 2 --repeats 2
           python3 scripts/measure.py "$RUNNER_TEMP/demo.viafold" examples/transfer.ndjson --binary target/debug/viafold --repeats 2
           cat examples/transfer.ndjson examples/deadlines.ndjson > "$RUNNER_TEMP/mixed.ndjson"

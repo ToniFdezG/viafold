@@ -7,11 +7,80 @@ journeys on one network**. Build a graph from OpenStreetMap and optional
 GTFS schedules. Load it once to compute a matrix, inspect a transfer,
 find a departure that meets a deadline or map reachable destinations.
 
-[Documentation](docs/README.md) · [Install](docs/installation.md) · [Python](docs/python.md) · [CLI](docs/protocol.md) · [HTTP](docs/http.md) · [Rust](examples/transfer.rs) · [Export](docs/export.md)
+[Try it](#try-it) · [How it works](docs/computations.md) · [Documentation](docs/README.md) · [Install](docs/installation.md) · [Python](docs/python.md) · [CLI](docs/protocol.md) · [HTTP](docs/http.md) · [Rust](examples/transfer.rs) · [Export](docs/export.md)
 
 **Private development release.** The package is installable from this
 checkout. Its API and graph format can change. Check the
 [release notes](RELEASES.md) before upgrading.
+
+## What it computes
+
+### Travel times and journeys
+
+- **[Travel-time matrices](docs/protocol.md#matrix).** Measure every
+  origin–destination pair on foot, by bicycle, by car or by walking
+  and public transport. Sample several departure times, vary the wait
+  for frequency services and compare percentiles. Keep missing trips
+  in the results.
+- **[Departure and arrival times](docs/protocol.md#journey-matrix).**
+  Look up arrival times or find the latest start that meets a deadline.
+  Inspect departure, arrival and walking times in seconds, along with
+  boardings and evidence for each pair.
+- **[Itineraries](docs/protocol.md#detailed-route).** Inspect the stops,
+  lines, geometry, waits and transfers of one journey. Compare
+  [alternatives](docs/protocol.md#compare-alternatives), follow a
+  [through service](docs/protocol.md#staying-on-board) or fit a
+  [sequence of visits](docs/protocol.md#visit-a-sequence) into opening hours.
+- **[Individual samples](docs/advanced.md#inspect-individual-samples) and
+  [fares](docs/advanced.md#compare-time-and-fare) in Rust.** Break each
+  departure down into access, wait, ride, transfer and egress time.
+  Supply fare rules to see how much time a larger budget can save.
+
+### Access to places
+
+- **[Isochrones](docs/protocol.md#reach).** Trace the area reachable
+  within each time budget from a sampled travel-time surface. Export
+  the contours as GeoJSON. Rust can also return reachable street segments.
+- **[Accessibility](docs/protocol.md#accessibility).** Count jobs, school
+  places or other opportunities reachable from each origin. Compare
+  several cutoffs at once or reduce the weight of distant destinations
+  with [decay functions](docs/computations.md#weight-the-destinations).
+- **[Facilities and catchments](docs/facilities.md).** Choose sites to
+  improve coverage, reduce total travel time or shorten the longest trip.
+  Account for existing sites, test capacity limits and measure the
+  supply available to nearby residents.
+
+<picture>
+  <source media="(max-width: 640px)" srcset="docs/assets/reach-narrow.svg">
+  <img src="docs/assets/reach.svg" alt="At 5, 20 and 40 minutes from Alpha, the reachable areas contain zero, three and eight jobs">
+</picture>
+
+At 07:55, a five-minute walk covers the area around Alpha. The first
+bus opens up three jobs near Transfer. After the second bus, five more
+are within reach at Bravo. [Reproduce the maps and counts](docs/computations.md#map-reachable-areas).
+
+### Public transport operations
+
+- **[Stops, lines and timetables](docs/catalogue.md).** Find nearby
+  stops, check which lines serve them on a date and inspect
+  [arrivals and departures](docs/protocol.md#check-departures-and-arrivals).
+  Check [walking access](docs/protocol.md#walk-to-or-from-stops) and
+  [step-free station paths](docs/stations.md) separately.
+- **[Service and fleet](docs/service.md).** Measure headways, running
+  times, speeds, vehicle-hours and vehicle-kilometres by line and time
+  band. Use vehicle blocks or terminal connections to estimate the
+  number of vehicles needed.
+- **[Passenger assignment](docs/assignment.md).** Follow demand through
+  boardings, transfers and alightings. Measure loads per vehicle and
+  segment, compare them with capacity and identify overloads.
+- **[Real-time updates](docs/realtime.md).** Apply dated delays, skipped
+  stops and cancellations from GTFS Realtime. Inspect translated alerts
+  and distinguish predictions from scheduled events.
+- **[Scenarios](docs/advanced.md#test-a-service-change).** Test a line
+  closure on a single request. In Rust, add stops and routes, change
+  frequencies, alter street speeds or adjust cycling stress while
+  retaining the original graph. [Elevation models](tests/elevation.rs)
+  use a supplied raster to account for slopes.
 
 ## Try it
 
@@ -37,6 +106,25 @@ Follow the [complete tutorial](docs/first-journey.md) to check both
 deadlines, run the same graph from Python or Rust and measure how
 closing a line changes access to jobs.
 
+## How it works
+
+Viafold links the OpenStreetMap street network to stops and scheduled
+trips in GTFS. Save that graph once and reuse it across interfaces.
+The [illustrated guide](docs/computations.md) follows the same two
+buses from a street projection to a matrix, a deadline and a passenger
+load. The [architecture](ARCHITECTURE.md) covers the search algorithms
+and memory layout.
+
+<picture>
+  <source media="(max-width: 640px)" srcset="docs/assets/window-narrow.svg">
+  <img src="docs/assets/window.svg" alt="Five departure minutes produce a median of 14 minutes to Transfer and 34 to Bravo. Both 90th percentiles are missing">
+</picture>
+
+In this five-minute window, the first four starts catch R1. At 07:59
+it is too late, even though R1 leaves at 08:00. That missing trip
+occupies the last rank in both columns. The median is finite and
+the 90th percentile is `null`.
+
 ## Choose an interface
 
 | Task | Start with |
@@ -60,33 +148,6 @@ viafold export region.viafold times.parquet < matrix.json
 
 See [a complete matrix request](docs/protocol.md#matrix). Coordinates
 use longitude first. The clock uses GTFS service seconds measured from local noon minus 12 hours.
-
-## What you can ask
-
-| Operation | Result |
-| --- | --- |
-| [Route](docs/protocol.md#detailed-route) | Walk, bicycle, drive or scheduled transit with legs, waits, scoped IDs and timing evidence |
-| [Through service](docs/protocol.md#staying-on-board) | Stay on board when a vehicle changes line, with the original trip IDs and service dates |
-| [Plan](docs/protocol.md#compare-alternatives) | A bounded set of alternatives across time, walking and transfers |
-| [Via](docs/protocol.md#visit-a-sequence) | A fixed sequence of activities with durations, time windows and a final deadline |
-| [Journey matrix](docs/protocol.md#journey-matrix) | Departure and arrival times, walking, boardings and timing evidence for each pair and deadline |
-| [Sampled matrix](docs/protocol.md#matrix) | Independent departure windows, seeded headway draws, percentiles and explicit missing cells |
-| [Passenger assignment](docs/assignment.md) | Passenger loads, vehicle occupancy, transfers and passenger-km |
-| [Service and fleet](docs/service.md) | Headways, vehicle work, block conflicts, peak demand for vehicles and run assignments |
-| [Facilities](docs/protocol.md#facilities-and-catchments) | Site selection, catchments and supply per resident using a single matrix slice |
-| [Accessibility](docs/protocol.md#accessibility) | Weighted opportunities by cutoff, using seconds before rounding |
-| [Reach](docs/protocol.md#reach) | Sampled travel-time contours as GeoJSON multipolygons |
-| [GTFS Realtime](docs/realtime.md) | Dated delays, skipped stops, cancellations and translated alerts from local snapshots |
-| [Service clock](docs/protocol.md#convert-a-service-clock) | Convert between local time, UTC, Unix time and service seconds, including daylight saving changes |
-| [Stops and routes](docs/catalogue.md) | Find transit locations and lines by name, service date or ID, then check nearby stops and import exclusions |
-| [Stop board](docs/protocol.md#check-departures-and-arrivals) | Departures, arrivals, predictions and frequency intervals at a stop |
-| [Stop access](docs/protocol.md#walk-to-or-from-stops) | Stops within walking time of a point, including one-way gates and station allowances |
-| [Station paths](docs/stations.md) | Directional signs, station transfers, step-free routing and wheelchair boarding rules |
-| [Inspect](docs/protocol.md#inspect-a-graph-or-a-trip) | Graph inventory, stop times, service evidence and [street projections](docs/protocol.md#check-projections) |
-
-[Advanced Rust operations](docs/advanced.md) include transit scenarios,
-street speed and cycling stress changes, fare frontiers, elevation costs
-and per-departure breakdowns.
 
 ## How Viafold compares
 

@@ -19,6 +19,9 @@ flowchart TD
     Times --> Export
 ```
 
+For a worked calculation, follow [the two-bus network](docs/computations.md)
+from the access walk through departure sampling and passenger loading.
+
 [Engine](src/lib.rs) owns a single logical Viafold network for both
 operations. Applications can share the engine by reference. The CLI
 runs in one process. Detailed journeys and matrices read the same

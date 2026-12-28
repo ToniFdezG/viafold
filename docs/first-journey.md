@@ -8,6 +8,9 @@ Use the synthetic street grid and scheduled services supplied with
 Viafold. Everything in this guide runs offline once the tools are
 installed. Run the commands from the repository root in one shell.
 
+The [illustrated guide](computations.md) follows the street walk,
+transfer, percentile ranks, contours and passenger loads for this network.
+
 ## Build one graph
 
 [Install the CLI](installation.md) or use the executable bundled with

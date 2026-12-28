@@ -58,6 +58,42 @@ repeats. This result applies to this sample policy and precision.
 It says nothing about second-level transfers, other percentiles,
 different seeds or an arrival deadline.
 
+### Additional window and percentile checks
+
+Using the same executable and graphs, keep all walking, journey and
+boarding limits fixed. Vary service date, first second, window length,
+draws per minute, random seed and percentile order. Run each case on
+both grids with two threads. Repeat case 2 with one thread. A uses one
+iteration per scheduled minute. B has frequency templates and uses
+the requested draws. Keep both weekend dates, including the reference
+warning that fewer than one fifth of services ran on those dates.
+
+| Case | Service date | Start (s) | Minutes | Draws / min | Seed | Requested percentiles |
+| ---: | --- | ---: | ---: | ---: | ---: | --- |
+| 1 | 20270715 | 50400 | 3 | 1 | 1729 | 10, 50, 90 |
+| 2 | 20270715 | 50400 | 5 | 3 | 1729 | 5, 25, 50, 75, 95 |
+| 3 | 20270717 | 29400 | 10 | 1 | 9141 | 25, 50, 75 |
+| 4 | 20270718 | 45300 | 10 | 5 | 42 | 90, 10, 50 |
+| 5 | 20270119 | 65640 | 15 | 4 | 0 | 1, 33, 50, 67, 99 |
+| 6 | 20270715 | 29400 | 30 | 3 | 1729 | 5, 10, 50, 90, 95 |
+| 7 | 20270715 | 50417 | 7 | 3 | 111 | 10, 50, 90 |
+
+Align each matrix by origin, destination and percentile. Treat a
+missing R pair and an individual missing percentile as absent. Keep
+zero as a separate outcome. Compare ordered integer cells, including
+the departure that starts 17 seconds into a minute.
+
+| Network | Distinct cells | Zero minutes | Unreachable | Differences |
+| --- | ---: | ---: | ---: | ---: |
+| A | 1,080,000 | 3,942 | 182,081 | 0 |
+| B | 43,200 | 972 | 2,106 | 0 |
+
+All 1,123,200 distinct cells agreed. The 208,000 repeated cells also
+matched the two-thread results in both engines. This comparison checks
+outputs only. Its figures exclude the earlier one-minute p50 panel.
+It does not cover fare-constrained journeys or accessibility scores.
+See [how samples become percentiles](protocol.md#departure-windows).
+
 ## Journeys with OpenTripPlanner
 
 Use network A and [the same 72 requests and walking policy](accuracy.md#matched-requests-and-coverage).
