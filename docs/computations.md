@@ -91,6 +91,14 @@ Neither predicts when a particular vehicle will leave. In the
 scheduled version the traveler misses the first departure and
 catches the second, arriving exactly on time.
 
+For the full interval example, build a separate graph from the
+[headway feed](../tests/fixtures/headway_dwell.zip) and the
+[synthetic grid](../tests/fixtures/grid.osm.pbf), then send this request.
+
+```json
+{"op":"route","date":20260715,"at_s":28800,"origin":[-77.05,38.9],"destination":[-77.04,38.905],"limits":{"walk_minutes":5,"trip_minutes":60,"rides":2},"policy":{"board_slack_s":0,"frequency_wait":"full_headway"},"allow_estimates":true}
+```
+
 Choose the [wait policy](protocol.md#frequency-waits) on each
 detailed request. A [sampled matrix](#sample-a-departure-window) uses
 its own random draws. Those draws answer a different question about
