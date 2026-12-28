@@ -877,3 +877,32 @@ and 1.070 s for deadlines. The single retained set helps when the
 points recur. Distinct layouts can evict each other. In-flight readers
 can keep older sets alive. One headway run showed a small peak increase.
 See the [privacy implications](../SECURITY.md) before sharing a process.
+
+## Discard connections that miss a deadline
+
+Compare the boarding and alighting [time limits](accuracy.md#verify-the-last-departure)
+with `c567166`. Repeated the arrival half of the [walking comparison](#reuse-walks-across-matrix-cells)
+on the same graphs, clocks, sample, worker counts and host with Rust
+1.97.1. Each graph used three alternating pairs of fresh processes.
+Both release builds enabled only HTTP among optional features. Elapsed
+time includes startup and the client. CPU and peak RSS are child
+process medians. All 17,080 cells matched byte for byte.
+
+| Graph MiB | Workers | CPU s | Elapsed s | Peak MiB |
+| --- | ---: | ---: | ---: | ---: |
+| Scheduled 50.0 | 1 | 0.750 → 0.191 | 0.753 → 0.194 | 80.1 → 79.7 |
+| Scheduled 50.0 | 4 | 0.856 → 0.218 | 0.262 → 0.093 | 84.1 → 82.7 |
+| Headways 168.3 | 2 | 5.400 → 5.565 | 2.840 → 2.902 | 270.1 → 270.2 |
+| Station paths 216.0 | 2 | 2.300 → 2.333 | 1.242 → 1.257 | 307.6 → 308.3 |
+
+On the scheduled input, the first 32 × 32 request with one worker
+took 160.0 ms before and 70.9 ms after. The second took 106.0 and
+19.3 ms. Retaining the static distance bounds as well gave 0.300 s
+of process CPU on that input in a separate run. The two other
+panels spent slightly more CPU and memory. A timetable that lacks
+a complete reverse scan still needs forward refinement.
+
+A separate check sent 96 individual journeys per graph, with two
+process pairs and three passes. The complete replies matched on all
+288 requests, including 21 misses. The detailed search does not use
+the matrix time limits.

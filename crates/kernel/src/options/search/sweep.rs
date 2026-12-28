@@ -26,6 +26,7 @@ impl Search {
         debug_assert!(net.cfg.criteria.time && !net.cfg.criteria.walk && net.fare.is_none());
         self.transfer_times.clear();
         let probe = Probe {
+            ceiling: None,
             departure,
             deadline: Some(deadline),
         };
