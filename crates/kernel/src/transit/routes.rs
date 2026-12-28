@@ -17,7 +17,7 @@ impl RouteSelection {
     /// Maximum number of distinct keys per query.
     pub const MAX_KEYS: usize = 256;
 
-    fn permits(&self, key: Option<(&str, &str)>) -> bool {
+    pub(crate) fn permits(&self, key: Option<(&str, &str)>) -> bool {
         let found = key.is_some_and(|k| {
             self.keys
                 .binary_search_by(|(feed, id)| (feed.as_str(), id.as_str()).cmp(&k))
@@ -30,7 +30,7 @@ impl RouteSelection {
 impl TransitLayer {
     // All stops on a pattern belong to its own feed. Taking just the
     // first separator preserves colons in the local stop and route IDs.
-    fn route_key<'a>(&'a self, p: &'a Pattern) -> Option<(&'a str, &'a str)> {
+    pub(crate) fn route_key<'a>(&'a self, p: &'a Pattern) -> Option<(&'a str, &'a str)> {
         let scoped = self.stop_ids.get(*p.stops.first()? as usize)?;
         Some((scoped.split_once(':')?.0, &p.route_id))
     }

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+The [service planning guide](docs/service.md) covers the new Rust
+`transit_supply` and `transit_vehicles` calls. Count service by band,
+follow vehicles across lines and compare turnaround policies. Graphs
+keep their existing format.
+
 Use [facilities and catchments](docs/protocol.md#facilities-and-catchments)
 with a sampled matrix or detailed travel times through Rust, Python,
 the stream or HTTP. The [planning guide](docs/facilities.md) includes

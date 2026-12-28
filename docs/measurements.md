@@ -331,3 +331,50 @@ uncontrolled. CPU time does not measure electrical energy.
    equivalent work without worse p95, unexplained coverage losses or
    invalid accepted schedules. It is an engineering target. No production
    claim has been established.
+
+## Service and fleet
+
+On macOS arm64 with Rust 1.97.1, a native release driver loaded one
+saved graph per process and evaluated the full day six times. Four
+pairs of processes alternated execution order. Each graph was built
+from the same streets and projected schedules using its own loader.
+The comparison uses the [source kernel revision](../THIRD_PARTY.md)
+and the new service calls. Warm time is the median of process medians
+over calls two to six. Process CPU, elapsed time and peak resident
+memory include graph loading, the first query, all repetitions and an
+in-process check of the results. They exclude graph construction.
+
+| Study and departures | Implementation | Warm ms | CPU s | Wall s | Peak MiB |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Service · 17,828 | Source | 20.59 | 0.272 | 0.276 | 957 |
+| Service · 17,828 | Viafold | 0.58 | 0.048 | 0.050 | 82 |
+| Fleet · 17,828 | Source | 3.20 | 0.170 | 0.177 | 972 |
+| Fleet · 17,828 | Viafold | 2.08 | 0.039 | 0.041 | 84 |
+| Service · 1,184,452 | Source | 835.93 | 5.461 | 5.507 | 2,365 |
+| Service · 1,184,452 | Viafold | 3.92 | 0.896 | 0.901 | 322 |
+| Fleet · 1,184,452 | Source | 207.85 | 1.928 | 1.938 | 2,522 |
+| Fleet · 1,184,452 | Viafold | 171.22 | 1.151 | 1.155 | 319 |
+
+The service comparison checks counts, endpoint clocks, largest gaps,
+running-time quantiles and total running seconds per line and direction.
+The fleet comparison checks every sampled count on each line and the
+network. Peak concurrency agreed at 819 and 73,941. Viafold streams the
+individual runs to a sink, while the source retains them. These are
+measurements for a consumer that needs summaries. Retaining every run
+or serializing it changes memory and CPU costs. The first call may have
+to cut all active shapes. The [length cache](../ARCHITECTURE.md#service-planning)
+explains most of the difference from later calls.
+
+The larger raw input had two active one-call records with 1,560 seconds
+of dwell. The matched copy removed one-call records before building both
+graphs. On that copy, the source assigned 110,154 vehicles and Viafold
+assigned 110,062. Counting separate line totals explains 88 of the
+difference. Replaying simultaneous departures with instantaneous trips
+first explains the remaining four. Those choices and the projected
+headways are planning assumptions. These counts cannot validate the
+number of vehicles an operator actually owns.
+
+For a reproducible small case, run `cargo run --locked --example service`
+and `cargo test --locked --test supply`. The [guide](service.md) explains
+the inputs and the [dense test](../tests/supply.rs) checks every one of
+172,800 departures and the first exact peak.

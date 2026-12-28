@@ -47,6 +47,8 @@ pub struct Network {
     /// A search index and bounded walk cache per graph. Clones share them,
     /// derived timetables own a new cache, snapshots never contain it.
     pub(crate) option_cache: crate::itinerary::Cache,
+    /// Lengths of immutable patterns. A derived timetable starts empty.
+    pub(crate) lengths: crate::supply::Lengths,
     /// Held by reference count, as the walking tables and the large
     /// tables of the layer are: a clone, and a network derived from this
     /// one ([`apply_transit_scenario`](crate::apply_transit_scenario)),
@@ -110,6 +112,7 @@ impl Network {
             (!layer.feed_ids().is_empty()).then(|| Arc::new(TransitData::new(&street, &layer)));
         Network {
             option_cache: Default::default(),
+            lengths: Default::default(),
             street: Arc::new(street),
             layer,
             data,
@@ -133,6 +136,7 @@ impl Network {
         // does not compile here
         Network {
             option_cache: Default::default(),
+            lengths: Default::default(),
             street: Arc::new(street),
             layer,
             data: data.map(Arc::new),
@@ -149,6 +153,7 @@ impl Network {
     pub(crate) fn derived(&self, layer: TransitLayer, scenario: TransitScenarioSummary) -> Self {
         Network {
             option_cache: Default::default(),
+            lengths: Default::default(),
             street: Arc::clone(&self.street),
             layer,
             data: self.data.clone(),
@@ -170,6 +175,7 @@ impl Network {
     ) -> Self {
         Network {
             option_cache: Default::default(),
+            lengths: Default::default(),
             street: street.map_or_else(|| Arc::clone(&self.street), Arc::new),
             layer,
             data: Some(Arc::new(data)),

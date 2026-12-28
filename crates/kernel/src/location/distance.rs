@@ -43,6 +43,22 @@ pub fn distance_pairs(
     max_distance: f64,
     cancel: &CancelToken,
 ) -> Result<DistancePairs, RouteError> {
+    let mut out = DistancePairs::default();
+    visit_pairs(from, to, max_distance, cancel, |i, j, d| {
+        out.from.push(i);
+        out.to.push(j);
+        out.metres.push(d);
+    })?;
+    Ok(out)
+}
+
+pub(crate) fn visit_pairs(
+    from: &[(f64, f64)],
+    to: &[(f64, f64)],
+    max_distance: f64,
+    cancel: &CancelToken,
+    mut emit: impl FnMut(u32, u32, f64),
+) -> Result<(), RouteError> {
     let invalid = |m: String| Err(RouteError::Invalid(m));
     if !(max_distance.is_finite() && max_distance >= 0.0) {
         return invalid(format!(
@@ -61,9 +77,8 @@ pub fn distance_pairs(
         }
     }
     cancel.check()?;
-    let mut out = DistancePairs::default();
     if from.is_empty() || to.is_empty() {
-        return Ok(out);
+        return Ok(());
     }
 
     // a grid of rows of latitude as tall as the distance, each cut in
@@ -156,10 +171,8 @@ pub fn distance_pairs(
         }
         near.sort_unstable_by_key(|p| p.0);
         for &(j, d) in &near {
-            out.from.push(i as u32);
-            out.to.push(j);
-            out.metres.push(d);
+            emit(i as u32, j, d);
         }
     }
-    Ok(out)
+    Ok(())
 }
