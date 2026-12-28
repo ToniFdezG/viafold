@@ -31,6 +31,61 @@ class Wheel(unittest.TestCase):
             shutil.copyfile(ROOT / "tests/fixtures" / name, cls.folder / name)
         viafold.build(cls.folder, cls.graph)
 
+    def test_supply_and_fleet_stream_on_one_graph(self) -> None:
+        with viafold.Network(self.graph) as net:
+            bands: list[viafold.SupplyRow] = list(
+                net.supply(
+                    date=20260715,
+                    bands=[(28800, 29700)],
+                    by="route",
+                    route_filter={"include": [{"feed": "fixture", "route": "R1"}]},
+                )
+            )
+            self.assertEqual(len(bands), 1)
+            row = bands[0]
+            assert row["kind"] == "band"
+            self.assertEqual(row["first_s"], 28800)
+            self.assertEqual(row["running_s"], [600.0] * 3)
+            self.assertIsNone(row["mean_headway_s"])
+            grid: viafold.FleetGrid = {"start_s": 28800, "end_s": 30601, "step_s": 300}
+            records = list(net.fleet(date=20260715, include_runs=True, grid=grid))
+            self.assertEqual(
+                [r["kind"] for r in records],
+                ["run", "run", "summary", "summary", "summary"],
+            )
+            run = records[0]
+            assert run["kind"] == "run"
+            self.assertEqual((run["from"], run["to"]), ("A", "X"))
+            network = records[-1]
+            assert network["kind"] == "summary"
+            self.assertEqual(network["grid"], grid)
+            self.assertIsNone(network["route"])
+            self.assertEqual(network["in_service"], [1, 1, 0, 1, 1, 1, 0])
+            self.assertEqual(network["running_s"], 1500)
+            self.assertEqual(list(net.supply(date=20260718)), [])
+            self.assertEqual(len(list(net.fleet(date=20260715))), 3)
+            with self.assertRaises(viafold.QueryError):
+                list(net.supply(date=20260715, bands=[(0, 200), (199, 201)]))
+            with self.assertRaises(viafold.QueryError):
+                list(net.fleet(date=20260715, grid={**grid, "step_s": 0}))
+            self.assertEqual(len(list(net.fleet(date=20260718))), 1)
+
+    def test_service_quality_records_keep_single_call_exclusions(self) -> None:
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work)
+            for name in ("grid.osm.pbf", "single_call.zip"):
+                shutil.copyfile(ROOT / "tests/fixtures" / name, folder / name)
+            graph = folder / "quality.viafold"
+            viafold.build(folder, graph)
+            with viafold.Network(graph) as net:
+                for records in (
+                    list(net.supply(date=20260715)),
+                    list(net.fleet(date=20260715)),
+                ):
+                    notice = records[0]
+                    self.assertEqual(notice["kind"], "excluded")
+                    self.assertEqual(notice["single_calls"], 1)
+
     def test_service_clock_resolves_both_sides_of_a_fold(self) -> None:
         with viafold.Network(self.graph) as net:
             with self.assertRaisesRegex(viafold.QueryError, "ambiguous"):

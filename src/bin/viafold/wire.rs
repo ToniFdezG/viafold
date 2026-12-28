@@ -1,4 +1,5 @@
 //! Shared request decoding, query dispatch and streaming response frames.
+mod service;
 use serde::{Deserialize, Serialize};
 use std::io::{self, BufRead, Read, Write};
 use viafold::{Candidate, Engine, MatrixRequest, MatrixRow, RouteRequest};
@@ -14,6 +15,8 @@ enum Request {
     Snap(viafold::SnapRequest),
     StopAccess(viafold::StopAccessRequest),
     StopBoard(viafold::StopBoardRequest),
+    Supply(viafold::SupplyRequest),
+    Fleet(viafold::FleetRequest),
     StationPath(viafold::StationRequest),
     Timetable(viafold::TimetableRequest),
     Route(RouteRequest),
@@ -70,6 +73,8 @@ enum Response<'a> {
         trip: Option<viafold::Chain>,
     },
     Export(viafold::ExportSummary),
+    SupplyRow(service::Supply<'a>),
+    FleetRow(service::Fleet<'a>),
     Row(MatrixRow<'a>),
     JourneyRow(viafold::JourneyRow<'a>),
     Score(viafold::Score<'a>),
@@ -172,6 +177,8 @@ pub(super) fn dispatch(
             ),
             Err(message) => write(out, Response::Error { message: &message }),
         },
+        Request::Supply(q) => rows(out, |emit| service::supply(engine, &q, cancel, emit)),
+        Request::Fleet(q) => rows(out, |emit| service::fleet(engine, &q, cancel, emit)),
         Request::Matrix(q) => rows(out, |emit| {
             engine.matrix_with_cancel(&q, cancel, |r| emit(Response::Row(r)))
         }),

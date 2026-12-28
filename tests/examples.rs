@@ -79,7 +79,10 @@ fn protocol_examples_work_against_one_loaded_graph() {
             let r = records.next().expect("missing response");
             let ty = r["type"].as_str().unwrap();
             assert_ne!(ty, "error", "example {i}: {}", r["message"]);
-            let partial = matches!(ty, "row" | "journey_row" | "score" | "connection");
+            let partial = matches!(
+                ty,
+                "row" | "journey_row" | "score" | "connection" | "supply_row" | "fleet_row"
+            );
             if !partial {
                 if ty == "end" {
                     assert_eq!(r["rows"], results.len());
@@ -103,6 +106,25 @@ fn protocol_examples_work_against_one_loaded_graph() {
             "alerts" => assert_eq!(first["alerts"], json!([])),
             "timetable" => assert!(first["schedule"].is_object()),
             "via" => assert_eq!(first["trip"]["visits"][0]["start_s"], 29420),
+            "supply" => {
+                assert_eq!(results.len(), 2);
+                assert_eq!(first["kind"], "band");
+                assert_eq!(first["route"], "R1");
+                assert_eq!(first["running_s"], json!([600., 600., 600.]));
+                assert_eq!(first["trips"], 1);
+                assert!(first["mean_headway_s"].is_null());
+            }
+            "fleet" => {
+                assert_eq!(results.len(), 6);
+                assert_eq!(first["kind"], "run");
+                assert_eq!(first["from"], "A");
+                let last = &results[4];
+                assert_eq!(last["kind"], "summary");
+                assert!(last["route"].is_null());
+                assert_eq!(last["vehicles"], 2);
+                assert_eq!(last["peak"], 1);
+                assert_eq!(last["in_service"], json!([1, 1, 0, 1, 1, 1, 0]));
+            }
             "facilities" => {
                 assert_eq!(first["costs"]["resolution_s"], 1);
                 assert_eq!(first["nearest_s"], json!([2101]));
@@ -182,6 +204,8 @@ fn protocol_examples_work_against_one_loaded_graph() {
         "matrix",
         "journey_matrix",
         "accessibility",
+        "supply",
+        "fleet",
         "facilities",
         "catchment",
         "reach",

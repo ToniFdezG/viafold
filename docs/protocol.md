@@ -339,6 +339,59 @@ and unrounded `values`. Unreachable or rejected destinations contribute
 zero. An origin rejected by `max_snap_m` gets null values. Wait for
 `end` with the row count, as for a matrix.
 
+### Service and fleet
+
+Use [service planning](service.md) to compare a line's frequency,
+the number of vehicles on the road and the fleet assigned all day.
+
+```json
+{"op":"supply","date":20260715,"by":"route_direction","bands":[[28800,29700]],"route_filter":{"include":[{"feed":"fixture","route":"R1"}]}}
+{"op":"fleet","date":20260715,"include_runs":true,"layover_s":60,"terminal_radius_m":0,"grid":{"start_s":28800,"end_s":30601,"step_s":300}}
+```
+
+Both queries require a service `date`. Set [`route_filter`](#select-transit-routes)
+at the top level. Select a single date, even for departures after 24:00.
+Each operation returns a stream with a terminal `end` and its row
+count. If any selected template has just one call, a `kind: "excluded"`
+record reports `single_calls` before the summaries. This count precedes
+band selection and contributes one row to `end`. A missing timetable
+fails. An inactive day produces no service bands and a zero network total.
+
+**Supply.** Each `supply_row` of `kind: "band"` is a nonempty group.
+Set `by` to `route_direction` (default), `route` or `pattern`.
+Optional `bands` are disjoint [start, end) pairs of service seconds.
+`band` indexes the input starting at zero. Omitting bands covers
+the day. `layover_s` defaults to 600 per end for the cycle estimate.
+The first example includes T1 at 08:00 and reports a 600-second median.
+
+| Band fields | Interpretation |
+| --- | --- |
+| `feed`, `route`, `short_name`, `route_type`, `direction`, `pattern` | Feed, route and optional identifiers. Pattern positions are local to the graph. |
+| `band`, `start_s`, `end_s`, `first_s`, `last_s` | Requested interval and actual first and last departures |
+| `trips`, `headway_only`, `estimated`, `zero_duration` | Counts of departures, assumed headway times, qualified trips and simultaneous endpoints. Categories can overlap. |
+| `mean_headway_s`, `max_headway_s`, `running_s` | Gaps or null for a single departure, then the p10, median and p90 of trip duration |
+| `mean_distance_m`, `speed_kmh`, `vehicle_hours`, `vehicle_km` | Average length, speed, time and distance totals |
+| `cycle_s`, `assumed_return`, `vehicles` | Optional cycle time, whether one direction was repeated and a cycle-based estimate |
+
+**Fleet.** Each `fleet_row` has a `kind`. Set `include_runs` to true for
+a `run` per departure. These precede summaries in departure order.
+Each run names `feed`, `route`, `trip`, optional `block`, `from`, `to`,
+`departure_s`, `arrival_s`, `vehicle` and one-based `order`. Flags
+`linked`, `headway_only` and `estimated` describe how it was inferred.
+The minimum inferred `layover_s` and the terminal grouping radius
+`terminal_radius_m` both default to zero.
+
+Each `summary` contains `feed`, `route`, the same trip counts as supply,
+`linked`, distinct `vehicles`, `peak`, first `peak_s`, `running_s`,
+`idle_s` and `conflicts`. Here `running_s` is a total in seconds.
+The final summary covers the network and has a null route. Optional
+`grid` samples [start_s, end_s) every positive `step_s` seconds.
+Without it, `in_service` is empty. In the example the network has
+two distinct vehicles, a peak of one and `[1,1,0,1,1,1,0]` in service.
+
+See the [calculation rules and limits](service.md#check-uncertainty-and-limits)
+before interpreting a headway-only result or summing route totals.
+
 ### Facilities and catchments
 
 To choose sites, pass the **complete** cost request in `query`, including
