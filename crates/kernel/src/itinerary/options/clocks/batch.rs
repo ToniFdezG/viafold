@@ -2,12 +2,13 @@
 //! origin and departure. Keep the pair solver for deadline
 //! probes, singleton pairs and uncertain transfers.
 use super::super::workers;
+use super::grid::{walk_seconds, Grid};
 use super::targets::Targets;
 use super::{
     clocks, find_split, journey_time, key, Capture, Correction, JourneyOutcome, JourneyWindow,
     Mode, Point, RouteError, Shared, StopPaths, ViaOrders, Worker,
 };
-use crate::itinerary::geom::off_street_s;
+use std::borrow::Cow;
 
 #[derive(Clone, Copy)]
 pub(super) enum Windows<'a> {
@@ -81,12 +82,18 @@ pub(super) fn run<T: Capture + Send, R: Send>(
     finish: impl Fn(Vec<T>) -> R + Sync,
 ) -> Result<Vec<R>, RouteError> {
     let limit = sh.ip.direct_limit_s(sh.p.timing.direct_walk_s);
-    let eligible = origins.len() > 1
+    let walk_batch = origins.len() > 1
         && sh.p.mode == Mode::Walk
         && sh.p.egress_mode == Mode::Walk
         && sh.search_net.is_some()
-        && limit < sh.ip.stop_search_limit(Mode::Walk)
-        && schedule.all().iter().all(|w| !w.arrive_by);
+        && limit < sh.ip.stop_search_limit(Mode::Walk);
+    let grid = if walk_batch && matches!(schedule, Windows::Shared(_)) {
+        Grid::prepare(sh, origins, destinations, limit)?
+    } else {
+        None
+    };
+    let grid = grid.as_ref();
+    let eligible = walk_batch && schedule.all().iter().all(|w| !w.arrive_by);
     let pair = |i, worker: &mut Worker, initial: &[Correction]| {
         clocks(
             sh,
@@ -95,6 +102,7 @@ pub(super) fn run<T: Capture + Send, R: Send>(
             schedule.at(i),
             worker,
             initial,
+            grid,
         )
         .map(&finish)
     };
@@ -102,6 +110,30 @@ pub(super) fn run<T: Capture + Send, R: Send>(
         .then(|| groups(origins, destinations, schedule))
         .flatten()
     else {
+        if grid.is_some() {
+            // A whole destination can reuse one set of bounds and
+            // reverse predictions. Keep pair parallelism on narrow
+            // matrices where columns would leave workers idle.
+            let mut first = 0;
+            let ranges: Vec<_> = destinations
+                .chunk_by(|&a, &b| key(a) == key(b))
+                .map(|column| {
+                    let start = first;
+                    first += column.len();
+                    start..first
+                })
+                .collect();
+            let threads = crate::street::router::worker_threads(sh.p.n_threads, origins.len());
+            if ranges.len() >= threads && ranges.len() < origins.len() {
+                let columns = workers(sh, ranges.len(), |j, w| {
+                    ranges[j]
+                        .clone()
+                        .map(|i| pair(i, w, &[]))
+                        .collect::<Result<Vec<_>, _>>()
+                })?;
+                return Ok(columns.into_iter().flatten().collect());
+            }
+        }
         return workers(sh, origins.len(), |i, w| pair(i, w, &[]));
     };
     if origins
@@ -124,6 +156,7 @@ pub(super) fn run<T: Capture + Send, R: Send>(
             indices,
             schedule.at(i),
             worker,
+            grid,
         )?;
         Ok(rows
             .into_iter()
@@ -169,6 +202,7 @@ fn depart<T: Capture>(
     indices: &[usize],
     windows: &[JourneyWindow],
     worker: &mut Worker,
+    grid: Option<&Grid>,
 ) -> Result<Vec<Answer<Vec<T>>>, RouteError> {
     let planner = sh.planner.as_ref().expect("transit planner");
     let sn = sh.search_net.as_ref().expect("transit search");
@@ -180,25 +214,24 @@ fn depart<T: Capture>(
     } = worker;
     let cancel = &sh.p.cancel;
     let limit = sh.ip.direct_limit_s(sh.p.timing.direct_walk_s);
-    let (mut walk, access) = paths.access(o, splits, &mut ViaOrders::as_stated());
     let mut direct = Vec::with_capacity(indices.len());
-    for &i in indices {
-        cancel.check()?;
-        let d = destinations[i];
-        let duration = if d == o {
-            walk.origin_split.map(|_| 0)
-        } else {
-            find_split(sh.net, d.0, d.1, Mode::Walk, splits).and_then(|ds| {
-                let mut t = walk.walk_to_split(&ds)?;
-                if !sh.ip.walk_intersections {
-                    t = t.saturating_add(off_street_s(&ds, sh.ip.req().walk));
-                }
-                (t <= limit).then_some(t)
-            })
-        };
-        direct.push(duration);
-    }
-    drop(walk);
+    let access = if let Some(grid) = grid {
+        direct.extend(indices.iter().map(|&i| grid.direct(o, destinations[i])));
+        Cow::Borrowed(grid.access(o).legs.as_ref())
+    } else {
+        let (mut walk, access) = paths.access(o, splits, &mut ViaOrders::as_stated());
+        for &i in indices {
+            cancel.check()?;
+            let d = destinations[i];
+            let ds = if d == o {
+                None
+            } else {
+                find_split(sh.net, d.0, d.1, Mode::Walk, splits)
+            };
+            direct.push(walk_seconds(sh, &mut walk, o == d, ds, limit));
+        }
+        Cow::Owned(access)
+    };
     if access.is_empty() {
         return Ok(direct
             .into_iter()
@@ -218,6 +251,7 @@ fn depart<T: Capture>(
             paths,
             indices,
             destinations,
+            grid,
             &mut endpoints.exits,
             splits,
         )?);
@@ -242,7 +276,7 @@ fn depart<T: Capture>(
             let legs = if o == destinations[i] {
                 &[][..]
             } else {
-                endpoints.exits.get(paths, destinations[i], splits)?
+                endpoints.exits.get(grid, paths, destinations[i], splits)?
             };
             if let Some(a) = sweep.fastest(legs, direct[slot]) {
                 let mut corrections = sweep.corrections(sn, a, &mut street);
@@ -272,7 +306,7 @@ fn depart<T: Capture>(
             for &slot in &missing {
                 cancel.check()?;
                 let d = destinations[indices[slot]];
-                let legs = endpoints.exits.get(paths, d, splits)?;
+                let legs = endpoints.exits.get(grid, paths, d, splits)?;
                 let status = if let Some(a) = check.fastest(legs, None) {
                     if !check.corrections(sn, a, &mut street).is_empty() {
                         rows[slot] = Answer::Retry(Vec::new());

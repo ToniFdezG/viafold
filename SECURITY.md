@@ -18,7 +18,8 @@ request logs.
   calls when other users on the machine cannot be trusted.
 - Only use trusted OSM, GTFS and saved graph files. Verify input provenance
   independently. A file checksum alone does not authenticate its sender.
-- In-memory walking rows and [endpoint traces](crates/kernel/src/itinerary/options/endpoints/cache.rs)
+- In-memory walking rows, the [last matrix layout](crates/kernel/src/itinerary/options/clocks/grid/cache.rs)
+  and [endpoint traces](crates/kernel/src/itinerary/options/endpoints/cache.rs)
   can identify projected positions by street, offset and distance from
   the street. Recent projections can remain in memory until eviction or
   network drop. They are never saved in a graph.

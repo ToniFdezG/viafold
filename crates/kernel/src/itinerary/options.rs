@@ -221,11 +221,13 @@ struct Merged {
 pub(crate) struct Cache {
     index: search::Cache,
     walks: endpoints::Walks,
+    grid: clocks::Recent,
 }
 
 /// What every pair of a call shares.
 struct Shared<'a> {
     walks: Option<&'a endpoints::Walks>,
+    grid: Option<&'a clocks::Recent>,
     net: &'a StreetNetwork,
     layer: Option<&'a TransitLayer>,
     planner: Option<Planner<'a>>,
@@ -317,6 +319,7 @@ fn dispatch<R: Send>(
     let net = scen.as_ref().unwrap_or(net);
     let mut shared = Shared {
         walks: scen.is_none().then_some(&cache.walks),
+        grid: scen.is_none().then_some(&cache.grid),
         net,
         layer: None,
         planner: None,

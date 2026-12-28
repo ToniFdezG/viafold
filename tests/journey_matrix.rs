@@ -539,3 +539,32 @@ fn shared_deadline_rows_keep_origin_walks_windows_and_evidence_independent() {
         }
     }
 }
+
+#[test]
+fn dense_street_legs_match_individual_walks_at_projection_and_turn_boundaries() {
+    let net = network(include_bytes!("fixtures/fixture.zip"));
+    let mut q = query();
+    let a = q.origins[0];
+    let b = q.origins[1];
+    let c = viafold::Coordinate::new(-77.04965, 38.9005);
+    let d = viafold::Coordinate::new(-77.04845, 38.90009);
+    q.origins = vec![a, b, d, c, a];
+    q.destinations = vec![d, a, b, c, d];
+    q.at_s = vec![28_500, 30_601];
+    for arrive_by in [false, true] {
+        q.arrive_by = arrive_by;
+        for turns in [false, true] {
+            q.policy.walk_intersections = turns;
+            for limit in [0, 111, 112, 113, 300, 301] {
+                q.policy.direct_walk_s = Some(limit);
+                q.cell_budget = q.origins.len() * q.destinations.len() * q.at_s.len();
+                q.limits.threads = 3;
+                let shared = run(&net, &q);
+                verify(&net, &q);
+                q.cell_budget = q.destinations.len() * q.at_s.len();
+                q.limits.threads = 1;
+                assert_eq!(shared, run(&net, &q));
+            }
+        }
+    }
+}
