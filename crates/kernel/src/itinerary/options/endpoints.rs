@@ -2,7 +2,9 @@
 //! Share directional street searches across planning and stop inspection.
 
 mod cache;
+mod entrances;
 pub(super) use cache::Walks;
+pub(super) use entrances::Endpoint;
 
 use super::{
     search, ItineraryParams, Mode, Planner, Point, RouteError, Router, Split, StopLeg,
@@ -42,15 +44,14 @@ impl<'a, 's> StopPaths<'a, 's> {
         o: Point,
         scratch: &mut Vec<u32>,
         via: &mut ViaOrders,
-    ) -> (Router<'a>, Vec<StopLeg>) {
+    ) -> (Endpoint<'a>, Vec<StopLeg>) {
         let (net, p) = (self.net, self.p);
         let mut access = Router::new(net, p.mode, p.req(), false);
         access.stop_search(self.stops);
         access.time_limit = p.stop_search_limit(p.mode);
         let access_split = find_split(net, o.0, o.1, p.mode, scratch);
-        if let Some(mut legs) = self.restore(access_split, &mut access) {
-            self.station_times(&mut legs, p.mode);
-            return (access, legs);
+        if let Some(legs) = self.restore(access_split, &mut access) {
+            return self.finish(o, access, legs);
         }
         via.prepare(&mut access);
         if let Some(os) = access_split {
@@ -72,8 +73,7 @@ impl<'a, 's> StopPaths<'a, 's> {
         access_legs.sort_unstable_by_key(|l| l.stop);
 
         self.remember(&access, &access_legs);
-        self.station_times(&mut access_legs, p.mode);
-        (access, access_legs)
+        self.finish(o, access, access_legs)
     }
 
     pub(super) fn egress(
@@ -81,14 +81,14 @@ impl<'a, 's> StopPaths<'a, 's> {
         d: Point,
         scratch: &mut Vec<u32>,
         via: &mut ViaOrders,
-    ) -> Result<(Router<'a>, Option<Split>, Vec<StopLeg>), RouteError> {
+    ) -> Result<(Endpoint<'a>, Option<Split>, Vec<StopLeg>), RouteError> {
         let (net, p, layer) = (self.net, self.p, self.layer);
         let mut egress = Router::new(net, p.egress_mode, p.req(), true);
         egress.stop_search(self.stops);
         egress.time_limit = p.stop_search_limit(p.egress_mode);
         let egress_split = find_split(net, d.0, d.1, p.egress_mode, scratch);
-        if let Some(mut legs) = self.restore(egress_split, &mut egress) {
-            self.station_times(&mut legs, p.egress_mode);
+        if let Some(legs) = self.restore(egress_split, &mut egress) {
+            let (egress, legs) = self.finish(d, egress, legs);
             return Ok((egress, egress_split, legs));
         }
         via.prepare(&mut egress);
@@ -126,7 +126,7 @@ impl<'a, 's> StopPaths<'a, 's> {
         }
 
         self.remember(&egress, &egress_legs);
-        self.station_times(&mut egress_legs, p.egress_mode);
+        let (egress, egress_legs) = self.finish(d, egress, egress_legs);
         Ok((egress, egress_split, egress_legs))
     }
 
@@ -158,6 +158,8 @@ pub struct StopWalkParams {
     pub stairs_time_factor: f64,
     /// Time model for GTFS station pathways.
     pub pathway_timing: crate::PathwayTiming,
+    /// Also consider walking directly on mapped pathways at exact GTFS entrance coordinates.
+    pub exact_entrances: bool,
     /// Extra connection time at dedicated subway stops without pathways.
     pub subway_access_s: u16,
     /// Waive subway allowances for unambiguous OSM references.
@@ -177,6 +179,7 @@ impl Default for StopWalkParams {
             walk_intersections: false,
             stairs_time_factor: 1.0,
             pathway_timing: Default::default(),
+            exact_entrances: false,
             subway_access_s: 0,
             osm_boarding_links: false,
             max_results: 100,
@@ -203,6 +206,8 @@ pub struct StopWalk<'a> {
     pub allowance_s: u32,
     /// Station has explicit pathways. A given walk may use none of them.
     pub mapped_station: bool,
+    /// The chosen walk used a station entrance without a street connector.
+    pub at_entrance: bool,
     /// Effective declaration, including inherited values.
     pub wheelchair_boarding: Option<bool>,
 }
@@ -249,6 +254,7 @@ pub fn stop_walks<'a>(
         walk_intersections: q.walk_intersections,
         stairs_time_factor: q.stairs_time_factor,
         pathway_timing: q.pathway_timing,
+        exact_entrances: q.exact_entrances,
         cancel: q.cancel.clone(),
         ..ItineraryParams::default()
     };
@@ -271,10 +277,11 @@ pub fn stop_walks<'a>(
     };
     let mut via = ViaOrders::as_stated();
     let mut scratch = Vec::new();
-    let mut legs = if q.reverse {
-        paths.egress(point, &mut scratch, &mut via)?.2
+    let (endpoint, mut legs) = if q.reverse {
+        let (walk, _, legs) = paths.egress(point, &mut scratch, &mut via)?;
+        (walk, legs)
     } else {
-        paths.access(point, &mut scratch, &mut via).1
+        paths.access(point, &mut scratch, &mut via)
     };
     q.cancel.check()?;
     // Keep only small StopLeg values through selection. Do not copy
@@ -303,6 +310,7 @@ pub fn stop_walks<'a>(
                 .map_err(|_| RouteError::Invalid("invalid stop walk clock".into()))?,
             allowance_s: costs.get(s).copied().unwrap_or(0) as u32,
             mapped_station: layer.mapped_station(s),
+            at_entrance: endpoint.at_entrance(leg.stop),
             wheelchair_boarding: layer.wheelchair_boarding(s),
         });
     }

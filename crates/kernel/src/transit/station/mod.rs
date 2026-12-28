@@ -95,6 +95,8 @@ pub(crate) struct Paths {
     pub(super) links: Vec<Link>,
     // Index only the nodes that have pathways, keeping ordinary bus stops cheap.
     out: BTreeMap<u32, Vec<u32>>,
+    // Sorted stop indices, shared with the layer and omitted from saved graphs.
+    entrances: std::sync::OnceLock<Box<[u32]>>,
 }
 
 impl Paths {
@@ -105,6 +107,7 @@ impl Paths {
         if !link.valid() {
             return Err("invalid pathway attributes".into());
         }
+        self.entrances.take();
         let key = u32::try_from(self.links.len())
             .ok()
             .and_then(|i| i.checked_mul(2))
@@ -152,6 +155,44 @@ impl Paths {
 }
 
 impl TransitLayer {
+    /// Return all declared entrances at the input point in stable stop order.
+    /// An explicit pathway cannot end at a station container or a platform
+    /// with stop_access=1. Of its possible endpoints only location_type=2
+    /// is outdoors. Inferred links alone do not establish that fact.
+    pub(crate) fn entrances_at(&self, point: (f64, f64)) -> &[u32] {
+        if self.paths.links.is_empty() || !point.0.is_finite() || !point.1.is_finite() {
+            return &[];
+        }
+        let location = |s: u32| (self.stop_lat[s as usize], self.stop_lon[s as usize]);
+        let index = self.paths.entrances.get_or_init(|| {
+            let mut seen = std::collections::BTreeSet::new();
+            for link in &self.paths.links {
+                if link.mode == 0 {
+                    continue;
+                }
+                for s in [link.from, link.to] {
+                    if self.paths.access[s as usize] & (MAPPED | INDOOR) == MAPPED
+                        && location(s).0.is_finite()
+                        && location(s).1.is_finite()
+                    {
+                        seen.insert(s);
+                    }
+                }
+            }
+            let mut ids: Vec<_> = seen.into_iter().collect();
+            ids.sort_unstable_by(|&a, &b| {
+                location(a)
+                    .partial_cmp(&location(b))
+                    .expect("finite stop coordinates")
+                    .then(a.cmp(&b))
+            });
+            ids.into_boxed_slice()
+        });
+        let start = index.partition_point(|&s| location(s) < point);
+        let end = index[start..].partition_point(|&s| location(s) == point);
+        &index[start..start + end]
+    }
+
     pub(crate) fn permits_call(&self, stop: u32) -> bool {
         self.paths
             .profile

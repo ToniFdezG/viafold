@@ -14,12 +14,14 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
 struct Row {
+    entrance: Option<u32>,
     split: Option<Split>,
     access: Origin,
     direct: Box<[Option<i32>]>,
 }
 
 pub(super) struct Column {
+    entrance: Option<u32>,
     pub(super) split: Option<Split>,
     pub(super) legs: Arc<[StopLeg]>,
 }
@@ -72,6 +74,15 @@ pub(super) fn walk_seconds(
         t = t.saturating_add(off_street_s(&ds, sh.ip.req().walk));
     }
     (t <= limit).then_some(t)
+}
+
+/// The first stop ID identifies the entire group of entrances sharing a
+/// coordinate on this immutable layer. Nearby points can have equal splits.
+fn entrance(sh: &Shared, point: Point) -> Option<u32> {
+    if !sh.ip.exact_entrances {
+        return None;
+    }
+    sh.layer?.entrances_at(point).first().copied()
 }
 
 impl Grid {
@@ -129,6 +140,7 @@ impl Grid {
             let (_, split, legs) =
                 paths.egress(d, &mut worker.splits, &mut ViaOrders::as_stated())?;
             Ok(reserve(&remaining, &legs).then(|| Column {
+                entrance: entrance(sh, d),
                 split,
                 legs: legs.into(),
             }))
@@ -155,14 +167,15 @@ impl Grid {
                 sh.p.cancel.check()?;
                 // Always compute the nonstationary path. Equal raw
                 // points are checked at lookup, after projection reuse.
-                direct.push(walk_seconds(sh, &mut walk, false, col.split, limit));
+                direct.push(walk_seconds(sh, &mut walk.street, false, col.split, limit));
             }
             let access = Origin {
                 legs: legs.into_boxed_slice(),
                 area: None,
             };
             Ok(Some(Row {
-                split: walk.origin_split,
+                entrance: entrance(sh, o),
+                split: walk.street.origin_split,
                 access,
                 direct: direct.into_boxed_slice(),
             }))

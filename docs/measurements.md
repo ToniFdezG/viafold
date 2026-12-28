@@ -1060,3 +1060,36 @@ passes returned the same bytes. In passes 2–4 the median p50 was
 CPU was 1.500 → 0.799 s, elapsed time 1.508 → 0.805 s and peak RSS
 309.3 → 310.0 MiB. Check the mix of new and repeated locations for
 each deployment. The small warm differences are inconclusive.
+
+## Measure entrance walks
+
+Use the [same host and build flags](#reuse-the-last-verified-journey).
+Compare `fdb4294` with the [entrance search](../crates/kernel/src/itinerary/options/endpoints/entrances.rs)
+on the three saved graphs, leaving the new option disabled. Run three
+alternating [process pairs](#compare-native-journeys) of three passes
+per graph. All 2,592 response pairs matched byte for byte. CPU and
+elapsed time include load. Warm p95 excludes the first pass.
+
+| Graph MiB | CPU s | Elapsed s | Peak MiB | First reply ms | Warm p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A 50.0 | 0.437 → 0.442 | 0.455 → 0.460 | 85.3 → 85.2 | 27.9 → 28.1 | 3.10 → 2.97 |
+| B 168.3 | 1.890 → 1.949 | 1.952 → 2.006 | 268.5 → 268.5 | 95.4 → 95.2 | 8.27 → 8.58 |
+| C 216.0 | 0.492 → 0.501 | 0.514 → 0.523 | 308.3 → 308.0 | 99.1 → 100.0 | 3.06 → 3.11 |
+
+CPU rose by 1–3% in this small run. Repeat with more process pairs
+before assigning a cause. The graph format and file sizes stayed fixed.
+
+For the opt-in policy, use the [12 sampled requests](#alternate-station-clocks)
+on C at 3.6 km/h with the `otp` clock. Run [the HTTP driver](#compare-one-client-with-four)
+with one serial pass and four measured passes per server, three
+fresh servers per configuration. The table gives process medians.
+CPU and peak RSS include launch and the initial serial pass. Each
+policy had identical replies across clients, repetitions and passes.
+The [policies intentionally differ](reference-checks.md#compare-exact-entrances).
+
+| Clients | Exact entrances | CPU s | Peak MiB | Launch ms | Serial pass ms | Warm elapsed s | Warm p95 ms |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | Off | 0.821 | 310.2 | 99.7 | 631.7 | 0.108 | 6.31 |
+| 1 | On | 0.818 | 310.1 | 96.8 | 627.0 | 0.108 | 6.20 |
+| 4 | Off | 0.847 | 315.2 | 95.0 | 627.6 | 0.042 | 7.05 |
+| 4 | On | 0.850 | 315.1 | 94.9 | 628.3 | 0.042 | 7.16 |

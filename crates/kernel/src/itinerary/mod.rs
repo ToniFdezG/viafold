@@ -61,6 +61,8 @@ pub struct ItineraryParams {
     pub(crate) stairs_time_factor: f64,
     /// Time model for GTFS station pathways.
     pub(crate) pathway_timing: crate::PathwayTiming,
+    /// Also consider walking directly on mapped pathways at exact GTFS entrance coordinates.
+    pub(crate) exact_entrances: bool,
     /// The street mode of the trip without public transport and of the
     /// access to it (default [`Mode::Walk`]).
     pub mode: Mode,
@@ -163,12 +165,16 @@ impl Default for ItineraryParams {
             walk_intersections: false,
             stairs_time_factor: 1.0,
             pathway_timing: Default::default(),
+            exact_entrances: false,
         }
     }
 }
 
 impl ItineraryParams {
     fn check(&self) -> Result<(), String> {
+        if self.exact_entrances && self.transit_modes.is_empty() {
+            return Err("exact_entrances requires transit mode".into());
+        }
         if self.transit_modes.is_empty() && self.routes.is_some() {
             return Err("route selection requires at least one transit mode".into());
         }
@@ -361,6 +367,11 @@ impl ItineraryLeg {
     /// Whether this leg combines station edges with full street edges.
     pub fn mixed_station_path(&self) -> bool {
         self.station.as_ref().is_some_and(|t| t.mixed)
+    }
+
+    /// The walk starts or ends at an exact entrance without a street connector.
+    pub fn at_station_entrance(&self) -> bool {
+        self.station.as_ref().is_some_and(|t| t.endpoint)
     }
 
     /// The leg's line as WKT text (JTS 1.18.1's

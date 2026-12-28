@@ -63,11 +63,13 @@ impl Recent {
         let splits = walks
             .rows
             .iter()
-            .map(|r| r.split)
-            .chain(walks.columns.iter().map(|c| c.split));
-        for (&(lat, lon), stored) in from.iter().chain(to).zip(splits) {
+            .map(|r| (r.split, r.entrance))
+            .chain(walks.columns.iter().map(|c| (c.split, c.entrance)));
+        for (&(lat, lon), (stored, entrance)) in from.iter().chain(to).zip(splits) {
             sh.p.cancel.check()?;
-            if find_split(sh.net, lat, lon, Mode::Walk, &mut scratch) != stored {
+            if find_split(sh.net, lat, lon, Mode::Walk, &mut scratch) != stored
+                || super::entrance(sh, (lat, lon)) != entrance
+            {
                 return Ok(None);
             }
         }

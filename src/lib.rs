@@ -406,13 +406,19 @@ impl Engine {
         &self,
         q: &RouteRequest,
         it: viafold_kernel::Itinerary,
-        snaps: [Projection; 2],
+        mut snaps: [Projection; 2],
         view: &calendar::View<'_>,
     ) -> Result<Candidate, String> {
         let departure_s = u32::try_from(it.departure_s).map_err(|_| "invalid departure")?;
         let arrival_s = u32::try_from(i64::from(it.departure_s) + i64::from(it.total_duration_s))
             .map_err(|_| "invalid arrival")?;
         let modes = it.legs.iter().map(|l| l.mode.clone()).collect();
+        for (snap, leg) in snaps.iter_mut().zip([it.legs.first(), it.legs.last()]) {
+            if leg.is_some_and(|l| l.at_station_entrance()) {
+                snap.at_entrance = true;
+                snap.connector_ms = Some(0);
+            }
+        }
         let mut journey = journey::convert(it, q.date, view, &q.policy)?;
         let estimated = journey.legs.iter().any(|l| matches!(l, Leg::Transit(t) if t.quality.schedule != model::ScheduleQuality::Timetable));
         if estimated && !q.allow_estimates {

@@ -524,6 +524,45 @@ chosen on each graph, the path within the station, the first street
 edge and the endpoint gap independently. These cases are diagnostics,
 not grounds for changing public access permissions.
 
+### Isolate the entrance and the street
+
+The [exact entrance replay](reference-checks.md#compare-exact-entrances)
+used the graph and request horizon above. At one deadline, the rider
+was already at the exit coordinate. Removing the trip out to the street
+and back brought the walk from 66 to 61 seconds. At the other, a
+different directed path led straight to the requested door in 138 seconds
+instead of 165 via the street. That fit the 159 seconds available.
+OTP used 120 seconds. Both searches now selected the reference vehicles.
+The two departure gaps fell from 505 to 35 and from 603 to zero seconds.
+
+To check the remaining cases, load the same OTP 2.10.0 graph. For each
+station step, check its ordered pair of stop IDs against the outgoing
+`PathwayEdge` records. All 1,258 step observations on C had a match.
+This tests direction and connectivity. Parallel paths can share endpoints.
+Then follow every `StreetTransitEntranceLink` at each relevant gate and
+inspect pedestrian permissions in **both** street directions.
+
+| Residual cases over 300 s | Control |
+| --- | --- |
+| Three access walks | At the matching door the linked street vertices in OTP had no incoming or outgoing walkable street edge. Its isolated walks to the selected platforms were missing twice and took 285 seconds once. |
+| One transfer | The street vertex at the receiving entrance had the same disconnection. The 625-second change in Viafold crosses a street. Exact endpoint handling does not change it. |
+| One exit | The requested exit had the same disconnection. OTP needed 179 seconds from the platform. Viafold's direct station walk took 54. An earlier initial walk also fell from 103 to 93 seconds, moving the journey gap from exactly 300 to 310 seconds. |
+| One access walk on connected streets | Viafold needed 636 seconds. OTP needed 671 with its default walking preference and 647 with `walk.safetyFactor = 0`. The available 659 seconds admitted the earlier vehicle only on the shorter paths. |
+
+For the last control, change only `preferences.street.walk.safetyFactor`
+in [OTP's request](https://github.com/opentripplanner/OpenTripPlanner/blob/v2.10.0/application/src/main/java/org/opentripplanner/routing/api/request/preference/WalkPreferences.java).
+The [street traversal](https://github.com/opentripplanner/OpenTripPlanner/blob/v2.10.0/street/src/main/java/org/opentripplanner/street/model/edge/StreetEdge.java#L1048-L1064)
+uses safety in the weight for selecting a path. Elapsed time still
+uses the chosen path's walking distance and speed. With factors 0
+and 0.25 the walk was 647 seconds. With 0.5 and 1 it was 671. A full
+journey at zero selected the same vehicle and arrival as Viafold.
+The remaining 11 seconds require a turn and link audit.
+
+An isolated street vertex describes the compiled graph. It cannot
+establish whether a passenger can cross the physical gap. Keep
+the entrance policy explicit and inspect street linkage and island
+removal before changing any access rule.
+
 ## Interpreting a disagreement
 
 - Verify the input hashes, graph version, route mode, date, service

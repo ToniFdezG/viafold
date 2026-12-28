@@ -184,7 +184,7 @@ fn ceiling(ms: i64) -> (i32, u16) {
 }
 
 impl St {
-    fn millis(&self) -> i64 {
+    pub(crate) fn millis(&self) -> i64 {
         i64::from(self.dur) * 1000 - i64::from(self.credit)
     }
 }
@@ -344,6 +344,8 @@ pub(crate) struct Router<'a> {
     /// Transit stop search with the reverse index and the
     /// `StopVisitor`'s minimum time.
     stop_search: Option<(&'a StopIndex, i32)>,
+    /// Only for an endpoint tree seeded at GTFS entrances without a street split.
+    station_walk: bool,
     /// `StopVisitor.stops`: stop -> seconds.
     pub(crate) stops: HashMap<u32, i32>,
     /// The stops of `stops` in the order they were first put (the order
@@ -459,6 +461,7 @@ impl<'a> Router<'a> {
             time_limit: 0,
             distance_limit_m: 0,
             stop_search: None,
+            station_walk: false,
             stops: HashMap::new(),
             stops_order: Vec::new(),
             states: Vec::new(),
@@ -1083,10 +1086,25 @@ impl<'a> Router<'a> {
                 return;
             }
         }
-        self.route_edges(cancel)
+        self.route_edges::<false>(cancel)
     }
 
-    fn route_edges(&mut self, cancel: &crate::CancelToken) {
+    /// A station walk is a separate tree. It cannot reach streets or
+    /// change the direct walking time computed from a street projection.
+    pub(crate) fn route_station(&mut self, cancel: &crate::CancelToken) {
+        debug_assert!(self.origin_split.is_none() && self.stop_search.is_some());
+        debug_assert!(!self.states.is_empty() && self.mode == Mode::Walk);
+        self.station_walk = true;
+        if !cancel.is_cancelled() {
+            self.route_edges::<true>(cancel);
+        }
+    }
+
+    pub(crate) fn is_station_walk(&self) -> bool {
+        self.station_walk
+    }
+
+    fn route_edges<const STATION_ONLY: bool>(&mut self, cancel: &crate::CancelToken) {
         let (plain, r5) = (false, false);
         if let (Some(d), Mode::Car, false) = (self.dest, self.mode, r5) {
             let net = self.net;
@@ -1193,6 +1211,9 @@ impl<'a> Router<'a> {
             }
             let v = s0.vertex as usize;
             for e in net.edges(v, self.reverse) {
+                if STATION_ONLY && net.edge_flags[e as usize] & PATHWAY == 0 {
+                    continue;
+                }
                 let Some(mut s1) = self.traverse_with(&s0, id, e as usize, self.req.lts) else {
                     continue;
                 };

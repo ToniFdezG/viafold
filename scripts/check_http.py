@@ -65,7 +65,9 @@ def verify(binary: Path, graph: Path, port: int, updates: Path | None) -> None:
     assert stops["matched"] == 1 and not stops["truncated"]
     assert stops["snap"]["connector_ms"] == 0
     for timing in ("otp", "walk_speed", "per_step"):
-        walk = json.dumps({**json.loads(access), "pathway_timing": timing}).encode()
+        walk = json.dumps(
+            {**json.loads(access), "pathway_timing": timing, "exact_entrances": True}
+        ).encode()
         assert stops == json.loads(request("POST", url, walk, **content))
         station = json.dumps(
             {

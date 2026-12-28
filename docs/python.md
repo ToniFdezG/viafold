@@ -148,6 +148,13 @@ Use `policy={"pathway_timing": "walk_speed"}` for journeys. The
 an example where this catches an earlier train. The `"otp"` option
 can price a descent at zero seconds. The default is `"per_step"`.
 
+When the point is [a known entrance](stations.md#start-at-a-known-entrance),
+use `exact_entrances=True` with `network.stop_access` and
+`policy={"exact_entrances": True}` with `network.route` or
+`network.journey_matrix`. Use `stop.get("at_entrance", False)` on a
+stop result or `snap.get("at_entrance", False)` on a journey snap to
+identify a walk that skipped the street connector.
+
 To keep a two-minute margin after the walk and the timetable's
 minimum transfer interval, pass
 `policy={"transfer_slack_s": 120, "transfer_slack_mode": "after_minimum"}`

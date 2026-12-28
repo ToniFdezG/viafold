@@ -38,6 +38,7 @@ pub(super) struct StationTrace {
     pub(super) steps: Vec<(u32, u32)>,
     pub(super) rate: crate::transit::station::Rate,
     pub(super) mixed: bool,
+    pub(super) endpoint: bool,
 }
 
 impl Links {
@@ -73,6 +74,7 @@ impl Links {
             self.station = Some(Box::new(StationTrace {
                 steps,
                 mixed,
+                endpoint: r.is_station_walk(),
                 rate: r.req.rate,
             }));
         }

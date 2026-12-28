@@ -76,6 +76,43 @@ fn verify(net: &Engine, q: &JourneyMatrixRequest) {
 }
 
 #[test]
+fn entrance_clocks_distinguish_exact_points_even_when_their_street_splits_match() {
+    use viafold::Coordinate;
+    let net = network(include_bytes!("fixtures/station_entrances.zip"));
+    let from = Coordinate::new(-77.04960031, 38.90012073);
+    let to = Coordinate::new(-77.03050031, 38.90987133);
+    let nearby = |p: Coordinate| Coordinate::new(p.longitude().next_up(), p.latitude());
+    let mut q = query();
+    for arrive_by in [false, true] {
+        q.arrive_by = arrive_by;
+        q.at_s = if arrive_by {
+            vec![30606, 30607, 30608]
+        } else {
+            vec![28723, 28724, 28725]
+        };
+        for (exact, inside, threads) in [
+            (false, true, 1),
+            (true, true, 2),
+            (true, false, 1),
+            (true, true, 2),
+        ] {
+            q.policy.exact_entrances = exact;
+            q.limits.threads = threads;
+            q.origins = vec![if inside { from } else { nearby(from) }, to];
+            q.destinations = vec![if inside { to } else { nearby(to) }, from];
+            verify(&net, &q);
+            assert_eq!(
+                matches!(
+                    run(&net, &q)[1][0],
+                    JourneyCell::Found { walking_s: 52, .. }
+                ),
+                exact && inside
+            );
+        }
+    }
+}
+
+#[test]
 fn walking_budget_includes_the_last_second_of_access_and_egress() {
     let net = network(include_bytes!("fixtures/fixture.zip"));
     for (access, egress, seconds) in [

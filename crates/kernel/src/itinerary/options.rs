@@ -557,6 +557,7 @@ fn itinerary_params(p: &TripOptionsParams) -> ItineraryParams {
         walk_intersections: p.timing.walk_intersections,
         stairs_time_factor: p.timing.stairs_time_factor,
         pathway_timing: p.timing.pathway_timing,
+        exact_entrances: p.timing.exact_entrances,
     }
 }
 
@@ -565,8 +566,8 @@ fn itinerary_params(p: &TripOptionsParams) -> ItineraryParams {
 /// egress stop whose leg cannot be drawn (`EgressPath`'s
 /// `InvalidOriginException`) is left out.
 struct StopSearches<'a> {
-    access: Router<'a>,
-    egress: Router<'a>,
+    access: endpoints::Endpoint<'a>,
+    egress: endpoints::Endpoint<'a>,
     egress_split: Option<Split>,
     access_legs: Vec<StopLeg>,
     egress_legs: Vec<StopLeg>,
@@ -581,18 +582,18 @@ impl StopSearches<'_> {
     /// Keep the direct search for all possible walks so its geometry,
     /// partial-edge costs and tie order remain unchanged.
     fn can_walk_directly(&self, limit: i32) -> bool {
-        if self.access.mode != Mode::Walk
-            || self.egress.mode != Mode::Walk
-            || self.access.time_limit <= limit
+        if self.access.street.mode != Mode::Walk
+            || self.egress.street.mode != Mode::Walk
+            || self.access.street.time_limit <= limit
         {
             return true;
         }
-        let (Some(from), Some(to)) = (self.access.origin_split, self.egress_split) else {
+        let (Some(from), Some(to)) = (self.access.street.origin_split, self.egress_split) else {
             return false;
         };
         from.edge == to.edge
-            || self.access.reached_vertex(to.vertex0)
-            || self.access.reached_vertex(to.vertex1)
+            || self.access.street.reached_vertex(to.vertex0)
+            || self.access.street.reached_vertex(to.vertex1)
     }
 }
 
@@ -794,7 +795,11 @@ fn plan_pair(
             let bounds = if table.is_some() {
                 crate::options::bounds::Bounds::without_rows()
             } else {
-                crate::options::bounds::Bounds::for_pair(sn, &ss.egress_legs, ss.egress.replayed())
+                crate::options::bounds::Bounds::for_pair(
+                    sn,
+                    &ss.egress_legs,
+                    ss.egress.street.replayed(),
+                )
             };
             search.transfer_times.clear();
             let mut scan = JourneyScan {
@@ -995,8 +1000,8 @@ fn build_trip(
     };
     let mut result = planner.augment(
         raw,
-        &ss.access,
-        &ss.egress,
+        ss.access.for_stop(path.access_stop),
+        ss.egress.for_stop(path.egress_stop),
         ss.egress_split.as_ref(),
         ss.origin,
         d,

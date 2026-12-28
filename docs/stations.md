@@ -66,6 +66,52 @@ difference in arrival comes from missing the first departure by six
 seconds. See the [regression tests](../tests/stations.rs) for deadline,
 matrix and walking speed checks.
 
+## Start at a known entrance
+
+A passenger waiting at gate N can walk straight to the platform.
+The usual coordinate search approaches the gate from the street.
+When the point is the gate itself, that approach can mean walking
+out to the street and back. On the [example graph](#reproduce-a-transfer),
+run these queries with the standard profile.
+
+```sh
+D=$(mktemp -d)
+cp tests/fixtures/grid.osm.pbf tests/fixtures/pathways.zip "$D/"
+viafold build "$D" "$D/example.viafold"
+viafold stream "$D/example.viafold" <<'END'
+{"op":"stop_access","point":[-77.05,38.9],"walk_minutes":1,"exact_entrances":true}
+{"op":"route","origin":[-77.05,38.9],"destination":[-77.03,38.91],"at_s":28724,"date":20260715,"policy":{"exact_entrances":true},"limits":{"walk_minutes":5,"trip_minutes":60,"rides":2}}
+END
+```
+
+| Walk or boundary | Street approach | Exact entrance |
+| --- | ---: | ---: |
+| Access to A | 16 s | 15 s |
+| Latest start for the 08:00 bus with 61 s boarding margin | 07:58:43 | 07:58:44 |
+| Transfer between platforms | 30 s | 30 s |
+| Exit from B | 8 s | 7 s |
+| Earliest arrival when starting at 07:58:44 | No journey | 08:30:07 |
+
+Use `exact_entrances` only when your coordinates identify a public
+entrance. It defaults to `false`. A match requires both original GTFS
+coordinates to equal the input as binary64 values. The station must
+declare the entrance as an endpoint in `pathways.txt`. A shared street
+projection, a parent station or a nearby platform is insufficient.
+
+The search considers all matching doors across feeds. For each stop it
+chooses the faster of the street approach and the directed station walk.
+An exact tie goes to the station walk. The graph profile, gate direction,
+station clock, walking limit and boarding rules still apply. The usual
+street coverage check and `max_snap_m` still apply even at a door.
+
+On a selected station walk, the corresponding journey snap has
+`at_entrance: true` and `connector_ms: 0`. Its `street` and `gap_m`
+describe the unused projection. In `stop_access`, read `at_entrance`
+on each stop. The shared snap describes the street alternative.
+The flag is omitted when false. Transfers, direct street walks and the
+sampled matrix keep their usual rules. See the [boundary tests](../tests/stations/entrances.rs)
+and [comparison with OTP](reference-checks.md#compare-exact-entrances).
+
 ## Choose how station walks are timed
 
 A train departs five minutes after the passenger arrives. With a

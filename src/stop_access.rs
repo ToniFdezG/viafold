@@ -45,6 +45,9 @@ pub struct StopAccessRequest {
     /// Time model for GTFS station pathways.
     #[serde(default)]
     pub pathway_timing: crate::PathwayTiming,
+    /// Also consider walking directly on mapped pathways at exact GTFS entrance coordinates.
+    #[serde(default)]
+    pub exact_entrances: bool,
     /// Include turns and signal costs as in detailed routing.
     #[serde(default)]
     pub walk_intersections: bool,
@@ -74,6 +77,7 @@ impl StopAccessRequest {
             walk_minutes: default_minutes(),
             walk_kmh: default_speed(),
             pathway_timing: Default::default(),
+            exact_entrances: false,
             walk_intersections: false,
             stairs_time_factor: default_stairs(),
             subway_access_s: 0,
@@ -110,6 +114,9 @@ pub struct AccessibleStop<'a> {
     pub allowance_s: u32,
     /// The station has mapped pathways, possibly unused on this walk.
     pub mapped_station: bool,
+    /// This stop uses a pathway directly from or to the input point.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub at_entrance: bool,
     /// Effective GTFS declaration, including inheritance. None means unknown.
     pub wheelchair_boarding: Option<bool>,
 }
@@ -185,6 +192,7 @@ impl Engine {
             walk_minutes: q.walk_minutes,
             walk_kmh: q.walk_kmh,
             pathway_timing: q.pathway_timing.into(),
+            exact_entrances: q.exact_entrances,
             walk_intersections: q.walk_intersections,
             stairs_time_factor: q.stairs_time_factor,
             subway_access_s: q.subway_access_s,
@@ -209,6 +217,7 @@ impl Engine {
                 seconds: stop.seconds,
                 allowance_s: stop.allowance_s,
                 mapped_station: stop.mapped_station,
+                at_entrance: stop.at_entrance,
                 wheelchair_boarding: stop.wheelchair_boarding,
             });
         }

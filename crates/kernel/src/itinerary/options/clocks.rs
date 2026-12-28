@@ -257,7 +257,7 @@ fn clocks<T: Capture>(
             let (walk, legs) = paths.access(o, scratch, &mut via);
             Cow::Owned(Origin {
                 legs: legs.into_boxed_slice(),
-                area: WalkArea::from_access(&walk, limit),
+                area: WalkArea::from_access(&walk.street, limit),
             })
         }
     };

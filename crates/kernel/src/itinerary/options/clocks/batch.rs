@@ -228,7 +228,7 @@ fn depart<T: Capture>(
             } else {
                 find_split(sh.net, d.0, d.1, Mode::Walk, splits)
             };
-            direct.push(walk_seconds(sh, &mut walk, o == d, ds, limit));
+            direct.push(walk_seconds(sh, &mut walk.street, o == d, ds, limit));
         }
         Cow::Owned(access)
     };

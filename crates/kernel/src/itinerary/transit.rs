@@ -548,14 +548,19 @@ pub(super) fn valid_egress(r: &Router, st: u32, split: &Split) -> bool {
     trace_egress(r, st, split, |_| {}).is_some()
 }
 
-/// Visit full edges from stop to destination. The final partial edge
-/// starts at vertex 0 (true) or vertex 1 (false) of the destination split.
+enum WalkEnd {
+    Entrance,
+    Street { from_zero: bool },
+}
+
+/// Visit full edges from stop to destination. Only street seeds need a
+/// final partial edge from one end of the destination split.
 fn trace_egress(
     r: &Router,
     mut state: u32,
     split: &Split,
     mut visit: impl FnMut(u32),
-) -> Option<bool> {
+) -> Option<WalkEnd> {
     let seed = loop {
         let s = &r.states[state as usize];
         if s.back == NONE {
@@ -564,10 +569,12 @@ fn trace_egress(
         visit(s.back_edge as u32);
         state = s.back;
     };
-    if seed.back_edge == split.edge as i32 && seed.vertex == split.vertex0 {
-        Some(true)
+    if seed.back_edge == -1 && r.is_station_walk() {
+        Some(WalkEnd::Entrance)
+    } else if seed.back_edge == split.edge as i32 && seed.vertex == split.vertex0 {
+        Some(WalkEnd::Street { from_zero: true })
     } else if seed.back_edge == split.edge as i32 + 1 && seed.vertex == split.vertex1 {
-        Some(false)
+        Some(WalkEnd::Street { from_zero: false })
     } else {
         None
     }
@@ -594,10 +601,13 @@ pub(super) fn egress_line(
             }
         }
     };
-    let from0 = trace_egress(r, st, split, |edge| {
+    let end = trace_egress(r, st, split, |edge| {
         append(&mut line, &edge_line(r.net, edge as usize));
         edges.push(edge);
     })?;
+    let WalkEnd::Street { from_zero: from0 } = end else {
+        return Some((line, edges));
+    };
     let full = edge_line(r.net, split.edge as usize);
     let seg = split.seg as usize;
     let mut partial: Line = if from0 {

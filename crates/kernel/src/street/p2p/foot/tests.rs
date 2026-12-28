@@ -29,7 +29,7 @@ fn check(
     };
     let token = CancelToken::new();
     let mut reference = setup();
-    reference.route_edges(&token);
+    reference.route_edges::<false>(&token);
     let mut fast = setup();
     fast.route(&token);
     assert!(fast.walk_tree.is_some());

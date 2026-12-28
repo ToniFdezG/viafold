@@ -8,8 +8,10 @@ name, operator, host or benchmark.
 
 ## Project checkpoint
 
-**28 December 2026 · Development preview.** The last routing change
-is [a987012](https://github.com/ToniFdezG/viafold/commit/a987012891d22b10e5eff4969aaf1733dc8d938c).
+**29 December 2026 · Development preview.** The latest
+[station access change](docs/stations.md#start-at-a-known-entrance)
+is opt-in. The [engineering log](CHANGELOG.md#2026-12-29) records
+the baseline and checks.
 The [source](https://github.com/ToniFdezG/viafold) is public. Original
 work uses [MIT](LICENSE). Keep the [third-party notices](THIRD_PARTY.md).
 Build from source until a registry release is available. New graphs
@@ -35,6 +37,10 @@ attributes.
   lifts and path selection. With `after_minimum` and `otp`, 86 of 96
   requests on the station network (C) succeeded in both engines. The median absolute gap on
   shared journeys was 7 seconds. Seven gaps exceeded five minutes.
+  With the additional [exact entrance option](docs/reference-checks.md#compare-exact-entrances)
+  the median fell to zero and six gaps exceeded five minutes. Every
+  input point on C is a published entrance. Keep the street approach
+  for ordinary addresses.
 - Optimizations cover [frequency deadlines](docs/measurements.md#predict-deadlines-on-frequency-service),
   [through services](docs/measurements.md#follow-through-services-backwards),
   [path replay](docs/measurements.md#reuse-the-last-verified-journey) and
@@ -52,13 +58,14 @@ attributes.
    and policies on both sides of any [new comparison](docs/measurements.md#before-replacing-a-reference-engine).
    Synthetic fixtures are in Git. Operational feeds and point sets are
    external.
-2. **Trace the seven outliers first.** Reproduce the [four groups of cases](docs/accuracy.md#compare-a-pathway-clock-with-a-complete-journey)
-   in small fixtures. Fix the vehicle and direction, compare the entry,
-   connector, station path and exit separately, then replay the last
-   feasible departure and the next second. Preserve access restrictions,
-   physical distance and the distinction between an estimate and a
-   timetable. Recheck all three panels, including trips found by only
-   one engine.
+2. **Trace street linkage and preferences.** Five of the [six remaining
+   gaps](docs/accuracy.md#isolate-the-entrance-and-the-street) involve a
+   disconnected entrance in the reference graph. Check the order of
+   street linking and island removal against the source map. For the
+   connected case, isolate the 11 seconds left after changing the reference
+   walking preference. Keep elapsed time separate from route preferences.
+   Repeat the comparison with endpoints away from entrances and verify
+   both sides of each boarding boundary.
 3. **Repeat the resource and accuracy checks.** Separate cold, newly
    visited and repeated locations at fixed and changing speeds with
    one and four clients. Compare p95, CPU and peak RSS with identical
@@ -74,7 +81,7 @@ attributes.
 
 | Priority | Verified so far | Next decision |
 | --- | --- | --- |
-| Explain journey differences | Journeys found in both engines and median absolute gaps were [61/72 and 32 s on A](docs/reference-checks.md#journeys-with-opentripplanner), [64/72 and 69 s on B with full waits](docs/reference-checks.md#journeys-on-a-network-with-headways), and [86/96 and 7 s on C with the comparison clock](docs/reference-checks.md#compare-station-walking-times). | Trace the [remaining differences](docs/accuracy.md#compare-a-pathway-clock-with-a-complete-journey). The [ride audit](docs/reference-checks.md#vehicle-evidence-across-three-networks) found no mismatches in 966 ride checks. It does not validate street access. |
+| Explain journey differences | Journeys found in both engines and median absolute gaps were [61/72 and 32 s on A](docs/reference-checks.md#journeys-with-opentripplanner), [64/72 and 69 s on B with full waits](docs/reference-checks.md#journeys-on-a-network-with-headways), and [86/96 and 0 s on C at known entrances](docs/reference-checks.md#compare-exact-entrances). | Trace the [remaining differences](docs/accuracy.md#isolate-the-entrance-and-the-street). The [ride audit](docs/reference-checks.md#vehicle-evidence-across-three-networks) found no mismatches in 966 ride checks. It does not validate street access. |
 | Preserve analysis accuracy | Sampled matrices matched on one scheduled and one multi-feed frequency network. | Compare accessibility totals, fares and cutoff boundaries on a third input. |
 | Lower memory and CPU | [Shared deadlines](docs/measurements.md#share-deadline-predictions), [shared walks](docs/measurements.md#reuse-walks-across-matrix-cells) and [station bounds](docs/measurements.md#alternate-station-clocks) reduced repeat work in different workloads. | Measure concurrent requests and the cost of filling caches. Use the same graph for all clients. |
 | Discover service | [Stop and line search](docs/catalogue.md) matched three [independent inventories](docs/reference-checks.md#stop-and-line-inventories) after import exclusions. | Verify cross-page reads during snapshot replacement and add station hierarchy lookup. |

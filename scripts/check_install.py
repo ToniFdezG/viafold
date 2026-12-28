@@ -408,6 +408,16 @@ class Wheel(unittest.TestCase):
                         next(s["seconds"] for s in access["stops"] if s["id"] == "A"),
                         16 if profile == "standard" else 141,
                     )
+                    at_gate = net.stop_access(
+                        point=ROUTE["origin"], walk_minutes=5, exact_entrances=True
+                    )
+                    self.assertTrue(at_gate["stops"][0]["at_entrance"])
+                    self.assertEqual(at_gate["stops"][0]["seconds"], fastest["seconds"])
+                    direct = net.route(**ROUTE, policy={"exact_entrances": True})
+                    self.assertTrue(all(s["at_entrance"] for s in direct["snaps"]))
+                    self.assertEqual(
+                        direct["arrival_s"], 30607 if profile == "standard" else 31207
+                    )
                     candidate = net.route(**ROUTE)
                     self.assertEqual(
                         candidate["arrival_s"],
