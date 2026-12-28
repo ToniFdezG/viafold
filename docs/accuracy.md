@@ -151,7 +151,9 @@ followed an OSM footway tagged
 Rewriting the same PBF without changing tags produced a byte-identical
 control graph. Removing only that one construction tag in a test copy
 brought Viafold's walk down to 547 seconds. The remaining 131 seconds
-were close to the cost of the 135 m straight connector. Check
+were close to the cost of the 135 m straight connector (134,853 ms).
+The depart-at gap fell from 439 to 131 seconds. For the arrive-by
+request, the revised walk still missed the deadline by 110 seconds. Check
 `snap.connector_ms` alongside `snap.gap_m`. An unverified connector
 and a path under construction both need local evidence before anyone
 can assert a passable route. This experiment supplies neither.

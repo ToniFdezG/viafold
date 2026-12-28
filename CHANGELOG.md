@@ -2,6 +2,12 @@
 
 ## 2026-12-28
 
+### Record both outcomes of the street intervention
+
+Added the measured connector clock and both the departure and
+deadline results to the accuracy guide. Updated provenance for the
+projection calculation. The manual's local links passed the check.
+
 ### Expose connector timing and isolate a street detour
 
 Kept the router's fixed-point distance to report standalone connector
