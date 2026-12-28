@@ -714,3 +714,52 @@ either direction as inconclusive. Files remained the same size and
 both readers reproduced every original byte. Fresh builds matched
 each other on all three inputs. Actual savings depend on the number
 of trips, repetitions and label lengths.
+
+## Compare station transfers at different walking speeds
+
+Use the [same matrix panel](#compare-timetable-storage) as for timetable
+storage, with a release build of `08cd6b8` and the [on-demand reader](../ARCHITECTURE.md#station-transfer-rows).
+The baseline recalculates all transfer origins that could encounter a
+timed station edge when the integer walking speed changes. The candidate
+waits until the search asks for each affected row. The street network,
+transfer radius, tie order, station costs and files are the same.
+
+For each graph, alternate both binaries four times and compare full
+response bytes. The table shows medians over whole processes, including
+loading and output. Affected origins are a property of the graph.
+The first two inputs act as controls without timed station transfers.
+
+| Graph MiB | Affected / total origins | Cells | CPU s before → after | Elapsed s before → after | Peak MiB before → after |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 50 | 0 / 2,900 | 203,008 | 0.642 → 0.620 | 0.375 → 0.363 | 88.0 → 87.9 |
+| 168 | 0 / 23,213 | 11,008 | 1.047 → 1.043 | 0.629 → 0.622 | 283.9 → 283.7 |
+| 216 | 4,692 / 10,320 | 7,876 | 2.828 → 0.915 | 2.787 → 0.866 | 336.8 → 334.4 |
+
+All 221,892 cells matched. The first prototype held a second full
+street label array while routing. In three pairs the largest graph's
+median peak rose from 336.6 to 348.0 MiB. Using [sparse blocks](../crates/kernel/src/transit/walk/labels.rs)
+during a transfer search removed that increase. Small differences on
+the controls are inconclusive.
+
+A second panel starts a fresh process for eight requests at 4.4, 4.4,
+4.4, 2.7, 3.6, 5.1, 4.4 and 4.4 km/h. Set the boarding limits to 1, 3,
+3, 3, 2, 4, 1 and 2, with 1, 4, 4, 4, 2, 2, 2 and 1 workers respectively.
+Set walking limits to 15, 20, 20, 20, 12, 30, 10 and 11 minutes. Use
+2 × 4 points for each one-ride search and 32 × 32 for the others.
+Repeat the second query exactly. Use a single departure per request,
+at second 28,800 for the repeat pair and 30,000 plus 217 times the
+zero-based index for the others.
+
+All 18,480 cells matched across four alternating pairs. On the input
+with timed transfers, median CPU fell from 5.407 to 1.821 seconds,
+elapsed from 5.353 to 1.711 seconds and peak RSS from 364.1 to 361.7 MiB.
+A request can defer work to the next one. The first one-ride query
+fell from 1,307 to 7 ms, the first three-ride query rose from 31 to
+427 ms and its immediate repeat took 9 ms with either version.
+A query constructing reverse transfer bounds may need every row.
+
+Separately, compare every row in reverse stop order with a complete
+recalculation at 750, 1,222 and 1,416 mm/s. Across the three inputs
+109,299 rows matched in destination order and cost. The [fixture tests](../crates/kernel/src/transit/speed/tests.rs)
+also cover cache eviction, calendar exceptions, predictions, cancellation
+and competing readers.
