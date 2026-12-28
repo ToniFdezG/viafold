@@ -720,6 +720,7 @@ The optional route `policy` object changes detailed searches only.
 | Field | Default | Meaning |
 | --- | ---: | --- |
 | `interpolation` | `distance` | Use distance between calls for missing clocks, or `equal_stops` for whole seconds per hop with the remainder on the last hop. |
+| `frequency_wait` | `half_headway` | [Estimate a wait](#frequency-waits) from half an interval or reserve a full interval with `full_headway`. |
 | `board_slack_s` | 61 | Minimum wait to the first scheduled departure, inclusive. |
 | `transfer_slack_s` | 61 | Minimum wait after reaching the next boarding stop. |
 | `subway_access_s` | 0 | Add this many walking seconds per street connection at dedicated metro stops, within the walking limit. |
@@ -728,10 +729,7 @@ The optional route `policy` object changes detailed searches only.
 | `stairs_time_factor` | 1 | Multiply walking time on fixed outdoor or indoor OSM steps by a factor from 1 to 10 inclusive. |
 | `direct_walk_s` | unset | Set an independent direct walk limit in seconds, up to the total journey horizon. Access, transfers and egress keep their own limit. |
 
-A non-exact frequency uses half the headway after readiness or the
-period start, whichever is later. For compatibility the readiness
-threshold is one second before the inclusive schedule margin, never
-before the actual arrival. A same-stop change does not cross the street.
+A same-stop change does not cross the street.
 A walk between metro stops has two street connections.
 
 Detailed searches include the last permitted second of each access
@@ -774,6 +772,45 @@ its semicolon-separated `ref` must match the GTFS stop code or stop
 ID. Conflicting matches preserve the access allowance. Inspect
 `metro_node` in a timetable call. The street connector remains in the
 route. A matching identifier does not establish a physical passage.
+
+### Frequency waits
+
+A [GTFS period](https://gtfs.org/documentation/schedule/reference/#frequenciestxt)
+with `exact_times=1` encodes a timetable. Viafold selects the next
+departure at or after readiness and strictly before the period ends.
+The first departure is the reference for all stop offsets, including
+when the vehicle waits at its first stop.
+
+For a service without fixed times, set `allow_estimates` to true.
+The field `policy.frequency_wait` selects one of two assumptions.
+Let `A` be the second the passenger reaches the stop and `R` the
+earliest scheduled boarding allowed by the applicable slack and
+transfer rules. Shift the period start `S` and end `E` to the boarding
+stop. The headway `H` and all clocks are in seconds.
+
+| Rule | Boarding estimate | Period check |
+| --- | --- | --- |
+| `half_headway` | `max(A, R - 1, S) + floor(H / 2)` | At or before `E` |
+| `full_headway` | `max(S, R + H)` | Strictly before `E` |
+
+The default retains the historical one-second offset and inclusive
+end for estimates. The full rule reserves an entire interval after
+readiness. Someone waiting early enough may take the first departure
+at `S`, so this rule can yield an earlier estimate near opening.
+The engine considers all periods and prefers a scheduled departure
+on a tie. Neither estimate guarantees service or accounts for crowding.
+
+With the synthetic `headway_dwell.zip` and `grid.osm.pbf` this
+[example](computations.md#estimate-a-wait-between-vehicles) reaches
+the destination at 08:15:02. `quality.expected_wait` is true on
+the ride and `quality.frequency_wait` records the chosen rule.
+Scheduled legs omit the latter field. Disallowing estimates excludes
+unscheduled periods under both rules.
+
+Use the same policy for `route`, `plan`, `via`, `journey_matrix`
+and the nested `assign` query. Arrival deadlines use repeated forward
+searches under the same policy. This setting leaves the random draws
+of `matrix`, fleet projections and stop boards unchanged.
 
 ### Compare alternatives
 

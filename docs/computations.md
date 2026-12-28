@@ -8,6 +8,7 @@ The calculation you choose determines what a result can prove.
 | --- | --- | --- |
 | [Can I catch the bus?](#link-a-point-to-a-street) | `stop_access`, then `route` | Seconds on a walk and a feasible boarding |
 | [How late can I leave?](#check-an-arrival-deadline) | `journey_matrix` or `route` | An inclusive arrival deadline and a verified departure |
+| [How long will I wait for a vehicle?](#estimate-a-wait-between-vehicles) | `route` | A scheduled boarding or a stated headway assumption |
 | [How long does it usually take?](#sample-a-departure-window) | `matrix` | A percentile in whole minutes |
 | [What area can I reach?](#map-reachable-areas) | `reach` | A contour of a sampled surface |
 | [How many jobs can I reach?](#weight-the-destinations) | `accessibility` | A sum of opportunity weights |
@@ -68,6 +69,40 @@ leaves. Subtract the initial walk and the boarding margin from 08:00.
 The latest start is **07:58:58**. An 08:30:00 deadline fails.
 [Forward checks around the boundary](accuracy.md#verify-the-last-departure)
 verify which second still works.
+
+## Estimate a wait between vehicles
+
+Keep the same grid and compare two [versions of the first line](../scripts/make_network_cases.py).
+One runs every five minutes without a fixed timetable. The other
+publishes departures at 08:00 and 08:05. Leave Alpha at 08:00:00
+and walk one second. Set the boarding margin to zero to isolate
+the waiting rule. The ride takes ten minutes and the final walk
+takes another second.
+
+<picture>
+  <source media="(max-width: 640px)" srcset="assets/frequency-narrow.svg">
+  <img src="assets/frequency.svg" alt="At 08:00:01, waits of 150 and 300 seconds give estimated arrivals at 08:12:32 and 08:15:02. The scheduled wait is 299 seconds and arrival is 08:15:01">
+</picture>
+
+Dashes show the wait. The open circle marks boarding and the solid
+line shows the ride. With an **08:15:01** deadline, the half-headway
+estimate fits and the full-headway estimate misses by one second.
+Neither predicts when a particular vehicle will leave. In the
+scheduled version the traveler misses the first departure and
+catches the second, arriving exactly on time.
+
+For the full interval example, build a separate graph from the
+[headway feed](../tests/fixtures/headway_dwell.zip) and the
+[synthetic grid](../tests/fixtures/grid.osm.pbf), then send this request.
+
+```json
+{"op":"route","date":20260715,"at_s":28800,"origin":[-77.05,38.9],"destination":[-77.04,38.905],"limits":{"walk_minutes":5,"trip_minutes":60,"rides":2},"policy":{"board_slack_s":0,"frequency_wait":"full_headway"},"allow_estimates":true}
+```
+
+Choose the [wait policy](protocol.md#frequency-waits) on each
+detailed request. A [sampled matrix](#sample-a-departure-window) uses
+its own random draws. Those draws answer a different question about
+the distribution of times across a window.
 
 ## Sample a departure window
 
@@ -173,7 +208,7 @@ cargo run --locked --example assignment
 
 The [renderer](../scripts/render_examples.py) builds a fresh example
 in a temporary directory. It compares the street access, reach,
-departure and decay diagrams with CLI results. It checks the
+departure, frequency and decay diagrams with CLI results. It checks the
 nearest ranks and the five weighting formulas independently.
 Contour traversal can start at different vertices across platforms.
 For drawing, it rotates each closed ring to a consistent start and

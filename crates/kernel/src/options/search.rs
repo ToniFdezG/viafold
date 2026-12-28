@@ -8,22 +8,19 @@
 //!
 //! A trip is an access leg to a stop, rides and walks between stops (at most
 //! one walk between two rides, from the transfer tables), and an egress leg
-//! from the stop of the last ride, as in R5's routers. A ride boards at
-//! least 60 s after reaching its stop (R5's minimum boarding wait: a
-//! scheduled vehicle leaving strictly after, a frequency-based one boarded
-//! at its expected time at or after) and is taken on the vehicle that reaches the alighting stop
+//! from the stop of the last ride, as in R5's routers. The chosen timing
+//! policy sets the passenger's readiness at a stop. A ride is taken on
+//! the vehicle that reaches the alighting stop
 //! first, the earlier departure on a tie (the "first vehicle" of RAPTOR
 //! where vehicles do not overtake each other; where they do, the one that
 //! gets there first). An explicit GTFS continuation can make a later vehicle
 //! preferable. Its distinct downstream destinations are scanned separately.
 //!
-//! A frequency-based vehicle (GTFS `frequencies.txt`) is boarded at the
-//! expected time: half a headway after reaching the stop plus the wait (or
-//! after the start of the period, if later), when that is within the
-//! period; with `exact_times = 1` its departures are scheduled ones
-//! (`start`, `start + headway`, ... before `end`), boarded as those of any
-//! scheduled trip. There are no random draws: a trip's times are its expected times, so a trip
-//! is still a path and the search stays exact on those values.
+//! On frequency services, `exact_times = 1` supplies scheduled departures.
+//! Otherwise an opted-in passenger uses an estimated boarding based on
+//! half a headway or a full interval. Both are monotone in readiness,
+//! so later arrivals cannot improve a boarding on the same entry.
+//! There are no random draws in this search.
 //!
 //! # Dominance
 //!
@@ -48,6 +45,7 @@
 //! vector of values (which `Network::coarse_frontier` then filters at the
 //! resolution the values are reported at).
 
+mod frequency;
 mod frontier;
 mod linked;
 mod reverse;
@@ -56,9 +54,11 @@ use super::bounds::{Bounds, INF};
 use super::Criteria;
 use crate::fares::incremental::{FareModel, FareState};
 use crate::transit::bitset::BitSet;
-use crate::transit::layer::{FrequencyEntry, TransitLayer};
+use crate::transit::layer::TransitLayer;
 use crate::transit::links::Runs;
 use crate::CancelToken;
+pub(crate) use frequency::frequency_board;
+use frequency::Boarding;
 use std::sync::{Arc, Mutex};
 
 /// No label.
@@ -428,68 +428,6 @@ impl<'a> Network<'a> {
             .map(|a| arrivals[a])
             .collect()
     }
-}
-
-/// When a vehicle of frequency entry `f` can be boarded at a stop whose
-/// template departure is `tt`, by a traveller ready at `earliest`: the
-/// expected departure (half a headway after `earliest` or the start of the
-/// period, when that is within the period), or with `exact_times` the
-/// first of the scheduled departures (`start`, `start + headway`, ...
-/// before `end`) strictly after `earliest`, as a scheduled trip is boarded;
-/// `None` past the period or for unreadable times.
-pub(crate) fn frequency_board(f: &FrequencyEntry, tt: i32, earliest: i32) -> Option<i32> {
-    let missing = crate::gtfs::jparse::INT_MISSING;
-    if f.start == missing || f.end == missing || f.headway <= 0 {
-        return None;
-    }
-    let (start, end, h, e) = (
-        i64::from(f.start) + i64::from(tt),
-        i64::from(f.end) + i64::from(tt),
-        i64::from(f.headway),
-        i64::from(earliest),
-    );
-    let b = if f.exact {
-        let k = if e < start { 0 } else { (e - start) / h + 1 };
-        let b = start + k * h;
-        if b >= end {
-            return None;
-        }
-        b
-    } else {
-        let b = e.max(start) + h / 2;
-        if b > end {
-            return None;
-        }
-        b
-    };
-    i32::try_from(b).ok()
-}
-
-/// [`frequency_board`] of the entries of a trip: the earliest boarding,
-/// and whether it is an expected time (an entry without `exact_times`)
-/// rather than a scheduled departure; of an expected and a scheduled
-/// boarding at the same time, the scheduled one.
-fn trip_board(
-    entries: &[FrequencyEntry],
-    tt: i32,
-    earliest: i32,
-    reached: i32,
-) -> Option<(i32, bool)> {
-    entries
-        .iter()
-        .filter_map(|f| {
-            frequency_board(
-                f,
-                tt,
-                if f.exact {
-                    earliest
-                } else {
-                    earliest.max(reached)
-                },
-            )
-            .map(|b| (b, !f.exact))
-        })
-        .min()
 }
 
 /// How a label was made.
@@ -952,7 +890,8 @@ impl Search {
                     let trip = &pattern.trips[t as usize];
                     let tt = trip.clock(pos, true, timing.equal_stops);
                     let Some((b, expected)) =
-                        trip_board(&trip.frequencies, tt, earliest, from.time)
+                        Boarding::new(earliest, from.time, timing.full_headway)
+                            .first(&trip.frequencies, tt)
                     else {
                         continue;
                     };
@@ -1082,16 +1021,12 @@ impl Search {
                         continue;
                     };
                     let tt = trip.clock(pos, true, net.cfg.timing.equal_stops);
+                    let boarding = Boarding::new(earliest, from.time, net.cfg.timing.full_headway);
                     for f in &trip.frequencies {
                         if !f.exact && !net.cfg.timing.allow_estimates {
                             continue;
                         }
-                        let ready = if f.exact {
-                            earliest
-                        } else {
-                            earliest.max(from.time)
-                        };
-                        if let Some(b) = frequency_board(f, tt, ready) {
+                        if let Some(b) = boarding.at(f, tt) {
                             let offset = match b.checked_sub(tt) {
                                 Some(_) if ordered && b >= ctx.horizon => continue,
                                 Some(offset) => offset,

@@ -97,6 +97,9 @@ pub struct TimingPolicy {
     pub allow_estimates: bool,
     /// Divide untimed runs by hop count instead of distance.
     pub equal_stops: bool,
+    /// Reserve a whole headway after readiness on unscheduled services.
+    /// The default models half a headway. Never changes exact departures.
+    pub full_headway: bool,
     /// Minimum scheduled wait after access, in seconds (inclusive).
     pub board_slack_s: u16,
     /// Minimum scheduled wait on each subsequent ride, in seconds.
@@ -125,6 +128,7 @@ impl Default for TimingPolicy {
         Self {
             allow_estimates: true,
             equal_stops: false,
+            full_headway: false,
             board_slack_s: 61,
             transfer_slack_s: 61,
             subway_access_s: 0,
@@ -357,7 +361,7 @@ impl TripOption {
 /// At each minute the result is the exact Pareto set of the trips the
 /// network allows (the direct trip by the street mode, and public
 /// transport trips from the stops of the access search to those of the
-/// egress search, boarding at least 60 s after reaching a stop), one trip
+/// egress search, subject to the selected boarding rules), one trip
 /// per vector of values: a trip is dominated when another is no worse on
 /// every chosen criterion and better on one; of trips with the same values
 /// on the chosen criteria, the one with the least total time, then
@@ -365,10 +369,9 @@ impl TripOption {
 /// are then compared with total time to a tenth of a minute and walking to
 /// [`TripOptionsParams::walk_resolution`] (a minute by default), and those
 /// beaten in those terms are left out; the values returned are exact. There are no random draws:
-/// frequency-based trips are boarded at their expected times (half a
-/// headway of waiting; with `exact_times = 1` at their scheduled
-/// departures, `start`, `start + headway`, ... before `end`, as any
-/// scheduled trip is boarded),
+/// frequency-based trips use half a headway by default or a full interval
+/// with [`TimingPolicy::full_headway`]. Scheduled frequencies (`exact_times = 1`)
+/// always use `start`, `start + headway`, ... strictly before `end`,
 /// so the result does not change from call to call and differs on purpose
 /// from the Monte Carlo draws of the other functions. See the guide of the packages for the
 /// definitions and how this differs from `pareto_frontier()` and

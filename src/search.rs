@@ -1,7 +1,7 @@
 //! Detailed journeys over the same street and timetable data as the matrices.
 //!
 //! The search optimizes arrival time alone. Scheduled rides keep the engine's
-//! boarding margin. Headway-based rides without a timetable use expected waits,
+//! boarding margin. Headway-based rides without a timetable use the requested wait policy,
 //! never a seeded sample from the percentile matrix.
 
 use crate::{Limits, RouteRequest, TravelMode};
