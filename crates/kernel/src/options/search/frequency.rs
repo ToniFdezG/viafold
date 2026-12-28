@@ -27,6 +27,7 @@ impl Boarding {
     }
 
     /// Take the earliest usable period. A published clock wins a tie.
+    #[inline]
     pub(super) fn first(self, entries: &[FrequencyEntry], tt: i32) -> Option<(i32, bool)> {
         entries
             .iter()
@@ -36,6 +37,7 @@ impl Boarding {
 
     /// Shift both period limits by the departure offset at this stop.
     /// Use wide intermediates even if a malformed period lies outside i32.
+    #[inline]
     pub(super) fn at(self, f: &FrequencyEntry, tt: i32) -> Option<i32> {
         let missing = crate::gtfs::jparse::INT_MISSING;
         if f.start == missing || f.end == missing || f.headway <= 0 {
