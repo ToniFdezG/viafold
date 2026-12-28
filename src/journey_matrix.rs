@@ -99,7 +99,7 @@ pub struct JourneyRow<'a> {
 }
 
 impl JourneyMatrixRequest {
-    fn dimensions(&self) -> Result<usize, String> {
+    pub(crate) fn check_axes(&self) -> Result<(), String> {
         let rows = self.origins.len();
         let columns = self.destinations.len();
         if !(1..=4096).contains(&rows)
@@ -108,7 +108,13 @@ impl JourneyMatrixRequest {
         {
             return Err("expected 1..4096 points per axis and 1..64 service clocks".into());
         }
-        let width = columns * self.at_s.len();
+        Ok(())
+    }
+
+    fn dimensions(&self) -> Result<usize, String> {
+        self.check_axes()?;
+        let rows = self.origins.len();
+        let width = self.destinations.len() * self.at_s.len();
         if !(width..=65536).contains(&self.cell_budget) || rows * width > 65536 {
             return Err("journey_matrix requires one origin across all clocks to fit cell_budget and at most 65536 cells per request".into());
         }
@@ -146,6 +152,62 @@ impl JourneyMatrixRequest {
 
 type Point = (f64, f64);
 
+/// Both dense clocks and sparse assignment use exactly the same network
+/// snapshot, time budget, event eligibility and projection checks.
+pub(crate) struct Prepared<'a> {
+    pub(crate) network: crate::calendar::View<'a>,
+    pub(crate) windows: Vec<JourneyWindow>,
+    pub(crate) origins: Vec<Option<Point>>,
+    pub(crate) destinations: Vec<Option<Point>>,
+    pub(crate) params: viafold_kernel::TripOptionsParams,
+}
+
+impl JourneyMatrixRequest {
+    pub(crate) fn prepare<'a>(
+        &self,
+        engine: &'a Engine,
+        cancel: &CancelToken,
+    ) -> Result<Prepared<'a>, String> {
+        let q = self;
+        q.mode.check(&q.limits)?;
+        q.policy.check_walk(&engine.network, q.mode)?;
+        let windows = q.windows()?;
+        let through = windows
+            .iter()
+            .map(|w| w.deadline_s)
+            .max()
+            .unwrap_or_default();
+        let network = engine.view(q.mode, q.date, &q.limits, through as u32)?;
+        let (mut params, _) = search::parameters(&q.reference(), q.allow_estimates, 1)?;
+        params.routes = network.routes.clone();
+        params.n_threads = q.limits.threads;
+        params.cancel = cancel.clone();
+        let points = |positions: &[Coordinate]| -> Result<Vec<Option<Point>>, String> {
+            let v = positions
+                .iter()
+                .map(location)
+                .collect::<Result<Vec<_>, _>>()?;
+            let snaps = engine.projections(&v, q.mode)?;
+            Ok(v.into_iter()
+                .zip(snaps)
+                .map(|(point, snap)| {
+                    snap.filter(|s| q.limits.max_snap_m.is_none_or(|max| s.gap_m <= max))
+                        .map(|_| point)
+                })
+                .collect())
+        };
+        let origins = points(&q.origins)?;
+        let destinations = points(&q.destinations)?;
+        Ok(Prepared {
+            network,
+            windows,
+            origins,
+            destinations,
+            params,
+        })
+    }
+}
+
 impl Engine {
     /// Emit one row per origin and then per clock in input order. For
     /// arrival queries, report a latest departure on the same second grid
@@ -169,35 +231,13 @@ impl Engine {
     ) -> Result<(), String> {
         crate::checkpoint(cancel)?;
         let width = q.dimensions()?;
-        q.mode.check(&q.limits)?;
-        q.policy.check_walk(&self.network, q.mode)?;
-        let windows = q.windows()?;
-        let through = windows
-            .iter()
-            .map(|w| w.deadline_s)
-            .max()
-            .unwrap_or_default();
-        let network = self.view(q.mode, q.date, &q.limits, through as u32)?;
-        let (mut params, _) = search::parameters(&q.reference(), q.allow_estimates, 1)?;
-        params.routes = network.routes.clone();
-        params.n_threads = q.limits.threads;
-        params.cancel = cancel.clone();
-        let points = |positions: &[Coordinate]| -> Result<Vec<Option<Point>>, String> {
-            let v = positions
-                .iter()
-                .map(location)
-                .collect::<Result<Vec<_>, _>>()?;
-            let snaps = self.projections(&v, q.mode)?;
-            Ok(v.into_iter()
-                .zip(snaps)
-                .map(|(point, snap)| {
-                    snap.filter(|s| q.limits.max_snap_m.is_none_or(|max| s.gap_m <= max))
-                        .map(|_| point)
-                })
-                .collect())
-        };
-        let origins = points(&q.origins)?;
-        let destinations = points(&q.destinations)?;
+        let Prepared {
+            network,
+            windows,
+            origins,
+            destinations,
+            params,
+        } = q.prepare(self, cancel)?;
         let columns = destinations.len();
         let chunk_size = q.cell_budget / width;
         for (block, chunk) in origins.chunks(chunk_size).enumerate() {

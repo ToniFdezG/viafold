@@ -339,6 +339,24 @@ and unrounded `values`. Unreachable or rejected destinations contribute
 zero. An origin rejected by `max_snap_m` gets null values. Wait for
 `end` with the row count, as for a matrix.
 
+### Passenger assignment
+
+Use `assign` with a [journey matrix](#journey-matrix) query and a
+sparse list of demand. Each record selects one origin, one destination
+and a clock by zero-based index. `sample` defaults to zero. `passengers`
+is a positive finite weight. Times refer to the query's service date.
+
+```json
+{"op":"assign","query":{"date":20260715,"at_s":[28500],"origins":[[-77.05,38.9]],"destinations":[[-77.03,38.91]],"limits":{"walk_minutes":3,"trip_minutes":60,"rides":2}},"demand":[{"origin":0,"destination":0,"passengers":12.5}],"by_pair":true,"by_trip":true}
+```
+
+Consume `assignment_row` frames through the final `end`. This example
+has one pair, two pattern segments, two run segments, three stops, two
+line directions and one summary. The 12.5 passengers change once, giving
+25 boardings. Omit `by_pair` and `by_trip` to skip those breakdowns.
+The [assignment guide](assignment.md) explains the clocks, keys,
+conservation checks and limits.
+
 ### Service and fleet
 
 Use [service planning](service.md) to compare a line's frequency,

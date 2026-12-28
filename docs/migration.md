@@ -16,6 +16,7 @@ working copy of the previous router until the checks below pass.
 | Many origins with a fixed arrival deadline | [`journey_matrix`](protocol.md#journey-matrix) with `arrive_by` | Latest feasible departure and arrival in seconds |
 | Travel-time surface or isochrone | [`reach`](protocol.md#reach) | Sampled points before polygon boundaries |
 | Station departures or dated trip details | [`stop_board`](protocol.md#check-departures-and-arrivals) and [`timetable`](protocol.md#inspect-a-graph-or-a-trip) | Feed, service date, trip and stop sequence |
+| Passenger loading | [`assign`](assignment.md) | Weighted demand, boardings, time in vehicles and travel distance |
 | Changed service, street costs or fares | [Route filters](protocol.md#select-transit-routes) or [Rust scenarios](advanced.md#test-a-service-change) | Difference from an unchanged baseline |
 
 Use [Python](python.md) for a notebook, [stream](protocol.md) for a

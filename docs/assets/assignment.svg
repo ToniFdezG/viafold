@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="344" viewBox="0 0 920 344" role="img" aria-labelledby="title description">
+  <title id="title">Passenger movements at transfer stop X</title>
+  <desc id="description">Route R1 carries 14.25 passengers from A. At X, 1.25 end their journeys and 13 board R2. Four start at X, so R2 carries 17 passengers to B. The bands are eight pixels wide per passenger.</desc>
+  <style>
+    text { font: 20px "Helvetica Neue", Arial, sans-serif; fill: #162c40 }
+    .stop { font-weight: 600 }
+    .load { font-size: 24px; font-weight: 600 }
+    .key { font-size: 17px; fill: #415568 }
+    .inside { fill: white; font-weight: 500 }
+  </style>
+  <path fill="white" d="M0 0H920V344H0z"/>
+  <g class="stop">
+    <text class="stop" x="30" y="34">A · Alpha</text>
+    <text class="stop" x="460" y="34" text-anchor="middle">X · Transfer</text>
+    <text class="stop" x="890" y="34" text-anchor="end">B · Bravo</text>
+  </g>
+  <path d="M30 50H890" stroke="#bcc9cf"/>
+  <path d="M460 58V291" stroke="#899aa4" stroke-dasharray="4 5"/>
+  <g>
+    <path d="M114 126H228C344 126 352 72 440 72H460V82H440C352 82 344 136 228 136H114Z" fill="#b8551b"/>
+    <path d="M114 136H806V240H114Z" fill="#116864"/>
+    <path d="M460 267H484C582 267 585 240 694 240H806V272H694C585 272 582 299 484 299H460Z" fill="#355979"/>
+    <path d="M108 126H114V240H108ZM806 136H812V272H806ZM457 72H463V82H457ZM457 267H463V299H457Z" fill="#162c40"/>
+    <path d="M460 136V240" stroke="#fff" stroke-dasharray="4 5" opacity=".8"/>
+  </g>
+  <text class="key" x="85" y="163" text-anchor="end">R1</text>
+  <text class="load" x="85" y="196" text-anchor="end">14.25</text>
+  <text class="key" x="835" y="180">R2</text>
+  <text class="load" x="835" y="213">17</text>
+  <text x="482" y="84">1.25 finish at X</text>
+  <text class="inside" x="428" y="194" text-anchor="end">13 change from R1</text>
+  <text class="inside" x="492" y="194">to R2</text>
+  <text x="438" y="290" text-anchor="end">4 start at X</text>
+  <text class="key" x="30" y="329">Band width represents passenger weight.</text>
+  <text class="key" x="890" y="329" text-anchor="end">18.25 passengers · 31.25 boardings</text>
+</svg>

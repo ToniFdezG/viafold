@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+[Passenger assignment](docs/assignment.md) is available through Rust,
+Python, the CLI and HTTP. Use `assign` with sparse weighted demand to
+measure loads by line and departure, transfer volumes, passenger-km and
+hours on board. This model assumes unconstrained capacity.
+
 Rust callers can [trace sparse journeys](docs/advanced.md#trace-sparse-journeys)
 with one departure or arrival deadline per pair. The result includes
 selected rides, stop positions and stay-seated changes without geometry.

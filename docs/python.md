@@ -163,6 +163,38 @@ The example prints two assigned vehicles, one at the peak and seven
 observations. Set `include_runs=True` to examine each vehicle's trip
 sequence. On large networks, consume those rows as they arrive.
 
+## Count riders on each segment
+
+In the [tutorial](first-journey.md) output directory, open the graph. The following
+request covers one group changing lines. `by_trip=True` adds the
+individual run rows to the pooled pattern totals.
+
+```python
+import viafold
+
+with viafold.Network("example.viafold") as net:
+    for row in net.assign(
+        query={
+            "date": 20260715,
+            "at_s": [28500],
+            "origins": [(-77.05, 38.9)],
+            "destinations": [(-77.03, 38.91)],
+            "limits": {"walk_minutes": 3, "trip_minutes": 60, "rides": 2},
+        },
+        demand=[{"origin": 0, "destination": 0, "passengers": 12.5}],
+        by_trip=True,
+    ):
+        if row["kind"] == "segment":
+            print(row["route"], row["from"], row["to"], row["load"])
+        elif row["kind"] == "summary":
+            assert row["transit"] == 12.5
+            assert row["boardings"] == 25
+```
+
+Finish the iterator so the client verifies the terminal count.
+The [assignment guide](assignment.md) explains how to add weights,
+read headway services and account for transfers.
+
 ## Select sites using a journey clock
 
 The Python methods take a matrix query as a dictionary without `op`.
@@ -265,6 +297,7 @@ as keyword arguments. Use `arrive_by=True` for an arrival deadline.
 | `network.route(**query)` | One candidate or `None` |
 | `network.plan(max_options=5, **query)` | List of alternatives |
 | `network.via(visits=stays, **query)` | Chain of journeys with visit times, or `None` |
+| `network.assign(**query)` | [Weighted passengers](assignment.md) on segments, vehicles, lines and platforms |
 | `network.supply(**query)` | [Service bands](protocol.md#service-and-fleet) with frequency, running times and cycle estimates |
 | `network.fleet(**query)` | [Vehicle assignments and summaries](protocol.md#service-and-fleet) by line and for the network |
 | `network.journey_matrix(**query)` | Iterator of [journey rows](protocol.md#journey-matrix) for fixed departures or arrival deadlines |

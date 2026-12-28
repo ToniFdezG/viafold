@@ -2,6 +2,28 @@
 
 ## 2026-12-28
 
+### Assign weighted passengers to service
+
+Added [assignment](docs/assignment.md) to Rust, Python, the CLI and
+HTTP. The sparse reader preserves the selected trips and source dates
+and measures demand by vehicle, pattern, line and platform. The worked
+example and flow diagram reconcile 18.25 transit riders, 13 transfers
+and 31.25 boardings. This first method assumes available capacity.
+
+Verified 311 Rust tests, including 1,024 random interval sweeps,
+the documentation examples, the minimal build, Clippy, Ruff and mypy.
+The wheel passed 21 installed checks on Python 3.11, 3.13 and 3.14,
+the Python example and the HTTP comparison. Local LLVM line coverage
+was 94.73% for the library, 83.66% for adapters and 80.46% for the kernel.
+
+[Matched inputs](docs/measurements.md#compare-passenger-assignment)
+gave the same outcomes and transit time components as 120 detailed
+queries. Against the separate minute reader the process peaks fell
+from 983 to 84 MiB and 2,333 to 317 MiB. The initial resident calls were
+slower. A repeated off-street endpoint exposed a connector round trip.
+Keep the measurement as a baseline for the endpoint correction.
+Local evidence lives in `research-evidence/2026-12-28-assignment/`.
+
 ### Read exact selected rides for sparse travel demand
 
 The Rust [sparse reader](docs/advanced.md#trace-sparse-journeys)
