@@ -450,6 +450,23 @@ class Wheel(unittest.TestCase):
             out.splitlines(), ["[15, 35]", "[null, null]", "28738 30601 False"]
         )
 
+    def test_service_change_example(self) -> None:
+        out = subprocess.check_output(
+            [sys.executable, "-IB", ROOT / "examples/service_change.py", self.graph],
+            text=True,
+            cwd=self.folder,
+            timeout=15,
+        )
+        self.assertEqual(
+            out.splitlines(),
+            [
+                "Both lines [0.0, 3.0, 3.0, 8.0]",
+                "R2 closed [0.0, 3.0, 3.0, 3.0]",
+                "30600 unreachable",
+                "30601 leave at 28738",
+            ],
+        )
+
     def test_invalid_queries_can_recover(self) -> None:
         with viafold.Network(self.graph) as net:
             for request in [

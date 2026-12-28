@@ -3,7 +3,8 @@
 ## Required reading
 
 Read [README.md](README.md) first, then [the architecture](ARCHITECTURE.md)
-and [the development guide](CONTRIBUTING.md). Check the current
+and [the development guide](CONTRIBUTING.md). Use the [documentation index](docs/README.md)
+to locate the user workflow. Check the current
 [release notes](RELEASES.md) for graph migrations and protocol changes.
 Update a guide in the same commit when its guarantees change.
 

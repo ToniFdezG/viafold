@@ -7,7 +7,7 @@ journeys on one network**. Build a graph from OpenStreetMap and optional
 GTFS schedules. Load it once to compute a matrix, inspect a transfer,
 find a departure that meets a deadline or map reachable destinations.
 
-[Install](docs/installation.md) · [Python](docs/python.md) · [CLI](docs/protocol.md) · [HTTP](docs/http.md) · [Rust](examples/transfer.rs) · [Export](docs/export.md)
+[Documentation](docs/README.md) · [Install](docs/installation.md) · [Python](docs/python.md) · [CLI](docs/protocol.md) · [HTTP](docs/http.md) · [Rust](examples/transfer.rs) · [Export](docs/export.md)
 
 **Private development release.** The package is installable from this
 checkout. Its API and graph format can change. Check the
@@ -32,6 +32,10 @@ The second bus reaches Bravo at 08:30. The final walk takes one second.
 To arrive by **08:30:01**, leave at **07:58:58** or earlier. The
 [worked example](docs/accuracy.md#check-a-scheduled-trip) explains the
 boarding margin and why rounded minutes can hide a missed connection.
+
+Follow the [complete tutorial](docs/first-journey.md) to check both
+deadlines, run the same graph from Python or Rust and measure how
+closing a line changes access to jobs.
 
 ## Choose an interface
 
@@ -94,7 +98,8 @@ and per-departure breakdowns.
 
 Viafold runs journey planning and network analysis on one graph.
 Existing r5r and OpenTripPlanner clients need an adapter for the
-[Viafold API](docs/protocol.md). See [why journey times differ](docs/accuracy.md)
+[Viafold API](docs/protocol.md). See [how to migrate a workload](docs/migration.md),
+[why journey times differ](docs/accuracy.md)
 and [native CPU, memory and accuracy results](docs/measurements.md#native-results-on-two-networks).
 
 ## Limits that matter

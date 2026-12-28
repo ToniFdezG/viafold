@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- [First journey](docs/first-journey.md) walks through a graph,
+  connection and service closure. The [migration guide](docs/migration.md)
+  maps common analysis and journey planning tasks to the Viafold API.
+
 - Loading and validating GTFS archives now reads CSV tables in
   [bounded blocks](ARCHITECTURE.md#timetable-rows). Invalid ZIP64 size
   claims fail without overflowing the compression ratio check.
