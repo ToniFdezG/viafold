@@ -622,7 +622,7 @@ These are platform events. To check a specific connection, use
 
 This pair is connected by buses but has no indoor path. The result
 has `type: station_path` and `path: null`. The [station example](stations.md)
-shows a successful lookup, supported constraints and the `stationSteps`
+shows a successful lookup, the optional `pathway_timing` setting and the `stationSteps`
 that appear on walking legs. A request can tighten station restrictions
 for a lookup. To apply a profile to complete trips or matrices, build
 with `--profile step_free` or `--profile wheelchair`.
@@ -677,7 +677,7 @@ Alpha before boarding and the second finds Bravo after alighting.
 Only `point` is required. Set `direction` to `to_stops` (default) or
 `from_stops`. A one-way gate can change the answer. Supply `walk_minutes`
 (1–240, default 20), `walk_kmh` (0.1–12, default 3.6), `walk_intersections`,
-`stairs_time_factor`, `subway_access_s`, `osm_boarding_links` and
+`stairs_time_factor`, `pathway_timing`, `subway_access_s`, `osm_boarding_links` and
 `max_snap_m` at the top level.
 Use the same settings as the [journey](#detailed-route) for a comparison.
 Walking limits include the last full second.
@@ -747,6 +747,7 @@ The optional route `policy` object changes detailed searches only.
 | `subway_access_s` | 0 | Add this many walking seconds per street connection at dedicated metro stops, within the walking limit. |
 | `osm_boarding_links` | false | Experimental. Waive the metro allowance on an unambiguous nearby OSM reference. |
 | `walk_intersections` | false | Route walks with angular delay and a 15-second signal allowance. Check transfer paths on the streets. |
+| `pathway_timing` | `per_step` | Choose a [GTFS station clock](stations.md#choose-how-station-walks-are-timed). The other values are `walk_speed` and `otp`. Use walk or transit mode. |
 | `stairs_time_factor` | 1 | Multiply walking time on fixed outdoor or indoor OSM steps by a factor from 1 to 10 inclusive. |
 | `direct_walk_s` | unset | Set an independent direct walk limit in seconds, up to the total journey horizon. Access, transfers and egress keep their own limit. |
 
@@ -769,8 +770,9 @@ whole seconds. Include the two endpoint gaps once. The signal allowance uses OSM
 `crossing=traffic_signals` at street vertices. A vehicle light alone
 does not impose a pedestrian stop. A stop connector has no
 turn angle. Transfer walks use the same path for timing and drawing,
-subject to the original 1 km transfer graph. The transfer time is at
-least the stored distance divided by walking speed. Matrix samples
+subject to the original 1 km transfer graph. The transfer time respects the lower bound for the requested walking
+speed and station clock. A lift or timed path can be faster than a
+street walk covering its horizontal span. Matrix samples
 remain independent of these detailed rules.
 
 Use `stairs_time_factor` with `walk` or `transit` in `route`, `plan`,

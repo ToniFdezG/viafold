@@ -375,6 +375,19 @@ class Wheel(unittest.TestCase):
                     step_free = net.station_path(
                         feed="pathways", origin="N", destination="A", step_free=True
                     )
+                    comparison = net.station_path(
+                        feed="pathways",
+                        origin="N",
+                        destination="A",
+                        step_free=True,
+                        pathway_timing="otp",
+                    )
+                    self.assertEqual(comparison["seconds"], 140)
+                    self.assertEqual(comparison["steps"][1]["duration_ms"], 135_000)
+                    self.assertEqual(
+                        comparison["steps"][1]["time_source"],
+                        "traversal_time_with_wait",
+                    )
                     self.assertEqual(step_free["seconds"], 50)
                     self.assertEqual(step_free["steps"][1]["sign"], "Elevator to A")
                     fastest = net.station_path(
@@ -382,6 +395,18 @@ class Wheel(unittest.TestCase):
                     )
                     self.assertEqual(
                         fastest["seconds"], 15 if profile == "standard" else 50
+                    )
+                    via_otp = net.route(**ROUTE, policy={"pathway_timing": "otp"})
+                    self.assertEqual(
+                        via_otp["journey"]["legs"][0]["stationSteps"][1]["duration_ms"],
+                        10000 if profile == "standard" else 135000,
+                    )
+                    access = net.stop_access(
+                        point=ROUTE["origin"], walk_minutes=5, pathway_timing="otp"
+                    )
+                    self.assertEqual(
+                        next(s["seconds"] for s in access["stops"] if s["id"] == "A"),
+                        16 if profile == "standard" else 141,
                     )
                     candidate = net.route(**ROUTE)
                     self.assertEqual(

@@ -2,7 +2,7 @@
 //! Saving a built network and reading it back ([`Network::save`],
 //! [`Network::load`], [`Network::to_bytes`], [`Network::from_bytes`]).
 //!
-//! # The format (version 7)
+//! # The format (versions 7 and 8)
 //!
 //! Little-endian throughout. A header of 64 bytes:
 //!
@@ -20,7 +20,10 @@
 //! body, a whole number of 8-byte words. The checksum (64-bit FNV-1a over
 //! 8-byte words) is that of everything after the header followed by the
 //! header's first 56 bytes, so it covers every byte of the file but
-//! itself. The sections of version 7, in this order:
+//! itself. Version 8 changes only the STOP section. It stores pathway
+//! lengths as metres (f64) instead of millimetres (i32). After the clock
+//! flags it stores the level spans (f64) of untimed lifts. Both versions
+//! use the same section order.
 //!
 //! | tag | |
 //! |---|---|
@@ -63,9 +66,10 @@ use std::io::{Read as _, Seek as _, Write as _};
 use std::path::Path;
 
 const MAGIC: [u8; 8] = *b"\x89VIAFOLD";
-/// The version of the format this crate writes, and the only one it
-/// reads.
-pub(crate) const FORMAT: u32 = 7;
+/// New builds retain submillimetre pathway lengths and lift levels.
+/// Never label a re-saved legacy graph as carrying those measurements.
+pub(crate) const FORMAT: u32 = 8;
+const LEGACY: u32 = 7;
 const HEADER: usize = 64;
 const SECTION_HEADER: usize = 16;
 // Limit the initial reservation, even when a sparse file matches its header.
@@ -81,10 +85,10 @@ const TAGS: [[u8; 4]; 12] = [
 
 /// The header of a file whose sections take `payload` bytes, without its
 /// checksum (the last 8 bytes, zero here).
-fn header(payload: u64) -> [u8; HEADER] {
+fn header(payload: u64, format: u32) -> [u8; HEADER] {
     let mut h = [0u8; HEADER];
     h[..8].copy_from_slice(&MAGIC);
-    h[8..12].copy_from_slice(&FORMAT.to_le_bytes());
+    h[8..12].copy_from_slice(&format.to_le_bytes());
     // a version too long for its place (none so far) is cut at a
     // character boundary
     let mut v = crate::VERSION;
@@ -156,15 +160,15 @@ fn write_sections(
         let written = to.finish()?;
         assert_eq!(written, len, "a section that changed while it was written");
     }
-    let mut h = header(payload);
+    let mut h = header(payload, net.graph_format());
     sum.update(&h[..56]);
     h[56..].copy_from_slice(&sum.value().to_le_bytes());
     Ok(h)
 }
 
 /// The header's fields, checked: the length of the sections and the
-/// checksum.
-fn read_header(h: &[u8]) -> Result<(u64, u64), Bad> {
+/// checksum and whether the station tables have legacy precision.
+fn read_header(h: &[u8]) -> Result<(u64, u64, bool), Bad> {
     if h.len() < HEADER || h[..8] != MAGIC {
         return Err(
             "not a Viafold network. Rebuild the graph from the original OSM and GTFS inputs"
@@ -173,7 +177,7 @@ fn read_header(h: &[u8]) -> Result<(u64, u64), Bad> {
     }
     let word = |at: usize| u64::from_le_bytes(h[at..at + 8].try_into().expect("8 bytes"));
     let format = word(8) as u32;
-    if format != FORMAT {
+    if !matches!(format, LEGACY | FORMAT) {
         let by = &h[16..16 + VERSION_BYTES];
         let by = &by[..by.iter().position(|&b| b == 0).unwrap_or(by.len())];
         let by = match std::str::from_utf8(by) {
@@ -182,14 +186,14 @@ fn read_header(h: &[u8]) -> Result<(u64, u64), Bad> {
         };
         return Err(format!(
             "the network was saved in format {format} by Viafold {by}, and this Viafold ({}) \
-             reads format {FORMAT} only: build the network again and save it with this version",
+             reads formats {LEGACY} and {FORMAT}: build the network again and save it with this version",
             crate::VERSION
         ));
     }
     if word(8) >> 32 != 0 {
         return Err(damaged());
     }
-    Ok((word(48), word(56)))
+    Ok((word(48), word(56), format == LEGACY))
 }
 
 fn damaged() -> Bad {
@@ -207,6 +211,7 @@ fn cut_short() -> Bad {
 /// A network being read, section by section.
 #[derive(Default)]
 struct Loader {
+    legacy: bool,
     /// Sections read so far.
     done: usize,
     arrays: Option<street::Arrays>,
@@ -270,7 +275,7 @@ impl Loader {
             3 => self.feeds = Some(transit::load_feeds(from)?),
             4 => {
                 let nv = self.street.as_ref().ok_or_else(missing)?.n_vertices();
-                self.stops = Some(transit::load_stops(from, nv)?);
+                self.stops = Some(transit::load_stops(from, nv, self.legacy)?);
             }
             5 => self.services = Some(transit::load_services(from)?),
             6 => {
@@ -343,7 +348,7 @@ fn in_section(e: Bad) -> Bad {
 }
 
 fn from_bytes(bytes: &[u8]) -> Result<Network, Bad> {
-    let (payload, checksum) = read_header(bytes)?;
+    let (payload, checksum, legacy) = read_header(bytes)?;
     let rest = &bytes[HEADER..];
     if rest.len() as u64 != payload || payload % 8 != 0 {
         return Err(cut_short());
@@ -354,7 +359,10 @@ fn from_bytes(bytes: &[u8]) -> Result<Network, Bad> {
     if sum.value() != checksum {
         return Err(damaged());
     }
-    let mut loader = Loader::default();
+    let mut loader = Loader {
+        legacy,
+        ..Default::default()
+    };
     let mut at = 0usize;
     while at < rest.len() {
         let head = rest.get(at..at + SECTION_HEADER).ok_or_else(cut_short)?;
@@ -410,7 +418,7 @@ fn from_reader(
 ) -> Result<Result<Network, Bad>, std::io::Error> {
     let mut h = Vec::new();
     file.by_ref().take(HEADER as u64).read_to_end(&mut h)?;
-    let (payload, checksum) = match read_header(&h) {
+    let (payload, checksum, legacy) = match read_header(&h) {
         Ok(x) => x,
         Err(e) => return Ok(Err(e)),
     };
@@ -423,7 +431,10 @@ fn from_reader(
         part: Vec::new(),
         read: 0,
     };
-    let mut loader = Loader::default();
+    let mut loader = Loader {
+        legacy,
+        ..Default::default()
+    };
     let mut sections = || -> std::io::Result<Result<(), Bad>> {
         // Reuse one buffer for the full load. Only preallocate when the
         // announced payload matches the open regular file. Cap the hint
@@ -490,6 +501,16 @@ fn from_reader(
 }
 
 impl Network {
+    /// Format this network writes. A network loaded from version 7
+    /// preserves that version until rebuilt from the original feeds.
+    pub fn graph_format(&self) -> u32 {
+        if self.layer().paths.legacy {
+            LEGACY
+        } else {
+            FORMAT
+        }
+    }
+
     /// The network as bytes, to keep and give to [`Network::from_bytes`]
     /// later instead of building the network again: the streets, the
     /// public transport and the walking tables between them (whose
@@ -517,14 +538,9 @@ impl Network {
     /// gives the same results as the network that was saved, in every
     /// function.
     ///
-    /// The bytes are checked before they are used: an error, never a
-    /// panic or a network that fails later, for bytes that are not a
-    /// saved network, that were written in another version of the format
-    /// (the message names both versions and says to build the network
-    /// again: the format may change from one release of Viafold to the
-    /// next, and a file is read only by a version that writes the same
-    /// format), that are cut short, or whose contents do not match their
-    /// checksum or are not consistent.
+    /// Accepts versions 7 and 8. Invalid headers, unsupported formats,
+    /// truncated data, mismatched checksums and inconsistent sections
+    /// return an error before a network becomes available.
     pub fn from_bytes(bytes: &[u8]) -> Result<Network, NetworkError> {
         from_bytes(bytes).map_err(|e| NetworkError::saved(None, e))
     }

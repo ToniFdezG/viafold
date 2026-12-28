@@ -192,6 +192,25 @@ as the first and last walks. If a transfer takes longer, the planner
 repeats the search with the corrected time. An alternative vehicle
 can win. The stored distances and the sampled matrix stay unchanged.
 
+### Station clocks and the transfer lower bound
+
+A `PATHWAY` edge maps to a station pair through `-1 - pair_way`.
+The direction bit selects the sign of a stair count even during a
+reverse search. Each pair has one [timing rule](crates/kernel/src/transit/station/clock.rs)
+derived on build or load. Ordinary street pairs carry no timing column.
+Format 8 preserves source lengths and lift levels in the `STOP` section.
+[Legacy graphs](docs/stations.md#reading-existing-graphs) keep their
+original precision.
+
+The transfer search retains separate cost and distance labels. For a
+fractional pathway it adds `floor(ms × speed_mm_s / 1000)` to the cost
+and the stored millimetres to the physical length. Rounding down
+preserves the optimistic bound. The detailed planner replays selected
+walks with the requested clock and repeats the search if a connection
+no longer fits. Endpoint trees, matrix walk times, derived transfer
+rows and the reverse service index distinguish the clock and speed
+in their [cache keys](crates/kernel/src/transit/speed.rs).
+
 ## Street projections
 
 [Projection](crates/kernel/src/street/link.rs) first looks for a

@@ -59,6 +59,8 @@ use std::sync::Arc;
 pub struct ItineraryParams {
     pub(crate) walk_intersections: bool,
     pub(crate) stairs_time_factor: f64,
+    /// Time model for GTFS station pathways.
+    pub(crate) pathway_timing: crate::PathwayTiming,
     /// The street mode of the trip without public transport and of the
     /// access to it (default [`Mode::Walk`]).
     pub mode: Mode,
@@ -160,6 +162,7 @@ impl Default for ItineraryParams {
             fail_fast_raptor: false,
             walk_intersections: false,
             stairs_time_factor: 1.0,
+            pathway_timing: Default::default(),
         }
     }
 }
@@ -217,6 +220,7 @@ impl ItineraryParams {
         let mut req = Req::new(self.walk_speed, self.bike_speed, self.max_lts);
         req.walk_intersections = self.walk_intersections;
         req.stairs_time_factor = self.stairs_time_factor;
+        req.rate = crate::transit::station::Rate::new(self.walk_speed, self.pathway_timing);
         req
     }
 
@@ -347,10 +351,11 @@ impl ItineraryLeg {
         &'a self,
         layer: &'a crate::TransitLayer,
     ) -> impl Iterator<Item = crate::StationStep<'a>> + 'a {
-        self.station
-            .iter()
-            .flat_map(|t| &t.steps)
-            .filter_map(move |&(key, seconds)| layer.station_step(key, seconds))
+        self.station.iter().flat_map(move |t| {
+            t.steps
+                .iter()
+                .filter_map(move |&(key, seconds)| layer.station_step(key, seconds, t.rate))
+        })
     }
 
     /// Whether this leg combines station edges with full street edges.

@@ -42,6 +42,9 @@ pub struct StopAccessRequest {
     /// Walking speed, 0.1..=12 km/h.
     #[serde(default = "default_speed")]
     pub walk_kmh: f64,
+    /// Time model for GTFS station pathways.
+    #[serde(default)]
+    pub pathway_timing: crate::PathwayTiming,
     /// Include turns and signal costs as in detailed routing.
     #[serde(default)]
     pub walk_intersections: bool,
@@ -70,6 +73,7 @@ impl StopAccessRequest {
             direction: StopDirection::default(),
             walk_minutes: default_minutes(),
             walk_kmh: default_speed(),
+            pathway_timing: Default::default(),
             walk_intersections: false,
             stairs_time_factor: default_stairs(),
             subway_access_s: 0,
@@ -180,6 +184,7 @@ impl Engine {
             reverse: q.direction == StopDirection::FromStops,
             walk_minutes: q.walk_minutes,
             walk_kmh: q.walk_kmh,
+            pathway_timing: q.pathway_timing.into(),
             walk_intersections: q.walk_intersections,
             stairs_time_factor: q.stairs_time_factor,
             subway_access_s: q.subway_access_s,

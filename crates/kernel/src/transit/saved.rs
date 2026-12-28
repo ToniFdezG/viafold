@@ -328,7 +328,7 @@ impl Services {
 
 /// Read the section of the stops of a network of `n_vertices` street
 /// vertices: an error for a stop linked to a vertex that does not exist.
-pub(crate) fn load_stops(from: &mut Source, n_vertices: usize) -> Read<Stops> {
+pub(crate) fn load_stops(from: &mut Source, n_vertices: usize, legacy: bool) -> Read<Stops> {
     let stop_ids = from.strings_any("stop ids")?;
     let n = stop_ids.len();
     if n > i32::MAX as usize {
@@ -349,7 +349,7 @@ pub(crate) fn load_stops(from: &mut Source, n_vertices: usize) -> Read<Stops> {
     }
     let stop_names = from.opt_strings(n, "stop names")?;
     let changes = super::rules::Rules::load(from, &stop_ids)?;
-    let paths = super::station::Paths::load(from, &stop_ids)?;
+    let paths = super::station::Paths::load(from, &stop_ids, legacy)?;
     from.end()?;
     Ok(Stops {
         stop_ids,

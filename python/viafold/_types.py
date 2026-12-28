@@ -5,6 +5,7 @@ from typing import Any, Literal, NotRequired, Required, TypedDict
 
 Point = tuple[float, float] | list[float]
 Mode = Literal["transit", "walk", "bike", "drive"]
+PathwayTiming = Literal["per_step", "walk_speed", "otp"]
 Interpolation = Literal["distance", "equal_stops"]
 Record = dict[str, Any]
 
@@ -80,6 +81,7 @@ class Policy(TypedDict, total=False):
     subway_access_s: int
     walk_intersections: bool
     stairs_time_factor: float
+    pathway_timing: PathwayTiming
     osm_boarding_links: bool
     direct_walk_s: int
 
@@ -164,6 +166,7 @@ class StopAccessQuery(TypedDict):
     walk_kmh: NotRequired[float]
     walk_intersections: NotRequired[bool]
     stairs_time_factor: NotRequired[float]
+    pathway_timing: NotRequired[PathwayTiming]
     subway_access_s: NotRequired[int]
     osm_boarding_links: NotRequired[bool]
     max_snap_m: NotRequired[float | None]

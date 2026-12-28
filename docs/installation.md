@@ -110,6 +110,8 @@ same-directory hard links for exclusive publication. Keep the previous
 graph available to current readers. To upgrade, build a new graph from
 source, check `info`, replay known queries, then switch your application
 and restart readers. See [graph migrations](../RELEASES.md).
+New builds write format 8. Format 7 also loads and preserves
+[its original precision](stations.md#reading-existing-graphs).
 
 The [access profile](stations.md#choose-a-profile) defaults to
 `standard`. Set `viafold build input step-free.viafold --profile step_free`

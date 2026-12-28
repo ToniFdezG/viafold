@@ -1,5 +1,8 @@
 //! Dated vehicle operations and station geometry are independent. Pathway
 //! endpoints use the same scoped stop indices as the timetable.
+mod clock;
+pub use clock::PathwayTiming;
+pub(crate) use clock::{Clock, Rate};
 mod compile;
 mod route;
 mod saved;
@@ -23,7 +26,12 @@ pub(super) struct Link {
     // Zero denotes an inferred connector for stop_access or a boarding area.
     pub mode: u8,
     pub both: bool,
-    pub length_mm: i32,
+    /// Preserve the source length for time calculations. Street distances
+    /// and walking limits still use millimetres.
+    pub length_m: f64,
+    /// Absolute difference in GTFS level indices on an untimed lift.
+    /// Zero if the stops lack distinct known levels.
+    levels: f64,
     pub measured: bool,
     pub timed: bool,
     pub slope_known: bool,
@@ -35,6 +43,10 @@ pub(super) struct Link {
 }
 
 impl Link {
+    pub(super) fn length_mm(&self) -> i32 {
+        (self.length_m * 1000.).round() as i32
+    }
+
     fn valid(&self) -> bool {
         self.from != self.to
             && (self.mode == 0) == self.id.is_empty()
@@ -48,7 +60,13 @@ impl Link {
                     || (self.mode == 2 && self.steps.unsigned_abs() == self.seconds as u32)
                     || (matches!(self.mode, 6 | 7) && self.seconds == 1)
             }
-            && self.length_mm >= 0
+            && self.length_m >= 0.
+            && (self.length_m * 1000.).round() <= f64::from(i32::MAX)
+            && (self.levels == 0.
+                || (self.mode == 5
+                    && !self.timed
+                    && self.levels > 0.
+                    && self.levels * 20. <= f64::from(i32::MAX - 90)))
             && self.slope.is_finite()
             && self.width.is_finite()
             && self.width >= 0.0
@@ -62,13 +80,16 @@ impl Link {
         if self.seconds > 0 {
             self.seconds as u32
         } else {
-            (self.length_mm as u32).div_ceil(speed_mms as u32).max(1)
+            (self.length_mm() as u32).div_ceil(speed_mms as u32).max(1)
         }
     }
 }
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Paths {
+    /// A graph read from version 7 has no original submillimetre
+    /// lengths or lift levels. Preserve that provenance on re-save.
+    pub(crate) legacy: bool,
     pub(crate) profile: crate::AccessProfile,
     pub(super) access: Vec<u8>,
     pub(super) links: Vec<Link>,

@@ -61,22 +61,17 @@ impl<D: Labels> TransferBuilder<D> {
         patterns_for_stop: &[Vec<u32>],
         stop: usize,
         vertex: u32,
-        speed_mms: i32,
+        rate: crate::transit::station::Rate,
         known_station: bool,
     ) -> (Vec<(u32, i32)>, bool) {
         let seeds = [(vertex, 0)];
         let timed = if known_station {
-            self.scratch.station_costs::<false>(
-                net,
-                &seeds,
-                TRANSFER_LIMIT_MM,
-                i32::MAX - 1,
-                speed_mms,
-            );
+            self.scratch
+                .station_costs::<false>(net, &seeds, TRANSFER_LIMIT_MM, i32::MAX - 1, rate);
             true
         } else {
             self.scratch
-                .walk_cost::<false>(net, &seeds, TRANSFER_LIMIT_MM, i32::MAX - 1, speed_mms)
+                .walk_cost::<false>(net, &seeds, TRANSFER_LIMIT_MM, i32::MAX - 1, rate.mms)
         };
         (self.reduce(stop, patterns_for_stop), timed)
     }

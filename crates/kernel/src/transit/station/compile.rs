@@ -135,7 +135,18 @@ impl Paths {
                 to: idx(b),
                 mode: p.mode as u8,
                 both: p.both != 0,
-                length_mm,
+                length_m: p.length.unwrap_or(f64::from(length_mm) / 1000.),
+                // The comparison model resolves levels on regular stops.
+                // Do not infer the level of an entrance or an indoor node.
+                levels: if p.mode == 5
+                    && p.time.is_none()
+                    && a.location_type == 0
+                    && b.location_type == 0
+                {
+                    a.level.zip(b.level).map_or(0., |(x, y)| (x - y).abs())
+                } else {
+                    0.
+                },
                 measured: p.length.is_some(),
                 timed: p.time.is_some(),
                 slope_known: p.slope.is_some(),
@@ -189,7 +200,8 @@ impl Paths {
                     to: idx(s),
                     mode: 0,
                     both: true,
-                    length_mm: span(entry, s)?,
+                    length_m: f64::from(span(entry, s)?) / 1000.,
+                    levels: 0.,
                     measured: false,
                     timed: false,
                     slope_known: false,

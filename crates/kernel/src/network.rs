@@ -107,7 +107,8 @@ impl Network {
 
     /// A network of `street` and `layer`, whose stops are already linked to
     /// those streets.
-    pub(crate) fn new(street: StreetNetwork, layer: TransitLayer) -> Self {
+    pub(crate) fn new(mut street: StreetNetwork, layer: TransitLayer) -> Self {
+        street.station_clocks = layer.station_clocks();
         let data =
             (!layer.feed_ids().is_empty()).then(|| Arc::new(TransitData::new(&street, &layer)));
         Network {
@@ -132,6 +133,8 @@ impl Network {
         notes: Vec<(String, String)>,
         scenario: TransitScenarioSummary,
     ) -> Self {
+        let mut street = street;
+        street.station_clocks = layer.station_clocks();
         // every field by name: a field added to the network and not saved
         // does not compile here
         Network {
@@ -265,11 +268,24 @@ impl Network {
         kmh: f64,
         cancel: &crate::CancelToken,
     ) -> Result<Option<TransitData>, RouteError> {
+        self.at_pathway_speed(kmh, crate::PathwayTiming::PerStep, cancel)
+    }
+
+    pub(crate) fn at_pathway_speed(
+        &self,
+        kmh: f64,
+        timing: crate::PathwayTiming,
+        cancel: &crate::CancelToken,
+    ) -> Result<Option<TransitData>, RouteError> {
         cancel.check()?;
         let Some(data) = self.data.as_ref() else {
             return Ok(None);
         };
-        data.at_speed(&self.street, kmh, cancel)
+        data.at_speed(
+            &self.street,
+            crate::transit::station::Rate::new(kmh, timing),
+            cancel,
+        )
     }
 
     pub(crate) fn tuned_pair<'a>(
