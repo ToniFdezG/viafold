@@ -2,6 +2,18 @@
 
 ## 2026-12-28
 
+### Allocate alternatives only where needed
+
+A street edge now stores the one surviving label inline. Competing
+labels use a separate list and retain insertion order. Added tests
+against a brute-force Pareto frontier and checked that a single
+state on each of 4,096 edges allocates no such lists. All 153 tests
+and the demo passed. A first design used a second map and raised
+tail latency on one transfer. Replaced that map with indexed lists.
+The 7,680 warm responses in a five-pair, one- and four-client retest
+were byte-identical. Median CPU fell slightly and p95 remained
+about 0.22 ms higher on this workload.
+
 ### Separate egress validation from drawing
 
 Kept the split and predecessor checks in a single traversal. Search

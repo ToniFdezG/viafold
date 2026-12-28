@@ -40,12 +40,14 @@
 //! the parts at the origin, and times the part at the destination by the
 //! mode of the state arriving at its vertex.
 
+mod labels;
 use super::flags::*;
 use super::labels::cms_to_ms;
 use super::link::Split;
 use super::router::{bicycle_end_mode, bicycle_mode_on, car_turn_cost, Mode};
 use super::stops::StopIndex;
 use super::StreetNetwork;
+use labels::{Comparison, Labels};
 use std::collections::{HashMap, HashSet};
 
 /// The hash of the edge keys of [`Router::at_edge`] (rustc's `FxHasher`
@@ -328,7 +330,7 @@ pub(crate) struct Router<'a> {
     pub(crate) states: Vec<St>,
     maps: Vec<RMap>,
     /// `bestStatesAtEdge`: per edge, its live states in insertion order.
-    at_edge: EdgeMap<Vec<u32>>,
+    at_edge: Labels,
     queue: JavaQueue,
     dest: Option<Split>,
     /// A time-ordered transfer search can stop at the first arrival here.
@@ -437,7 +439,7 @@ impl<'a> Router<'a> {
             stops_order: Vec::new(),
             states: Vec::new(),
             maps: Vec::new(),
-            at_edge: EdgeMap::default(),
+            at_edge: Labels::default(),
             queue: JavaQueue::default(),
             dest: None,
             target_vertex: None,
@@ -494,7 +496,8 @@ impl<'a> Router<'a> {
     }
 
     fn put_at_edge(&mut self, e: u32, id: u32) {
-        self.at_edge.entry(e).or_default().push(id);
+        let added = self.at_edge.offer(e, id, |_| Comparison::Incomparable);
+        debug_assert!(added);
     }
 
     fn key(&self, id: u32) -> i32 {
@@ -899,49 +902,37 @@ impl<'a> Router<'a> {
         Some(s1)
     }
 
-    /// `dominates(s1, s2)`. Two states inside the same turn restrictions
-    /// (the same progress through them) are compared by time in a car
-    /// search toward a destination, which returns the fastest route; R5
-    /// keeps the first of them to reach the edge whatever its time.
-    fn dominates(&self, a: &St, b: &St) -> bool {
-        if a.tr == NONE && b.tr == NONE {
-            // A faster but longer prefix can exhaust the transfer budget.
-            return a.millis() <= b.millis() && (self.target_vertex.is_none() || a.dist <= b.dist);
-        }
-        if a.tr != NONE && b.tr != NONE {
-            return self.maps[a.tr as usize] == self.maps[b.tr as usize]
-                && (self.car.is_none() || a.dur <= b.dur);
-        }
-        false
-    }
-
-    /// `isDominated(newState)`: drops the existing states it dominates.
-    fn is_dominated(&mut self, s: &St) -> bool {
-        let e = s.back_edge as u32;
-        let Some(list) = self.at_edge.get_mut(&e) else {
-            return false;
-        };
-        // compacted in place, in order (no allocation per step)
-        let mut list = std::mem::take(list);
-        let n = list.len();
-        let mut w = 0;
-        let mut dominated = false;
-        for i in 0..n {
-            let id = list[i];
-            let ex = &self.states[id as usize];
-            if self.dominates(ex, s) {
-                dominated = true;
-                list.copy_within(i..n, w);
-                w += n - i;
-                break;
-            } else if !self.dominates(s, ex) {
-                list[w] = id;
-                w += 1;
+    /// Record the next arena ID only if the new state survives. The
+    /// caller appends that state immediately after a successful offer.
+    fn admit(&mut self, candidate: &St) -> bool {
+        let states = &self.states;
+        let restrictions = &self.maps;
+        let distance_limited = self.target_vertex.is_some();
+        let car_target = self.car.is_some();
+        let dominates = |a: &St, b: &St| {
+            if a.tr == NONE && b.tr == NONE {
+                // A faster but longer prefix can exhaust the transfer budget.
+                a.millis() <= b.millis() && (!distance_limited || a.dist <= b.dist)
+            } else {
+                // For a car heading to a destination, compare time only
+                // inside identical turn restrictions. Keep distinct progress.
+                a.tr != NONE
+                    && b.tr != NONE
+                    && restrictions[a.tr as usize] == restrictions[b.tr as usize]
+                    && (!car_target || a.dur <= b.dur)
             }
-        }
-        list.truncate(w);
-        *self.at_edge.get_mut(&e).expect("present") = list;
-        dominated
+        };
+        self.at_edge
+            .offer(candidate.back_edge as u32, states.len() as u32, |id| {
+                let previous = &states[id as usize];
+                if dominates(previous, candidate) {
+                    Comparison::Reject
+                } else if dominates(candidate, previous) {
+                    Comparison::Replace
+                } else {
+                    Comparison::Incomparable
+                }
+            })
     }
 
     fn calc_heuristic(&self, s: &St) -> i32 {
@@ -1081,7 +1072,7 @@ impl<'a> Router<'a> {
             if s0.back_edge >= 0
                 && !self
                     .at_edge
-                    .get(&(s0.back_edge as u32))
+                    .get(s0.back_edge as u32)
                     .is_some_and(|l| l.contains(&id))
             {
                 continue;
@@ -1125,10 +1116,9 @@ impl<'a> Router<'a> {
                 let Some(mut s1) = self.traverse_with(&s0, id, e as usize, self.req) else {
                     continue;
                 };
-                if s1.dist <= dist_limit_mm && s1.dur < time_limit && !self.is_dominated(&s1) {
+                if s1.dist <= dist_limit_mm && s1.dur < time_limit && self.admit(&s1) {
                     s1.heuristic = self.calc_heuristic(&s1);
                     let nid = self.push_state(s1);
-                    self.put_at_edge(e, nid);
                     self.queue.offer((self.key(nid), nid));
                 }
             }
@@ -1138,7 +1128,7 @@ impl<'a> Router<'a> {
     /// The best state at the end of edge `e` (`getStateAtEdge`: the least
     /// time, ties to the later state).
     fn state_at_edge(&self, e: u32) -> Option<u32> {
-        let list = self.at_edge.get(&e)?;
+        let list = self.at_edge.get(e)?;
         let mut best: Option<u32> = None;
         for &id in list {
             best = match best {
@@ -1186,10 +1176,11 @@ impl<'a> Router<'a> {
             (split.edge + 1, split.vertex1, split.distance1_mm),
         ] {
             for inc in net.in_edges(from_v as usize) {
-                let Some(list) = self.at_edge.get(&inc).cloned() else {
-                    continue;
-                };
-                for id in list {
+                // Turn checks can mutate restriction scratch space, never
+                // the predecessor lists. Copy only the current state ID.
+                let mut index = 0;
+                while let Some(&id) = self.at_edge.get(inc).and_then(|list| list.get(index)) {
+                    index += 1;
                     let s = self.states[id as usize].clone();
                     if self.can_turn_from(&s, edge).is_none() {
                         continue;

@@ -177,6 +177,13 @@ and directed paths.
   exception on the first vehicle of each period. A path query retains
   individual trips. Sparse patterns and unusual clock ranges use the
   general scan.
+- [Street search states](crates/kernel/src/street/p2p/labels.rs)
+  keep the usual single state ID in the edge map. A second list is
+  needed only if two alternatives survive on the same edge. Examples
+  are paths with different turn restrictions and walks for which a
+  longer path saves time but uses up a distance budget. Dominance and
+  insertion order still decide which states and ties survive.
+
 - [Stop lookup](crates/kernel/src/street/stops.rs) maps a reached
   street vertex back to its stop. Imported stop links usually occupy
   a compact range near the end of the network. The lookup stores only
