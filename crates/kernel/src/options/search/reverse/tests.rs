@@ -85,6 +85,16 @@ fn reverse_rounds_match_forward_departures_on_schedules() {
                             let hint = sn
                                 .departure_hint(&access, &egress, None, start, end, &cancel)
                                 .unwrap();
+                            let table = sn.departure_table(&egress, start, end, &cancel).unwrap();
+                            for direct in [None, Some(0), Some(315), Some(7201)] {
+                                let predicted = table
+                                    .as_ref()
+                                    .and_then(|row| row.hint(&access, direct, start, end, slack));
+                                let separate = sn
+                                    .departure_hint(&access, &egress, direct, start, end, &cancel)
+                                    .unwrap();
+                                assert_eq!(predicted, separate);
+                            }
                             let actual = deadline::latest(
                                 start,
                                 end,
@@ -134,6 +144,10 @@ fn linked_trips_and_headways_use_full_refinement() {
         let graph = network(feed);
         let sn = run(&graph, TimingPolicy::default());
         let all: Vec<_> = (0..sn.layer.n_stops()).map(|s| leg(s, 0)).collect();
+        assert!(sn
+            .departure_table(&all, 28000, 31800, &token)
+            .unwrap()
+            .is_none());
         assert_eq!(
             sn.departure_hint(&all, &all, Some(300), 28000, 31800, &token),
             Ok(None)
@@ -149,6 +163,9 @@ fn cancellation_reaches_the_reverse_probe() {
     let sn = run(&graph, TimingPolicy::default());
     let token = CancelToken::new();
     token.cancel();
+    assert!(sn
+        .departure_table(&[leg(1, 0)], 28000, 31800, &token)
+        .is_err());
     assert!(sn
         .departure_hint(&[leg(0, 0)], &[leg(1, 0)], None, 28000, 31800, &token)
         .is_err());

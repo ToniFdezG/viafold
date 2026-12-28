@@ -9,6 +9,51 @@ use crate::RouteError;
 
 const UNREACHED: i32 = i32::MIN;
 
+/// Latest boarding over all ride counts, for one destination and window.
+/// Access times, direct paths and first boarding slack are origin specific.
+pub(crate) struct DepartureTable(Box<[i32]>);
+
+impl DepartureTable {
+    pub(crate) fn hint(
+        &self,
+        access: &[StopLeg],
+        direct: Option<i32>,
+        start: i32,
+        deadline: i32,
+        slack: u16,
+    ) -> Option<i32> {
+        within(
+            start,
+            deadline,
+            first_leg(&self.0, access, slack).max(direct_at(deadline, direct)),
+        )
+    }
+}
+
+fn first_leg(board: &[i32], access: &[StopLeg], slack: u16) -> i32 {
+    if board.is_empty() {
+        // With no marked service the street path can still win.
+        return UNREACHED;
+    }
+    access
+        .iter()
+        .map(|a| {
+            board[a.stop as usize]
+                .saturating_sub(i32::from(slack))
+                .saturating_sub(a.secs)
+        })
+        .max()
+        .unwrap_or(UNREACHED)
+}
+
+fn direct_at(deadline: i32, direct: Option<i32>) -> i32 {
+    direct.map_or(UNREACHED, |secs| deadline.saturating_sub(secs))
+}
+
+fn within(start: i32, deadline: i32, best: i32) -> Option<i32> {
+    (start..=deadline).contains(&best).then_some(best)
+}
+
 impl Network<'_> {
     /// Each reverse round adds one boarding. A stop can be reached from
     /// the previous vehicle directly or by one directed transfer. Waiting
@@ -23,6 +68,51 @@ impl Network<'_> {
         deadline: i32,
         cancel: &CancelToken,
     ) -> Result<Option<i32>, RouteError> {
+        let best = self.reverse(
+            egress,
+            start,
+            deadline,
+            cancel,
+            direct_at(deadline, direct),
+            |board| first_leg(board, access, self.cfg.timing.board_slack_s),
+        )?;
+        Ok(best.and_then(|t| within(start, deadline, t)))
+    }
+
+    /// Keep a clock per possible boarding stop. No origin-specific
+    /// improvement can prune a round shared by other origins.
+    pub(crate) fn departure_table(
+        &self,
+        egress: &[StopLeg],
+        start: i32,
+        deadline: i32,
+        cancel: &CancelToken,
+    ) -> Result<Option<DepartureTable>, RouteError> {
+        let mut table: Option<Box<[i32]>> = None;
+        let done = self.reverse(egress, start, deadline, cancel, UNREACHED, |board| {
+            if let Some(times) = &mut table {
+                for (latest, &t) in times.iter_mut().zip(board) {
+                    *latest = (*latest).max(t);
+                }
+            } else {
+                table = Some(board.into());
+            }
+            UNREACHED
+        })?;
+        // A later round can invalidate the entire prediction. Do not
+        // serve a partial row when the reverse model cannot continue.
+        Ok(done.map(|_| DepartureTable(table.unwrap_or_default())))
+    }
+
+    fn reverse(
+        &self,
+        egress: &[StopLeg],
+        start: i32,
+        deadline: i32,
+        cancel: &CancelToken,
+        mut best: i32,
+        mut observe: impl FnMut(&[i32]) -> i32,
+    ) -> Result<Option<i32>, RouteError> {
         cancel.check()?;
         let Some(graph) = &self.graph else {
             return Ok(None);
@@ -31,7 +121,6 @@ impl Network<'_> {
             return Ok(None);
         }
         let timing = self.cfg.timing;
-        let mut best = direct.map_or(UNREACHED, |secs| deadline.saturating_sub(secs));
         let n = self.layer.stop_ids.len();
         let mut latest = vec![UNREACHED; n];
         let mut board = vec![UNREACHED; n];
@@ -86,12 +175,7 @@ impl Network<'_> {
                     scan.general(pat, run, cancel)?;
                 }
             }
-            for a in access {
-                let t = board[a.stop as usize]
-                    .saturating_sub(i32::from(timing.board_slack_s))
-                    .saturating_sub(a.secs);
-                best = best.max(t);
-            }
+            best = best.max(observe(&board));
             if round == self.cfg.max_rides {
                 break;
             }
@@ -113,7 +197,7 @@ impl Network<'_> {
                 }
             }
         }
-        Ok((start..=deadline).contains(&best).then_some(best))
+        Ok(Some(best))
     }
 }
 

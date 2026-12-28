@@ -50,6 +50,7 @@ mod frontier;
 mod linked;
 mod periods;
 mod reverse;
+pub(crate) use reverse::DepartureTable;
 mod sweep;
 use super::bounds::{Bounds, INF};
 use super::Criteria;

@@ -602,6 +602,17 @@ See the [flow example](docs/assignment.md).
   checking individual vehicles. An active through link, decreasing
   clocks or a reached frequency pattern disables this prediction.
 
+  A [matrix worker](crates/kernel/src/itinerary/options/clocks/hints.rs)
+  starts with the pair-specific prediction. On a repeated destination
+  it can retain the latest boarding at each stop across all rounds.
+  This scan cannot prune using any one origin. The lookup subtracts
+  that origin's access and first boarding margin and competes with
+  the direct walk. The worker keeps at most 64 rows and 512 KiB of
+  clocks per destination, keyed by both window limits and the event
+  eligibility policy. Changing the destination or finishing the batch
+  drops every row. If a scan becomes ineligible the worker discards
+  partial results. A full table falls back to individual predictions.
+
   [Refinement](crates/kernel/src/options/deadline.rs) checks the
   proposed departure and the next second with the full forward search.
   If either check contradicts the prediction, only forward evidence
