@@ -2,6 +2,20 @@
 
 ## 2026-12-28
 
+### Track adoption criteria and repeat reference checks
+
+The [roadmap](ROADMAP.md) separates verified workloads, current work
+and remaining adoption decisions. The [comparisons](docs/reference-checks.md)
+use a clean build of `e67da23`. Against r5r 2.5.0, four alternating
+pairs on each of two networks agreed on all 291,200 distinct cells
+including 1,274 zero values and 47,973 missing cells. In three rotations
+of five passes each, OTP 2.10.0 returned a journey for 65 of 72 requests
+and Viafold for 62. The 61 shared successes still included eight endpoint
+gaps above five minutes. These private projected schedules establish
+neither general equivalence nor production readiness. Verified the
+documentation links, diagrams, counts and selected clocks. Local evidence
+is under `research-evidence/2026-12-28-reference-checks/`.
+
 ### Compute station transfers on demand
 
 Reuse base distances. Calculate the complete outgoing row for a marked

@@ -1,0 +1,109 @@
+# Reference workload checks
+
+These runs compare a single Viafold revision with the engines a caller
+might replace. The [migration guide](migration.md) defines the units to
+compare. The [measurement procedure](measurements.md#before-replacing-a-reference-engine)
+describes the wider adoption target.
+
+## Setup
+
+On 28 December 2026 we built `e67da23` from a clean Git archive with
+Rust 1.97.1 on macOS ARM64, 10 logical CPUs and 24 GiB RAM. Both panels
+use the same executable from
+`cargo build --locked --release --no-default-features --features http --bin viafold`.
+Use the same historical format 7 graphs as the previous comparison.
+These graphs predate the optional OSM stair classification. Each
+engine loads its own prepared graph. Input street extracts and
+projected service calendars match within a pair. The two grids and the
+journey requests model synthetic demand. Private inputs stay external.
+
+Process CPU is user plus system time. Elapsed time spans launch to
+exit. Peak RSS is the high-water mark of the routing process, including
+the R runtime and JVM for r5r or the server JVM for OTP. The driver
+runs separately. Graph construction and the calling Python process
+are excluded. Report medians across fresh processes and the nearest
+rank p95 of pooled warm calls. Graph sizes are file sizes in MiB.
+
+## Sampled matrices with r5r
+
+Compare `r5r` 2.5.0 on R 4.6.1 and R5 7.6, with a 3 GiB Java heap
+limit, to `viafold stream`. Run four alternating process pairs per
+graph. Use two routing threads, walk and transit, 3.6 km/h, at most
+20 minutes on foot, three boardings and 120 minutes in total.
+Set a one-minute window, one draw per minute, p50 and seed 1729.
+Use service seconds 50400, 50700, 51000, 29400, 45300, 65640, 78840,
+51000, 50700 and 50400, in that order. The first call loads cold
+query state. The remaining nine calls in each process supply warm times.
+
+Normalize each answer to the same ordered square matrix of whole
+minutes. Use a separate sentinel for absence, compare every cell, then
+replay the distinct departures and verify the same digest. Network A has
+one feed and 200 points. Network B has six feeds, frequency service and
+40 points.
+
+| Network | Distinct cells | Positive minutes | Zero minutes | Unreachable | Differences |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A | 280,000 | 231,551 | 1,022 | 47,427 | 0 |
+| B | 11,200 | 10,402 | 252 | 546 | 0 |
+
+| Network and engine | Graph MiB | CPU s | Elapsed s | Peak MiB | Warm p50 / p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A · r5r | 247.0 | 13.602 | 6.004 | 1,597.2 | 432.0 / 478.6 |
+| A · Viafold | 50.0 | 1.083 | 0.591 | 87.7 | 52.2 / 55.4 |
+| B · r5r | 691.8 | 29.848 | 14.258 | 3,078.5 | 1,147.9 / 1,250.4 |
+| B · Viafold | 168.3 | 1.636 | 0.920 | 282.6 | 81.2 / 97.8 |
+
+The four process pairs agreed on all 416,000 cells per pair including
+repeats. This result applies to this sample policy and precision.
+It says nothing about second-level transfers, other percentiles,
+different seeds or an arrival deadline.
+
+## Journeys with OpenTripPlanner
+
+Use network A and [the same 72 requests and walking policy](accuracy.md#matched-requests-and-coverage).
+Each of three fresh processes per method handles five sequential passes
+over IPv4 loopback. Rotate the first method. OTP 2.10.0 sees four Java
+processors and a 2 GiB heap limit. Its GTFS GraphQL client requests up
+to 15 options over a 30-minute window and retries some walks. Turn off
+the shared response cache. Viafold uses one HTTP worker. Request either
+up to 15 alternatives at a fixed departure or latest feasible start
+with `plan`, or one choice with `route`. Both return leg geometry.
+Allow estimates. Select the earliest arrival or latest departure within
+the stated limits and check the requested time boundary.
+
+### Coverage and clock differences
+
+| Request | Both | Only OTP | Only Viafold | Neither | Median absolute difference | Over five minutes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 36 departures | 31 | 2 | 0 | 3 | 44 s | 5 |
+| 36 deadlines | 30 | 2 | 1 | 3 | 24 s | 3 |
+| Total | 61 | 4 | 1 | 6 | 32 s | 8 |
+
+Compare only the requested endpoint among shared successes. Viafold
+returned an earlier arrival or a later departure in 28 cases, OTP did
+so in 32 and one endpoint was equal. These numbers alone cannot tell
+whether a path was physically better. See the [walk replay](accuracy.md#explain-the-eight-gaps-above-five-minutes)
+and [coverage investigation](accuracy.md#explain-the-five-journeys-found-by-just-one-planner).
+Each method selected identical clocks on every replay. Both Viafold
+methods selected the same endpoints.
+
+### Server resources
+
+For warm latency use the final three passes of each process, or 648
+observations per method. Warm CPU is the median of those nine 72-query
+passes. Calls, filtered candidates and successful queries are counts
+per pass. Peak RSS covers the full process.
+
+| Method | HTTP calls | Candidates | Found | Warm CPU s | Warm p50 / p95 ms | Peak MiB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| OTP | 79 | 453 | 65 | 4.174 | 35.9 / 74.0 | 1,067.1 |
+| Viafold plan | 72 | 289 | 62 | 0.533 | 5.8 / 22.1 | 89.7 |
+| Viafold route | 72 | 62 | 62 | 0.296 | 3.3 / 11.7 | 91.5 |
+
+The OTP graph occupied 117.2 MiB and the Viafold graph 50.0 MiB.
+Median whole-process CPU and elapsed seconds were 35.47 and 18.86 for
+OTP, 2.93 and 3.12 for `plan` and 1.65 and 1.74 for `route`. Search
+windows, candidate counts, response schemas and reachability differ.
+These numbers describe the cost of the observed workloads. They
+cannot establish equal service quality or a speed ratio for equivalent
+answers. See the [remaining checks](../ROADMAP.md#conditions-for-adoption).

@@ -118,7 +118,7 @@ and [native CPU, memory and accuracy results](docs/measurements.md#native-result
 
 [Architecture](ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md) ·
 [Working agreements](AGENTS.md) · [Security](SECURITY.md) ·
-[Engineering log](CHANGELOG.md)
+[Roadmap and verification](ROADMAP.md) · [Engineering log](CHANGELOG.md)
 
 The [source map and notices](THIRD_PARTY.md) record the origins of the
 adapted modules, their revisions and the changes made in Viafold.
