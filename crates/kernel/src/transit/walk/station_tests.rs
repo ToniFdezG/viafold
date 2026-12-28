@@ -145,7 +145,9 @@ fn speed_specific_transfers_match_a_fresh_search_including_row_order() {
                     graph.street(),
                     speed,
                     reuse,
+                    || Ok::<_, ()>(()),
                 )
+                .unwrap()
             };
             let fresh = compute(None);
             let updated = compute(Some((&*data.transfers, &data.timed_origins[..])));
@@ -155,4 +157,38 @@ fn speed_specific_transfers_match_a_fresh_search_including_row_order() {
             }
         }
     }
+}
+
+#[test]
+fn an_interrupted_recalculation_stops_between_rows_and_returns_no_table() {
+    let source = crate::build_from_bytes(
+        include_bytes!("../../../../../tests/fixtures/grid.osm.pbf"),
+        &[(
+            "city.zip",
+            include_bytes!("../../../../../tests/fixtures/pathways.zip"),
+        )],
+        &crate::BuildOptions::default(),
+    )
+    .unwrap();
+    let (layer, data) = source.transit_pair().unwrap();
+    let original = source.to_bytes();
+    let mut checks = 0;
+    let result = super::transfer_costs(
+        layer,
+        &layer.patterns_for_stop,
+        source.street(),
+        1222,
+        Some((&data.transfers, &data.timed_origins)),
+        || {
+            checks += 1;
+            if checks == 3 {
+                Err(crate::RouteError::Cancelled)
+            } else {
+                Ok(())
+            }
+        },
+    );
+    assert_eq!(checks, 3);
+    assert_eq!(result, Err(crate::RouteError::Cancelled));
+    assert_eq!(source.to_bytes(), original);
 }

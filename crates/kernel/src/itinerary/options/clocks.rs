@@ -85,7 +85,7 @@ pub fn journey_times(
     let tuned = if p.transit_modes.is_empty() {
         None
     } else {
-        network.at_speed(p.walk_speed)
+        network.at_speed(p.walk_speed, &p.cancel)?
     };
     dispatch(
         network.street(),
