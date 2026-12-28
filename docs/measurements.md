@@ -560,3 +560,37 @@ requires a new search, with tighter bounds for the individual destination.
 The decision uses the requested exits and their actual paths. Peak
 memory can still increase slightly and a group spanning many exits can
 require more work than a few tightly pruned pairs.
+
+## Compare search workspace
+
+Repeat the [shared-departure experiment](#compare-shared-departures)
+with `limits.threads` set to one and four. This time both versions
+use the digest driver at the same 4,096-record budget. All 14,806 ordered
+rows matched across the three inputs, both worker counts and all runs.
+The baseline was `b1cef5e`. Four alternating pairs per configuration
+used the same ARM64 macOS host and Rust 1.97.1. The medians include
+startup, loading, one assignment and hashing every serialized record.
+
+| Graph MiB | Workers | Peak MiB before | Peak MiB after | CPU s before | CPU s after | Wall s before | Wall s after |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 50 | 1 | 84.2 | 84.0 | 0.120 | 0.118 | 0.122 | 0.120 |
+| 168 | 1 | 318.6 | 317.8 | 0.972 | 0.934 | 0.975 | 0.937 |
+| 216 | 1 | 343.7 | 343.5 | 0.456 | 0.445 | 0.459 | 0.447 |
+| 50 | 4 | 90.1 | 89.5 | 0.188 | 0.186 | 0.075 | 0.075 |
+| 168 | 4 | 333.2 | 331.3 | 1.218 | 1.160 | 0.411 | 0.397 |
+| 216 | 4 | 355.6 | 353.4 | 0.913 | 0.880 | 0.339 | 0.329 |
+
+The shared graph dominates these process peaks. A stop's fixed live
+list storage fell from one 24-byte vector header on this host to one
+four-byte index per worker. Live lists use links in the labels instead of
+a separate allocation at every touched stop. The direct allocation
+difference is easier to interpret than a sub-MiB RSS change. Four
+workers reduced elapsed time here but used more CPU and memory than one.
+
+A separate release stream with optional features disabled sent 72 route
+queries under each of three walking and event policies to both builds.
+All 216 reply payloads matched byte for byte, including geometry and
+30 misses. In four alternating pairs on the first network, median
+process CPU was 1.633 s before and 1.624 s after. Peak RSS changed
+from 95.5 to 94.9 MiB. Wall time rose from 1.663 to 1.696 s. This
+panel does not establish a latency improvement for individual routes.

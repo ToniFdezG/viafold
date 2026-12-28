@@ -27,9 +27,9 @@ impl Search {
                     continue;
                 }
                 for m in self.marked_range(pat.stops[pos]) {
-                    let id = self.marked_sorted[m];
+                    let id = self.marked_by_stop[m];
                     let from = self.arena[id as usize];
-                    if !from.alive
+                    if !self.active(id)
                         || from.rides + 1 != round
                         || ctx
                             .ready(&from, &self.arena, p, Some(t))
@@ -46,7 +46,7 @@ impl Search {
                         }),
                         stop: pat.stops[last],
                         back: id,
-                        alive: false,
+                        next: super::NONE,
                         step: Step::Ride {
                             pattern: p,
                             trip: t,
@@ -72,6 +72,14 @@ impl Search {
         }
     }
 
+    /// Intermediate links are outside the set of alightable arrivals.
+    fn keep_terminal(&mut self, mut label: Label) -> u32 {
+        let id = self.arena.len() as u32;
+        label.next = id;
+        self.arena.push(label);
+        id
+    }
+
     /// Retain the intermediate terminal for path recovery only. It never
     /// enters the off-vehicle Pareto bag and cannot authorize a transfer.
     fn continue_onboard(&mut self, ctx: &Ctx, source: Label, egress: &[StopLeg]) {
@@ -80,8 +88,7 @@ impl Search {
         };
         let links = &ctx.net.links;
         let timing = &ctx.net.cfg.timing;
-        let id = self.arena.len() as u32;
-        self.arena.push(source);
+        let id = self.keep_terminal(source);
         links.walk((pattern, trip), id, |(p, t), parent| {
             let pat = &ctx.net.layer.patterns[p as usize];
             let trip = &pat.trips[t as usize];
@@ -116,18 +123,10 @@ impl Search {
                     ..source
                 };
                 if pat.dropoffs[j] {
-                    self.insert(
-                        ctx,
-                        Label {
-                            alive: true,
-                            ..label
-                        },
-                        egress,
-                    );
+                    self.insert(ctx, label, egress);
                 }
                 if j + 1 == pat.stops.len() && links.continues((p, t)) {
-                    next = Some(self.arena.len() as u32);
-                    self.arena.push(label);
+                    next = Some(self.keep_terminal(label));
                 }
             }
             next
