@@ -627,14 +627,30 @@ See the [flow example](docs/assignment.md).
 
   A [matrix worker](crates/kernel/src/itinerary/options/clocks/hints.rs)
   starts with the pair-specific prediction. On a repeated destination
-  it can retain the latest boarding at each stop across all rounds.
-  This scan cannot prune using any one origin. The lookup subtracts
+  it can retain the latest boarding and latest alighting at each stop
+  across rounds. This scan cannot prune using any one origin. The lookup subtracts
   that origin's access and first boarding margin and competes with
   the direct walk. The worker keeps at most 64 rows and 512 KiB of
   clocks per destination, keyed by both window limits and the event
   eligibility policy. Changing the destination or finishing the batch
   drops every row. If a scan becomes ineligible the worker discards
   partial results. A full table falls back to individual predictions.
+
+  A completed row bounds both kinds of forward state. After access
+  or a transfer walk the next boarding must still be possible with
+  the required margin. After a ride, the stop must still permit an
+  exit walk, another boarding or a directed transfer. The reverse
+  scan takes the latest time across ride counts and ignores stricter
+  transfer rules. Walking estimates are lower bounds on the charged
+  time. Therefore each limit can admit extra journeys. Reject only
+  labels strictly later than the corresponding limit. Check direct
+  walks separately.
+
+  A dense all-deadline batch can skip the static lower bounds if the
+  scheduled network and clock count guarantee space for every row.
+  Reserve eight bytes per stop per window, counting strict queries
+  twice for a possible retry with estimates. The other cases retain
+  static bounds and can still use any complete rows that fit.
 
   [Refinement](crates/kernel/src/options/deadline.rs) checks the
   proposed departure and the next second with the full forward search.

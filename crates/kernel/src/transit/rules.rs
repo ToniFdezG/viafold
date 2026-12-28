@@ -445,6 +445,7 @@ mod tests {
                                         .run(
                                             sn,
                                             crate::options::search::Probe {
+                                                ceiling: None,
                                                 departure: dep,
                                                 deadline: None,
                                             },

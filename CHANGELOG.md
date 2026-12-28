@@ -2,6 +2,20 @@
 
 ## 2026-12-28
 
+### Bound forward probes by the last usable service
+
+Kept two stop clocks per complete reverse row under the existing
+memory limit. [Differential tests](crates/kernel/src/options/search/sweep/tests.rs)
+check the winning steps, times, boardings and walks against unbounded
+search. Checked a strict 64-clock batch in both orders, the workspace,
+examples, diagrams and minimal build.
+
+All [17,080 arrival cells](docs/measurements.md#discard-connections-that-miss-a-deadline)
+and 288 individual replies matched the previous engine. Scheduled
+one-worker CPU fell from 0.750 to 0.191 s. The two other panels
+showed small increases in CPU and peak memory. Local aggregates
+are in `research-evidence/2026-12-28-deadline-limits/`.
+
 ### Open the source repository for public viewing
 
 Changed the visibility of the [repository](https://github.com/ToniFdezG/viafold)

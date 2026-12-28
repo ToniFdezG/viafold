@@ -356,6 +356,7 @@ mod tests {
                                         .run(
                                             &sn,
                                             crate::options::search::Probe {
+                                                ceiling: None,
                                                 departure,
                                                 deadline,
                                             },
@@ -446,6 +447,7 @@ mod tests {
                     .run(
                         &sn,
                         crate::options::search::Probe {
+                            ceiling: None,
                             departure: 28500,
                             deadline: Some(30601),
                         },
@@ -540,6 +542,7 @@ mod tests {
             search.run(
                 &sn,
                 crate::options::search::Probe {
+                    ceiling: None,
                     departure: 0,
                     deadline,
                 },
@@ -635,6 +638,7 @@ mod tests {
                     for departure in (27780..29900).step_by(19) {
                         for margin in [121, 540, 601, 1800, 3900] {
                             let probe = crate::options::search::Probe {
+                                ceiling: None,
                                 departure,
                                 deadline: Some(departure + margin),
                             };
