@@ -388,6 +388,9 @@ See the [flow example](docs/assignment.md).
   64 MiB per allocation. Larger arrays grow as data arrives. The reader
   checks section boundaries, padding, checksum and the end of the stream
   even if the file changed after the initial length check.
+  Each [feed report](crates/kernel/src/transit/saved.rs) belongs to one
+  input in the saved feed order. Import exclusions must add up by
+  reason and fit a native count before the graph is exposed.
 - [Route filters](crates/kernel/src/transit/routes.rs) validate feed
   and route IDs against the timetable before endpoint projection.
   The two RAPTOR variants and detailed searches select eligible

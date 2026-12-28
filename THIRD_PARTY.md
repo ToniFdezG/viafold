@@ -146,7 +146,10 @@ streams the street arrays written by `street/saved.rs`. The shape
 reader takes coordinate pairs directly from the section in
 `transit/saved.rs`. [Round trips](crates/kernel/src/saved/tests.rs)
 check identical graph bytes, interrupted reads, damaged tables and
-files that change during loading.
+files that change during loading. The [feed reader](crates/kernel/src/transit/saved.rs)
+also verifies one report per feed, all rejection counters and their
+sum. Its tests serialize internally inconsistent data with a valid
+checksum.
 
 The [projection search](crates/kernel/src/street/link.rs) evaluates
 unsorted cell members, bounds segment distances and probes nearby
