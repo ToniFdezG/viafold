@@ -99,6 +99,8 @@ pub struct TransitParams {
     /// packages' `mode` (default: all of them, `"TRANSIT"`). Routes of other modes
     /// are left out of the search; it must not be empty.
     pub transit_modes: Vec<TransitMode>,
+    /// Intersect allowed transit modes with this feed-specific route selection.
+    pub routes: Option<crate::RouteSelection>,
     /// Monte Carlo draws per departure minute for frequency-based routes
     /// (default 5).
     pub draws_per_minute: i32,
@@ -292,13 +294,10 @@ impl FareSetup {
     pub(crate) fn new(
         fs: &FareStructure,
         layer: &TransitLayer,
-        date: u32,
-        modes: &[TransitMode],
+        active: Vec<bool>,
+        allowed: Vec<bool>,
     ) -> Result<Self, RouteError> {
         let calc = FareCalculator::new(fs, layer)?;
-        let active = layer.active_services(date, weekday(date));
-        let allowed =
-            mcraptor::allowed_patterns(layer, &active, modes).map_err(RouteError::Invalid)?;
         Ok(FareSetup {
             calc,
             schedules: mcraptor::Schedules::new(layer, &allowed, &active),
@@ -326,6 +325,7 @@ impl Default for TransitParams {
             max_car_time: 120,
             max_rides: 3,
             transit_modes: TransitMode::ALL.to_vec(),
+            routes: None,
             draws_per_minute: 5,
             seed: None,
             n_threads: 0,
@@ -730,8 +730,10 @@ impl<'a> Query<'a> {
             )));
         }
         let active = layer.active_services(p.date, weekday(p.date));
-        let mut filtered =
-            Filtered::new(layer, &active, &p.transit_modes).map_err(RouteError::Invalid)?;
+        let allowed = layer
+            .allowed_patterns(&active, &p.transit_modes, p.routes.as_ref())
+            .map_err(RouteError::Invalid)?;
+        let mut filtered = Filtered::new(layer, &active, &allowed).map_err(RouteError::Invalid)?;
         if layer.has_frequencies {
             filtered.restrict_window(
                 layer,
@@ -821,7 +823,7 @@ impl<'a> Query<'a> {
             }
         };
         let fares = match &p.fare_structure {
-            Some(fs) => Some(FareSetup::new(fs, layer, p.date, &p.transit_modes)?),
+            Some(fs) => Some(FareSetup::new(fs, layer, active, allowed)?),
             None => None,
         };
         let scen =

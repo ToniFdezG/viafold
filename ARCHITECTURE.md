@@ -136,6 +136,12 @@ and directed paths.
   library's `save` method explicitly replaces its target atomically. Do not assume compatibility between
   format revisions. Rebuild legacy Peabiru graphs. Preserve the feed filenames and loading
   order, which can affect ties, with the input manifest.
+- [Route filters](crates/kernel/src/transit/routes.rs) validate feed
+  and route IDs against the timetable before endpoint projection.
+  The two RAPTOR variants and detailed searches select eligible
+  patterns before building trip tables. Original indices, random
+  draw slots and the network stay intact. The detailed search cache
+  compares the full eligibility mask on every lookup.
 - [Journey matrices](src/journey_matrix.rs) batch fixed departures or
   deadlines by origin. [Clock searches](crates/kernel/src/itinerary/options/clocks.rs)
   reuse street legs and reverse bounds across the clocks for one pair.

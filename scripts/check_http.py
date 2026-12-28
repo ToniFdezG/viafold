@@ -83,6 +83,15 @@ def verify(binary: Path, graph: Path, port: int, updates: Path | None) -> None:
         assert json.loads(request("POST", url, route, **content))["candidate"] is None
         return
     examples = (ROOT / "examples/transfer.ndjson").read_bytes().splitlines()
+    filtered = json.loads(examples[1])
+    filtered["limits"]["route_filter"] = {
+        "exclude": [{"feed": "fixture", "route": "R2"}]
+    }
+    denied = request("POST", url, json.dumps(filtered).encode(), **content)
+    assert json.loads(denied)["candidate"] is None
+    filtered["limits"]["route_filter"]["exclude"][0]["route"] = "missing"
+    bad = request("POST", url, json.dumps(filtered).encode(), **content)
+    assert json.loads(bad)["type"] == "error" and b"missing" not in bad
     clocks = json.loads(examples[0])
     del clocks["departures_s"]
     clocks.update(op="journey_matrix", at_s=[30600, 30601], arrive_by=True)

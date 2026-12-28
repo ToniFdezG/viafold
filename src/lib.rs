@@ -23,7 +23,7 @@ mod export;
 pub use export::{ExportSummary, TableFormat, TableRequest};
 mod matrix;
 mod modes;
-pub use modes::{Projection, SnapRequest, TravelMode};
+pub use modes::{Projection, RouteFilter, RouteKey, SnapRequest, TravelMode};
 /// Backwards-compatible name for the shared mode type.
 pub type MatrixMode = TravelMode;
 /// Advanced Rust operations on the same network.
@@ -70,6 +70,8 @@ pub struct Limits {
     pub max_snap_m: Option<f64>,
     /// Only these transit mode names. None allows all supported modes.
     pub transit_modes: Option<Vec<String>>,
+    /// Per-query restrictions on GTFS lines, intersected with transit_modes.
+    pub route_filter: Option<RouteFilter>,
     /// Seed for frequency service, in 0..=i32::MAX.
     pub seed: u64,
     /// Maximum per-call parallelism. Zero would select all cores and is rejected.
@@ -92,6 +94,7 @@ impl Default for Limits {
             bike_max_lts: 2,
             max_snap_m: None,
             transit_modes: None,
+            route_filter: None,
             seed: 1729,
             threads: 1,
             extended_hours: false,

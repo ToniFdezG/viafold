@@ -82,6 +82,7 @@ pub use transit::layer::{gtfs_files_in_dir, DroppedTrips, FeedReport, TransitLay
 pub use transit::matrix::{validate_date, validate_percentiles, TransitMatrix, TransitParams};
 pub use transit::pareto::{ParetoFrontier, ParetoRow};
 pub use transit::raptor::TransitMode;
+pub use transit::routes::RouteSelection;
 pub use transit::station::{StationOptions, StationPath, StationStep};
 pub use transit::update::{apply_trip_updates, CallChange, CallUpdate, Prediction, TripUpdate};
 pub use transit::window::{calendar_window, CalendarWindow};

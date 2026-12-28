@@ -5,9 +5,7 @@
 //! never a seeded sample from the percentile matrix.
 
 use crate::{Limits, RouteRequest, TravelMode};
-use viafold_kernel::{
-    Criterion, Itinerary, Network, TripOptionsParams, trip_options, validate_date,
-};
+use viafold_kernel::{Criterion, Itinerary, TripOptionsParams, trip_options, validate_date};
 
 /// Keep paired clocks and detailed searches on the same boarding,
 /// walking, mode and horizon policy.
@@ -61,7 +59,7 @@ pub(crate) fn parameters(
 /// integer seconds on the query clock. Project adjacent service dates
 /// onto that axis before entering the search.
 pub(crate) fn search(
-    net: &Network,
+    net: &crate::calendar::View<'_>,
     origin: (f64, f64),
     destination: (f64, f64),
     q: &RouteRequest,
@@ -71,6 +69,7 @@ pub(crate) fn search(
 ) -> Result<Vec<Itinerary>, String> {
     crate::checkpoint(cancel)?;
     let (mut p, deadline) = parameters(q, allow_estimates, max_options)?;
+    p.routes = net.routes.clone();
     p.cancel = cancel.clone();
     let start = p.departure_time;
     let (arrive_by, limits) = (q.arrive_by, &q.limits);

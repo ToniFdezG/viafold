@@ -142,6 +142,8 @@ pub struct TripOptionsParams {
     /// The public transport modes; empty (the default) for street trips
     /// only (then the only option is the direct trip).
     pub transit_modes: Vec<TransitMode>,
+    /// Intersect allowed transit modes with this feed-specific route selection.
+    pub routes: Option<crate::RouteSelection>,
     /// The street mode from public transport to the destination (default
     /// [`Mode::Walk`]).
     pub egress_mode: Mode,
@@ -221,6 +223,7 @@ impl Default for TripOptionsParams {
             timing: TimingPolicy::default(),
             mode: Mode::Walk,
             transit_modes: Vec::new(),
+            routes: None,
             egress_mode: Mode::Walk,
             date: 0,
             departure_time: 0,

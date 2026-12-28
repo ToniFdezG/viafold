@@ -31,6 +31,29 @@ class Wheel(unittest.TestCase):
             shutil.copyfile(ROOT / "tests/fixtures" / name, cls.folder / name)
         viafold.build(cls.folder, cls.graph)
 
+    def test_route_filter_is_local_to_the_call(self) -> None:
+        skip: viafold.RouteFilter = {"exclude": [{"feed": "fixture", "route": "R2"}]}
+        limits = {**ROUTE["limits"], "route_filter": skip}
+        with viafold.Network(self.graph) as net:
+            self.assertIsNone(net.route(**{**ROUTE, "limits": limits}))
+            self.assertEqual(net.plan(**{**DEADLINE, "limits": limits}), [])
+            self.assertIsNone(
+                net.via(
+                    **{**ROUTE, "limits": limits},
+                    visits=[{"point": [-77.04, 38.905], "stay_s": 1}],
+                )
+            )
+            matrix = {**MATRIX, "limits": limits}
+            self.assertEqual(
+                [r["minutes"] for r in net.matrix(**matrix)], [[15, None], [None, None]]
+            )
+            scores = list(
+                net.accessibility(**matrix, opportunities=[[3, 5]], cutoffs=[16, 36])
+            )
+            self.assertEqual(scores[0]["values"], [3, 3])
+            self.assertEqual(net.route(**ROUTE)["arrival_s"], 30601)
+            self.assertEqual(list(net.matrix(**MATRIX))[0]["minutes"], [15, 35])
+
     def test_station_profiles_use_the_same_paths_in_each_interface(self) -> None:
         fixtures = ROOT / "tests/fixtures"
         with tempfile.TemporaryDirectory() as tmp:

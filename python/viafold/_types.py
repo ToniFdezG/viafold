@@ -37,6 +37,24 @@ class FeedCheck(TypedDict):
     issues: list[FeedIssue]
 
 
+class RouteKey(TypedDict):
+    """Feed namespace and the original GTFS route_id."""
+
+    feed: str
+    route: str
+
+
+class _IncludeRoutes(TypedDict):
+    include: Sequence[RouteKey]
+
+
+class _ExcludeRoutes(TypedDict):
+    exclude: Sequence[RouteKey]
+
+
+RouteFilter = _IncludeRoutes | _ExcludeRoutes
+
+
 class Limits(TypedDict, total=False):
     walk_minutes: int
     trip_minutes: int
@@ -46,6 +64,7 @@ class Limits(TypedDict, total=False):
     bike_max_lts: int
     max_snap_m: float
     transit_modes: Sequence[str]
+    route_filter: RouteFilter
     seed: int
     threads: int
     extended_hours: bool

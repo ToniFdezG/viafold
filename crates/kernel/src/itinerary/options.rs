@@ -416,6 +416,7 @@ pub(crate) fn expected_wait_itineraries(
     let tp = TripOptionsParams {
         mode: p.mode,
         transit_modes: p.transit_modes.clone(),
+        routes: p.routes.clone(),
         egress_mode: p.egress_mode,
         date: p.date,
         departure_time: p.departure_time,
@@ -462,6 +463,7 @@ pub(crate) fn expected_wait_itineraries(
     // some minute
     let street = ItineraryParams {
         transit_modes: Vec::new(),
+        routes: None,
         ..p.clone()
     };
     let (street, _) =
@@ -505,6 +507,7 @@ fn itinerary_params(p: &TripOptionsParams) -> ItineraryParams {
     ItineraryParams {
         mode: p.mode,
         transit_modes: p.transit_modes.clone(),
+        routes: p.routes.clone(),
         egress_mode: p.egress_mode,
         date: p.date,
         departure_time: p.departure_time,

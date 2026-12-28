@@ -46,6 +46,12 @@ as the zero offset. [Service tests](tests/service.rs) verify the
 difference from the upstream first-arrival convention for a vehicle
 that waits at its origin, including older graphs and adjacent dates.
 
+Viafold's [route selection](crates/kernel/src/transit/routes.rs)
+combines the pattern checks previously made separately in the two
+Peabiru RAPTOR searches. [Tests](tests/route_filter.rs) compare
+through services, frequency draws, duplicate IDs across feeds,
+cancellations and service dates.
+
 The [stop board](src/stop_board.rs) visits the kernel's existing
 per-stop pattern lists and shares [call evidence](crates/kernel/src/itinerary/source.rs)
 with timetable inspection. [Board tests](tests/stop_board.rs) exercise
