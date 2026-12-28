@@ -286,15 +286,15 @@ impl JavaHeap {
 ///
 /// Keys must not decrease below the last one popped (true for a search
 /// with non-negative steps). Keys are `i32` mapped to `u32` in order.
-pub(crate) struct RadixHeap {
+pub(crate) struct RadixHeap<T = u32> {
     /// Image of the last popped key; bucket `i > 0` holds keys whose highest
     /// bit differing from it is bit `i - 1`, bucket 0 keys equal to it.
     last: u32,
     len: usize,
-    buckets: [Vec<(u32, u32)>; 33],
+    buckets: [Vec<(u32, T)>; 33],
 }
 
-impl Default for RadixHeap {
+impl<T> Default for RadixHeap<T> {
     fn default() -> Self {
         RadixHeap {
             last: 0,
@@ -304,7 +304,7 @@ impl Default for RadixHeap {
     }
 }
 
-impl RadixHeap {
+impl<T: Copy> RadixHeap<T> {
     #[inline]
     fn key(t: i32) -> u32 {
         (t as u32) ^ 0x8000_0000
@@ -324,7 +324,7 @@ impl RadixHeap {
     }
 
     #[inline]
-    pub(crate) fn push(&mut self, t: i32, e: u32) {
+    pub(crate) fn push(&mut self, t: i32, e: T) {
         // A key below the last popped one cannot come from a search with
         // non-negative steps; clamping keeps the queue consistent anyway.
         self.push_unsigned(Self::key(t), e);
@@ -333,7 +333,7 @@ impl RadixHeap {
     /// Keep a full-width unsigned key for car landmark distances.
     /// A search must use one ordering for the lifetime of the queue.
     #[inline]
-    pub(super) fn push_unsigned(&mut self, key: u32, e: u32) {
+    pub(super) fn push_unsigned(&mut self, key: u32, e: T) {
         let k = key.max(self.last);
         let b = self.bucket(k);
         self.buckets[b].push((k, e));
@@ -341,13 +341,13 @@ impl RadixHeap {
     }
 
     #[inline]
-    pub(crate) fn pop(&mut self) -> Option<(i32, u32)> {
+    pub(crate) fn pop(&mut self) -> Option<(i32, T)> {
         self.pop_unsigned()
             .map(|(k, e)| (((k ^ 0x8000_0000) as i32), e))
     }
 
     #[inline]
-    pub(super) fn pop_unsigned(&mut self) -> Option<(u32, u32)> {
+    pub(super) fn pop_unsigned(&mut self) -> Option<(u32, T)> {
         if self.len == 0 {
             return None;
         }

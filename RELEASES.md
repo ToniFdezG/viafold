@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Searches at a different walking speed reuse the recorded extent of
+  [station paths](docs/stations.md). This reduces transfer setup work
+  without changing the saved graph or the walking limits.
+
 - Set [`limits.route_filter`](docs/protocol.md#select-transit-routes) to
   include or exclude lines on one request. The graph and timetables
   stay unchanged. Rust callers using exhaustive struct literals should

@@ -18,6 +18,7 @@ use super::TransitLayer;
 #[cfg(test)]
 use crate::street::flags::{ALLOWS_PEDESTRIAN, LINK};
 use crate::street::link::Split;
+use crate::street::stops::StopChains;
 use crate::street::StreetNetwork;
 use crate::CancelToken;
 use std::collections::{HashMap, VecDeque};
@@ -62,11 +63,10 @@ impl Cache {
     }
 }
 
-/// Dense vertex lookup with a linked list for stops sharing an attachment.
+/// Reverse stop lookup and exact walks shared by destination points.
 #[derive(Debug)]
 pub(crate) struct LastMile {
-    head: Vec<u32>,
-    next: Vec<u32>,
+    stops: StopChains,
     envelopes: Vec<Envelope>,
     speed_sensitive: bool,
     cache: Mutex<Cache>,
@@ -75,18 +75,15 @@ pub(crate) struct LastMile {
 impl LastMile {
     pub(crate) fn new(net: &StreetNetwork, layer: &TransitLayer) -> Self {
         let n = layer.n_stops();
-        let mut head = vec![NONE; net.n_vertices()];
-        let mut next = vec![NONE; n];
+        let stops = StopChains::new(&layer.stop_vertex);
         let mut envelopes = vec![(0., 0., 0., 0.); n];
         for (s, &v) in layer.stop_vertex.iter().enumerate() {
             if v >= 0 {
-                next[s] = std::mem::replace(&mut head[v as usize], s as u32);
                 envelopes[s] = stop_envelope(layer, net, s);
             }
         }
         Self {
-            head,
-            next,
+            stops,
             envelopes,
             speed_sensitive: net.has_station_edges,
             cache: Mutex::default(),
@@ -254,10 +251,8 @@ impl Scratch {
         };
         let mut out = Vec::new();
         for (v, d) in self.reached() {
-            let mut s = index.head[v as usize];
-            while s != NONE {
+            for s in index.stops.at(v) {
                 out.push((s, d));
-                s = index.next[s as usize];
             }
         }
         out.sort_unstable();

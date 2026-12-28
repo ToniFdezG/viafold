@@ -2,6 +2,25 @@
 
 ## 2026-12-28
 
+### Reduce the cost of changing walking speed in stations
+
+Reused the physical search result and two length labels in the
+[station search](ARCHITECTURE.md#stations-with-fixed-traversal-times).
+Replaced vertex-sized stop lookups in transfer and last-mile work.
+Compared 1,200 searches with an independent finite-distance oracle,
+27 synthetic graph files byte for byte and six shared rejections.
+All 185 Rust tests and the demo passed.
+
+Compared release builds against 579ef83 on macOS arm64 with ten
+logical CPUs and 24 GiB. Four alternating pairs per network ran
+eight matrices in fresh processes. Queries used up to two threads,
+seed 1729 and three walking speeds. Across three networks, each set
+of 221,892 cells produced identical response bytes. On the station
+network the median 4.4 km/h request fell from 3.24 s to 1.30 s.
+Median total process CPU fell from 6.81 s to 2.89 s. Peak RSS stayed
+near 674 MiB. The two other networks showed little change. Input
+snapshots are private. These are synthetic queries on one shared host.
+
 ### Restrict transit by feed and line
 
 Applied [route filters](docs/protocol.md#select-transit-routes) before
