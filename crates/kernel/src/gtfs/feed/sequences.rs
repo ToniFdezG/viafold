@@ -1,4 +1,4 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! Build dense, ordered rows for the two largest GTFS tables.
 //! Sorting is per trip or shape. Input order across IDs is irrelevant.
 use super::{table, Archive, Feed, GtfsError, StopTime};

@@ -1,4 +1,4 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! Public transport: the transit layer built from GTFS, stop linking,
 //! transfers and RAPTOR, following R5 7.6.
 
@@ -113,7 +113,7 @@ fn raster_in_dir(dir: &Path, mut rasters: Vec<PathBuf>) -> Result<Option<Named>,
                     format!(
                         "the raster has a {} file next to it, whose coordinate reference \
                          system would take the place of the GeoTIFF's, and which \
-                         peabiru does not read; remove it (the GeoTIFF's own system is then \
+                         Viafold does not read; remove it (the GeoTIFF's own system is then \
                          used)",
                         prj.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned())
                     ),

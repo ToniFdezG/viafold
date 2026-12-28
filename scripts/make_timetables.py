@@ -1,7 +1,8 @@
 """Build the small synthetic feeds used in tests. No network or third-party packages.
 
-The three-stop timetable comes from VIGO 1.1.0, format 0.5.0, fixture.zip.
-Copyright 2026 VIGO contributors. Apache-2.0. Viafold adds frequency service
+The three-stop timetable comes from the original format 0.5.0 fixture.zip.
+Modified for Viafold. Apache-2.0. Original attribution in licenses/journeys/NOTICE.
+Viafold adds frequency service
 as a separate test, retaining the weekday schedule in the original fixture.
 """
 

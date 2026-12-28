@@ -1,4 +1,4 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! The way of a new line along the streets: the shortest path, by
 //! distance, between the places of two stops on the streets cars may use.
 //!

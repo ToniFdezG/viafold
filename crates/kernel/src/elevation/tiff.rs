@@ -1,4 +1,4 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! A reader for the subset of GeoTIFF that elevation rasters use, written
 //! from the TIFF 6.0 and GeoTIFF 1.1 specifications: classic and BigTIFF,
 //! either byte order, one band of 8, 16 or 32-bit integers or 32 or 64-bit
@@ -6,14 +6,14 @@
 //! PackBits, horizontal (2) and floating-point (3) predictors, and the
 //! georeferencing of one tie point and a pixel scale in a coordinate
 //! reference system given by its EPSG code, among those whose transform
-//! peabiru reproduces ([`crs::lookup`]: WGS 84 longitude and latitude, and
+//! Viafold reproduces ([`crs::lookup`]: WGS 84 longitude and latitude, and
 //! the geographic and projected systems of Brazilian and world-wide data).
 //! Anything else is an error that says what is not supported. Every
 //! combination of these was compared with what R5 (GeoTools 25 and
 //! imageio-ext) reads; where R5 fails (several bands, LZW with the
 //! floating-point predictor, the horizontal predictor on 64-bit samples,
 //! 64-bit integers, ZSTD, no georeferencing) this reader fails too, and
-//! where R5 reads something peabiru does not reproduce (another or a
+//! where R5 reads something Viafold does not reproduce (another or a
 //! user-defined coordinate reference system) or decodes lossily (JPEG) it
 //! refuses the raster.
 //!
@@ -418,7 +418,7 @@ fn crs_of(key: &impl Fn(u16) -> Option<u64>) -> TiffResult<Crs> {
         None | Some(USER_DEFINED) => {
             return Err(format!(
                 "the raster's {kind} coordinate reference system is user-defined (given by \
-                 its parameters, not by an EPSG code), which peabiru does not reproduce; \
+                 its parameters, not by an EPSG code), which Viafold does not reproduce; \
                  supported: {}; {HOW}",
                 crs::SUPPORTED
             ))
@@ -432,7 +432,7 @@ fn crs_of(key: &impl Fn(u16) -> Option<u64>) -> TiffResult<Crs> {
         .ok_or_else(|| {
             format!(
                 "the raster is in EPSG:{code}, a coordinate reference system whose transform \
-                 peabiru does not implement; supported: {}; {HOW}",
+                 Viafold does not implement; supported: {}; {HOW}",
                 crs::SUPPORTED
             )
         })?;
@@ -681,7 +681,7 @@ impl<'a> Raster<'a> {
             .ok_or_else(|| {
                 format!(
                     "blocks (strips or tiles) of {block_w} by {block_h} pixels, more than the \
-                     {MAX_BLOCK_PIXELS} pixels peabiru decodes at once; write the raster in \
+                     {MAX_BLOCK_PIXELS} pixels Viafold decodes at once; write the raster in \
                      tiles (gdal_translate -co TILED=YES)"
                 )
             })?;
@@ -882,7 +882,7 @@ impl<'a> Raster<'a> {
         if before.saturating_add(block_px) > MAX_DECODED_PIXELS {
             return Err(format!(
                 "the network covers more of the raster than the {MAX_DECODED_PIXELS} pixels \
-                 peabiru decodes from one raster; crop the raster to the network's area \
+                 Viafold decodes from one raster; crop the raster to the network's area \
                  (gdal_translate -projwin)"
             ));
         }

@@ -1,4 +1,4 @@
-//! Translate a Peabiru path into a typed journey without another routing pass.
+//! Translate a kernel path into a typed journey without another routing pass.
 
 use crate::model::{
     Coordinate, Endpoint, Identifier, Journey, Leg, LineString, ScheduleQuality, StreetLeg,
@@ -16,7 +16,7 @@ fn clock(seconds: i64) -> String {
     )
 }
 
-/// Peabiru prefixes each stop with its feed. Only the first colon is structural.
+/// The kernel prefixes each stop with its feed. Only the first colon is structural.
 fn stop(value: &str) -> Result<Identifier, String> {
     let (feed, id) = value
         .split_once(':')

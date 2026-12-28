@@ -1,4 +1,4 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! The fare structure file: a `.zip` holding five CSV files, in the format
 //! of `data.table::fwrite()`, read back as `data.table::fread()` reads it
 //! (`write_fare_structure()`, `read_fare_structure()`).

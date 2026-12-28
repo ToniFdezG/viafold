@@ -1,4 +1,4 @@
-//! Independent, exhaustive schedule witness on VIGO's two-ride fixture.
+//! Independent, exhaustive schedule witness on the two-ride fixture.
 //! No shared routing code. No walking, boarding margin or frequency model.
 //! The conditions here exercise inclusive bounds in both directions.
 

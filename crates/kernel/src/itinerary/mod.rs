@@ -1,4 +1,4 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! Detailed itineraries (`detailed_itineraries()`).
 //!
 //! Each origin-destination pair is routed on its own by a trip planner
@@ -753,7 +753,7 @@ pub struct ItineraryNotes {
     /// order in which the via ways of a turn restriction are read: with car
     /// egress, searched backwards, a restriction with two or more via
     /// ways can be read in either order. For every
-    /// pair peabiru returns the itineraries of a freshly built network for
+    /// pair Viafold returns the itineraries of a freshly built network for
     /// that pair alone with one thread; these are the pairs the other
     /// order would change.
     pub history_dependent: Vec<usize>,
@@ -929,7 +929,7 @@ fn history_warning(pairs: &[usize], n: usize) -> String {
     format!(
         "{} of {} pairs ({} {}) have car searches that cross a turn restriction with two or \
          more via ways, where the result of a backward car search depends on the order the via \
-         ways are checked in. peabiru always returns the itineraries of a freshly built \
+         ways are checked in. Viafold always returns the itineraries of a freshly built \
          network for the pair alone with one thread, so they do not depend on the searches \
          that ran before (other pairs, earlier calls, threads); check the itineraries of \
          these pairs if the restriction matters to your analysis.",

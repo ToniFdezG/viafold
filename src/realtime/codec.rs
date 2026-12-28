@@ -1,5 +1,5 @@
-//! Selected GTFS-Realtime protobuf readers from VIGO 1.1.0, adapted for Viafold.
-//! Copyright 2026 VIGO contributors. Apache-2.0, see licenses/vigo.
+//! Selected GTFS-Realtime protobuf readers adapted for Viafold.
+//! Modified for Viafold. Apache-2.0. Original attribution in licenses/journeys/NOTICE.
 //! Viafold validates integer ranges, UTF-8, unique entities and feed scope.
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;

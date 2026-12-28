@@ -1,4 +1,4 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! Minimal ZIP reader for GTFS feeds: stored and deflated entries, ZIP64
 //! sizes and offsets (as `java.util.zip.ZipFile` reads them), no
 //! encryption. Sizes are bounded so a hostile archive cannot ask for an

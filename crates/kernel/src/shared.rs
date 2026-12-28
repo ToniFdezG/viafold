@@ -1,4 +1,4 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! [`Shared`]: a part of a network held by reference count, so that the
 //! networks derived from one (a clone, a public transport scenario) hold
 //! the same memory instead of a copy of it.

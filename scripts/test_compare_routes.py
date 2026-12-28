@@ -20,16 +20,14 @@ class ComparisonTests(unittest.TestCase):
     def test_strict_translation_and_clocks(self) -> None:
         for reverse in (False, True):
             case = Case.parse(request(reverse))
-            first = json.loads(case.encode(0, False, False))
-            other = json.loads(case.encode(0, True, True))
+            first = json.loads(case.encode())
             self.assertEqual(first["date"], 20260715)
-            self.assertEqual(other["time"], "08:30:01" if reverse else "07:55:00")
-            self.assertEqual(
-                other["timePreference"], "arrive_by" if reverse else "depart_at"
-            )
-            self.assertEqual(first["limits"]["rides"], other["maxTransfers"] + 1)
-            self.assertEqual(first["origin"], other["origin"]["coordinate"])
-            self.assertTrue(other["disableCache"])
+            self.assertEqual(first["at_s"], case.at)
+            self.assertIs(first["arrive_by"], reverse)
+            self.assertEqual(first["limits"]["rides"], 3)
+            self.assertEqual(first["origin"], case.origin)
+            self.assertEqual(first["destination"], case.destination)
+            self.assertEqual(first["policy"]["board_slack_s"], 0)
         invalid: list[Record] = [
             {"arrive_by": 1},
             {"at_s": 86_400},
@@ -44,21 +42,25 @@ class ComparisonTests(unittest.TestCase):
 
     def test_a_missing_journey_is_distinct_from_a_failed_search(self) -> None:
         case = Case.parse(request())
-        vigo = {"id": "0", "schema": "vigo.route.v1", "status": "not_found"}
-        self.assertIsNone(answer(json.dumps(vigo).encode(), case, 0, True).endpoint)
-        self.assertIsNone(
-            answer(b'{"type":"route","candidate":null}', case, 0, False).endpoint
-        )
-        for field in (
-            {"id": "1"},
-            {"status": "error"},
-            {"status": "ok"},
-            {"schema": ""},
+        self.assertIsNone(answer(b'{"type":"route","candidate":null}', case).endpoint)
+        for response in (
+            {"type": "error"},
+            {"type": "route"},
+            {"type": "route", "candidate": {}},
+            {"type": "route", "candidate": {"journey": None}},
+            None,
         ):
             with self.assertRaises(ValueError):
-                answer(json.dumps({**vigo, **field}).encode(), case, 0, True)
+                answer(json.dumps(response).encode(), case)
+
+    def test_changed_evidence_is_visible_even_with_unchanged_clocks(self) -> None:
+        case = Case.parse(request())
+        a = answer(b'{"type":"route","candidate":null}', case)
+        b = answer(b'{"type":"route","candidate":null,"estimated":true}', case)
+        self.assertEqual(a.endpoint, b.endpoint)
         with self.assertRaises(ValueError):
-            answer(b'{"type":"error"}', case, 0, False)
+            compare([case], [a], [b], True)
+        self.assertEqual(compare([case], [a], [b], False)["neither"], 1)
 
     def test_detect_missed_deadlines_and_distinguish_coverage_from_timing(self) -> None:
         forward, reverse = (Case.parse(request(r)) for r in (False, True))
@@ -69,7 +71,7 @@ class ComparisonTests(unittest.TestCase):
             "legs": [{"type": "walk"}],
         }
         line = json.dumps({"type": "route", "candidate": {"journey": journey}}).encode()
-        a, b = answer(line, forward, 0, False), answer(line, reverse, 1, False)
+        a, b = answer(line, forward), answer(line, reverse)
         self.assertEqual((a.endpoint, b.endpoint), (30601, 28738))
         self.assertEqual(a.shapes, 0)
         miss = Answer(b"missing", None)
@@ -89,7 +91,7 @@ class ComparisonTests(unittest.TestCase):
             compare([forward], [a], [Answer(b"different", 30601, 1)], True)
         earlier = Case.parse({**request(True), "at_s": 30600})
         with self.assertRaises(ValueError):
-            answer(line, earlier, 0, False)
+            answer(line, earlier)
 
     def test_no_warm_results_when_there_was_one_pass(self) -> None:
         stats = report(

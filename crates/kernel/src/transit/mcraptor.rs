@@ -1,4 +1,4 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! R5 7.6's multi-criteria router, `McRaptorSuboptimalPathProfileRouter`,
 //! ported literally (tie-breaking and iteration orders included), with the
 //! dominating lists used with it: R5's `FareDominatingList` (time and

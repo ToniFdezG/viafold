@@ -1,4 +1,4 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! The public transport trip of the ported `TripPlanner` with `fastRaptor`
 //! (`shortest_path = TRUE`, no fares): an access stop search, an egress
 //! stop search backwards from the destination,

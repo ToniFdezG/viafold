@@ -1,4 +1,4 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! Public transport in a saved network: the layer (feeds, stops,
 //! services, patterns with their trips, shapes) and the walking tables
 //! (transfers and the streets reached on foot from each stop), written

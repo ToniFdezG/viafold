@@ -1,4 +1,4 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! commons-math3 3.0 `FastMath.toRadians`, `sin`, `cos`, `asin` and `pow`,
 //! bit for bit, as bundled in the R5 7.6 jar (`r5-v7.6-all.jar`), for
 //! R5's haversine distance (`GeometryUtils.distance`, which
@@ -15,7 +15,7 @@
 //! longitude or latitude in radians comes near them); `sin` and `cos` fall
 //! back to the platform's there.
 //!
-//! This file is a translation to Rust, by the peabiru authors, of part of
+//! This file is a translation to Rust, by the authors credited in licenses/kernel, of part of
 //! `org.apache.commons.math3.util.FastMath` of Apache Commons Math 3.0
 //! (Copyright 2001-2012 The Apache Software Foundation), licensed under the
 //! Apache License, Version 2.0, ported from the bytecode in that jar. The

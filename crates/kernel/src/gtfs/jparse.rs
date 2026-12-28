@@ -1,4 +1,4 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! Java's number parsing as gtfs-lib uses it (`Integer.parseInt`,
 //! `Double.parseDouble`), for reading values exactly as R5 reads them.
 

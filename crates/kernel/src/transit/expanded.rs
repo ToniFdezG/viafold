@@ -1,4 +1,4 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! Per-departure travel times with the routes ridden:
 //! `expanded_travel_time_matrix()` and `arrival_travel_time_matrix()` with
 //! public transport in `mode` (the modes, access and egress of

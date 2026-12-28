@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 Record = dict[str, Any]
-ENGINES = ("peabiru", "viafold", "batch")
+ENGINES = ("single", "batch")
 
 
 def measure(
@@ -46,10 +46,6 @@ def measure(
     return report
 
 
-def graph_dir(root: Path, engine: str) -> Path:
-    return root / ("peabiru" if engine == "peabiru" else "viafold")
-
-
 def summary(records: list[Record]) -> Record:
     result: Record = {}
     for engine in ENGINES:
@@ -70,19 +66,14 @@ def summary(records: list[Record]) -> Record:
 def compare(
     binary: Path, source: Path, workload: Path, repeats: int, root: Path
 ) -> Record:
-    builds = [
-        measure(binary, "build", engine, source, graph_dir(root, engine))
-        for engine in ENGINES[:2]
-    ]
-    feed_order = [r.pop("order") for r in builds]
-    if feed_order[0] != feed_order[1]:
-        raise RuntimeError("feed load order differs")
+    graph = root / "network"
+    build = measure(binary, "build", "shared", source, graph)
     queries = []
     reference = None
     for i in range(repeats):
         k = i % len(ENGINES)
         for engine in ENGINES[k:] + ENGINES[:k]:
-            row = measure(binary, "search", engine, workload, graph_dir(root, engine))
+            row = measure(binary, "search", engine, workload, graph)
             result = (
                 row.pop("digest"),
                 row["cells"],
@@ -97,7 +88,7 @@ def compare(
                 )
             queries.append(row)
     return {
-        "builds": builds,
+        "build": build,
         "medians": summary(queries),
         "queries": queries,
         "matching_results": True,

@@ -1,4 +1,4 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! The Pareto frontier of travel time and fare (a port of
 //! `ParetoFrontierCalculator`, see LICENSE-THIRD-PARTY): for every fare
 //! cutoff, the travel-time matrix of R5's fare router with `maxFare` set to

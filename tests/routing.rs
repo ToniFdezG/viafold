@@ -1,6 +1,6 @@
 //! Boundary cases on a generated street grid and a public two-ride GTFS.
-#[path = "support/vigo.rs"]
-mod vigo;
+#[path = "support/timetable.rs"]
+mod timetable;
 use std::sync::OnceLock;
 use viafold::Leg;
 use viafold::{Coordinate, Engine, Limits, MatrixMode, MatrixRequest, RouteRequest};
@@ -95,12 +95,12 @@ fn sparse_departures_preserve_order_missing_cells_and_repeated_times() {
 #[test]
 fn miss_by_one_second_and_replay_both_clocks() {
     let net = engine();
-    let (board, alight) = vigo::reference(false, START).unwrap();
-    // Peabiru accounts for a one-second connector on each side, even at
+    let (board, alight) = timetable::reference(false, START).unwrap();
+    // The kernel accounts for a one-second connector on each side, even at
     // these stops. Its scheduled boarding test is strictly later than +60s.
     let latest = board - 61 - 1;
     let arrival = alight + 1;
-    assert_eq!(vigo::reference(true, alight), Some((board, alight)));
+    assert_eq!(timetable::reference(true, alight), Some((board, alight)));
     let backward = net.route(&route(arrival, true)).unwrap().unwrap();
     assert_eq!(backward.journey.departure_time, "07:58:58");
     let forward = net.route(&route(latest, false)).unwrap().unwrap();

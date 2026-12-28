@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+The [development checks](CONTRIBUTING.md) use the same Rust engine as
+the package. Compare releases with the [route driver](docs/measurements.md#compare-native-journeys).
+New scenario lines without a calendar use the synthetic service ID
+`viafold:every_day`. Data imported from GTFS keeps its original IDs.
+
 - [Journey matrices](docs/measurements.md#when-a-matrix-can-skip-a-walk)
   can skip direct walks that are outside a previously searched area.
   Time limits, missing results and returned clocks keep their meanings.

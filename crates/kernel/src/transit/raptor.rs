@@ -1,4 +1,4 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! Range RAPTOR over a departure window, adapted from R5 7.6
 //! `FastRaptorWorker` + `RaptorState` + `FrequencyRandomOffsets` (the router
 //! used without fares): scheduled search carried from minute to minute,
@@ -454,7 +454,7 @@ impl Filtered {
         // FrequencyRandomOffsets.randomize draws an offset for every entry
         // of every frequency trip of the network with nextInt(headway),
         // which throws for a headway that is not positive: R5 then fails
-        // every search that reaches a stop. peabiru fails the request.
+        // every search that reaches a stop. Viafold fails the request.
         if let Some((trip, h)) = layer.non_positive_headway() {
             return Err(format!(
                 "trip '{trip}' runs by frequency with a headway_secs of {h}; public \
@@ -671,7 +671,7 @@ impl Offsets {
 enum FreqMode {
     MonteCarlo,
     UpperBound,
-    /// peabiru's own, for [`route_expected_paths_into`]: a vehicle of a
+    /// Viafold's, for [`route_expected_paths_into`]: a vehicle of a
     /// frequency entry is boarded at its expected time (half a headway
     /// after the traveller is ready, or after the start of the period), or
     /// with `exact_times` at its next scheduled departure, as
@@ -1340,7 +1340,7 @@ pub(crate) fn route_paths_into(
 /// boarded at its expected time (60 s after the stop is reached, then half
 /// a headway; with `exact_times`, at its next scheduled departure), as the
 /// search of `trip_options()` boards it. `req.monte_carlo_draws` and
-/// `req.seed` are not read. peabiru's own: R5 has no such search with
+/// `req.seed` are not read. Viafold's: R5 has no such search with
 /// paths.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn route_expected_paths_into(

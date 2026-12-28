@@ -1,4 +1,4 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! The coordinate reference systems of elevation rasters other than WGS 84
 //! longitude and latitude, and the transform R5 applies to every sampled
 //! point (`CRS.findMathTransform(DefaultGeographicCRS.WGS84, crs)` in

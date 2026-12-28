@@ -147,35 +147,11 @@ The driver compares every response byte, including geometry and timing
 evidence. The first changed response fails the run. To test a binary
 against itself, set `BASELINE=target/release/viafold`.
 
-### Use a VIGO City
-
-Set `VIGO` to a local [VIGO 1.1.0 executable](https://github.com/hytangs/vigo/releases/tag/v1.1.0).
-The two engines need different graph files. Build both from the same
-PBF and feed. Keep the executable, City and graphs outside Git.
-
-```sh
-VIGO_ROUTING_WALK_SPEED_KPH=3.6 VIGO_ROUTING_TRANSFER_RADIUS_M=1000 \
-  RAYON_NUM_THREADS=2 "$VIGO" build --gtfs "$D/transfer/fixture.zip" \
-  --osm "$D/transfer/grid.osm.pbf" --street-modes walk \
-  --prepare-date 2026-07-15 --output "$D/city"
-uv run --no-project --python 3.13 python -IB scripts/compare_routes.py \
-  "$D/transfer.viafold" examples/routes.ndjson --vigo "$VIGO" --city "$D/city"
-```
-
-Both programs found two journeys in this example. The other two requests
-missed the service. In the first trip Viafold reaches the destination
-one second after the bus arrives. In the arrival search it starts one
-second before boarding. VIGO assigned zero seconds to these walks. The
-driver sets zero additional boarding and transfer margins. The regular
-[demo](accuracy.md#check-a-scheduled-trip) keeps Viafold's default margin.
-
-Use one request per line with exactly the five fields in the example.
-The clock is a whole second on the specified service day. Both programs
-can use three boardings, 120 minutes overall and a walking speed of 1 m/s.
-Viafold allows estimated events and limits each walk to 20 minutes.
-VIGO uses a distance limit of 1.2 km, no departure window and no long
-walk extension. These rules can select different stops and vehicles.
-A shape count only checks that a line has at least two coordinates.
+To investigate a deliberate policy change, add `--compare-coverage`.
+This reports gained and lost journeys and clock differences. Each
+binary must still return identical bytes across its own repetitions.
+Review the changed journeys separately before accepting the change.
+Use the default strict comparison for performance work.
 
 ### Read the result
 
@@ -190,40 +166,7 @@ A shape count only checks that a line has at least two coordinates.
 - CPU is the child process's user and system time. Peak bytes come
   from `wait4`. Elapsed time includes the parent, pipes and response
   checks. The report uses process medians and pooled response latencies.
-  One request is in flight at a time. Viafold uses one worker. The
-  driver sets two Rayon threads for VIGO.
-- `--disable-vigo-cache` turns off VIGO's endpoint and path reuse.
-  The service index can stay warm. Both engines must return stable
-  results across passes. VIGO's request and timing metadata may vary.
-
-### Native journey results on one network
-
-We ran VIGO 1.1.0 and Viafold `2765967` on network A, on the host used
-for the import comparison above. The workloads use synthetic points
-and a projected calendar. The request files are private. We used four
-alternating process pairs, with endpoint reuse enabled in both engines.
-
-| Workload | Engine | Found per pass | CPU s | Elapsed s | Peak MiB | First reply ms | Later replies p50 / p95 ms |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 120 new pairs | VIGO | 86 | 0.106 | 0.062 | 231.4 | 22.1 | 0.246 / 0.798 |
-| 120 new pairs | Viafold | 97 | 0.361 | 0.369 | 86.4 | 30.8 | 3.114 / 3.914 |
-| 72 queries × 5 passes | VIGO | 60 | 0.141 | 0.135 | 231.2 | 22.3 | 0.159 / 0.228 |
-| 72 queries × 5 passes | Viafold | 62 | 0.415 | 0.437 | 88.3 | 31.8 | 0.665 / 1.512 |
-| 72 queries × 4 clocks | VIGO | 240 | 0.126 | 0.112 | 231.4 | 22.5 | 0.148 / 0.372 |
-| 72 queries × 4 clocks | Viafold | 248 | 0.356 | 0.375 | 88.2 | 31.7 | 0.871 / 3.194 |
-
-For the five-pass case the last column uses only passes two through
-five. Other rows use the first pass without its initial request. The
-four clocks applied offsets of 0, +1, −1 and +60 seconds. Viafold used
-less peak memory and returned all the pairs found by VIGO. VIGO used
-less CPU and returned results sooner. On the 86 shared new pairs the
-median absolute clock gap was 59 seconds, with 13 above five minutes.
-On the 60 shared fixed requests it was 169 seconds, with 17 above five
-minutes. Disabling VIGO's endpoint and path caches on the repeated
-workload raised its CPU time from 0.141 to 0.175 seconds with the
-same coverage and clock gaps. The remaining difference warrants
-profiling the search itself. Use [the accuracy guide](accuracy.md)
-to investigate such gaps.
+  One request is in flight at a time. Both releases use one worker.
 
 ## Compare one client with four
 
@@ -260,10 +203,11 @@ city-scale throughput.
 ## Compare native routers
 
 Use this check to isolate routing from Python, R, HTTP and the JVM.
-The [executable](../examples/compare_kernels.rs) links Viafold and the
-pinned Peabiru core in the same Rust build. Each child process runs
-one variant and reads only its own graph. The production library and
-packages have no dependency on the reference engine.
+The [executable](../examples/compare_kernels.rs) compares independent
+calls with a batch on the same saved graph. Separate child processes
+give each strategy its own peak memory measurement. See the [synthetic
+reference cases](../tests/reference/README.md) for cell-level tests
+against independent results.
 
 Run on Linux or macOS with the `D/transfer` directory from the first
 example. The small fixture verifies the setup and includes unreachable
@@ -283,20 +227,19 @@ at a read-only directory with one PBF and static GTFS feeds. Keep the
 | `points` | 1–4,096 longitude, latitude pairs. These form both axes of a square matrix. |
 | `date` | Service date as an integer in YYYYMMDD form |
 | `departures_s` | 1–1,440 independent service clocks in 0–86,399 seconds, preserving repetitions |
-| `threads` | 1–64 query workers. Graph construction uses each library's defaults. |
+| `threads` | 1–64 query workers. Graph construction uses the kernel defaults. |
 
 Each clock starts a one-minute window with one frequency draw, seed
 1729 and a single median travel time. The limits are three boardings,
 120 minutes per trip and 20 minutes per walk at 3.6 km/h. Provision
-memory for a full square of results and the larger of the two graph
-builds. Compilation occurs before the measurement.
+memory for a full square of results and graph construction. Compilation
+occurs before the measurement.
 
-1. The driver builds and saves both graphs in a temporary directory.
-   Compare stop and pattern counts, street vertices and edges, saved
-   bytes, build time and peak resident memory. Different feed orders
-   stop the run.
-2. `peabiru` and `viafold` call each native point matrix function
-   separately for every departure. `batch` uses the same Viafold
+1. The driver builds and saves one graph in a temporary directory.
+   It reports stop and pattern counts, street vertices and edges, saved
+   bytes, build time and peak resident memory.
+2. `single` calls the native point matrix function separately for
+   every departure. `batch` uses the same Viafold
    graph and [retains access work](advanced.md#reuse-a-transit-query-across-departure-times).
    Initial preparation counts toward its first query.
 3. The starting variant rotates each round. Each process hashes the
@@ -312,8 +255,7 @@ builds. Compilation occurs before the measurement.
 
 ## Native results on two networks
 
-Measured on 28 December 2026 with Viafold `8c5f685` and Peabiru core
-0.1.10, macOS arm64, ten logical CPUs, 24 GiB, Rust 1.97.1 and the
+Measured on 28 December 2026 with Viafold `8c5f685` on macOS arm64, ten logical CPUs, 24 GiB, Rust 1.97.1 and the
 release command above. Each row summarizes six fresh query processes
 with two workers. Ten departures per process included seven distinct
 clocks and three repeats. Every variant returned identical minutes
@@ -321,12 +263,10 @@ and reachability, including the missing cells.
 
 | Network and variant | CPU s | Elapsed s | Peak MiB | Load ms | First ms | Warm p50 / p95 ms |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| A · Peabiru | 1.833 | 1.142 | 991.2 | 137.5 | 99.9 | 97.9 / 104.8 |
-| A · Viafold | 1.099 | 0.595 | 92.8 | 20.9 | 89.7 | 52.8 / 58.9 |
-| A · Viafold batch | 0.550 | 0.295 | 92.4 | 21.0 | 89.5 | 19.7 / 20.4 |
-| B · Peabiru | 4.683 | 2.693 | 2,374.6 | 371.9 | 237.4 | 233.7 / 244.1 |
-| B · Viafold | 1.638 | 0.916 | 325.7 | 79.2 | 87.2 | 82.2 / 89.4 |
-| B · Viafold batch | 1.544 | 0.850 | 325.0 | 77.7 | 88.0 | 74.3 / 81.0 |
+| A · single | 1.099 | 0.595 | 92.8 | 20.9 | 89.7 | 52.8 / 58.9 |
+| A · batch | 0.550 | 0.295 | 92.4 | 21.0 | 89.5 | 19.7 / 20.4 |
+| B · single | 1.638 | 0.916 | 325.7 | 79.2 | 87.2 | 82.2 / 89.4 |
+| B · batch | 1.544 | 0.850 | 325.0 | 77.7 | 88.0 | 74.3 / 81.0 |
 
 Network A used one feed, 2,900 stops and a synthetic 200 by 200 grid.
 It returned 332,344 reachable cells out of 400,000 per process.
@@ -335,16 +275,7 @@ grid. It returned 15,220 of 16,000. Each grid models synthetic demand
 on operational street data and projected timetables. The workloads
 and feeds are private. The shipped example reproduces the method.
 
-Construction has a separate memory budget. A single build per engine
-gave the following figures, with Peabiru built first. Filesystem caches
-and other host activity were uncontrolled.
-
-| Network and engine | Build and save CPU s | Peak MiB | Graph MiB |
-| --- | ---: | ---: | ---: |
-| A · Peabiru | 9.38 | 736 | 320 |
-| A · Viafold | 4.53 | 612 | 50 |
-| B · Peabiru | 24.51 | 2,202 | 837 |
-| B · Viafold | 13.49 | 1,835 | 168 |
+For construction costs see the [import measurements](#import-results-on-three-extracts).
 
 These results cover point matrices at a single percentile. Detailed
 journeys, other dates and different service policies need independent

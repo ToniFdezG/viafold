@@ -1,4 +1,4 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! Itineraries whose result could depend on the order R5 has left the via
 //! edges of turn restrictions in.
 //!
@@ -14,7 +14,7 @@
 //! searches of such a call (egress, and car access and direct trips) may
 //! then see either order.
 //!
-//! peabiru plans each pair as R5 does on a network on which no reverse car
+//! Viafold plans each pair as R5 does on a network on which no reverse car
 //! search has run before it (a freshly built network, the pair alone, one
 //! thread): every array as built, reversed by each check of the pair's own
 //! reverse searches, in the order its searches run. To say when R5 could
@@ -52,7 +52,7 @@ impl ViaOrders {
     /// Every check sees the via edges in the order of its own search (as
     /// built in a forward search, reversed in a reverse one): the turn
     /// restrictions as OpenStreetMap states them, whatever ran before. For
-    /// peabiru's own functions, which do not reproduce R5's in-place
+    /// Viafold's functions, which do not reproduce R5's in-place
     /// reversal.
     pub(super) fn as_stated() -> Self {
         ViaOrders {

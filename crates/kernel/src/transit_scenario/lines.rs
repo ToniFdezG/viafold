@@ -1,4 +1,4 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! The modifications that add to a network: new stops
 //! ([`TransitChange::AddStops`]), new routes ([`TransitChange::AddRoute`])
 //! and trips sent another way ([`TransitChange::Reroute`]).
@@ -29,7 +29,7 @@ use std::collections::{HashMap, HashSet};
 
 /// The `service_id` of the service of every day (see
 /// [`TransitChange::AddRoute`]).
-const EVERY_DAY: &str = "peabiru:every_day";
+const EVERY_DAY: &str = "viafold:every_day";
 
 type Line = Vec<[f64; 2]>;
 

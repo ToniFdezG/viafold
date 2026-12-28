@@ -1,4 +1,4 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! The public transport trips of the ported `TripPlanner` with McRAPTOR: with
 //! `shortest_path = FALSE` (the alternatives, with `suboptimal_minutes`),
 //! with a fare structure, and when FastRaptor's path cannot be read back

@@ -185,13 +185,13 @@ pub struct Candidate {
     pub omitted_walk_shapes: Vec<usize>,
     /// Street projections in origin and destination order.
     pub snaps: [Projection; 2],
-    /// Original Peabiru mode for each leg, in order, including walking.
+    /// Original kernel mode for each leg, in order, including walking.
     pub modes: Vec<String>,
     /// A typed, second-resolution journey with scoped IDs and geometry provenance.
     pub journey: Journey,
 }
 
-/// A single graph shared by all requests. No runtime VIGO City is constructed.
+/// A single graph shared by all requests.
 pub struct Engine {
     network: Network,
     snapshots: Vec<SnapshotInfo>,

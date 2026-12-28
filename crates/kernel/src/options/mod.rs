@@ -1,5 +1,5 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
-//! peabiru's own multi-criteria trip planner, [`trip_options`]: for each
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
+//! Viafold's multi-criteria trip planner, [`trip_options`]: for each
 //! origin-destination pair, every trip worth considering on the chosen
 //! criteria (total time, fare, transfers, time on foot) over a departure
 //! window. Unlike the rest of the crate it is not a port: it
@@ -349,7 +349,7 @@ impl TripOption {
     }
 }
 
-/// peabiru's multi-criteria trip planner: for each origin-destination pair
+/// Viafold's multi-criteria trip planner: for each origin-destination pair
 /// (`origins[i]` to `destinations[i]`, `(lat, lon)` degrees), the trips not
 /// dominated on the chosen criteria at each departure minute of the
 /// window, merged over the window into options.

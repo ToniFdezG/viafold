@@ -1,4 +1,4 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! Saving a built network and reading it back ([`Network::save`],
 //! [`Network::load`], [`Network::to_bytes`], [`Network::from_bytes`]).
 //!

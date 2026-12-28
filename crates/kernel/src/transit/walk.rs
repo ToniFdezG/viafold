@@ -1,4 +1,4 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! Walking transfer radii and destination linkage. Only the stop-to-stop
 //! transfers survive graph compilation. See last_mile.rs for point egress.
 

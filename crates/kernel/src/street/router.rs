@@ -1,4 +1,4 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! Street-only travel times (R5 `StreetRouter` + `LinkedPointSet.eval`).
 //!
 //! The search runs over directed-edge states: the time at the end of each

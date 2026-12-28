@@ -1,4 +1,4 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! The transit layer: stops, trip patterns and schedules loaded from GTFS
 //! the way R5 7.6 (`TransitLayer.loadFromGtfs` over conveyal gtfs-lib) does,
 //! and the linking of stops to the street network

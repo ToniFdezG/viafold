@@ -91,8 +91,6 @@ and per-departure breakdowns.
 | **Viafold** | Multimodal routes, arrival deadlines, ordered visits, step-free access, stop boards and real-time updates | Departure and arrival matrices, travel-time percentiles, isochrones and access to opportunities | Rust, Python, CLI, HTTP |
 | [OpenTripPlanner 2](https://docs.opentripplanner.org/en/latest/) | Multimodal routes, shared mobility, real-time updates and alerts | [Recommends R5 for travel-time analysis](https://docs.opentripplanner.org/en/latest/Analysis/) | [GraphQL](https://docs.opentripplanner.org/en/latest/apis/GTFS-GraphQL-API/) |
 | [r5r](https://github.com/ipea/r5r) ([R5](https://github.com/conveyal/r5)) | Detailed itineraries, transfers and fares | Departure and arrival matrices, travel-time breakdowns and access to opportunities | R |
-| [Peabiru](https://github.com/StrategicProjects/peabiru-routing) | Multimodal routes and fare constraints | Matrices, isochrones, facility location and network scenarios | Rust, R, Python, JavaScript, CLI |
-| [VIGO](https://github.com/hytangs/vigo) | Multimodal routes, station paths and real-time updates | Departure and arrival matrices, isochrones and scenarios | Python, CLI, HTTP, Studio |
 | [MOTIS](https://github.com/motis-project/motis) | Multimodal routes, real-time updates and shared mobility | [Reachable stops and one-to-many street routing](https://github.com/motis-project/motis/blob/master/openapi.yaml) | REST |
 | [Valhalla](https://valhalla.github.io/valhalla/) | Turn-by-turn directions and map matching | Time and distance matrices, isochrones | C++, [Python](https://github.com/valhalla/valhalla#via-python-bindings), CLI, HTTP |
 
@@ -119,7 +117,6 @@ and [native CPU, memory and accuracy results](docs/measurements.md#native-result
 [Working agreements](AGENTS.md) · [Security](SECURITY.md) ·
 [Engineering log](CHANGELOG.md)
 
-Viafold adapts selected routing algorithms from Peabiru and journey
-types, station routing, geography, protobuf readers and test data from VIGO. The
-[source map and notices](THIRD_PARTY.md) identify each revision.
+The [source map and notices](THIRD_PARTY.md) record the origins of the
+adapted modules, their revisions and the changes made in Viafold.
 See [license status](LICENSE) before distribution.

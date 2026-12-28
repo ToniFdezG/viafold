@@ -2,19 +2,39 @@
 
 ## 2026-12-28
 
-### Measure identical Viafold queries and compare coverage with VIGO
+### Separate independent comparisons from the package
+
+Removed the secondary routing dependency from the test graph. Recorded
+the [independent rows](tests/reference/README.md) for all previous
+synthetic cases, including unlinked points, repeated times, diagnostics
+and sparse surface cells. Kept an exhaustive two-ride witness. The
+[native matrix check](docs/measurements.md#compare-native-routers)
+compares independent calls and a batch in separate processes using
+one saved network. The route driver still requires exact bytes unless
+the caller explicitly requests a coverage study. External comparisons
+stay with the research data.
+
+Moved the original notices unchanged and verified their checksums and
+packaging entries. Reviewed all direct dependencies. Updated current
+source references and retained the original revisions in history.
+Checked the independent builds, 260 Rust tests including documentation,
+five Python comparator tests, both route modes, three matrix rounds,
+53 regenerated inputs, the demo, linting, types and links. The saved
+reference rows cover synthetic cases only.
+
+### Measure identical Viafold queries and compare coverage across engines
 
 Added a native stream comparison for synthetic requests. It checks full
-response bytes across Viafold revisions. With VIGO, it separates
+response bytes across Viafold revisions. In cross-engine mode it separated
 coverage from the chosen arrival or departure time. The report excludes
 requests, raw results, paths and individual response hashes.
 
-Exercised both modes with a generated PBF, the two-ride feed and VIGO
-1.1.0. Checked four Python tests, lint, formatting, strict typing and
+Exercised both modes with a generated PBF, the two-ride feed and an
+independent command-line planner. Checked four Python tests, lint, formatting, strict typing and
 documentation links. CI uses the self-comparison and synthetic contract
-tests with no external engine. On the private workload, VIGO still
-used less CPU and Viafold used less peak memory. See [measurements](docs/measurements.md#native-journey-results-on-one-network)
-for the full settings, cold and warm timings and mismatched clocks.
+tests with no external engine. On the private workload, the reference used less CPU
+and Viafold used less peak memory. Those comparisons are now archived
+with the private workload and include unmatched queries.
 
 ### Avoid impossible direct walks in journey matrices
 
@@ -165,7 +185,7 @@ keeps only the sequence evidence needed to detect a single-point
 shape. Replaced per-clock vectors with a three-component parser.
 
 Checked shuffled duplicate sequences against the earlier loader and
-Peabiru, 5,000 generated rows against ordered maps, 8,640 clock strings,
+the original kernel, 5,000 generated rows against ordered maps, 8,640 clock strings,
 shared diagnostics, the stricter linked-trip rule and the full suite.
 Reproduced 53 fixtures. Three local release builds with GTFS matched
 the saved bytes of the previous revision. These inputs do not exercise
@@ -176,13 +196,13 @@ all possible feeds. No format or validation policy change.
 Kept way-level flags, costs and compact node data instead of every
 tag string. Reused segment nodes, geometry and coordinate buffers.
 Retained parking and turn member data in the original order. Checked
-the workspace and demo, three street modes against Peabiru, clipped
+the workspace and demo, three street modes against the reference, clipped
 ways, barriers, signal changes and turn restrictions. Eight pairs of
 local builds on three extracts produced byte-identical graphs. Peak
 RSS on the street-only inputs fell by 37–44% in single pairs. Feeds
 added their own build cost. No graph migration.
 
-### Native comparison with Peabiru
+### Native comparison with the original kernel
 
 The [comparison driver](scripts/compare_kernels.py) runs each Rust
 variant in a fresh process, checks feed order and every output digest,
@@ -192,7 +212,7 @@ executables, four fixtures, one and ten departures, output redaction
 and invalid inputs. Ran Python checks, the workspace and the demo.
 The [measurements](docs/measurements.md#native-results-on-two-networks)
 use two external networks. Timings are local and the underlying
-workloads are private. Peabiru remains a development dependency.
+workloads are private. The original kernel was a development dependency for that run.
 
 ### Boarding thresholds and repeated stops
 
@@ -205,7 +225,7 @@ repeated stops, boarding restrictions and short periods. Preserved
 the first vehicle's one-second boundary, even for zero-duration legs.
 
 Reproduced all 51 synthetic archives and street extracts. Checked
-the workspace, demo, Python tools and Peabiru point, grid and
+the workspace, demo, Python tools and reference point, grid and
 accessibility comparisons. Six alternating process pairs on each of
 six local workloads returned identical stream bytes before and
 after this change. On one frequency network median CPU fell by 17%
@@ -221,7 +241,7 @@ all over-budget rows. Removed a copy of the opportunity columns.
 Reproduced a lost morning service when a reused frequency filter first
 visited an empty evening window. Each window now selects from the full
 day. All 219 Rust tests and the demo passed, including repeated windows,
-fares, modes, cancellation and comparisons with Peabiru.
+fares, modes, cancellation and comparisons with the original kernel.
 
 Compared release builds against dde853c in six alternating process
 pairs per case, macOS arm64, Rust 1.97.1, seed 1729. Ten samples on
@@ -742,7 +762,7 @@ Identical agency and route pairs across feeds share one fare policy.
   disambiguate loops. Split service exceptions preserve other dates.
   Isolated changed trips handle overtaking. A failing test reproduced
   a 45-second error from interpolating across a predicted event.
-- Adapted selected VIGO readers. Added bounded decoding, freshness,
+- Adapted selected protobuf readers. Added bounded decoding, freshness,
   translated alerts and complete replacement from operator files.
   SHA-256 identities preserve warm views on unchanged inputs. Request
   readers pin one revision while a new batch is validated off-lock.
@@ -1078,8 +1098,8 @@ speeds, percentiles and graph reloads. Run the workspace checks and demo.
 
 ### Focused source selection
 
-Removed both full upstream trees. Pinned Peabiru core by version and
-checksum, adapted the VIGO model and distance calculation and replaced
+Removed both full upstream trees. Pinned the reference kernel by version and
+checksum, adapted the journey model and distance calculation and replaced
 the full reference engine in tests with a tiny exhaustive timetable
 witness. Preserved attribution and existing history. Replaced the city
 sample with deterministic scheduled and frequency fixtures. The 14 tests,
@@ -1088,9 +1108,9 @@ fixture regeneration, formatting, Clippy, API docs and demo passed locally.
 ### Initial private prototype
 
 Imported two complete pinned upstream source snapshots with separate
-commits. Added a Rust library and NDJSON program that use one Peabiru
-network, VIGO journey types and VIGO geodesic calculations. The VIGO
-connection scan checks the two-ride timetable independently in tests.
+commits. Added a Rust library and NDJSON program with a shared
+network, typed journeys and geodesic calculations. A separate
+connection scan checked the two-ride timetable independently in tests.
 
 Verified independent departure sampling, chunk order, frequency opt-in,
 one-second boarding and arrival boundaries, atomic graph reload, transfer

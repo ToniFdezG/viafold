@@ -1,4 +1,4 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! The primitives of the saved-network format: a buffer the tables of a
 //! section are written to, a reader that checks every length against the
 //! bytes left, and the checksum.

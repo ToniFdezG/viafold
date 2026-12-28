@@ -32,7 +32,7 @@ pub(crate) fn parameters(
         .map_err(|_| "invalid walk limit")?;
     p.walk_speed = limits.walk_kmh;
     p.max_rides = limits.rides as usize;
-    // Peabiru uses a strict cutoff at intermediate stops. Widen it by
+    // The kernel uses a strict cutoff at intermediate stops. Widen it by
     // one minute so a zero-egress arrival at the inclusive deadline survives.
     // The checks below enforce the actual limit to the second.
     p.max_trip_duration = (deadline - start) / 60 + 1;

@@ -1,4 +1,4 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! CSV reading for GTFS tables, one record at a time, with the rules of
 //! javacsv (`com.csvreader.CsvReader` 2.0) as gtfs-lib configures it for R5:
 //! comma delimiter, `"` text qualifier with doubled quotes as the escape,

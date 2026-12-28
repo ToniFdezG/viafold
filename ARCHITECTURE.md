@@ -19,11 +19,10 @@ flowchart TD
 ```
 
 [Engine](src/lib.rs) owns a single logical Viafold network for both
-operations. The application can share the engine by reference. The CLI
-does not spawn another service or load a VIGO City. It does not keep a
-second copy of the timetable for detailed journeys. Viafold adapts typed
-journeys and geographic calculations from VIGO. An exhaustive enumeration
-checks the tiny scheduled feed in [integration tests](tests/support/vigo.rs).
+operations. Applications can share the engine by reference. The CLI
+runs in one process. Detailed journeys and matrices read the same
+timetable and street geometry. An exhaustive enumeration
+checks the tiny scheduled feed in [integration tests](tests/support/timetable.rs).
 
 ## Timetable rows
 
@@ -238,7 +237,7 @@ and directed paths.
   a fresh file name. It calls `save_new`, which uses a same-directory
   hard link so only one concurrent writer can publish the name. The
   library's `save` method explicitly replaces its target atomically. Do not assume compatibility between
-  format revisions. Rebuild legacy Peabiru graphs. Preserve the feed filenames and loading
+  format revisions. Rebuild legacy graphs from source. Preserve the feed filenames and loading
   order, which can affect ties, with the input manifest.
 - [Graph loading](crates/kernel/src/saved/mod.rs) reads the street
   columns in blocks of up to 256 KiB. It fills paired coordinates and

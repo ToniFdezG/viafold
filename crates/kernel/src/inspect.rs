@@ -1,4 +1,4 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! What a network holds: where points snap to the streets, the box of
 //! the street network, its vertices and edges, the transit stops and
 //! routes, and the dates with service (the ported `SnapFinder`,

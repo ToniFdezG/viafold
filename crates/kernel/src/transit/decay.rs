@@ -1,4 +1,4 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! Distance-decay functions for accessibility, as R5 7.6
 //! `com.conveyal.r5.analyst.decay.*`. Inputs are
 //! whole seconds (cutoff and travel time); the weight is a double in

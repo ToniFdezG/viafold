@@ -1,5 +1,5 @@
-//! Retained-label station search adapted from VIGO 1.1.0, station_access.rs.
-//! Copyright 2026 VIGO contributors. Apache-2.0, see licenses/vigo.
+//! Retained-label station search adapted from station_access.rs.
+//! Modified for Viafold. Apache-2.0. Original attribution in licenses/journeys/NOTICE.
 //! Viafold evaluates only the requested pair using a min-heap. Retain
 //! slower short paths only when the passenger specified a distance budget.
 use super::{TransitLayer, AREA_PARENT};

@@ -1,4 +1,4 @@
-// Pattern eligibility adapted from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Pattern eligibility adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! Route selection on a shared timetable. Keep pattern indices intact so
 //! through links, frequency draws and leg provenance retain their identity.
 use super::layer::{Pattern, TransitLayer};

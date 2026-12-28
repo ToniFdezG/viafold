@@ -1,4 +1,4 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! GTFS tables as read from a feed, with string ids and raw values. How they
 //! become a routable timetable (calendars for a date, missing times,
 //! patterns) is decided by the transit layer, following R5.
@@ -25,7 +25,7 @@ pub enum GtfsError {
     R5Fails(String),
     /// Feeds with errors of priority `HIGH`, and how many each has.
     HighPriority(Vec<(std::path::PathBuf, usize)>),
-    /// A feed peabiru cannot read that gtfs-lib loads with errors of lower
+    /// A feed Viafold cannot read that gtfs-lib loads with errors of lower
     /// priority only, so that R5 builds a network from it.
     NotRead(Box<GtfsError>),
     /// An error in the feed read from `path`.
@@ -43,7 +43,7 @@ impl fmt::Display for GtfsError {
             GtfsError::GtfsLibFails(why) | GtfsError::R5Fails(why) => f.write_str(why),
             GtfsError::NotRead(e) => write!(
                 f,
-                "{e} (the GTFS errors of this feed are not of priority HIGH, but peabiru cannot \
+                "{e} (the GTFS errors of this feed are not of priority HIGH, but Viafold cannot \
                  read it)"
             ),
             GtfsError::HighPriority(feeds) => {
@@ -191,7 +191,7 @@ pub struct Frequency {
     pub end_time: i32,
     /// 0 when blank.
     pub headway_secs: i32,
-    /// `exact_times` is 1 (R5 ignores it; only peabiru's
+    /// `exact_times` is 1 (R5 ignores it; only Viafold's
     /// `trip_options()` reads it).
     pub exact_times: bool,
 }
@@ -517,7 +517,7 @@ const TABLES: [&str; 12] = [
 ];
 
 /// How a feed's archive is laid out, in the two ways that make gtfs-lib
-/// report an error of priority `HIGH` in a feed that peabiru can read.
+/// report an error of priority `HIGH` in a feed that Viafold can read.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct ArchiveLayout {
     /// Entries of the tables found in a subfolder rather than at the root
