@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- [Journey matrices](docs/measurements.md#when-a-matrix-can-skip-a-walk)
+  can skip direct walks that are outside a previously searched area.
+  Time limits, missing results and returned clocks keep their meanings.
+
 - [Arrival deadlines](docs/accuracy.md#verify-the-last-departure)
   can use a reverse scan to locate the last departure. The full
   search still checks the exact boarding and transfer rules.

@@ -264,6 +264,14 @@ and directed paths.
   replays, timetable indices and bounds.
   Each worker retains up to 1,024 origins and 512 KiB of access legs
   plus hash keys and one destination's egress legs and reverse bounds.
+  A walking origin can also keep its starting edge ID and the four
+  coordinate extrema of reached vertices (20 bytes before alignment).
+  The [direct walk test](crates/kernel/src/itinerary/options/clocks/area.rs)
+  applies when the direct budget fits the completed access search.
+  If both ends of a different street segment lie outside the extent,
+  that walk cannot succeed. Otherwise the normal search computes
+  the time, including turns and connectors. Using the full extent
+  may cause extra searches for holes in the reachable street network.
   Origin entries beyond either limit bypass the cache. A new destination
   drops the previous entry before building bounds. Exact coordinate bits
   identify endpoints within a dispatch. All entries expire with that

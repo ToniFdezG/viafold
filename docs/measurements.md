@@ -92,6 +92,39 @@ The tool keeps one digest per row without printing inputs or paths.
 Each method handles different response volumes. Compare times on the
 same host and check coverage before drawing conclusions.
 
+### When a matrix can skip a walk
+
+The [access extent](../crates/kernel/src/itinerary/options/clocks/area.rs)
+records how far each origin search actually went. It can rule out a
+direct walk to a different segment if both ends are outside that area.
+A destination inside the area still needs a street search.
+
+These measurements compare `6b996b4` with the extent check enabled on
+the same saved graphs. We used one release worker on macOS arm64,
+one process per matrix and four alternating pairs per row. The street
+and transit inputs are private. The first two networks had projected
+schedules and synthetic coordinates. The last two rows used a sample
+of public station entrances on the same North American network. See
+the [street-only test](../tests/journey_matrix.rs) for a reproducible
+correctness check on generated data.
+
+| Workload | Found / cells | CPU s before → after | Elapsed s before → after | Peak MiB before → after |
+| --- | ---: | ---: | ---: | ---: |
+| Network A, 32 × 32 | 840 / 1,024 | 1.848 → 0.298 | 1.852 → 0.300 | 86.3 → 86.2 |
+| A with turns, 20 × 20 | 361 / 400 | 1.116 → 0.431 | 1.120 → 0.434 | 87.6 → 87.4 |
+| A, three arrival deadlines | 2,520 / 3,072 | 2.574 → 0.983 | 2.578 → 0.986 | 86.2 → 86.0 |
+| Network B, 20 × 20 | 380 / 400 | 1.235 → 0.936 | 1.243 → 0.941 | 318.6 → 318.6 |
+| Station entrances, 16 × 16 | 240 / 256 | 0.537 → 0.283 | 0.540 → 0.286 | 343.7 → 343.5 |
+| Same entrances, wheelchair profile | 240 / 256 | 0.473 → 0.242 | 0.476 → 0.244 | 341.5 → 341.3 |
+
+The table shows medians including graph load. All output bytes matched.
+We allowed 20 minutes per walk, three boardings and 120 minutes in
+total. The benefit depends on the distribution of points. In three
+additional pairs on A, all 1,024 nearby pairs were reachable and
+median CPU changed from 0.261 to 0.245 seconds. With 30 minutes for
+the direct walk and 20 for access the check was inapplicable. CPU
+was 3.754 and 3.757 seconds on that workload.
+
 ## Compare one client with four
 
 The [HTTP workload tool](../scripts/measure_http.py) starts its own

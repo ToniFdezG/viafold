@@ -2,6 +2,21 @@
 
 ## 2026-12-28
 
+### Avoid impossible direct walks in journey matrices
+
+Retained the fixed-point extent of each origin's reached vertices
+and its street edge ID. Skip a direct walk only if the completed
+access clock covers its budget and neither end of a different street
+can be reached. The worker keeps at most 1,024 extents.
+
+The workspace and demo passed with a street-only comparison of 640
+cells, including repeated origins, turns and different direct limits.
+Four alternating pairs of release processes on three private networks
+matched all 5,408 in-network workload cells per revision, including
+missing journeys. A separate off-network workload matched 1,024
+missing cells. Three pairs with nearby points and a longer direct
+budget also matched. See the [experiment](docs/measurements.md#when-a-matrix-can-skip-a-walk).
+
 ### Predict the last departure by scanning services backwards
 
 Added a reverse scan over marked patterns. The forward solver checks
