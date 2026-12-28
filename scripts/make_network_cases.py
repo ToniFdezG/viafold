@@ -304,6 +304,14 @@ loop,08:20:00,08:20:00,B,100
             ),
             "frequencies": timed["frequencies"].replace("300,1", f"300,{exact}"),
         })
+    # Reverse period order deliberately. Both templates emit one departure
+    # per second so a small board must count a full day without expanding it.
+    write(folder, "dense_frequency", base | {
+        "trips": base["trips"].split("L:2,S,B:1")[0],
+        "stop_times": base["stop_times"].split("B:1")[0],
+        "frequencies": "trip_id,start_time,end_time,headway_secs,exact_times\n"
+        "A:2,00:00:00,24:00:00,1,1\nA:1,00:00:00,24:00:00,1,1\n",
+    })
     # A local and a frequency service both pass through a closed middle stop.
     write(folder, "pass_through", base | {
         "routes": """route_id,agency_id,route_short_name,route_type,route_long_name

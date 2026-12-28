@@ -84,6 +84,24 @@ and `direction="from_stops"`. Check `status` when the list is empty
 and `truncated` when you need every match. Walking time excludes the
 wait for a vehicle.
 
+## When does the next vehicle leave?
+
+```python
+import viafold
+
+with viafold.Network("demo.viafold") as network:
+    board = network.stop_board(
+        date=20260715, feed="fixture", stop="X", start_s=29400, end_s=29701
+    )
+    for entry in board["entries"]:
+        print(entry["trip"], entry["time_s"])
+```
+
+This prints `T2 29700`. Use `event="arrival"` to see `T1 29400`.
+Pass `allow_estimates=True` to include predictions and headway periods.
+Read `entry["period"]` if `time_s` is `None`. No individual departure
+is known for that interval.
+
 ## Checking several arrival deadlines
 
 The transfer fixture needs one second to reach the destination from the
@@ -123,6 +141,7 @@ as keyword arguments. Use `arrive_by=True` for an arrival deadline.
 | `network.info()` | Inventory, format revision and source diagnostics |
 | `network.alerts()` | Operator text and selectors for [loaded snapshots](realtime.md) |
 | `network.refresh()` | Reload all configured local updates and return snapshot metadata |
+| `network.stop_board(feed=…, stop=…, date=…, start_s=…, end_s=…)` | [Departures or arrivals](protocol.md#check-departures-and-arrivals), including optional predictions |
 | `network.stop_access(point=…, direction="to_stops")` | [Walking times to or from platforms](protocol.md#walk-to-or-from-stops) and the street projection |
 | `network.snap(points, mode="walk")` | One projected point or `None` per input |
 | `network.timetable(date=…, feed=…, trip=…)` | Dated trip or frequency template, or `None` |

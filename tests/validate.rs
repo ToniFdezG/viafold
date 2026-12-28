@@ -39,6 +39,7 @@ fn clean_and_partial_schedules_can_be_inspected_without_streets() {
         "sunday",
         "exact_frequency",
         "frequency_dwell",
+        "dense_frequency",
         "headway_dwell",
         "station_minimum",
     ] {

@@ -2,6 +2,19 @@
 
 ## 2026-12-28
 
+### Inspect departures, arrivals and headway periods
+
+Added [stop boards](docs/protocol.md#check-departures-and-arrivals)
+across Rust, Python, the command line and HTTP. Reused the per-stop
+pattern index and individual call evidence. Tested loops, skipped calls,
+GTFS Realtime, eligibility, time changes, dates and a three-row limit
+over 172,800 synthetic departures. The count uses interval arithmetic.
+Regenerated 49 fixtures. All 176 tests and the demo passed. Checked
+Python types and installed builds on 3.11, 3.13 and 3.14 plus loopback
+HTTP. All 236 reference vehicle clocks, 226 local clocks with estimates
+and 218 strict clocks matched the returned board entries. This was
+one projected calendar, without observed passenger trips.
+
 ### Anchor frequency templates at the first departure
 
 Reproduced a two-minute shift on exact and non-exact frequency

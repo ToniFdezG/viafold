@@ -111,6 +111,17 @@ fn protocol_examples_work_against_one_loaded_graph() {
             }
             "route" => assert_eq!(first["candidate"]["departure_s"], 28738),
             "plan" => assert!(!first["candidates"].as_array().unwrap().is_empty()),
+            "stop_board" => {
+                let (trip, at) = if first["event"] == "arrival" {
+                    ("T1", 29400)
+                } else {
+                    ("T2", 29700)
+                };
+                assert_eq!(first["matched"], 1);
+                assert_eq!(first["entries"][0]["time_s"], at);
+                assert_eq!(first["entries"][0]["trip"], trip);
+                assert!(!first["entries"][0]["estimated"].as_bool().unwrap());
+            }
             "stop_access" => {
                 let stop = if first["direction"] == "from_stops" {
                     "B"
@@ -138,6 +149,7 @@ fn protocol_examples_work_against_one_loaded_graph() {
         "timetable",
         "snap",
         "stop_access",
+        "stop_board",
         "route",
         "plan",
         "via",

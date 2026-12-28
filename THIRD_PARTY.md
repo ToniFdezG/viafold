@@ -46,6 +46,11 @@ as the zero offset. [Service tests](tests/service.rs) verify the
 difference from the upstream first-arrival convention for a vehicle
 that waits at its origin, including older graphs and adjacent dates.
 
+The [stop board](src/stop_board.rs) visits the kernel's existing
+per-stop pattern lists and shares [call evidence](crates/kernel/src/itinerary/source.rs)
+with timetable inspection. [Board tests](tests/stop_board.rs) exercise
+loops, dense intervals and dated exceptions.
+
 The [car landmark calculator](crates/kernel/src/street/landmarks.rs)
 uses the street router's [radix queue](crates/kernel/src/street/router.rs)
 and writes one column at a time. Tests compare all directed bounds
