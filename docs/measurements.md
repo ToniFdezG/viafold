@@ -906,3 +906,43 @@ A separate check sent 96 individual journeys per graph, with two
 process pairs and three passes. The complete replies matched on all
 288 requests, including 21 misses. The detailed search does not use
 the matrix time limits.
+
+## Predict deadlines on frequency service
+
+Repeat the [deadline comparison](#discard-connections-that-miss-a-deadline)
+against `2ec0e2c`, using the same host, graphs, workload and release
+flags. Four pairs of fresh processes alternated order on each panel.
+The last panel repeats the headway input with equal-stop interpolation
+and a passenger margin after the published minimum. The five requests
+use first and transfer margins of (0, 120), (47, 0), (19, 10), (30, 0)
+and (0, 120) seconds. Use half waits on the first two, full waits on
+the rest. Request three still requires published clocks.
+
+| Input MiB | Workers | Trips / cells | CPU s | Elapsed s | Peak MiB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Scheduled 50.0 | 1 | 5,915 / 7,168 | 0.181 → 0.180 | 0.183 → 0.182 | 79.8 → 79.6 |
+| Scheduled 50.0 | 4 | 5,915 / 7,168 | 0.200 → 0.199 | 0.083 → 0.084 | 82.6 → 82.4 |
+| Headways 168.3 | 2 | 1,237 / 1,372 | 5.681 → 0.568 | 2.952 → 0.341 | 270.1 → 269.3 |
+| Station paths 216.0 | 2 | 1,195 / 1,372 | 2.341 → 2.321 | 1.257 → 1.247 | 308.4 → 308.0 |
+| Headways, varied margins 168.3 | 2 | 1,236 / 1,372 | 7.596 → 0.611 | 3.975 → 0.366 | 270.9 → 269.5 |
+
+All 18,452 cells matched byte for byte, including misses, clocks,
+walking times and boarding counts. The [inverse clock](accuracy.md#invert-a-frequency-period)
+lets many origins share one reverse pass. Only the frequency panels
+show a large effect. The first 14 × 14 request with zero margins
+took 429.4 → 50.0 ms and the second 468.6 → 42.8 ms.
+
+Also ran three passes of the [96 single journeys](#compare-native-journeys)
+per graph in four process pairs. All replies matched, including
+21 misses. A single journey can use a prediction but cannot share it.
+
+| Input | CPU s | Elapsed s | Peak MiB | Warm p50 ms | Warm p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Scheduled | 0.463 → 0.463 | 0.481 → 0.482 | 85.2 → 85.3 | 0.90 → 0.91 | 3.03 → 3.05 |
+| Headways | 2.708 → 2.483 | 2.766 → 2.539 | 269.6 → 269.3 | 7.60 → 7.87 | 18.32 → 12.36 |
+| Station paths | 0.662 → 0.663 | 0.685 → 0.686 | 308.8 → 309.5 | 1.61 → 1.61 | 3.71 → 3.61 |
+
+The median headway request took longer even as its p95 fell.
+Peak RSS on the station input rose by 0.7 MiB. Both measurements
+include separate street searches. Neither establishes improvement
+for every request or host.

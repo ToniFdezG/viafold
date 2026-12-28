@@ -2,6 +2,23 @@
 
 ## 2026-12-28
 
+### Predict the last boarding on frequency service
+
+Extended the reverse timetable scan to exact departure grids and both
+expected waits. Keep first and transfer readiness separate when one
+margin is zero. Compare every eligible clock to the unbounded search,
+including the selected steps immediately before and after the prediction.
+Full forward verification still decides the result.
+
+The [paired release measurements](docs/measurements.md#predict-deadlines-on-frequency-service)
+against `2ec0e2c` matched all 18,452 cells and 288 route replies.
+On the frequency graph, median CPU for 1,372 deadline cells changed
+from 5.681 to 0.568 seconds with zero margins and from 7.596 to 0.611
+with mixed margins. Single journeys had a higher p50 and lower p95.
+Checked the full workspace, examples, diagrams, one-second headways,
+loops, mixed timetables, strict times and worker independence. Local
+aggregates are in `research-evidence/2026-12-28-reverse-headways/`.
+
 ### Keep station walks in milliseconds
 
 Added two optional [station clocks](docs/stations.md#choose-how-station-walks-are-timed)

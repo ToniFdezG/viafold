@@ -44,6 +44,15 @@ fn legs(n: usize, draw: &mut impl FnMut(u32) -> u32) -> Vec<StopLeg> {
 
 #[test]
 fn shared_bounds_keep_the_winning_label_on_varied_timetables() {
+    check_bounds(false);
+}
+
+#[test]
+fn shared_bounds_preserve_steps_around_mixed_margin_cutoffs() {
+    check_bounds(true);
+}
+
+fn check_bounds(vary_zero_margins: bool) {
     let cancel = CancelToken::new();
     let mut seed = 0x5ca11_u32;
     let mut draw = |n| {
@@ -61,6 +70,9 @@ fn shared_bounds_keep_the_winning_label_on_varied_timetables() {
         include_bytes!("../../../../../../tests/fixtures/headway_dwell.zip"),
         include_bytes!("../../../../../../tests/fixtures/specific_change.zip"),
         include_bytes!("../../../../../../tests/fixtures/evidence.zip"),
+        include_bytes!("../../../../../../tests/fixtures/headways.zip"),
+        include_bytes!("../../../../../../tests/fixtures/dense_frequency.zip"),
+        include_bytes!("../../../../../../tests/fixtures/frequency_dwell.zip"),
     ] {
         let g = build_from_bytes(
             include_bytes!("../../../../../../tests/fixtures/grid.osm.pbf"),
@@ -73,14 +85,22 @@ fn shared_bounds_keep_the_winning_label_on_varied_timetables() {
         let mut single = Search::default();
         let mut group = Search::default();
         let cache = Cache::default();
-        for _ in 0..128 {
+        for i in 0..128 {
             let config = Config {
                 timing: TimingPolicy {
                     allow_estimates: draw(2) == 0,
                     equal_stops: draw(2) == 0,
                     full_headway: draw(2) == 0,
-                    board_slack_s: draw(121) as u16,
-                    transfer_slack_s: draw(181) as u16,
+                    board_slack_s: if vary_zero_margins && i & 1 == 0 {
+                        0
+                    } else {
+                        draw(121) as u16
+                    },
+                    transfer_slack_s: if vary_zero_margins && i & 2 == 0 {
+                        0
+                    } else {
+                        draw(181) as u16
+                    },
                     slack_after_minimum: draw(2) == 1,
                     ..Default::default()
                 },
@@ -142,20 +162,36 @@ fn shared_bounds_keep_the_winning_label_on_varied_timetables() {
                 assert_eq!(found, winner);
                 let table = sn.departure_table(&exit, start, deadline, &cancel).unwrap();
                 if let Some(table) = table.as_ref() {
-                    let bounded = single.run(
-                        &sn,
-                        Probe {
-                            ceiling: Some(table),
-                            departure: start,
-                            deadline: Some(deadline),
-                        },
+                    let hint = table.hint(
                         &access,
-                        &exit,
-                        direct.map(|s| (s, s)),
-                        &unbounded,
-                        &cancel,
+                        direct,
+                        start,
+                        deadline,
+                        sn.cfg.timing.board_slack_s,
                     );
-                    assert_eq!(bounded.first().map(|&a| read(&single, a)), winner);
+                    let pivot = hint.unwrap_or(deadline);
+                    for departure in [start, pivot - 1, pivot, pivot + 1] {
+                        if !(start..=deadline).contains(&departure) {
+                            continue;
+                        }
+                        let mut probe = |ceiling| {
+                            let arrivals = single.run(
+                                &sn,
+                                Probe {
+                                    ceiling,
+                                    departure,
+                                    deadline: Some(deadline),
+                                },
+                                &access,
+                                &exit,
+                                direct.map(|s| (s, s)),
+                                &unbounded,
+                                &cancel,
+                            );
+                            arrivals.first().map(|&a| read(&single, a))
+                        };
+                        assert_eq!(probe(Some(table)), probe(None));
+                    }
                     certified += usize::from(winner.as_ref().is_some_and(|p| p.rides > 0));
                 }
                 transit += usize::from(winner.is_some_and(|p| p.rides > 0));

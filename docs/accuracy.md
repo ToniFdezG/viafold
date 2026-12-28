@@ -99,6 +99,30 @@ a late connection. The forward search decides whether a connection
 that remains is feasible. [Tests](../crates/kernel/src/options/search/reverse/tests.rs)
 compare the selected steps with those from a search without these limits.
 
+### Invert a frequency period
+
+In a [frequency period](protocol.md#frequency-waits) let `a` and `b` be
+the start and end, `h` the interval and `u` the latest template start
+that can reach an exit. All quantities below use seconds. Express
+them at the template origin first. Add the departure offset at the
+actual pickup stop at the end.
+
+| Service | Last usable readiness before subtracting the passenger margin |
+| --- | --- |
+| Exact grid | Let `c = min(u, b − 1)`. Require `c ≥ a`. Use `a + floor((c − a) / h) × h`. |
+| Full wait | Require `c ≥ a` with the same exclusive end. Use `c − h`, which may precede the start of service. |
+| Half wait | Let `c = min(u, b) − floor(h / 2)`. Require `c ≥ a`. Use `c + 1` with a positive margin and `c` with zero margin. |
+
+For a half wait, the forward clock starts at the latest of arrival,
+the last second excluded by the margin, and the period opening.
+That explains the one-second adjustment. When the first margin
+is zero and the transfer margin is positive, a cached first-boarding
+clock may be a second too early for a transfer. Allow that second
+in the rejection test. The forward search still applies all margins.
+The [inverse tests](../crates/kernel/src/options/search/reverse/headway.rs)
+check each possible arrival in a small range, including odd intervals
+and both endpoints. Strict queries skip estimated periods entirely.
+
 ## Investigating differences with OpenTripPlanner
 
 On 2026-12-27 we compared static schedules on one private metropolitan

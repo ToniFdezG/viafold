@@ -7,6 +7,8 @@ use crate::options::TimingPolicy;
 use crate::transit::layer::Pattern;
 use crate::RouteError;
 
+mod headway;
+
 const UNREACHED: i32 = i32::MIN;
 
 /// Latest boarding over all ride counts, for one destination and window.
@@ -29,7 +31,12 @@ impl DepartureTable {
         let slack = if label.rides == 0 {
             timing.board_slack_s
         } else {
-            timing.transfer_slack_s
+            // The shared boarding row represents first boardings.
+            // A transfer with a positive margin may use its last excluded
+            // second for an expected half wait. Relax the check by that
+            // second if a zero first margin could have hidden it.
+            let relax = timing.allow_estimates && !timing.full_headway && timing.board_slack_s == 0;
+            timing.transfer_slack_s.saturating_sub(u16::from(relax))
         };
         self.board
             .get(s)
@@ -79,7 +86,7 @@ fn within(start: i32, deadline: i32, best: i32) -> Option<i32> {
 impl Network<'_> {
     /// Each reverse round adds one boarding. A stop can be reached from
     /// the previous vehicle directly or by one directed transfer. Waiting
-    /// is free. Skip the hint for headways, through services and invalid
+    /// is free. Skip the hint for through services and invalid
     /// running times. Refinement handles every network.
     pub(crate) fn departure_hint(
         &self,
@@ -121,8 +128,6 @@ impl Network<'_> {
             }
             UNREACHED
         })?;
-        // A later round can invalidate the entire prediction. Do not
-        // serve a partial row when the reverse model cannot continue.
         Ok(done.map(|(_, latest)| DepartureTable {
             board: table.unwrap_or_default(),
             alight: latest.into_boxed_slice(),
@@ -149,6 +154,7 @@ impl Network<'_> {
         let n = self.layer.stop_ids.len();
         let mut latest = vec![UNREACHED; n];
         let mut board = vec![UNREACHED; n];
+        let mut half = headway::HalfWaits::default();
         let mut marked = vec![false; self.runs.len()];
         let improve = |latest: &mut [i32], marked: &mut [bool], stop: u32, at: i32| {
             let s = stop as usize;
@@ -173,6 +179,7 @@ impl Network<'_> {
                 break;
             }
             board.fill(UNREACHED);
+            half.clear();
             let mut scan = Round {
                 latest: &latest,
                 board: &mut board,
@@ -190,21 +197,25 @@ impl Network<'_> {
                 let Some(run) = &self.runs[p] else {
                     continue;
                 };
-                if !run.freq.is_empty() {
-                    return Ok(None);
-                }
                 let pat = &self.layer.patterns[p];
+                if !run.freq.is_empty() {
+                    scan.frequency(pat, run, cancel, &mut half)?;
+                }
+                if run.sched.is_empty() {
+                    continue;
+                }
                 if run.fifo && (timing.allow_estimates || run.strict_fifo) {
                     scan.ordered(pat, run);
                 } else {
                     scan.general(pat, run, cancel)?;
                 }
             }
-            best = best.max(observe(&board));
+            let (first, transfers) = half.finish(&mut board, timing);
+            best = best.max(observe(first));
             if round == self.cfg.max_rides {
                 break;
             }
-            for (s, &t) in board.iter().enumerate() {
+            for (s, &t) in transfers.iter().enumerate() {
                 if s.is_multiple_of(128) {
                     cancel.check()?;
                 }
