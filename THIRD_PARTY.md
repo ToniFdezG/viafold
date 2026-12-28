@@ -40,6 +40,13 @@ detailed search. [Tests](tests/assignment.rs) check demand conservation
 and [measurements](docs/measurements.md#compare-passenger-assignment)
 record the observed differences from the minute-based source.
 
+Viafold adds [grouped departures](crates/kernel/src/itinerary/options/clocks/batch.rs)
+to the workers in `itinerary/options.rs`. The time-only scan in
+`options/search.rs` can retain an alighting label per stop. Partial
+street costs reuse the endpoint rounding in `street/p2p.rs`.
+[Clock comparisons](tests/journey_traces.rs) check the ride chain
+against independent calls including loop positions and through trips.
+
 The direct leg in `itinerary/mod.rs` and `itinerary/options.rs` checks
 input coordinates before charging connectors. [Stationary journeys](tests/coincident.rs)
 still require a street projection. The adapted endpoint checks in
