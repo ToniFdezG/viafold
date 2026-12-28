@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+[`supply` and `fleet`](docs/protocol.md#service-and-fleet) now stream
+service and fleet reports in Python, the CLI and HTTP. Individual runs
+are opt-in. Consumers must read the final row count.
+
 The [service planning guide](docs/service.md) covers the new Rust
 `transit_supply` and `transit_vehicles` calls. Count service by band,
 follow vehicles across lines and compare turnaround policies. Graphs
