@@ -310,9 +310,25 @@ time.
 The reference table at 1 m/s stays available. A [speed view](crates/kernel/src/transit/speed.rs)
 at any other integer speed in mm/s borrows unchanged rows. RAPTOR
 requests additional rows when a ride reaches a marked stop and needs
-a transfer. Computing reverse bounds for detailed journeys can read
-the whole table. A completed empty row is a valid result. A cancelled
+a transfer. A completed empty row is a valid result. A cancelled
 wait or search is distinct and never yields a partial row.
+
+A [reverse search](crates/kernel/src/options/bounds.rs) needs a lower
+bound between stops with active calls. For timed rows at an alternate
+speed or clock, the [shared search](crates/kernel/src/transit/speed/lower.rs)
+charges zero for station pathways and counts only outdoor millimetres.
+It preserves pedestrian direction and connector rules. Dropping indoor
+distance from the radius can only add candidates. The nearest platform
+on a pattern can change with the clock, so keep every reached boarding
+candidate. An entrance without service remains traversable. The forward
+search always prices the actual walk and selects platforms as before.
+
+The graph lazily retains up to 2 MiB of slots and row payloads across
+all alternate clocks. If the directory or a whole row cannot fit, use
+the exact row for that request. This budget excludes the temporary
+walk and the separate reverse search index. Replacing the transfer
+data discards the bounds. Saved files contain neither cache. See the
+[paired measurements](docs/measurements.md#alternate-station-clocks).
 
 A graph retains at most one alternate speed after its readers finish.
 On the first completed row of a pending speed, that speed replaces the
