@@ -1,6 +1,8 @@
 name: Verify Viafold
 on:
+  # Verify the proposed merge once, then verify the integrated revision.
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -8,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: viafold-${{ github.workflow }}-${{ github.ref }}
+  group: viafold-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

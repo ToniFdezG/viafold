@@ -2,6 +2,16 @@
 
 ## 2026-12-28
 
+### Verify proposed and completed merges
+
+Scoped the push trigger to `main`. Pull requests keep all three Linux
+jobs and manual builds have a separate concurrency group. This removes
+the duplicate branch run observed on the first two pull requests. A
+standalone topic push now needs a pull request or a manual run for CI.
+Checked the workflow structure, unchanged jobs and local documentation.
+Documented how to verify the merged commit and remove only its unchanged
+topic branch in the [contribution guide](CONTRIBUTING.md#integrating-a-change).
+
 ### Expose service studies on the resident engine
 
 Added typed Rust and Python requests with streamed responses on the CLI
