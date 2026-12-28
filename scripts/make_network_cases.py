@@ -288,6 +288,12 @@ loop,08:20:00,08:20:00,B,100
         "stop_times": calls,
         "transfers": header + "H:1,H:2,2,300,,,,\nH:2,H:1,3,,,,,\n",
     })
+    # On barriers.osm.pbf the platforms are opposite ends of one fixed
+    # stair flight. The early connection leaves only five minutes.
+    write(folder, "stair_transfer", base | {
+        "stops": shifted.replace("38.905", "38.901").replace("38.906", "38.901"),
+        "stop_times": calls,
+    })
     # Two starts five minutes apart, the end of the period is exclusive.
     timed = base | {
         "trips": base["trips"].split("L:1,S,A:2")[0],

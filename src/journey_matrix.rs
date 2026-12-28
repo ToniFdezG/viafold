@@ -170,6 +170,7 @@ impl Engine {
         crate::checkpoint(cancel)?;
         let width = q.dimensions()?;
         q.mode.check(&q.limits)?;
+        q.policy.check_walk(&self.network, q.mode)?;
         let windows = q.windows()?;
         let through = windows
             .iter()

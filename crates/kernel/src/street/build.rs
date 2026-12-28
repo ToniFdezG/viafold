@@ -305,6 +305,19 @@ fn is_impassable(t: &[(String, String)]) -> bool {
     false
 }
 
+// R5 street classes plus an internal code for fixed stairs. Treat an
+// unrecognized conveying value conservatively as a possible escalator.
+fn way_class(tags: &[(String, String)]) -> u8 {
+    match tag(tags, "highway") {
+        Some("motorway") => 0,
+        Some("primary") => 1,
+        Some("secondary") => 2,
+        Some("tertiary") => 3,
+        Some("steps") if matches!(tag(tags, "conveying"), None | Some("no")) => super::STEPS,
+        _ => 4,
+    }
+}
+
 impl Builder<'_> {
     fn node(&self, id: i64) -> Option<usize> {
         self.ex
@@ -427,14 +440,7 @@ impl Builder<'_> {
         net.pair_to.push(v1);
         net.pair_length_mm.push(length_mm);
         net.pair_way.push(w.id);
-        // R5 StreetClass.forWay
-        net.pair_class.push(match tag(tags, "highway") {
-            Some("motorway") => 0,
-            Some("primary") => 1,
-            Some("secondary") => 2,
-            Some("tertiary") => 3,
-            _ => 4,
-        });
+        net.pair_class.push(way_class(tags));
         let start = net.geom.len() as u32;
         for &i in &idx[1..idx.len() - 1] {
             net.geom.push((self.node_lat[i], self.node_lon[i]));
@@ -637,6 +643,21 @@ fn strongly_connected_components(net: &StreetNetwork, usable: &dyn Fn(u32) -> bo
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_fixed_stairs_receive_the_extra_time() {
+        let mut tags = vec![("highway".into(), "steps".into())];
+        assert_eq!(way_class(&tags), super::super::STEPS);
+        tags.push(("conveying".into(), "no".into()));
+        assert_eq!(way_class(&tags), super::super::STEPS);
+        for value in ["yes", "forward", "backward", "reversible", "unknown"] {
+            tags[1].1 = value.into();
+            assert_eq!(way_class(&tags), 4);
+        }
+        tags[0].1 = "footway".into();
+        tags.pop();
+        assert_eq!(way_class(&tags), 4);
+    }
+
     fn check_rows(net: &StreetNetwork) {
         let n = net.n_vertices();
         assert_eq!(net.out_offsets.len(), n + 1);

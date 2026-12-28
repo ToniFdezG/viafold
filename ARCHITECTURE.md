@@ -41,6 +41,19 @@ For `V` vertices and `E` directed edges, one 32-bit adjacency index
 uses `4 × (V + 1 + E)` bytes of array payload. Both search directions
 share that index. The saved format already omits derived adjacency.
 
+A fixed stairway uses a spare code in the existing one-byte class per
+pair. Splits inherit it. The public road classification stays `OTHER`.
+A saved `viafold.osm_stairs` note distinguishes new builds from older
+format 7 files that discarded this distinction. Its presence says
+nothing about local map coverage.
+
+For a detailed walk, a [time multiplier](docs/stations.md#allow-more-time-for-stairs)
+of at least one preserves the transfer distance lower bound. On a
+surcharge the planner routes selected transfers with the same costs
+as the first and last walks. If a transfer takes longer, the planner
+repeats the search with the corrected time. An alternative vehicle
+can win. The stored distances and the sampled matrix stay unchanged.
+
 ## Street projections
 
 [Projection](crates/kernel/src/street/link.rs) first looks for a

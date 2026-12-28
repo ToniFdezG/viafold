@@ -105,11 +105,19 @@ pub struct TimingPolicy {
     pub subway_access_s: u16,
     /// Include turn delays in detailed walks and replay street transfers.
     pub walk_intersections: bool,
+    /// Walking time multiplier for fixed OSM steps, 1..=10. Unit cost by default.
+    pub stairs_time_factor: f64,
     /// Optional experiment. Waive station overhead on unambiguous OSM
     /// matches while retaining the actual street-link walking time.
     pub osm_boarding_links: bool,
     /// Optional independent ceiling for a direct walk, in seconds.
     pub direct_walk_s: Option<u32>,
+}
+
+impl TimingPolicy {
+    pub(crate) fn replay_walks(&self) -> bool {
+        self.walk_intersections || self.stairs_time_factor != 1.0
+    }
 }
 
 impl Default for TimingPolicy {
@@ -121,6 +129,7 @@ impl Default for TimingPolicy {
             transfer_slack_s: 61,
             subway_access_s: 0,
             walk_intersections: false,
+            stairs_time_factor: 1.0,
             osm_boarding_links: false,
             direct_walk_s: None,
         }
@@ -374,6 +383,7 @@ pub fn trip_options(
     destinations: &[(f64, f64)],
     p: &TripOptionsParams,
 ) -> Result<Vec<Vec<TripOption>>, RouteError> {
+    network.check_stair_time_factor(p.timing.stairs_time_factor)?;
     let tuned = if p.transit_modes.is_empty() {
         None
     } else {

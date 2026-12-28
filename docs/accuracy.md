@@ -208,6 +208,42 @@ Changing only the seven retries improved one endpoint and left the
 rest unchanged. One successful retry does not establish a general
 setting. Compare the candidate lists before changing the timetable.
 
+### Explain the five journeys found by just one planner
+
+Four requests succeeded only in OTP. Two points were far from the
+street network. The shortest walks to or from a stop took 1,496 and
+1,616 seconds in Viafold, including 780 and 748 seconds off the street.
+The limit was 1,200 seconds. Moving only the distant point to either
+planner's projection recovered the same vehicles for all four trips.
+With Viafold's projection the absolute differences were 7, 12, 1 and
+63 seconds. Moving the point changes the journey. Keep the connector
+in the real request and report the gap to the caller.
+
+The remaining request succeeded only in Viafold. A transfer crossed
+two OSM stair segments. The vehicles were 1,282 seconds apart, leaving
+1,162 seconds after the transfer margin. Viafold's walk took 1,130
+seconds. We varied two [OTP walking parameters](https://docs.opentripplanner.org/en/v2.10.0/RouteRequest/#stairstimefactor)
+on copies of the same graph and routed that walk in isolation.
+
+| OTP stair time factor | Stair reluctance | Walk (m) | Walk (s) | Fits the connection |
+| ---: | ---: | ---: | ---: | --- |
+| 3 | 2 | 1,238 | 1,496 | No |
+| 1 | 2 | 976 | 1,183 | No |
+| 3 | 1 | 976 | 1,337 | No |
+| 1 | 1 | 920 | 1,131 | Yes |
+
+Changing a preference can change the path itself. Even with both
+parameters at one, the full OTP search yielded no selected itinerary
+under the original limits. The isolated walk explains part of the gap.
+
+Viafold's [stairs setting](stations.md#allow-more-time-for-stairs)
+changes elapsed time. With a factor of two or three Viafold chose
+another final vehicle and a 411-second transfer. Across the 61 shared
+successes with estimates allowed, a factor of three narrowed eight
+gaps, widened two and left 51 unchanged. One gap grew from 39 to 356
+seconds. With published times only, three narrowed and six widened.
+The default stays at one.
+
 ## Interpreting a disagreement
 
 - Verify the input hashes, graph version, route mode, date, service

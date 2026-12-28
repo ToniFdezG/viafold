@@ -530,6 +530,7 @@ fn itinerary_params(p: &TripOptionsParams) -> ItineraryParams {
         scenario: p.scenario.clone(),
         fail_fast_raptor: false,
         walk_intersections: p.timing.walk_intersections,
+        stairs_time_factor: p.timing.stairs_time_factor,
     }
 }
 
@@ -609,7 +610,7 @@ impl JourneyScan<'_> {
                 &planner.p.cancel,
             );
             planner.p.cancel.check()?;
-            if !sn.cfg.timing.walk_intersections && !planner.layer.has_station_edges() {
+            if !sn.cfg.timing.replay_walks() && !planner.layer.has_station_edges() {
                 return Ok(results);
             }
             let mut changed = false;
@@ -620,7 +621,7 @@ impl JourneyScan<'_> {
                     if current.step == Step::Transfer {
                         let before = search.arena[current.back as usize];
                         let key = (before.stop, current.stop);
-                        if !sn.cfg.timing.walk_intersections
+                        if !sn.cfg.timing.replay_walks()
                             && !planner.layer.mapped_station(key.0 as usize)
                             && !planner.layer.mapped_station(key.1 as usize)
                         {

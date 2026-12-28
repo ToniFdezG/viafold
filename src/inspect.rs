@@ -9,6 +9,8 @@ pub struct Inventory<'a> {
     pub graph_format: u32,
     /// Walking and boarding restrictions chosen at build time.
     pub profile: &'static str,
+    /// The graph retains the distinction between fixed steps and other ways.
+    pub osm_stairs: bool,
     /// Installed, dated GTFS-Realtime revisions.
     pub snapshots: &'a [crate::SnapshotInfo],
     pub vertices: usize,
@@ -115,6 +117,7 @@ impl Engine {
             through_trips,
             required_reboardings,
             profile: self.network.access_profile().as_str(),
+            osm_stairs: self.network.has_stair_data(),
             version: env!("CARGO_PKG_VERSION"),
             graph_format: viafold_kernel::GRAPH_FORMAT,
             snapshots: &self.snapshots,

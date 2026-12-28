@@ -68,6 +68,31 @@ difference in arrival comes from missing the first departure by six
 seconds. See the [regression tests](../tests/stations.rs) for deadline,
 matrix and walking speed checks.
 
+## Allow more time for stairs
+
+A passenger can use stairs and still need longer to change platforms.
+Try this [synthetic transfer](../tests/stair_time.rs) twice with an
+eight-minute walking limit.
+
+```sh
+D=$(mktemp -d)
+cp tests/fixtures/barriers.osm.pbf tests/fixtures/stair_transfer.zip "$D/"
+viafold build "$D" "$D/example.viafold"
+viafold stream "$D/example.viafold" <<'END'
+{"op":"route","origin":[-77.05,38.9],"destination":[-77.03,38.91],"at_s":28500,"date":20260715,"limits":{"walk_minutes":8,"trip_minutes":60,"rides":2}}
+{"op":"route","origin":[-77.05,38.9],"destination":[-77.03,38.91],"at_s":28500,"date":20260715,"limits":{"walk_minutes":8,"trip_minutes":60,"rides":2},"policy":{"stairs_time_factor":2}}
+END
+```
+
+The first journey arrives at 08:30:01 (`arrival_s` 30601). Doubling
+the time on the stairs costs a connection. The next vehicle arrives
+at 08:40:01 (31201). With a five-minute walking limit the slower walk
+would exceed the budget.
+
+This setting affects [OSM stairs](protocol.md#detailed-route).
+A published station traversal time already includes the operator's
+allowance. To exclude stairs entirely, build a step-free graph.
+
 ## Choose a profile
 
 Choose once at build time. `info.profile` records the choice. The

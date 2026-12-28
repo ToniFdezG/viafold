@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- [Detailed journeys and platform walks](docs/stations.md#allow-more-time-for-stairs)
+  accept `stairs_time_factor` from 1 to 10. The default is 1. Older
+  graphs continue to work at this setting. Rebuild if `info` reports
+  `osm_stairs: false` and you need a multiplier. Sampled matrices retain
+  their existing timing rules.
+
 - [Endpoint projection](ARCHITECTURE.md#street-projections) checks
   fewer street segments in dense areas. Search radii, distance
   arithmetic and tie breaking are unchanged.

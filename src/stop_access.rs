@@ -17,6 +17,9 @@ pub enum StopDirection {
 fn default_minutes() -> u32 {
     Limits::default().walk_minutes
 }
+fn default_stairs() -> f64 {
+    crate::RoutePolicy::default().stairs_time_factor
+}
 fn default_speed() -> f64 {
     Limits::default().walk_kmh
 }
@@ -42,6 +45,9 @@ pub struct StopAccessRequest {
     /// Include turns and signal costs as in detailed routing.
     #[serde(default)]
     pub walk_intersections: bool,
+    /// Time multiplier for fixed OSM steps on the way to or from a stop.
+    #[serde(default = "default_stairs")]
+    pub stairs_time_factor: f64,
     /// Time to enter or leave an unmapped dedicated subway stop.
     #[serde(default)]
     pub subway_access_s: u16,
@@ -65,6 +71,7 @@ impl StopAccessRequest {
             walk_minutes: default_minutes(),
             walk_kmh: default_speed(),
             walk_intersections: false,
+            stairs_time_factor: default_stairs(),
             subway_access_s: 0,
             osm_boarding_links: false,
             max_snap_m: None,
@@ -143,6 +150,9 @@ impl Engine {
         };
         limits.validate()?;
         self.network
+            .check_stair_time_factor(q.stairs_time_factor)
+            .map_err(|e| e.to_string())?;
+        self.network
             .transit()
             .ok_or("stop access requires a transit network")?;
         let snap =
@@ -171,6 +181,7 @@ impl Engine {
             walk_minutes: q.walk_minutes,
             walk_kmh: q.walk_kmh,
             walk_intersections: q.walk_intersections,
+            stairs_time_factor: q.stairs_time_factor,
             subway_access_s: q.subway_access_s,
             osm_boarding_links: q.osm_boarding_links,
             max_results: q.max_results,
