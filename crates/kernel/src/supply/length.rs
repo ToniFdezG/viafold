@@ -18,6 +18,7 @@ pub(super) struct Query<'a> {
     layer: &'a TransitLayer,
     lengths: &'a Lengths,
     extra: HashMap<u32, Option<f64>>,
+    meter: crate::fastmath_trig::Length,
 }
 
 impl Lengths {
@@ -27,6 +28,7 @@ impl Lengths {
             layer,
             lengths: self,
             extra: HashMap::new(),
+            meter: Default::default(),
         }
     }
 }
@@ -35,7 +37,7 @@ impl Query<'_> {
     pub(super) fn metres(&mut self, p: u32) -> Option<f64> {
         let i = p as usize;
         let compute = || {
-            crate::itinerary::stop_distances(self.graph.street(), self.layer, i)
+            crate::itinerary::stop_distances(self.graph.street(), self.layer, i, &mut self.meter)
                 .and_then(|v| v.last().copied())
                 .filter(|d| d.is_finite())
         };

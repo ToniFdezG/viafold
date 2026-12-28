@@ -504,6 +504,11 @@ pub fn pow(x: f64, y: f64) -> f64 {
     exp_extra(lna, z)
 }
 
+const R5_DIAMETER_M: f64 = 2.0 * 6_367_450.0;
+
+mod length;
+pub(crate) use length::Length;
+
 /// R5's `GeometryUtils.distance(lat0, lon0, lat1, lon1)`: haversine metres
 /// on a sphere of radius 6,367,450 m, with commons-math's `FastMath`.
 pub fn haversine_m(lat0: f64, lon0: f64, lat1: f64, lon1: f64) -> f64 {
@@ -516,7 +521,7 @@ pub fn haversine_m(lat0: f64, lon0: f64, lat1: f64, lon1: f64) -> f64 {
     let sin2theta = pow(sin(theta_comb), 2.0);
     let sin2lambda = pow(sin(lambda_comb), 2.0);
     let under = sin2theta + cos(theta0) * cos(theta1) * sin2lambda;
-    2.0 * 6_367_450.0 * asin(under.sqrt())
+    R5_DIAMETER_M * asin(under.sqrt())
 }
 
 #[rustfmt::skip]
