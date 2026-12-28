@@ -2,6 +2,24 @@
 
 ## 2026-12-28
 
+### Boarding thresholds and repeated stops
+
+Compute the boarding list once per pattern, bound the period search
+and merge vehicle arrivals by call position. Keep the ordinary path
+for clocks outside the safe range and for path reconstruction.
+Added [individual draw checks](crates/kernel/src/transit/raptor/grouped/tests.rs)
+and a [loop timetable](scripts/make_timetables.py) with crossing profiles,
+repeated stops, boarding restrictions and short periods. Preserved
+the first vehicle's one-second boundary, even for zero-duration legs.
+
+Reproduced all 51 synthetic archives and street extracts. Checked
+the workspace, demo, Python tools and Peabiru point, grid and
+accessibility comparisons. Six alternating process pairs on each of
+six local workloads returned identical stream bytes before and
+after this change. On one frequency network median CPU fell by 17%
+on a 40 by 40 matrix with ten departures. Two other workloads saw
+less than 1% change. These measurements depend on the input mix.
+
 ### Reuse street times across independent transit windows
 
 [TransitBatch](docs/advanced.md#reuse-a-transit-query-across-departure-times)

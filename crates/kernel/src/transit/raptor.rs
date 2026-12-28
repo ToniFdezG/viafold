@@ -868,6 +868,7 @@ impl Worker<'_> {
         mode: FreqMode,
         offsets: &Offsets,
     ) {
+        let mut scan = grouped::Scan::default();
         let within_minute = mode != FreqMode::MonteCarlo;
         let patterns = self.patterns_to_explore(
             states,
@@ -887,9 +888,7 @@ impl Worker<'_> {
                 && states[r].max_duration < 1 << 27
             {
                 if let Some(groups) = self.filtered.groups.get(pi).filter(|g| !g.is_empty()) {
-                    for group in groups {
-                        group.scan(pattern, states, r, mode, offsets);
-                    }
+                    scan.run(groups, pattern, states, r, mode, offsets);
                     continue;
                 }
             }

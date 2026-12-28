@@ -58,8 +58,11 @@ reducers keep their own rounding and opportunity rules.
 destination and origin work from the point matrix across independent
 times. [RAPTOR](crates/kernel/src/transit/raptor.rs) keeps the active
 frequency templates separate from a changing selection. The
-[grouping test](crates/kernel/src/transit/raptor/grouped.rs) empties
-a window and returns to the original start before checking each draw.
+[frequency scan](crates/kernel/src/transit/raptor/grouped.rs)
+computes pickup times once per pattern and combines arrivals by
+stop position. Its [tests](crates/kernel/src/transit/raptor/grouped/tests.rs)
+empty the window and return to the original start before checking
+each draw against individual vehicles.
 [Reference tests](tests/reference.rs) compare sampled minutes and
 opportunity weights against the unmodified Peabiru implementation.
 
