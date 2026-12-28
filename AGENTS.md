@@ -105,6 +105,9 @@ equivalent. Preserve the approved logo.
   Use Conventional Commits and an imperative subject. Inspect
   `git diff --cached --check` and `git diff --cached` before committing.
   Preserve history and unrelated work.
+- Update the [roadmap](ROADMAP.md) when a priority, a capability or
+  its verification status changes. Link the evidence and identify the
+  remaining decision. Keep results tied to the measured revision.
 - Add an English entry to today's local `## YYYY-MM-DD` heading in
   [CHANGELOG.md](CHANGELOG.md), newest first. Include checks and limitations.
   Add user-visible changes under Unreleased in [RELEASES.md](RELEASES.md).

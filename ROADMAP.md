@@ -1,0 +1,59 @@
+# Roadmap and verification
+
+Our goal is one general-purpose graph for detailed journeys and
+network analysis. A migration is ready when the intended workload
+returns defensible answers within its resource budget. Assess each
+workload separately. Never choose a search policy from a city, network
+name, operator, host or benchmark.
+
+## Current priorities
+
+| Priority | State | Evidence and next decision |
+| --- | --- | --- |
+| Explain journey differences | Open | On the [OTP panel](docs/reference-checks.md#journeys-with-opentripplanner), 61 of 72 requests have a result in both engines. Reproduce the five one-sided outcomes and eight large timing differences in minimal cases. Check any proposed default on a second independent network. |
+| Preserve analysis accuracy | Verified for one workload | All 291,200 distinct [r5r matrix cells](docs/reference-checks.md#sampled-matrices-with-r5r) agree, including zeros and missing trips. Expand to additional percentiles, departure windows, draws and dates. |
+| Lower memory and CPU | In progress | [Transfer rows](docs/measurements.md#compare-station-transfers-at-different-walking-speeds) and [trip storage](docs/measurements.md#compare-trip-label-storage) have matched comparisons. Repeat under several clients and measure worst cases as well as common ones. |
+| Discover service | In progress | [Stop access](docs/protocol.md#walk-to-or-from-stops) and [boards](docs/protocol.md#check-departures-and-arrivals) work. Add paginated stop and route discovery by area, text, service date and scoped ID. Compare every page with an independent inventory. |
+| Deliver a reusable engine | In progress | [Rust, Python, CLI and HTTP](docs/installation.md) share the same graph. Check installed artifacts, failure recovery and packaging on each intended platform. Distribution remains private. |
+
+## Conditions for adoption
+
+Check each item on the **same revision** and the **same inputs**.
+A historical measurement identifies a baseline. Repeat it after a
+material change. See the [full procedure](docs/measurements.md#before-replacing-a-reference-engine).
+
+- **Accuracy.** Compare all cells, missing values and coverage in both
+  directions. Inspect [service evidence](docs/accuracy.md#check-a-vehicle-before-changing-the-walk),
+  individual transfers and deadlines at one-second boundaries. Explain
+  outliers before accepting different choices. Keep estimates explicit.
+- **Resources.** Measure construction, graph bytes, cold load, warm p50
+  and p95, total CPU and peak RSS. The proposed engineering target is
+  at least 50% lower CPU and peak memory on equivalent work without a
+  worse p95. Check at least three contrasting inputs, a multi-feed
+  network and one and four clients. Report regressions separately.
+- **Robustness.** Exercise [reload and malformed inputs](tests/import.rs),
+  [service changes](tests/native.rs), [concurrent snapshots](tests/realtime.rs)
+  and [cancellation](tests/cancellation.rs). Check a street-only graph,
+  disconnected stops, loops, overnight service and headway estimates.
+- **Operations.** Test the [installed package](scripts/check_install.py),
+  [loopback server](scripts/check_http.py), [coverage](CONTRIBUTING.md#native-coverage)
+  and rollback on a clean installation. Replay the consuming workload
+  outside this repository before switching it over.
+
+## Capabilities to extend
+
+| Area | Available evidence | Remaining work |
+| --- | --- | --- |
+| Travel analysis | [Journey matrices](tests/journey_matrix.rs), [isochrones](docs/protocol.md#reach), [accessibility](docs/protocol.md#accessibility) and [catchments](docs/facilities.md) | Compare surface cells and weighted totals to independent results on additional networks. |
+| Service planning | [Fleet and supply](docs/service.md), [loads and occupancy](docs/assignment.md) | Test capacity-constrained boarding and rerouting separately. A measured overload does not predict who waits for the next vehicle. |
+| Time and predictions | [Service clocks](tests/clock.rs), [dated delays and alerts](docs/realtime.md) | One graph has one agency time zone. Cross-zone service, added trips and vehicle location queries remain open. |
+| Street and transit modes | [Station access](docs/stations.md), [street profiles](tests/streets.rs) and [scenarios](docs/advanced.md#test-a-service-change) | Shared vehicles, parking transfers and time-dependent traffic need independent data, route feasibility and validation. |
+| Interoperability | [Migration guide](docs/migration.md), [exports](docs/export.md) and [advanced Rust APIs](docs/advanced.md) | Existing client protocols need adapters. Several scenario and fare operations are available only in Rust. |
+
+## Keeping this page current
+
+Update the affected row when a change moves a priority or changes a
+limit. Link the test or measured comparison and name the next decision.
+Record the revision, input class and tradeoffs in the [engineering log](CHANGELOG.md)
+and keep non-public evidence outside Git. A passing build alone does
+not establish routing equivalence.

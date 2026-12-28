@@ -306,6 +306,9 @@ uncontrolled. CPU time does not measure electrical energy.
 
 ## Before replacing a reference engine
 
+See the [direct reference comparisons](reference-checks.md) and
+[open adoption checks](../ROADMAP.md#conditions-for-adoption).
+
 1. Record OS, CPU allocation, memory limit, versions, input hashes, feed
    order, calendar coverage and seeds. Use public or synthetic test data
    here. Keep private datasets and application replay outside this repository.
