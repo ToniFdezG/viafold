@@ -283,7 +283,10 @@ impl<'a> Archive<'a> {
             ));
         }
         if e.method == 8
-            && e.uncompressed_size > e.compressed_size.saturating_mul(MAX_DEFLATE_RATIO) + 1024
+            && e.uncompressed_size
+                > e.compressed_size
+                    .saturating_mul(MAX_DEFLATE_RATIO)
+                    .saturating_add(1024)
         {
             return err(format!("{}: implausible compression ratio", e.name));
         }
@@ -298,8 +301,9 @@ impl<'a> Archive<'a> {
         Ok(())
     }
 
-    /// Uncompressed contents of an entry.
-    pub fn read(&self, e: &Entry) -> Result<Vec<u8>, ZipError> {
+    /// Deliver bounded, consecutive blocks. A failed operation may have
+    /// already produced a prefix. Never publish it as a complete table.
+    pub(super) fn visit(&self, e: &Entry, mut visit: impl FnMut(&[u8])) -> Result<(), ZipError> {
         self.account(e)?;
         let h = usize::try_from(e.local_header_offset).unwrap_or(usize::MAX);
         if h > self.bytes.len() || u32_at(&self.bytes, h)? != 0x0403_4b50 {
@@ -314,61 +318,82 @@ impl<'a> Archive<'a> {
         let Some(data) = data else {
             return err(format!("{}: data out of range", e.name));
         };
-        let out = match e.method {
-            0 => data.to_vec(),
-            8 => miniz_oxide::inflate::decompress_to_vec_with_limit(
-                data,
-                usize::try_from(e.uncompressed_size).unwrap_or(usize::MAX),
-            )
-            .map_err(|x| ZipError::Format(format!("{}: deflate: {x:?}", e.name)))?,
-            m => {
-                return err(format!(
-                    "{}: compression method {m} is not supported",
-                    e.name
-                ))
+        match e.method {
+            0 if data.len() as u64 == e.uncompressed_size => {
+                for block in data.chunks(BLOCK) {
+                    visit(block);
+                }
+                Ok(())
             }
-        };
-        if out.len() as u64 != e.uncompressed_size {
+            0 => err(format!("{}: size differs from the directory", e.name)),
+            8 => inflate(e, data, visit),
+            m => err(format!(
+                "{}: compression method {m} is not supported",
+                e.name
+            )),
+        }
+    }
+
+    /// The Flex geometry parser needs a contiguous GeoJSON document.
+    pub fn read(&self, e: &Entry) -> Result<Vec<u8>, ZipError> {
+        let mut bytes = Vec::new();
+        self.visit(e, |block| bytes.extend_from_slice(block))?;
+        Ok(bytes)
+    }
+}
+
+// The previous 32 KiB may be referenced by a DEFLATE match. Keep that
+// exact history in a linear buffer. A distance before byte zero must
+// remain invalid, including in the very first block.
+const BLOCK: usize = 128 * 1024;
+
+fn inflate(e: &Entry, mut input: &[u8], mut visit: impl FnMut(&[u8])) -> Result<(), ZipError> {
+    use miniz_oxide::inflate::{
+        core::{
+            decompress, inflate_flags::TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF, DecompressorOxide,
+            TINFL_LZ_DICT_SIZE,
+        },
+        TINFLStatus,
+    };
+
+    let mut state = Box::<DecompressorOxide>::default();
+    // Small tables need only their declared size and one byte to
+    // detect excess output. Every nonfinal block is full-sized.
+    let capacity = e.uncompressed_size.saturating_add(1).min(BLOCK as u64) as usize;
+    let mut block = vec![0; capacity];
+    let mut start = 0;
+    let mut total = 0u64;
+    loop {
+        let (status, used, written) = decompress(
+            &mut state,
+            input,
+            &mut block,
+            start,
+            TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF,
+        );
+        total += written as u64;
+        if total > e.uncompressed_size {
             return err(format!("{}: size differs from the directory", e.name));
         }
-        Ok(out)
+        let end = start + written;
+        match status {
+            TINFLStatus::Done => {
+                if total != e.uncompressed_size {
+                    return err(format!("{}: size differs from the directory", e.name));
+                }
+                visit(&block[start..end]);
+                return Ok(());
+            }
+            TINFLStatus::HasMoreOutput if end == BLOCK => {
+                visit(&block[start..end]);
+                block.copy_within(end - TINFL_LZ_DICT_SIZE..end, 0);
+                start = TINFL_LZ_DICT_SIZE;
+                input = &input[used..];
+            }
+            _ => return err(format!("{}: deflate: {status:?}", e.name)),
+        }
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::gtfs::feed::{Feed, RowSource};
-    use std::path::Path;
-
-    #[test]
-    fn tables_compiled_by_the_validator_still_count_toward_archive_limits() {
-        let bytes = &include_bytes!("../../../../tests/fixtures/ordered.zip")[..];
-        let archive = Archive::from_bytes(bytes).unwrap();
-        let total: u64 = archive.entries.iter().map(|e| e.uncompressed_size).sum();
-        let largest = archive
-            .entries
-            .iter()
-            .map(|e| e.uncompressed_size)
-            .max()
-            .unwrap();
-        let name = Path::new("case.zip");
-        for rows in [RowSource::Direct, RowSource::Validated] {
-            let limits = Limits {
-                max_total: total,
-                max_entry: largest,
-            };
-            assert!(Feed::read_zip(name, bytes, limits, rows).is_ok());
-            let total_limit = Limits {
-                max_total: total - 1,
-                ..limits
-            };
-            assert!(Feed::read_zip(name, bytes, total_limit, rows).is_err());
-            let entry_limit = Limits {
-                max_entry: largest - 1,
-                ..limits
-            };
-            assert!(Feed::read_zip(name, bytes, entry_limit, rows).is_err());
-        }
-    }
-}
+mod tests;

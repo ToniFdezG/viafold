@@ -32,6 +32,15 @@ under each trip ID and shape points under each shape ID. Each call
 refers to a source stop row. Resolve that row to a graph stop after
 applying the feed namespace. A missing stop stays unresolved.
 
+The [archive reader](crates/kernel/src/gtfs/zip.rs) gives each CSV
+table to the [decoder](crates/kernel/src/gtfs/csv.rs) in blocks of at
+most 128 KiB. For DEFLATE, 32 KiB of the same buffer hold the history
+after the first block. The decoder carries unfinished fields, quoting
+and physical line numbers across boundaries. It checks lengths in
+UTF-16 units after trimming and decoding. A corrupt tail invalidates
+the table. The compressed archive, typed records, current row and
+header still occupy memory. Flex GeoJSON requires a contiguous buffer.
+
 A checked build reads stops, routes and trips first. As the validator
 reads `shapes.txt` and `stop_times.txt`, it also fills the routing rows.
 Both readers charge the entries against their archive limits. Any

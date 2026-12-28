@@ -83,143 +83,268 @@ impl fmt::Display for CsvError {
 
 impl std::error::Error for CsvError {}
 
-/// Error of [`for_each_row`]: the file itself, or the callback.
-#[derive(Debug)]
-pub enum ReadError<E> {
+pub(super) enum ReadError {
+    Zip(super::zip::ZipError),
     Csv(CsvError),
-    Callback(E),
+}
+
+/// Keep the ZIP error if a corrupt table also has an invalid CSV prefix.
+/// A failed archive is never published, even if it yielded some records.
+pub(super) fn for_each_row(
+    archive: &super::zip::Archive,
+    entry: &super::zip::Entry,
+    mut handle: impl FnMut(&Header, usize, &Row),
+) -> Result<Option<Header>, ReadError> {
+    let mut records = Records::new();
+    let mut first = true;
+    let mut parsed = Ok(());
+    archive
+        .visit(entry, |mut block| {
+            if parsed.is_err() {
+                return;
+            }
+            if first {
+                // The archive fills its first block unless it reaches EOF.
+                block = block.strip_prefix(b"\xef\xbb\xbf").unwrap_or(block);
+                first = false;
+            }
+            parsed = records.push(block, &mut handle);
+        })
+        .map_err(ReadError::Zip)?;
+    parsed.map_err(ReadError::Csv)?;
+    records.finish(&mut handle).map_err(ReadError::Csv)
 }
 
 #[inline]
 fn is_blank(c: u8) -> bool {
-    c == b' ' || c == b'\t'
+    matches!(c, b' ' | b'\t')
 }
 
 #[inline]
 fn ends_field(c: u8) -> bool {
-    c == b',' || c == b'\r' || c == b'\n'
+    matches!(c, b',' | b'\r' | b'\n')
 }
 
-/// Length of `s` as a Java string (UTF-16 code units).
-fn java_len(s: &str) -> usize {
-    s.chars().map(char::len_utf16).sum()
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Phase {
+    Leading,
+    Bare,
+    Quoted,
+    AfterQuote,
+    Discard,
 }
 
-/// Call `f(header, line, row)` for every record after the header, where
-/// `line` is the 1-based line of the file on which the record starts.
-/// Returns the header, or `None` for input without any record.
-pub fn for_each_row<E>(
-    bytes: &[u8],
-    mut f: impl FnMut(&Header, usize, &Row) -> Result<(), E>,
-) -> Result<Option<Header>, ReadError<E>> {
-    let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
-    let n = bytes.len();
-    let mut header: Option<Header> = None;
-    // Field buffers are reused across records: `fields[..used]` is the record.
-    let mut fields: Vec<String> = Vec::new();
-    let mut raw: Vec<u8> = Vec::new();
-    let mut line = 1usize;
-    let mut i = 0usize;
-    while i < n {
-        // Empty line: skipped.
-        match bytes[i] {
-            b'\n' => {
-                i += 1;
-                line += 1;
-                continue;
-            }
-            b'\r' => {
-                i += 1;
-                if bytes.get(i) == Some(&b'\n') {
-                    i += 1;
-                }
-                line += 1;
-                continue;
-            }
-            _ => {}
-        }
-        let record_line = line;
-        let mut used = 0usize;
-        loop {
-            while i < n && is_blank(bytes[i]) {
-                i += 1;
-            }
-            raw.clear();
-            if i < n && bytes[i] == b'"' {
-                i += 1;
-                while i < n {
-                    let c = bytes[i];
-                    if c == b'"' {
-                        if bytes.get(i + 1) == Some(&b'"') {
-                            raw.push(b'"');
-                            i += 2;
-                            continue;
-                        }
-                        i += 1;
-                        break;
-                    }
-                    if c == b'\n' || (c == b'\r' && bytes.get(i + 1) != Some(&b'\n')) {
-                        line += 1;
-                    }
-                    raw.push(c);
-                    i += 1;
-                }
-                // Text between the closing quote and the delimiter is dropped.
-                while i < n && !ends_field(bytes[i]) {
-                    i += 1;
-                }
-            } else {
-                let start = i;
-                while i < n && !ends_field(bytes[i]) {
-                    i += 1;
-                }
-                let mut end = i;
-                while end > start && is_blank(bytes[end - 1]) {
-                    end -= 1;
-                }
-                raw.extend_from_slice(&bytes[start..end]);
-            }
-            if used == MAX_COLUMNS {
-                return Err(ReadError::Csv(CsvError::TooManyColumns {
-                    line: record_line,
-                }));
-            }
-            if used == fields.len() {
-                fields.push(String::new());
-            }
-            let field = &mut fields[used];
-            field.clear();
-            field.push_str(&String::from_utf8_lossy(&raw));
-            used += 1;
-            // UTF-16 length never exceeds the UTF-8 length.
-            if field.len() > MAX_FIELD_LEN && java_len(field) > MAX_FIELD_LEN {
-                return Err(ReadError::Csv(CsvError::FieldTooLong {
-                    line: record_line,
-                    column: used,
-                }));
-            }
-            if i < n && bytes[i] == b',' {
-                i += 1;
-                continue;
-            }
-            if i < n {
-                if bytes[i] == b'\r' && bytes.get(i + 1) == Some(&b'\n') {
-                    i += 1;
-                }
-                i += 1;
-                line += 1;
-            }
-            break;
-        }
-        let record = &fields[..used];
-        match &header {
-            None => {
-                header = Some(Header {
-                    names: record.to_vec(),
-                });
-            }
-            Some(h) => f(h, record_line, &Row { fields: record }).map_err(ReadError::Callback)?,
+/// Only split or quoted fields need a byte buffer. Decode once the
+/// field ends so a UTF-8 scalar divided across blocks stays intact.
+struct Records {
+    header: Option<Header>,
+    fields: Vec<String>,
+    used: usize,
+    pending: Vec<u8>,
+    phase: Phase,
+    active: bool,
+    after_cr: bool,
+    line: usize,
+    record_line: usize,
+}
+
+impl Records {
+    fn new() -> Self {
+        Self {
+            header: None,
+            fields: Vec::new(),
+            used: 0,
+            pending: Vec::new(),
+            phase: Phase::Leading,
+            active: false,
+            after_cr: false,
+            line: 1,
+            record_line: 1,
         }
     }
-    Ok(header)
+
+    fn long_field(&self) -> CsvError {
+        if self.used == MAX_COLUMNS {
+            CsvError::TooManyColumns {
+                line: self.record_line,
+            }
+        } else {
+            CsvError::FieldTooLong {
+                line: self.record_line,
+                column: self.used + 1,
+            }
+        }
+    }
+
+    // One UTF-16 code unit requires at most three UTF-8 bytes, including
+    // invalid sequences replaced by U+FFFD. In a bare field keep a single
+    // overflow byte when a very long suffix might still be trimmed.
+    fn keep(&mut self, bytes: &[u8], trim: bool) -> Result<(), CsvError> {
+        let room = 3 * MAX_FIELD_LEN + usize::from(trim) - self.pending.len();
+        if bytes.len() > room && (!trim || !bytes[room..].iter().copied().all(is_blank)) {
+            return Err(self.long_field());
+        }
+        self.pending
+            .extend_from_slice(&bytes[..bytes.len().min(room)]);
+        Ok(())
+    }
+
+    fn field(&mut self, bytes: &[u8], trim: bool) -> Result<(), CsvError> {
+        if self.used == MAX_COLUMNS {
+            return Err(CsvError::TooManyColumns {
+                line: self.record_line,
+            });
+        }
+        let mut raw = if self.pending.is_empty() {
+            bytes
+        } else {
+            self.keep(bytes, trim)?;
+            self.pending.as_slice()
+        };
+        if trim {
+            while raw.last().is_some_and(|&c| is_blank(c)) {
+                raw = &raw[..raw.len() - 1];
+            }
+        }
+        if self.used == self.fields.len() {
+            self.fields.push(String::new());
+        }
+        let field = &mut self.fields[self.used];
+        field.clear();
+        field.push_str(&String::from_utf8_lossy(raw));
+        if field.len() > MAX_FIELD_LEN && field.encode_utf16().count() > MAX_FIELD_LEN {
+            return Err(self.long_field());
+        }
+        self.used += 1;
+        self.pending.clear();
+        self.phase = Phase::Leading;
+        Ok(())
+    }
+
+    fn record(&mut self, handle: &mut impl FnMut(&Header, usize, &Row)) {
+        let fields = &self.fields[..self.used];
+        if let Some(header) = &self.header {
+            handle(header, self.record_line, &Row { fields });
+        } else {
+            self.header = Some(Header {
+                names: fields.to_vec(),
+            });
+        }
+        self.used = 0;
+        self.active = false;
+    }
+
+    fn newline(&mut self, c: u8) {
+        self.line += 1;
+        self.record_line = self.line;
+        self.after_cr = c == b'\r';
+    }
+
+    fn quoted(&mut self, bytes: &[u8]) -> Result<usize, CsvError> {
+        let mut after_cr = self.pending.last() == Some(&b'\r');
+        for (i, &c) in bytes.iter().enumerate() {
+            if c == b'"' {
+                self.keep(&bytes[..i], false)?;
+                self.phase = Phase::AfterQuote;
+                return Ok(i + 1);
+            }
+            if c == b'\r' || (c == b'\n' && !after_cr) {
+                self.line += 1;
+            }
+            after_cr = c == b'\r';
+        }
+        self.keep(bytes, false)?;
+        Ok(bytes.len())
+    }
+
+    fn push(
+        &mut self,
+        bytes: &[u8],
+        handle: &mut impl FnMut(&Header, usize, &Row),
+    ) -> Result<(), CsvError> {
+        let mut i = 0;
+        while i < bytes.len() {
+            if self.after_cr {
+                self.after_cr = false;
+                if bytes[i] == b'\n' {
+                    i += 1;
+                    continue;
+                }
+            }
+            if self.phase == Phase::Leading {
+                if !self.active && matches!(bytes[i], b'\r' | b'\n') {
+                    self.newline(bytes[i]);
+                    i += 1;
+                    continue;
+                }
+                self.active = true;
+                while i < bytes.len() && is_blank(bytes[i]) {
+                    i += 1;
+                }
+                if i == bytes.len() {
+                    break;
+                }
+                if bytes[i] == b'"' {
+                    self.phase = Phase::Quoted;
+                    i += 1;
+                    continue;
+                }
+                self.phase = Phase::Bare;
+            }
+            match self.phase {
+                Phase::Bare => {
+                    let start = i;
+                    while i < bytes.len() && !ends_field(bytes[i]) {
+                        i += 1;
+                    }
+                    if i == bytes.len() {
+                        self.keep(&bytes[start..], true)?;
+                        break;
+                    }
+                    self.field(&bytes[start..i], true)?;
+                }
+                Phase::Quoted => {
+                    i += self.quoted(&bytes[i..])?;
+                    continue;
+                }
+                Phase::AfterQuote if bytes[i] == b'"' => {
+                    self.keep(b"\"", false)?;
+                    self.phase = Phase::Quoted;
+                    i += 1;
+                    continue;
+                }
+                Phase::AfterQuote | Phase::Discard => {
+                    self.phase = Phase::Discard;
+                    while i < bytes.len() && !ends_field(bytes[i]) {
+                        i += 1;
+                    }
+                    if i == bytes.len() {
+                        break;
+                    }
+                    self.field(&[], false)?;
+                }
+                Phase::Leading => unreachable!(),
+            }
+            if bytes[i] != b',' {
+                self.record(handle);
+                self.newline(bytes[i]);
+            }
+            i += 1;
+        }
+        Ok(())
+    }
+
+    fn finish(
+        mut self,
+        handle: &mut impl FnMut(&Header, usize, &Row),
+    ) -> Result<Option<Header>, CsvError> {
+        if self.active {
+            self.field(&[], self.phase == Phase::Bare)?;
+            self.record(handle);
+        }
+        Ok(self.header)
+    }
 }
+
+#[cfg(test)]
+mod tests;

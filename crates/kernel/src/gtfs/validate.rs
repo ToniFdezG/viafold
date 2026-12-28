@@ -612,10 +612,9 @@ fn load_table(
     let Some(entry) = entry else {
         return Ok(());
     };
-    let bytes = a.read(entry).map_err(|e| e.to_string())?;
     let mut row = 1i64;
     let cols = std::cell::RefCell::new(Vec::new());
-    let header = for_each_row::<()>(&bytes, |h, _, r| {
+    let header = for_each_row(a, entry, |h, _, r| {
         row += 1;
         let t = Table {
             name,
@@ -625,7 +624,6 @@ fn load_table(
             cols: &cols,
         };
         row_fn(f, &t);
-        Ok(())
     });
     match header {
         Ok(None) => f.push(
@@ -638,7 +636,7 @@ fn load_table(
         ),
         Ok(Some(_)) => {}
         Err(ReadError::Csv(e)) => return Err(format!("{file} {e}")),
-        Err(ReadError::Callback(())) => {}
+        Err(ReadError::Zip(e)) => return Err(e.to_string()),
     }
     if row < 2 {
         f.push(

@@ -547,12 +547,9 @@ fn table(a: &Archive, name: &'static str, mut f: impl FnMut(&Fields)) -> Result<
     let Some(e) = a.find(name) else {
         return Ok(());
     };
-    match for_each_row::<()>(&a.read(e)?, |h, _, r| {
-        f(&Fields { h, r });
-        Ok(())
-    }) {
+    match for_each_row(a, e, |h, _, r| f(&Fields { h, r })) {
         Ok(_) => Ok(()),
         Err(ReadError::Csv(error)) => Err(GtfsError::Csv { file: name, error }),
-        Err(ReadError::Callback(())) => unreachable!("the callback does not fail"),
+        Err(ReadError::Zip(error)) => Err(error.into()),
     }
 }

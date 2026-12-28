@@ -26,6 +26,13 @@ hooks, cache manager, bindings, benchmark data, upstream tests and apps.
 [Independent comparisons](tests/reference.rs) exercise the production
 code and the unmodified reference on the same small inputs.
 
+The [GTFS ZIP reader](crates/kernel/src/gtfs/zip.rs) and
+[CSV decoder](crates/kernel/src/gtfs/csv.rs) replace whole-table
+inflation in `gtfs/{zip,csv}.rs` with bounded blocks and a stateful
+parser. [Archive tests](crates/kernel/src/gtfs/zip/tests.rs) and
+[record tests](crates/kernel/src/gtfs/csv/tests.rs) cover compressed
+history, truncation, line endings and field limits.
+
 [Ordered sequences](crates/kernel/src/gtfs/feed/sequences.rs) adapt
 the large tables from `gtfs/feed.rs`. The [validator](crates/kernel/src/gtfs/validate.rs)
 and [timetable loader](crates/kernel/src/transit/layer.rs) retain
