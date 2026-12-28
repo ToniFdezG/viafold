@@ -149,6 +149,44 @@ class Wheel(unittest.TestCase):
                 pooled, [r for r in loads if r["kind"] not in ("pair", "trip")]
             )
 
+    def test_vehicle_capacity_by_run_and_route(self) -> None:
+        q: viafold.AssignmentQuery = json.loads(
+            (ROOT / "examples/assignment.json").read_text()
+        )
+        policy: viafold.VehicleCapacity = {
+            "default": 20.0,
+            "rules": [
+                {"kind": "mode", "mode": "BUS", "capacity": 19.0},
+                {
+                    "kind": "route",
+                    "feed": "fixture",
+                    "route": "R1",
+                    "direction": 0,
+                    "capacity": 15.0,
+                },
+                {"kind": "trip", "feed": "fixture", "trip": "T2", "capacity": 16.0},
+            ],
+        }
+        with viafold.Network(self.graph) as net:
+            q["capacity"] = policy
+            rows = list(net.assign(**q))
+            runs = [r["occupancy"] for r in rows if r["kind"] == "trip"]
+            self.assertEqual([r["capacity"] for r in runs], [15.0, 16.0])
+            self.assertEqual([r["excess"] for r in runs], [0.0, 1.0])
+            total = rows[-1]
+            assert total["kind"] == "summary"
+            self.assertEqual(total["crowding"]["over_capacity"], 1)
+            self.assertEqual(total["crowding"]["peak_load_factor"], 17.0 / 16.0)
+            q["by_trip"] = False
+            self.assertEqual(
+                list(net.assign(**q)), [r for r in rows if r["kind"] != "trip"]
+            )
+            q["capacity"] = {"default": 0.0}
+            with self.assertRaises(viafold.QueryError):
+                list(net.assign(**q))
+            del q["capacity"]
+            self.assertNotIn("crowding", list(net.assign(**q))[-1])
+
     def test_site_selection_and_local_supply(self) -> None:
         matrix = {**MATRIX, "departures_s": [28500]}
         clock = {**matrix, "at_s": [28500]}

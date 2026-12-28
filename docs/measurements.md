@@ -594,3 +594,33 @@ All 216 reply payloads matched byte for byte, including geometry and
 process CPU was 1.633 s before and 1.624 s after. Peak RSS changed
 from 95.5 to 94.9 MiB. Wall time rose from 1.663 to 1.696 s. This
 panel does not establish a latency improvement for individual routes.
+
+## Verify vehicle occupancy
+
+Repeat the [shared-departure workload](#compare-shared-departures)
+with `by_trip` enabled. Retain the original run rows. Generate
+synthetic capacities from the encountered keys in their first observed
+order. Give every second distinct scoped route 4 places, every third
+route row with a direction at that index 2 places, and every fifth
+distinct scoped trip 1.5 places. Start all three samples at index zero.
+Leave the default unset. Small values deliberately create overloads.
+None represent the capacity or demand of an actual operator.
+
+For each original run segment, match the rules independently by ID,
+using trip before direction before route. Divide only identifiable
+runs by known capacities. Regroup these rows by feed, line and direction
+and for the whole network. Compare the three counts, overloaded subset
+and peak factor. Repeat with `by_trip` disabled, a 511-record budget
+and three workers. Removing the trip rows must produce the same result.
+
+| Graph MiB | Original rows | Occupied run segments | Assessed | Missing capacity | Pooled | Line groups |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 50 | 2,863 | 696 | 591 | 105 | 0 | 49 |
+| 168 | 3,582 | 801 | 47 | 20 | 734 | 104 |
+| 216 | 8,361 | 3,632 | 2,591 | 1,041 | 0 | 152 |
+
+An independent Python reader checked the installed CLI's records.
+Every assessment, line and network total matched. Removing `occupancy`
+and `crowding` reproduced all 14,806 original rows. This checks how a
+known load is interpreted. It cannot validate real demand or passenger
+behavior under capacity constraints.

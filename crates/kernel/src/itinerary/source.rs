@@ -263,6 +263,12 @@ impl<'a> Vehicle<'a> {
         (route.short_name.as_deref(), route.long_name.as_deref())
     }
 
+    /// The mode classification used in routing. Air services and
+    /// unsupported route types do not belong to a routable transit mode.
+    pub fn mode(&self) -> Option<crate::TransitMode> {
+        crate::transit::raptor::route_type_mode(self.route_type()).flatten()
+    }
+
     /// Original GTFS route_type for this service.
     pub fn route_type(&self) -> i32 {
         self.pattern.route_type

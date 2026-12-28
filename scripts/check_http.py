@@ -134,11 +134,27 @@ def verify(binary: Path, graph: Path, port: int, updates: Path | None) -> None:
     assign = json.dumps(
         {"op": "assign", **json.loads((ROOT / "examples/assignment.json").read_text())}
     ).encode()
-    for line in [*examples, json.dumps(clocks).encode(), service, fleet, assign]:
+    crowding = json.dumps({**json.loads(assign), "capacity": {"default": 16}}).encode()
+    for line in [
+        *examples,
+        json.dumps(clocks).encode(),
+        service,
+        fleet,
+        assign,
+        crowding,
+    ]:
         fixed = subprocess.check_output(
             [binary, "stream", graph], input=line + b"\n", timeout=15
         )
         assert fixed == request("POST", url, line, **content)
+        if line == crowding:
+            assert json.loads(fixed.splitlines()[-2])["crowding"]["over_capacity"] == 1
+    bad_rule = {"kind": "trip", "feed": "fixture", "trip": "private-id", "capacity": 18}
+    invalid = json.dumps(
+        {**json.loads(assign), "capacity": {"rules": [bad_rule]}}
+    ).encode()
+    bad = request("POST", url, invalid, **content)
+    assert json.loads(bad)["type"] == "error" and b"private-id" not in bad
     export = json.dumps(
         {
             "op": "export",

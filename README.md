@@ -71,7 +71,7 @@ use longitude first. The clock uses GTFS service seconds measured from local noo
 | [Via](docs/protocol.md#visit-a-sequence) | A fixed sequence of activities with durations, time windows and a final deadline |
 | [Journey matrix](docs/protocol.md#journey-matrix) | Departure and arrival times, walking, boardings and timing evidence for each pair and deadline |
 | [Sampled matrix](docs/protocol.md#matrix) | Independent departure windows, seeded headway draws, percentiles and explicit missing cells |
-| [Passenger assignment](docs/assignment.md) | Passenger loads by segment and departure, transfers and passenger-km |
+| [Passenger assignment](docs/assignment.md) | Passenger loads, vehicle occupancy, transfers and passenger-km |
 | [Service and fleet](docs/service.md) | Headways, vehicle work, block conflicts, peak demand for vehicles and run assignments |
 | [Facilities](docs/protocol.md#facilities-and-catchments) | Site selection, catchments and supply per resident using a single matrix slice |
 | [Accessibility](docs/protocol.md#accessibility) | Weighted opportunities by cutoff, using seconds before rounding |

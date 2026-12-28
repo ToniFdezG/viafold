@@ -309,6 +309,14 @@ For `u` unique intervals and `k` occupied segments the sweep takes
 `O(u log u + k)` time and `O(u)` temporary space. A single interval needs
 no tree. The [report](src/assignment/tally/report.rs) measures only
 occupied patterns, retaining distances for one pattern at a time.
+The [capacity table](src/assignment/capacity.rs) borrows the caller's
+rule keys. Route rules scan pattern IDs once, trip rules scan schedule
+IDs once, and each scan stops when all keys are found. A uniform limit
+or mode-only plan requires neither scan. Validation space depends on
+rule count. After routing, resolve one capacity per occupied departure.
+For summaries, count the full length of each constant-load range at
+once. Detailed trip rows expand those same ranges only when requested.
+An expected headway never becomes an identified vehicle in this step.
 See the [flow example](docs/assignment.md).
 
 ## Where resources go

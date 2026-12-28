@@ -119,6 +119,18 @@ fn protocol_examples_work_against_one_loaded_graph() {
                 assert_eq!(results[10]["kind"], "summary");
                 assert_eq!(results[10]["boardings"], 25.);
                 assert_eq!(results[10]["transfers"], 12.5);
+                let trips: Vec<_> = results.iter().filter(|r| r["kind"] == "trip").collect();
+                assert_eq!(trips.len(), 2);
+                if q.get("capacity").is_some() {
+                    let crowding = &results[10]["crowding"];
+                    assert_eq!(crowding["over_capacity"], 1);
+                    assert_eq!(crowding["peak_load_factor"], 1.25);
+                    assert_eq!(trips[0]["occupancy"]["excess"], 2.5);
+                    assert_eq!(trips[1]["occupancy"]["load_factor"], 0.625);
+                } else {
+                    assert!(results[10].get("crowding").is_none());
+                    assert!(trips.iter().all(|r| r.get("occupancy").is_none()));
+                }
             }
             "supply" => {
                 assert_eq!(results.len(), 2);
