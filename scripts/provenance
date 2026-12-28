@@ -6,6 +6,17 @@ if [ -e vendor ]; then
     echo "Unexpected vendor tree" >&2
     exit 1
 fi
+# A merge can bring back the imported trees even if the tip is clean.
+if [ -e .git ]; then
+    shallow=$(git rev-parse --is-shallow-repository)
+    if [ "$shallow" = false ]; then
+        imported=$(git rev-list --max-count=1 --full-history HEAD -- vendor/)
+        if [ -n "$imported" ]; then
+            echo "Unexpected vendor tree in reachable history" >&2
+            exit 1
+        fi
+    fi
+fi
 # Verify the project grant independently of the bundled notices.
 grep -Fxq 'MIT License' LICENSE
 grep -Fxq 'Copyright (c) 2026 Viafold contributors' LICENSE

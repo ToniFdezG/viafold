@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+Git commit IDs changed when the public history was rebuilt around
+the selected source components. Follow the [checkout guide](CONTRIBUTING.md#working-from-an-older-checkout)
+before contributing from an older clone. The license, saved graphs
+and API are unchanged by this maintenance.
+
 Viafold's original code and documentation are now under the
 [MIT License](LICENSE). The [third-party terms](THIRD_PARTY.md)
 remain in effect. The [repository](https://github.com/ToniFdezG/viafold)

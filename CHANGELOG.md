@@ -2,6 +2,22 @@
 
 ## 2026-12-28
 
+### Keep complete upstream trees out of the public branch
+
+Start at the first independently buildable version with selected
+components. Verified the code, fixtures, attribution, author details
+and parent order across 158 retained revisions including 32 merges.
+Updated historical links to the corresponding revisions. Commit IDs
+changed and signatures on the old merges cannot carry over.
+A fresh full clone passed the [source checks](scripts/provenance).
+Hosting services and earlier clones can retain old objects.
+
+Compared the six upstream license and notice files byte for byte with
+their originals. All 12 notice checks, 386 Rust tests and the example
+passed. Verified that the history check rejects a merged branch that
+adds and then removes the directory. See [older checkouts](CONTRIBUTING.md#working-from-an-older-checkout).
+Local evidence is in `research-evidence/2026-12-28-source-history/`.
+
 ### License original contributions and record the public checkpoint
 
 Applied [MIT](LICENSE) to Viafold's original work, kept the third-party
@@ -10,11 +26,10 @@ links the last routing revision, limits, reproducible checks and open
 investigations. No registry upload or release tag is part of this change.
 
 Reviewed tracked files, reachable history, ignored inputs, dependency
-notices, read-only CI and confidential reporting. Pattern checks on
-`3d67108` flagged synthetic credential examples in an old source snapshot.
-They cannot rule out every kind of sensitive data. At the time, the history
-included the original snapshots and author metadata. Keep external workloads
-outside the repository.
+notices, read-only CI and confidential reporting. The review before
+the history change flagged synthetic credentials in an old test fixture.
+Pattern checks cannot rule out every kind of sensitive data. Keep
+external workloads outside the repository.
 
 On macOS arm64, verified the local wheel's MIT expression, 14 license
 files, executable permissions, dependency inventory and record hashes.

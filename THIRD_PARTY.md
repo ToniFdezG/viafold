@@ -5,9 +5,8 @@ Preserve the terms and attributions of the components below, including
 the Apache-2.0 files and notices. The project license does not replace
 any third-party grant or cover external maps and transit feeds.
 
-Viafold maintains a small set of Rust modules and test cases. Only the
-files described here belong in a new checkout. Use the upstream
-revisions below to audit the selected files.
+Viafold retains selected modules and test cases. The revisions below
+identify the upstream sources for each adaptation.
 
 | Source | Version and upstream revision | Use |
 | --- | --- | --- |
