@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+[Arrival matrices](docs/measurements.md#share-deadline-predictions)
+reuse reverse timetable work across origins. A forward search still
+verifies the latest departure for each pair.
+
 Detailed searches can [skip inactive service periods](docs/measurements.md#skip-inactive-headway-periods)
 on lines with many headway templates. Boarding rules and the saved
 graph format stay the same.
