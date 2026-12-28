@@ -414,6 +414,28 @@ See the [flow example](docs/assignment.md).
   result across probes by value. A later unsuccessful probe can recycle
   the worker's arena without invalidating the earlier choice. The
   matrix reader captures just a clock and allocates no ride vector.
+
+  The [dense walking path](crates/kernel/src/itinerary/options/clocks/grid.rs)
+  prepares one exit per distinct destination and one access tree per
+  distinct origin. Before releasing each tree, read all direct walks
+  to the projected endpoints. Use this path only for walking at both
+  ends with shared windows and a direct budget within the access
+  budget. The product of distinct endpoints cannot exceed the number
+  of pairs supplied. Assign whole destination columns to workers for
+  deadlines when there are enough columns to use every worker.
+
+  The [last layout](crates/kernel/src/itinerary/options/clocks/grid/cache.rs)
+  holds projections and seconds on one network. It keeps up to 1,024
+  points per direction and 512 KiB each for access legs, exit legs and
+  direct durations. Keys and concurrent readers count separately.
+  Reuse requires equality of all ordered projections, walking speed,
+  stair factor, intersection rules, station policy and both time limits.
+  Coordinate equality for zero-length trips is checked on the current
+  input. Point coordinates, trees and timetable results stay outside
+  this store. Street scenarios bypass it. A new complete layout
+  replaces the old one. Dropping the network releases the store.
+
+  Sparse or oversized work falls back to local walks.
   Each worker retains up to 1,024 origins and 512 KiB of access legs
   plus hash keys and one destination's egress legs and reverse bounds.
   A walking origin can also keep its starting edge ID and the four
@@ -426,14 +448,15 @@ See the [flow example](docs/assignment.md).
   may cause extra searches for holes in the reachable street network.
   Origin entries beyond either limit bypass the cache. A new destination
   drops the previous entry before building bounds. Exact coordinate bits
-  identify endpoints within a dispatch. All entries expire with that
-  batch, so they cannot cross feeds, service dates, modes or policies.
+  identify endpoints within a dispatch. These worker entries expire
+  with the batch.
 - [Shared departures](crates/kernel/src/itinerary/options/clocks/batch.rs)
   group pairs with identical origin bits and windows when at least
   two distinct destinations require movement. The group uses walking
   at both ends and a direct budget within the access tree. A walk
   compares the same-edge path with both last partial edges, including
-  incoming turn states when needed. Deadline searches stay pairwise.
+  incoming turn states when needed. Each deadline still needs an
+  individual forward check after the shared reverse prediction.
   [Reverse bounds](crates/kernel/src/itinerary/options/clocks/targets.rs)
   start from the least exit cost at each stop among the requested
   destinations. They can underestimate any individual continuation.

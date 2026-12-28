@@ -16,12 +16,16 @@ pub(super) struct Exits {
 }
 
 impl Exits {
-    pub(super) fn get(
-        &mut self,
+    pub(super) fn get<'a>(
+        &'a mut self,
+        grid: Option<&'a super::grid::Grid>,
         paths: StopPaths<'_, '_>,
         d: Point,
         scratch: &mut Vec<u32>,
-    ) -> Result<&[StopLeg], RouteError> {
+    ) -> Result<&'a [StopLeg], RouteError> {
+        if let Some(grid) = grid {
+            return Ok(&grid.exit(d).legs);
+        }
         use std::collections::hash_map::Entry;
         let space = self.entries.len() < MAX_EXITS;
         Ok(match self.entries.entry(key(d)) {
@@ -61,6 +65,7 @@ impl Targets {
         paths: StopPaths<'_, '_>,
         indices: &[usize],
         points: &[Point],
+        grid: Option<&super::grid::Grid>,
         exits: &mut Exits,
         splits: &mut Vec<u32>,
     ) -> Result<Self, RouteError> {
@@ -71,7 +76,7 @@ impl Targets {
             sh.p.cancel.check()?;
             let d = points[i];
             keys.push(key(d));
-            for leg in exits.get(paths, d, splits)? {
+            for leg in exits.get(grid, paths, d, splits)? {
                 let t = &mut best[leg.stop as usize];
                 *t = (*t).min(leg.secs);
             }
