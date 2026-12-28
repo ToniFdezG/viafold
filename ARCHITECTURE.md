@@ -226,9 +226,20 @@ and directed paths.
   A multi-worker queue assigns each slice once and releases its lock
   before routing. The first failing origin in input order wins. A
   cancellation discards the whole chunk. The size of each worker's
-  routing scratch still depends on the network. Very small chunks
-  increase repeated destination preparation. The walking search
+  routing scratch still depends on the network. The walking search
   avoids retaining contraction hierarchies for multiple speed choices.
+- A [transit batch](crates/kernel/src/transit/matrix/batch.rs) fixes
+  the graph, calendar, modes, speed, policy, seed, and both ordered
+  point axes. It links destinations once. With repeated departures it
+  can retain direct seconds and stop access times by origin index.
+  The cap covers 4,096 slots and 1 MiB of slot and value payload in
+  total, excluding allocator overhead. A worker reserves a whole row
+  before copying. An unlinked origin differs from a cache miss. An
+  over-budget origin always runs the original search. The cache dies
+  with the batch. Each frequency window selects from the full list of
+  active templates and keeps their original random slots. No earlier
+  selection, arrival label or percentile is reused.
+
 - [Walking access](crates/kernel/src/transit/walk.rs) reads the street
   adjacency directly for transit queries. With on-foot cost independent
   of the preceding edge except for consecutive connectors, two arrival

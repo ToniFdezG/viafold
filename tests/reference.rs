@@ -144,3 +144,149 @@ fn grid_walks_match_every_reference_cell_and_percentile() {
         }
     }
 }
+
+#[test]
+fn reordered_independent_windows_match_peabiru_in_every_chunk_and_percentile() {
+    let mut pts = points();
+    pts.push(pts[0]);
+    let weights = vec![
+        vec![1.; pts.len()],
+        (0..pts.len()).map(|i| (i % 5) as f64).collect(),
+    ];
+    for feed in [TIMETABLE, HEADWAYS, include_bytes!("fixtures/dense.zip")] {
+        let (net, reference) = networks(feed);
+        for threads in [1, 3] {
+            macro_rules! params {
+                ($kernel:ident) => {{
+                    let mut p = $kernel::TransitParams::default();
+                    p.date = 20260715;
+                    p.departure_time = 27779;
+                    p.time_window = 4;
+                    p.draws_per_minute = 3;
+                    p.percentiles = vec![90, 10, 50];
+                    p.max_walk_time = 6;
+                    p.walk_speed = 4.2;
+                    p.max_trip_duration = 60;
+                    p.n_threads = threads;
+                    p.seed = Some(9876);
+                    p
+                }};
+            }
+            let p = params!(compact);
+            let mut q = params!(peabiru_core);
+            let mut batch = compact::TransitBatch::new(&net, &pts, &pts, &p)
+                .unwrap()
+                .reuse_access();
+            let targets = peabiru_core::Destinations::new(&pts, &weights);
+            for start in [27779, 77400, 28861, 14400, 28200, 27779, 27779] {
+                q.departure_time = start;
+                let minutes =
+                    peabiru_core::transit_travel_time_matrix(&reference, &pts, &pts, &q).unwrap();
+                let scores = peabiru_core::transit_accessibility(
+                    &reference,
+                    &pts,
+                    &targets,
+                    &q,
+                    &Default::default(),
+                )
+                .unwrap();
+                // Include overlaps, repeated/unlinked points and a partial last chunk.
+                for part in [15..pts.len(), 0..7, 7..15, 1..6] {
+                    let got = batch.matrix(start, part.clone()).unwrap();
+                    let width = pts.len() * p.percentiles.len();
+                    assert_eq!(
+                        got.as_slice(),
+                        &minutes.as_slice()[part.start * width..part.end * width]
+                    );
+                    let got = batch
+                        .accessibility(start, part.clone(), &weights, &Default::default())
+                        .unwrap();
+                    let width = scores.per_origin();
+                    assert_eq!(
+                        got.values(),
+                        &scores.values()[part.start * width..part.end * width]
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn an_invalid_batch_call_does_not_change_later_windows_or_leak_modes() {
+    let (net, _) = networks(HEADWAYS);
+    let pts = points();
+    for mode in [
+        compact::Mode::Walk,
+        compact::Mode::Bicycle,
+        compact::Mode::Car,
+    ] {
+        let mut p = compact::TransitParams::default();
+        p.date = 20260715;
+        p.departure_time = 28600;
+        p.max_trip_duration = 45;
+        p.n_threads = 2;
+        p.mode = mode;
+        p.seed = Some(14);
+        let mut batch = compact::TransitBatch::new(&net, &pts, &pts, &p)
+            .unwrap()
+            .reuse_access();
+        let first = batch.matrix(28600, 0..pts.len()).unwrap();
+        assert!(batch.matrix(-1, 0..1).is_err());
+        assert!(batch.matrix(i32::MAX, 0..1).is_err());
+        assert!(batch.matrix(28300, pts.len()..pts.len() + 1).is_err());
+        assert!(
+            batch
+                .accessibility(28200, 0..1, &[vec![1.]], &Default::default())
+                .is_err()
+        );
+        assert_eq!(batch.matrix(28300, 1..1).unwrap().n_origins(), 0);
+        let mut changed = p.clone();
+        changed.departure_time = 28200;
+        let expected = compact::transit_travel_time_matrix(&net, &pts, &pts, &changed).unwrap();
+        assert_eq!(batch.matrix(28200, 0..pts.len()).unwrap(), expected);
+        assert_eq!(batch.matrix(28600, 0..pts.len()).unwrap(), first);
+        p.cancel.cancel();
+        assert_eq!(
+            batch.matrix(28600, 0..pts.len()).unwrap_err(),
+            compact::RouteError::Cancelled
+        );
+    }
+}
+
+#[test]
+fn shared_opportunity_columns_keep_missing_values_and_skip_them_per_destination() {
+    let (net, _) = networks(TIMETABLE);
+    let pts = points();
+    let mut p = compact::TransitParams::default();
+    p.date = 20260715;
+    p.departure_time = 28500;
+    let mut batch = compact::TransitBatch::new(&net, &pts, &pts, &p)
+        .unwrap()
+        .reuse_access();
+    let mut weights = vec![vec![0.; pts.len()], vec![1.; pts.len()]];
+    weights[1][0] = f64::NAN;
+    weights[0][1] = f64::NAN;
+    weights[1][1] = f64::NAN;
+    let scores = batch
+        .accessibility(28500, 0..pts.len(), &weights, &Default::default())
+        .unwrap();
+    assert!(weights[1][0].is_nan() && weights[0][1].is_nan());
+    for col in &mut weights {
+        for v in col.iter_mut().filter(|v| v.is_nan()) {
+            *v = 0.;
+        }
+    }
+    assert_eq!(
+        scores,
+        batch
+            .accessibility(28500, 0..pts.len(), &weights, &Default::default())
+            .unwrap()
+    );
+    weights[1][2] = f64::INFINITY;
+    assert!(
+        batch
+            .accessibility(28500, 0..1, &weights, &Default::default())
+            .is_err()
+    );
+}

@@ -23,6 +23,8 @@ use crate::street::StreetNetwork;
 use crate::{CancelToken, RouteError};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+mod batch;
+pub use batch::TransitBatch;
 pub(super) mod rows;
 
 /// Public transport routing parameters (modes, access, egress and transfers),
@@ -156,6 +158,10 @@ impl TransitParams {
 
     /// [`TransitParams::validate`] with the message alone.
     pub(crate) fn check(&self) -> Result<(), String> {
+        self.check_at(self.departure_time)
+    }
+
+    fn check_at(&self, departure: i32) -> Result<(), String> {
         check_date(self.date)?;
         check_percentiles(&self.percentiles)?;
         let check_in = |name: &str, v: i64, lo: i64, hi: i64, unit: &str| {
@@ -170,7 +176,7 @@ impl TransitParams {
         let max_minutes = int_max / 60;
         check_in(
             "departure_time",
-            self.departure_time.into(),
+            departure.into(),
             0,
             7 * 86_400,
             " seconds",
@@ -224,14 +230,14 @@ impl TransitParams {
             max_minutes,
             mins,
         )?;
-        let last_clock = i64::from(self.departure_time)
+        let last_clock = i64::from(departure)
             + 60 * (i64::from(self.time_window) + i64::from(self.max_trip_duration));
         if last_clock > int_max {
             return Err(format!(
                 "time_window + max_trip_duration ({} + {} min) after a departure at {} s must \
                  end within {int_max} s (about 68 years); reduce time_window or \
                  max_trip_duration",
-                self.time_window, self.max_trip_duration, self.departure_time
+                self.time_window, self.max_trip_duration, departure
             ));
         }
         check(
@@ -532,7 +538,8 @@ pub(crate) struct Query<'a> {
     /// (`None`: they run on `net`).
     scen: Option<StreetNetwork>,
     layer: &'a TransitLayer,
-    data: &'a TransitData,
+    data: TransitData,
+    departure: i32,
     p: &'a TransitParams,
     filtered: Filtered,
     /// The access and direct street search.
@@ -692,7 +699,7 @@ impl<'a> Query<'a> {
     pub(crate) fn new(
         net: &'a StreetNetwork,
         layer: &'a TransitLayer,
-        data: &'a TransitData,
+        data: &TransitData,
         destinations: &[(f64, f64)],
         p: &'a TransitParams,
     ) -> Result<Self, RouteError> {
@@ -704,7 +711,7 @@ impl<'a> Query<'a> {
     pub(crate) fn new_grid(
         net: &'a StreetNetwork,
         layer: &'a TransitLayer,
-        data: &'a TransitData,
+        data: &TransitData,
         grid: &crate::WebMercatorGrid,
         p: &'a TransitParams,
     ) -> Result<Self, RouteError> {
@@ -714,7 +721,7 @@ impl<'a> Query<'a> {
     fn build(
         net: &'a StreetNetwork,
         layer: &'a TransitLayer,
-        data: &'a TransitData,
+        data: &TransitData,
         destinations: Dests<'_>,
         p: &'a TransitParams,
     ) -> Result<Self, RouteError> {
@@ -836,7 +843,8 @@ impl<'a> Query<'a> {
             net,
             scen,
             layer,
-            data,
+            data: data.clone(),
+            departure: p.departure_time,
             p,
             filtered,
             access,
@@ -872,9 +880,20 @@ impl<'a> Query<'a> {
     /// Errors are McRAPTOR's exceptions.
     pub(crate) fn route_origin_fare(
         &self,
+        origin: (f64, f64),
+        scratch: &mut Scratch,
+        max_fare: i32,
+        per_destination: impl FnMut(usize, &mut [i32]),
+    ) -> Result<bool, RouteError> {
+        self.route_with_access(origin, scratch, max_fare, None, per_destination)
+    }
+
+    fn route_with_access(
+        &self,
         (lat, lon): (f64, f64),
         scratch: &mut Scratch,
         max_fare: i32,
+        slot: Option<batch::Slot<'_>>,
         mut per_destination: impl FnMut(usize, &mut [i32]),
     ) -> Result<bool, RouteError> {
         let (net, layer, p) = (self.scen.as_ref().unwrap_or(self.net), self.layer, self.p);
@@ -886,26 +905,36 @@ impl<'a> Query<'a> {
             access,
             stop_times,
         } = scratch;
-        // Street search: direct times and access to stops.
-        if !self.access.search(
-            net,
-            layer,
-            (lat, lon),
-            &self.dest_splits,
-            split,
-            search,
-            direct,
-            access,
-        ) {
-            return Ok(false);
-        }
+        let (direct, access) = match slot.and_then(batch::Slot::read) {
+            Some(batch::AccessRow::Unlinked) => return Ok(false),
+            Some(batch::AccessRow::Linked { direct, stops }) => (direct.as_ref(), stops.as_ref()),
+            None => {
+                let linked = self.access.search(
+                    net,
+                    layer,
+                    (lat, lon),
+                    &self.dest_splits,
+                    split,
+                    search,
+                    direct,
+                    access,
+                );
+                if let Some(slot) = slot {
+                    slot.save(linked, direct, access);
+                }
+                if !linked {
+                    return Ok(false);
+                }
+                (direct.as_slice(), access.as_slice())
+            }
+        };
         let transit = !access.is_empty();
         if let (true, Some(f)) = (transit, &self.fares) {
             // R5TravelTimeComputer with a fare calculator: McRAPTOR and
             // FareDominatingList, times collated per draw
             let req = McRequest {
-                from_time: p.departure_time,
-                to_time: p.departure_time + p.time_window * 60,
+                from_time: self.departure,
+                to_time: self.departure + p.time_window * 60,
                 max_trip_s: self.max_t,
                 max_rides: p.max_rides,
                 suboptimal_minutes: 0,
@@ -938,7 +967,7 @@ impl<'a> Query<'a> {
                 .map_err(RouteError::Invalid)?;
         } else if transit {
             let req = RaptorRequest {
-                from_time: p.departure_time,
+                from_time: self.departure,
                 time_window: p.time_window,
                 max_rides: p.max_rides,
                 max_duration: self.max_t,
@@ -1143,32 +1172,5 @@ pub(crate) fn transit_travel_time_matrix(
     p: &TransitParams,
 ) -> Result<TransitMatrix, RouteError> {
     let q = Query::new(net, layer, data, destinations, p)?;
-    let m = p.max_trip_duration;
-    let mut percentiles = p.percentiles.clone();
-    percentiles.sort_unstable();
-    let nd = destinations.len();
-    let np = percentiles.len();
-    let width = nd
-        .checked_mul(np)
-        .ok_or_else(|| RouteError::Invalid("matrix row is too wide".into()))?;
-    let minutes = rows::fill(p, origins.len(), width, None, |i, scratch, row| {
-        q.route_origin(origins[i], scratch, |j, tt| {
-            // TravelTimeReducer.extractTravelTimePercentilesAndRecord
-            tt.sort_unstable();
-            let n = tt.len();
-            for (slot, &pc) in row[j * np..(j + 1) * np].iter_mut().zip(&percentiles) {
-                let t = tt[percentile_index(pc, n).min(n - 1)];
-                if t != UNREACHED && t / 60 <= m {
-                    *slot = Some((t / 60) as u32);
-                }
-            }
-        })?;
-        Ok(())
-    })?;
-    Ok(TransitMatrix {
-        n_origins: origins.len(),
-        n_destinations: nd,
-        percentiles,
-        minutes,
-    })
+    TransitBatch::single(q, origins).matrix(p.departure_time, 0..origins.len())
 }

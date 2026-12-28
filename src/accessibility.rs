@@ -4,9 +4,7 @@ use crate::matrix::Prepared;
 use crate::{Engine, MatrixRequest, TravelMode};
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
-use viafold_kernel::{
-    AccessibilityParams, DecayFunction, Destinations, street_accessibility, transit_accessibility,
-};
+use viafold_kernel::{AccessibilityParams, DecayFunction, Destinations, street_accessibility};
 
 /// How the contribution of a reachable destination varies with travel time.
 #[derive(Clone, Copy, Default, Debug, Deserialize)]
@@ -161,18 +159,21 @@ impl Engine {
         }
         let dest = Destinations::new(&destinations, &weights);
         params.use_cancel(cancel);
-        let p = &mut params.transit;
+        let mut batch = params.batch(m, &origins, &destinations)?;
+        let p = &params.transit;
         for (sample, &departure_s) in m.departures_s.iter().enumerate() {
-            p.departure_time = departure_s as i32;
             for (chunk, pts) in origins.chunks(rows_per_chunk).enumerate() {
                 crate::checkpoint(cancel)?;
-                let result = match m.mode {
-                    TravelMode::Transit => transit_accessibility(&params.view, pts, &dest, p, &a),
-                    street => street_accessibility(
+                let start = chunk * rows_per_chunk;
+                let result = match &mut batch {
+                    Some(b) => {
+                        b.accessibility(departure_s as i32, start..start + pts.len(), &weights, &a)
+                    }
+                    None => street_accessibility(
                         &params.view,
                         pts,
                         &dest,
-                        street.street(),
+                        m.mode.street(),
                         &params.street,
                         &p.percentiles,
                         &a,
@@ -184,7 +185,7 @@ impl Engine {
                     .chunks_exact(result.per_origin())
                     .enumerate()
                 {
-                    let origin = chunk * rows_per_chunk + off;
+                    let origin = start + off;
                     let ok = allowed_from.as_ref().is_none_or(|a| a[origin]);
                     for (i, values) in row.chunks_exact(a.cutoffs.len()).enumerate() {
                         crate::checkpoint(cancel)?;

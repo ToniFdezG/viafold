@@ -13,7 +13,9 @@
 //! raw double, unrounded.
 
 use super::decay::{Decay, DecayFunction};
-use super::matrix::{check_percentiles, percentile_index, rows, Query, TransitData, TransitParams};
+use super::matrix::{
+    check_percentiles, percentile_index, rows, Query, TransitBatch, TransitData, TransitParams,
+};
 use super::raptor::UNREACHED;
 use super::TransitLayer;
 use crate::street::router::{travel_time_seconds, Mode, RouteParams};
@@ -154,24 +156,25 @@ impl<'a> Destinations<'a> {
 
 /// The validated request: decay, cutoffs in seconds with their zero points,
 /// percentiles and opportunity counts (R5 `TravelTimeReducer` constructor).
-struct Reducer {
+struct Reducer<'a> {
     decay: Decay,
     percentiles: Vec<i32>,
     cutoffs_minutes: Vec<i32>,
     cutoffs_seconds: Vec<i32>,
     zero_points: Vec<i32>,
-    /// `[opportunity][destination]`, NaN replaced by 0.
-    opportunities: Vec<Vec<f64>>,
+    /// Borrow the original columns. Both the positive-count mask
+    /// and the accumulator ignore missing (NaN) values.
+    opportunities: &'a [Vec<f64>],
     /// Destinations where some opportunity count is positive; the others
     /// cannot change any sum.
     useful: Vec<bool>,
 }
 
-impl Reducer {
+impl<'a> Reducer<'a> {
     fn new(
         percentiles: &[i32],
         a: &AccessibilityParams,
-        opportunities: &[Vec<f64>],
+        opportunities: &'a [Vec<f64>],
         n_destinations: usize,
     ) -> Result<Self, String> {
         // AnalysisWorkerTask.validatePercentiles (sorted first)
@@ -193,7 +196,6 @@ impl Reducer {
         if opportunities.is_empty() {
             return Err("at least one opportunity column is required".into());
         }
-        let mut cols = Vec::with_capacity(opportunities.len());
         for (k, col) in opportunities.iter().enumerate() {
             if col.len() != n_destinations {
                 return Err(format!(
@@ -206,13 +208,6 @@ impl Reducer {
                     "opportunity column {k} has a non-finite value ({v})"
                 ));
             }
-            // a missing count (NaN) is 0; R5 would skip a NaN anyway
-            // (`!(count > 0)`).
-            cols.push(
-                col.iter()
-                    .map(|&v| if v.is_nan() { 0.0 } else { v })
-                    .collect::<Vec<f64>>(),
-            );
         }
         let decay = Decay::new(a.decay.clone())?;
         let cutoffs_seconds: Vec<i32> = cutoffs.iter().map(|c| c * 60).collect();
@@ -221,7 +216,7 @@ impl Reducer {
             .map(|&c| decay.reaches_zero_at(c))
             .collect();
         let useful = (0..n_destinations)
-            .map(|j| cols.iter().any(|c| c[j] > 0.0))
+            .map(|j| opportunities.iter().any(|c| c[j] > 0.0))
             .collect();
         Ok(Reducer {
             decay,
@@ -229,7 +224,7 @@ impl Reducer {
             cutoffs_minutes: cutoffs,
             cutoffs_seconds,
             zero_points,
-            opportunities: cols,
+            opportunities,
             useful,
         })
     }
@@ -310,17 +305,51 @@ pub(crate) fn transit_accessibility(
     )
     .map_err(RouteError::Invalid)?;
     let q = Query::new(net, layer, data, destinations.points, p)?;
-    let per = r.per_origin();
-    let values = rows::fill(p, origins.len(), per, 0.0, |i, scratch, acc| {
-        let mut pct = Vec::with_capacity(r.percentiles.len());
-        // An unlinked origin records nothing: all zeros
-        // (TravelTimeComputer.java:313-317).
-        q.route_origin(origins[i], scratch, |j, times| {
-            r.record(j, times, &mut pct, acc)
-        })?;
-        Ok(())
-    })?;
-    Ok(r.finish(origins.len(), values))
+    TransitBatch::single(q, origins).scores(0..origins.len(), r)
+}
+
+impl TransitBatch<'_> {
+    /// Sum opportunities for one independent departure window and a
+    /// half-open range of origins. Each weight column follows the original
+    /// destination order. Apply decay to seconds before any rounding.
+    pub fn accessibility(
+        &mut self,
+        departure_s: i32,
+        origins: std::ops::Range<usize>,
+        opportunities: &[Vec<f64>],
+        a: &AccessibilityParams,
+    ) -> Result<Accessibility, RouteError> {
+        let r = Reducer::new(
+            &self.params().percentiles,
+            a,
+            opportunities,
+            self.destinations(),
+        )
+        .map_err(RouteError::Invalid)?;
+        self.select(departure_s, &origins)?;
+        self.scores(origins, r)
+    }
+
+    fn scores(
+        &self,
+        origins: std::ops::Range<usize>,
+        r: Reducer<'_>,
+    ) -> Result<Accessibility, RouteError> {
+        let values = rows::fill(
+            self.params(),
+            origins.len(),
+            r.per_origin(),
+            0.0,
+            |i, scratch, acc| {
+                let mut pct = Vec::with_capacity(r.percentiles.len());
+                self.route(origins.start + i, scratch, |j, times| {
+                    r.record(j, times, &mut pct, acc)
+                })?;
+                Ok(())
+            },
+        )?;
+        Ok(r.finish(origins.len(), values))
+    }
 }
 
 /// The work of [`crate::street_accessibility`].

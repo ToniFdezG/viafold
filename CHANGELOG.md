@@ -2,6 +2,27 @@
 
 ## 2026-12-28
 
+### Reuse street times across independent transit windows
+
+[TransitBatch](docs/advanced.md#reuse-a-transit-query-across-departure-times)
+prepares destinations and schedules once. It can reuse up to 1 MiB of
+origin access data within a request. Preserved unlinked origins and
+all over-budget rows. Removed a copy of the opportunity columns.
+Reproduced a lost morning service when a reused frequency filter first
+visited an empty evening window. Each window now selects from the full
+day. All 219 Rust tests and the demo passed, including repeated windows,
+fares, modes, cancellation and comparisons with Peabiru.
+
+Compared release builds against dde853c in six alternating process
+pairs per case, macOS arm64, Rust 1.97.1, seed 1729. Ten samples on
+three urban graphs (200², 40² and 32² cells per window) used 50.8%,
+5.6% and 28.1% less median process CPU with one worker, including
+graph load. With four workers and eight chunks the 200² case took
+171 ms instead of 808 ms after load. One-departure controls changed
+little. Median peak RSS moved by less than 1 MiB in every case, up
+0.13 MiB on the small repeated fixture. All eight workloads produced
+byte-identical results across 96 processes.
+
 ### Fill analytical result rows in place
 
 [Row workers](crates/kernel/src/transit/matrix/rows.rs) now write into

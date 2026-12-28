@@ -384,9 +384,37 @@ fn partition_point_by(n: usize, pred: impl Fn(usize) -> bool) -> usize {
     lo
 }
 
-/// Running scheduled and frequency trip indices of a pattern, and whether
-/// the scheduled ones never overtake each other.
-type RunningTrips = (Vec<u32>, Vec<u32>, bool);
+/// One pattern on a service date. A window only changes the range
+/// into the flat selection buffer. Keep the dated source in trip order.
+struct RunningTrips {
+    scheduled: Vec<u32>,
+    no_overtaking: bool,
+    templates: Vec<Template>,
+    selected: std::ops::Range<usize>,
+}
+
+struct Template {
+    trip: u32,
+    min_tt: i32,
+    max_tt: i32,
+    monotone: bool,
+}
+
+impl Template {
+    fn new(index: usize, t: &super::layer::TripSchedule) -> Self {
+        let d = &t.departures;
+        let a = &t.arrivals;
+        let monotone = a.len() == d.len()
+            && (0..d.len()).all(|i| d[i] >= a[i])
+            && (1..d.len()).all(|i| a[i] >= d[i - 1]);
+        Self {
+            trip: index as u32,
+            min_tt: d.iter().copied().min().unwrap_or(0),
+            max_tt: d.iter().copied().max().unwrap_or(0),
+            monotone,
+        }
+    }
+}
 
 /// The running scheduled trips of a pattern copied into flat trip-major
 /// tables, `arrivals[t * n_stops + i]` for the `t`-th running trip at the
@@ -407,10 +435,9 @@ pub struct Filtered {
     patterns: Vec<Option<RunningTrips>>,
     /// Per pattern, the running scheduled trips' times (empty if none).
     tables: Vec<ScheduleTable>,
-    /// Per pattern, parallel to its running frequency trips: the least and
-    /// greatest departure offset over the stops, and whether times never
-    /// decrease along the trip.
-    freq_bounds: Vec<Vec<(i32, i32, bool)>>,
+    /// Local template indices, grouped by pattern. Refilled for each
+    /// independent window without rebuilding scheduled arrival tables.
+    selected: Vec<u32>,
     groups: Vec<Vec<grouped::Group>>,
     links: super::links::Runs,
     running_scheduled: Vec<bool>,
@@ -439,7 +466,7 @@ impl Filtered {
             draw_plan: std::sync::Arc::new(DrawPlan::new(layer)),
             patterns: Vec::with_capacity(layer.patterns.len()),
             tables: Vec::with_capacity(layer.patterns.len()),
-            freq_bounds: Vec::with_capacity(layer.patterns.len()),
+            selected: Vec::new(),
             groups: Vec::new(),
             links: Default::default(),
             running_scheduled: vec![false; layer.patterns.len()],
@@ -449,7 +476,6 @@ impl Filtered {
             if !allowed[pi] {
                 f.patterns.push(None);
                 f.tables.push(ScheduleTable::default());
-                f.freq_bounds.push(Vec::new());
                 continue;
             }
             let mut sched = Vec::new();
@@ -457,7 +483,7 @@ impl Filtered {
             for (ti, t) in p.trips.iter().enumerate() {
                 if active[t.service as usize] {
                     if t.is_frequency() {
-                        freq.push(ti as u32);
+                        freq.push(Template::new(ti, t));
                     } else {
                         sched.push(ti as u32);
                     }
@@ -487,22 +513,14 @@ impl Filtered {
                 table.departures.extend_from_slice(&trip.departures);
             }
             f.tables.push(table);
-            f.freq_bounds.push(
-                freq.iter()
-                    .map(|&t| {
-                        let trip = &p.trips[t as usize];
-                        let d = &trip.departures;
-                        let a = &trip.arrivals;
-                        let monotone = a.len() == d.len()
-                            && (0..d.len()).all(|i| d[i] >= a[i])
-                            && (1..d.len()).all(|i| a[i] >= d[i - 1]);
-                        let lo = d.iter().copied().min().unwrap_or(0);
-                        let hi = d.iter().copied().max().unwrap_or(0);
-                        (lo, hi, monotone)
-                    })
-                    .collect(),
-            );
-            f.patterns.push(Some((sched, freq, !overtakes)));
+            let start = f.selected.len();
+            f.selected.extend(0..freq.len() as u32);
+            f.patterns.push(Some(RunningTrips {
+                scheduled: sched,
+                no_overtaking: !overtakes,
+                templates: freq,
+                selected: start..f.selected.len(),
+            }));
             f.running_frequency[pi] = p.has_frequencies;
             f.running_scheduled[pi] = p.has_schedules;
         }
@@ -524,13 +542,18 @@ impl Filtered {
         self.groups.resize_with(layer.patterns.len(), Vec::new);
         let earliest = i64::from(start) + i64::from(MINIMUM_BOARD_WAIT_SEC);
         let latest = i64::from(start) + i64::from(minutes - 1) * 60 + i64::from(max_secs);
+        self.selected.clear();
         for (pi, pat) in self.patterns.iter_mut().enumerate() {
-            let Some((_, trips, _)) = pat else { continue };
-            let bounds = &mut self.freq_bounds[pi];
-            let mut retained = 0;
-            for k in 0..trips.len() {
-                let (lo, hi, monotone) = bounds[k];
-                let t = &layer.patterns[pi].trips[trips[k] as usize];
+            let Some(running) = pat else { continue };
+            let first_slot = self.selected.len();
+            for (k, template) in running.templates.iter().enumerate() {
+                let Template {
+                    trip,
+                    min_tt: lo,
+                    max_tt: hi,
+                    monotone,
+                } = *template;
+                let t = &layer.patterns[pi].trips[trip as usize];
                 let keep = t.frequencies.iter().any(|e| {
                     const MAX: i32 = 1 << 28;
                     if e.start < 0
@@ -547,14 +570,14 @@ impl Filtered {
                     last >= earliest && (!monotone || first < latest)
                 });
                 if keep {
-                    trips[retained] = trips[k];
-                    bounds[retained] = bounds[k];
-                    retained += 1;
+                    self.selected.push(k as u32);
                 }
             }
-            trips.truncate(retained);
-            bounds.truncate(retained);
-            self.running_frequency[pi] = retained != 0;
+            running.selected = first_slot..self.selected.len();
+            self.running_frequency[pi] = !running.selected.is_empty();
+            let trips = self.selected[running.selected.clone()]
+                .iter()
+                .map(|&id| running.templates[id as usize].trip);
             self.groups[pi] =
                 grouped::group(&layer.patterns[pi], trips, &self.draw_plan.starts[pi]);
         }
@@ -748,7 +771,12 @@ impl Worker<'_> {
         let patterns =
             self.patterns_to_explore(states, r - 1, &self.filtered.running_scheduled, true);
         for pi in patterns {
-            let Some((sched, _, no_overtaking)) = &self.filtered.patterns[pi] else {
+            let Some(RunningTrips {
+                scheduled: sched,
+                no_overtaking,
+                ..
+            }) = &self.filtered.patterns[pi]
+            else {
                 continue;
             };
             self.through_round(states, r, pi);
@@ -848,7 +876,7 @@ impl Worker<'_> {
             within_minute,
         );
         for pi in patterns {
-            let Some((_, freq, _)) = &self.filtered.patterns[pi] else {
+            let Some(running) = &self.filtered.patterns[pi] else {
                 continue;
             };
             let pattern = &self.layer.patterns[pi];
@@ -876,9 +904,13 @@ impl Worker<'_> {
                 i64::from(states[r].max_duration),
             );
             let earliest_any = dep + i64::from(MINIMUM_BOARD_WAIT_SEC);
-            for (&ti, &(min_tt, max_tt, monotone)) in
-                freq.iter().zip(&self.filtered.freq_bounds[pi])
-            {
+            for &id in &self.filtered.selected[running.selected.clone()] {
+                let Template {
+                    trip: ti,
+                    min_tt,
+                    max_tt,
+                    monotone,
+                } = running.templates[id as usize];
                 let trip = &pattern.trips[ti as usize];
                 for (e, entry) in trip.frequencies.iter().enumerate() {
                     let (start, end, h) = (

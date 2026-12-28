@@ -79,7 +79,9 @@ pub use transit::accessibility::{
 pub use transit::decay::DecayFunction;
 pub use transit::expanded::{arrival_departure, Breakdown, ExpandedMatrix, ExpandedRow};
 pub use transit::layer::{gtfs_files_in_dir, DroppedTrips, FeedReport, TransitLayer};
-pub use transit::matrix::{validate_date, validate_percentiles, TransitMatrix, TransitParams};
+pub use transit::matrix::{
+    validate_date, validate_percentiles, TransitBatch, TransitMatrix, TransitParams,
+};
 pub use transit::pareto::{ParetoFrontier, ParetoRow};
 pub use transit::raptor::TransitMode;
 pub use transit::routes::RouteSelection;

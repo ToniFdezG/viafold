@@ -223,7 +223,15 @@ static `walk`, `bike` or `drive` matrix send exactly one timestamp. Provide 1–
 per axis, 1–1,440 departures and at most 16 million cells in total.
 `cell_budget` defaults to 65,536. It must fit one row and cannot exceed
 262,144. The budget limits the logical output chunk. Resident network,
-routing scratch space, temporary row copies and client memory are separate.
+routing scratch space, transfer tables and client memory are separate.
+
+When points and settings match, put the departure seconds in one
+request. The engine can share street walks, timetable tables and
+destination links even across small chunks. Transit requests with
+several departures can keep up to 1 MiB of direct and platform access
+data until the request ends. Rows beyond this limit are recomputed
+in full. Each window retains its own search and draws. [Rust callers](advanced.md#reuse-a-transit-query-across-departure-times)
+can also reuse the same data across origin ranges.
 
 ```json
 {"type":"row","sample":0,"departure_s":28500,"origin":0,"percentile":50,"network_has_frequencies":false,"minutes":[15,35]}
