@@ -42,6 +42,7 @@
 
 mod foot;
 mod labels;
+mod trace;
 use super::flags::*;
 use super::labels::cms_to_ms;
 use super::link::Split;
@@ -50,6 +51,7 @@ use super::stops::StopIndex;
 use super::StreetNetwork;
 use labels::{Comparison, Labels};
 use std::collections::{HashMap, HashSet};
+pub(crate) use trace::Trace;
 
 /// The hash of the edge keys of [`Router::at_edge`] (rustc's `FxHasher`
 /// on one word): much faster than SipHash, and nothing depends on the
@@ -346,6 +348,7 @@ pub(crate) struct Router<'a> {
     /// `bestStatesAtEdge`: per edge, its live states in insertion order.
     at_edge: Labels,
     walk_tree: Option<foot::Tree>,
+    replay: Option<std::sync::Arc<Trace>>,
     queue: JavaQueue,
     dest: Option<Split>,
     /// A time-ordered transfer search can stop at the first arrival here.
@@ -456,6 +459,7 @@ impl<'a> Router<'a> {
             maps: Vec::new(),
             at_edge: Labels::default(),
             walk_tree: None,
+            replay: None,
             queue: JavaQueue::default(),
             dest: None,
             target_vertex: None,
@@ -1205,6 +1209,9 @@ impl<'a> Router<'a> {
     /// `getStateAtVertex(v)`: over the edges into `v` (out of it in a
     /// reverse search), the least time, ties to the first edge.
     pub(crate) fn state_at_vertex(&self, v: u32) -> Option<u32> {
+        if let Some(trace) = &self.replay {
+            return trace.at(v);
+        }
         if let Some(tree) = &self.walk_tree {
             return tree.at(v);
         }

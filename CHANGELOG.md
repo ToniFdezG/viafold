@@ -2,6 +2,23 @@
 
 ## 2026-12-28
 
+### Reuse exact street walks across service clocks
+
+Reused raw walking legs and the union of their predecessor paths on
+one immutable graph. Later queries still price the station, select
+vehicles and reconstruct their own journeys. After startup, only
+repeated keys enter the 2 MiB FIFO. Documented its lifetime, memory
+overhead and the sensitivity of projected positions.
+
+Compared complete output bytes for 912 requests per revision in
+four alternating pairs of release processes on one private network.
+The 288 queries with shifted clocks used 0.537 s median CPU after
+the change and 0.860 s before, with 88.4 and 86.3 MiB peak RSS.
+On 120 new pairs, CPU was 0.376 and 0.375 s, respectively. Neither
+run measured live passenger traffic. The workspace and demo passed,
+including trace reconstruction, memory limits, eviction, cancellation,
+concurrent plans and serialization after use.
+
 ### Expand a time-limited pedestrian edge only once
 
 Kept the original heap, predecessor records and equal-cost order.

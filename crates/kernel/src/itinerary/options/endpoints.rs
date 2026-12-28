@@ -1,6 +1,9 @@
 // Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
 //! Share directional street searches across planning and stop inspection.
 
+mod cache;
+pub(super) use cache::Walks;
+
 use super::{
     search, ItineraryParams, Mode, Planner, Point, RouteError, Router, Split, StopLeg,
     StreetNetwork, TransitLayer, ViaOrders,
@@ -15,16 +18,22 @@ pub(super) struct StopPaths<'a, 's> {
     p: &'a ItineraryParams,
     stops: &'a StopIndex,
     station: &'s [i32],
+    walks: Option<&'s Walks>,
 }
 
 impl<'a, 's> StopPaths<'a, 's> {
-    pub(super) fn from_planner(planner: &'a Planner<'a>, sn: &'s search::Network<'_>) -> Self {
+    pub(super) fn from_planner(
+        planner: &'a Planner<'a>,
+        sn: &'s search::Network<'_>,
+        walks: Option<&'s Walks>,
+    ) -> Self {
         Self {
             net: planner.net,
             layer: planner.layer,
             p: planner.p,
             stops: &planner.vertex_stop,
             station: &sn.station,
+            walks,
         }
     }
 
@@ -38,8 +47,12 @@ impl<'a, 's> StopPaths<'a, 's> {
         let mut access = Router::new(net, p.mode, p.req(), false);
         access.stop_search(self.stops);
         access.time_limit = p.stop_search_limit(p.mode);
-        via.prepare(&mut access);
         let access_split = find_split(net, o.0, o.1, p.mode, scratch);
+        if let Some(mut legs) = self.restore(access_split, &mut access) {
+            self.station_times(&mut legs, p.mode);
+            return (access, legs);
+        }
+        via.prepare(&mut access);
         if let Some(os) = access_split {
             access.set_origin_split(os);
             access.route(&p.cancel);
@@ -58,6 +71,7 @@ impl<'a, 's> StopPaths<'a, 's> {
         }
         access_legs.sort_unstable_by_key(|l| l.stop);
 
+        self.remember(&access, &access_legs);
         self.station_times(&mut access_legs, p.mode);
         (access, access_legs)
     }
@@ -72,8 +86,12 @@ impl<'a, 's> StopPaths<'a, 's> {
         let mut egress = Router::new(net, p.egress_mode, p.req(), true);
         egress.stop_search(self.stops);
         egress.time_limit = p.stop_search_limit(p.egress_mode);
-        via.prepare(&mut egress);
         let egress_split = find_split(net, d.0, d.1, p.egress_mode, scratch);
+        if let Some(mut legs) = self.restore(egress_split, &mut egress) {
+            self.station_times(&mut legs, p.egress_mode);
+            return Ok((egress, egress_split, legs));
+        }
+        via.prepare(&mut egress);
         let mut egress_ok = false;
         if let Some(ds) = egress_split {
             if egress.set_egress_origin(ds) {
@@ -107,6 +125,7 @@ impl<'a, 's> StopPaths<'a, 's> {
             }
         }
 
+        self.remember(&egress, &egress_legs);
         self.station_times(&mut egress_legs, p.egress_mode);
         Ok((egress, egress_split, egress_legs))
     }
@@ -244,6 +263,7 @@ pub fn stop_walks<'a>(
         p: &p,
         stops: &vertices,
         station: &costs,
+        walks: Some(&graph.option_cache.walks),
     };
     let mut via = ViaOrders::as_stated();
     let mut scratch = Vec::new();

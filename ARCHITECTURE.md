@@ -372,6 +372,22 @@ and directed paths.
   compare every predecessor in both directions. Turn delays, cars,
   bikes and distance-bounded transfers retain edge-specific labels.
 
+- [Street paths to stops](crates/kernel/src/itinerary/options/endpoints/cache.rs)
+  are shared by detailed plans and stop inspection on one immutable
+  network. A key combines the complete street projection in integer
+  units, direction, time limit, speed, intersection rules and stair
+  factor. Each [trace](crates/kernel/src/street/p2p/trace.rs) keeps
+  shared prefixes once. Forward traces also hold the reached vertex
+  IDs for the direct-walk test. Station allowances and timetables are
+  evaluated after lookup. New graphs, scenarios that change streets
+  and journey matrices do not reuse these entries.
+
+  The FIFO holds up to 256 traces or 2 MiB of payload. A trace above
+  128 KiB or a search above 65,536 states bypasses storage. After the
+  first 256 KiB or 256 entries, only a point seen among the previous
+  256 misses can enter. The admission list, keys, in-flight references
+  and scratch memory count separately. A miss runs the complete search.
+
 - [Direct walks](crates/kernel/src/itinerary/options.rs) in a transit
   query can use the completed access search to rule out a second
   street search. If both endpoints use walking and the direct budget
