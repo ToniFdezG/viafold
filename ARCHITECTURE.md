@@ -25,6 +25,21 @@ second copy of the timetable for detailed journeys. Viafold adapts typed
 journeys and geographic calculations from VIGO. An exhaustive enumeration
 checks the tiny scheduled feed in [integration tests](tests/support/vigo.rs).
 
+## Timetable rows
+
+The [GTFS reader](crates/kernel/src/gtfs/feed/sequences.rs) stores calls
+under each trip ID and shape points under each shape ID. Each call
+refers to a source stop row. Resolve that row to a graph stop after
+applying the feed namespace. A missing stop stays unresolved.
+
+Preserve each occurrence until its diagnostics have been recorded.
+A repeated stop or shape sequence keeps the last complete row,
+including a blank distance. A group already in strictly increasing
+order needs no sort. Reverse other groups, apply a stable sort by
+sequence and keep the first row of each tie. [Reference tests](tests/reference.rs)
+compare the saved graph, timing evidence and shape cuts on two
+equivalent feeds with different row order.
+
 ## Street compilation
 
 The [PBF reader](crates/kernel/src/osm/pbf.rs) visits the compressed

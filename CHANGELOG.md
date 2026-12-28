@@ -2,6 +2,20 @@
 
 ## 2026-12-28
 
+### Compact stop calls and shape coordinates
+
+Grouped calls by trip and points by shape, resolving duplicate rows
+without combining fields from different occurrences. The validator
+keeps only the sequence evidence needed to detect a single-point
+shape. Replaced per-clock vectors with a three-component parser.
+
+Checked shuffled duplicate sequences against the earlier loader and
+Peabiru, 5,000 generated rows against ordered maps, 8,640 clock strings,
+shared diagnostics, the stricter linked-trip rule and the full suite.
+Reproduced 53 fixtures. Three local release builds with GTFS matched
+the saved bytes of the previous revision. These inputs do not exercise
+all possible feeds. No format or validation policy change.
+
 ### Compile street attributes while reading OSM
 
 Kept way-level flags, costs and compact node data instead of every

@@ -83,7 +83,50 @@ def loop_frequencies() -> dict[str, str]:
     }
 
 
+def sequence_cases() -> tuple[dict[str, str], dict[str, str]]:
+    """Same winners for unsorted stop calls and shapes with repeated sequence values."""
+    trips = """route_id,service_id,trip_id,direction_id,shape_id
+R1,WKD,T1,0,out
+R2,WKD,T2,0,in
+"""
+    times = [
+        "trip_id,arrival_time,departure_time,stop_id,stop_sequence,shape_dist_traveled",
+        "T1,08:00:00,08:00:00,A,10,0",
+        "T1,08:10:00,08:10:00,X,30,1",
+        "T2,08:15:00,08:15:00,X,20,0",
+        "T2,08:30:00,08:30:00,B,40,1",
+    ]
+    shapes = [
+        "shape_id,shape_pt_lat,shape_pt_lon,shape_pt_sequence,shape_dist_traveled",
+        "out,38.900,-77.050,10,0",
+        "out,38.902,-77.044,15,0.5",
+        "out,38.905,-77.040,20,1",
+        "in,38.905,-77.040,10,0",
+        "in,38.906,-77.035,15,",
+        "in,38.910,-77.030,20,1",
+    ]
+
+    def build(t: list[str], s: list[str]) -> dict[str, str]:
+        return TABLES | {
+            "trips": trips,
+            "stop_times": "\n".join(t) + "\n",
+            "shapes": "\n".join(s) + "\n",
+        }
+
+    mixed_times = [
+        times[0], "T1,08:20:00,08:21:00,B,30,0.9", times[4],
+        "T1,08:05:00,08:05:00,X,30,0.3", times[2], times[3], times[1],
+    ]
+    mixed_shapes = [
+        shapes[0], "out,38.903,-77.047,15,", shapes[6],
+        "in,38.907,-77.032,15,0.6", shapes[3], shapes[5],
+        shapes[4], shapes[2], shapes[1],
+    ]
+    return build(times, shapes), build(mixed_times, mixed_shapes)
+
+
 def generate(folder: Path) -> None:
+    ordered, shuffled = sequence_cases()
     headways = TABLES | {
         "frequencies": """trip_id,start_time,end_time,headway_secs,exact_times
 T1,04:00:00,05:00:00,113,0
@@ -149,6 +192,7 @@ T4,08:35:00,08:35:00,B,2
     for name, tables in [
         ("fixture", TABLES), ("headways", headways), ("dense", dense),
         ("loop_frequencies", loop_frequencies()),
+        ("ordered", ordered), ("shuffled", shuffled),
         ("evidence", evidence), ("interchange", interchange), ("night", night),
     ]:
         with ZipFile(folder / f"{name}.zip", "x") as archive:

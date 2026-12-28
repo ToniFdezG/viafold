@@ -296,3 +296,72 @@ fn shared_opportunity_columns_keep_missing_values_and_skip_them_per_destination(
             .is_err()
     );
 }
+
+#[test]
+fn the_last_row_of_a_repeated_sequence_supplies_the_entire_call_and_shape_point() {
+    let (a, pa) = networks(include_bytes!("fixtures/ordered.zip"));
+    let (b, pb) = networks(include_bytes!("fixtures/shuffled.zip"));
+    assert_eq!(a.to_bytes(), b.to_bytes());
+    assert_eq!(pa.to_bytes(), pb.to_bytes());
+    let reference = peabiru_core::transit_patterns(&pb, true).unwrap();
+    let actual = compact::transit_patterns(&b, true).unwrap();
+    let times = actual.stop_times.unwrap();
+    assert_eq!(times.arrival, [28800, 29400, 29700, 30600]);
+    assert_eq!(times.departure, reference.stop_times.unwrap().departure);
+    assert_eq!(
+        actual.patterns.shape_id,
+        [Some("out".into()), Some("in".into())]
+    );
+    assert_eq!(
+        actual.pattern_stops.shape_dist,
+        reference.pattern_stops.shape_dist
+    );
+}
+
+#[test]
+fn common_feed_checks_keep_original_row_numbers_priorities_and_values() {
+    for feed in [
+        &include_bytes!("fixtures/ordered.zip")[..],
+        &include_bytes!("fixtures/shuffled.zip")[..],
+        &include_bytes!("fixtures/invalid_records.zip")[..],
+        &include_bytes!("fixtures/evidence.zip")[..],
+        HEADWAYS,
+    ] {
+        macro_rules! issues {
+            ($lib:ident) => {{
+                $lib::gtfs_errors("network.zip", feed)
+                    .unwrap()
+                    .iter()
+                    .map(|issue| {
+                        (
+                            issue.file().map(str::to_owned),
+                            issue.line(),
+                            issue.error_type(),
+                            issue.field().map(str::to_owned),
+                            issue.id().map(str::to_owned),
+                            format!("{:?}", issue.priority()),
+                        )
+                    })
+                    .collect::<Vec<_>>()
+            }};
+        }
+        assert_eq!(issues!(compact), issues!(peabiru_core));
+    }
+}
+
+#[test]
+fn linked_trips_require_the_vehicle_id_even_when_the_legacy_checker_accepts_the_feed() {
+    // Viafold validates the terminals of type 4 and 5 transfers.
+    // The pinned reference checks stop IDs for these rows.
+    let bytes = include_bytes!("fixtures/missing_trip.zip");
+    let ours = compact::gtfs_errors("network.zip", bytes).unwrap();
+    let theirs = peabiru_core::gtfs_errors("network.zip", bytes).unwrap();
+    assert_eq!(ours.len(), 1);
+    assert_eq!(ours[0].priority(), compact::GtfsErrorPriority::High);
+    assert_eq!(ours[0].error_type(), "MissingLinkedTrip");
+    assert_eq!(ours[0].field(), Some("to_trip_id"));
+    assert_eq!(ours[0].line(), 2);
+    assert!(!theirs.is_empty());
+    assert!(theirs.iter().all(|e| e.error_type() == "EmptyFieldError"
+        && e.priority() == peabiru_core::GtfsErrorPriority::Medium));
+}

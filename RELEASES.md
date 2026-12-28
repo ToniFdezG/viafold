@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- [Timetable compilation](ARCHITECTURE.md#timetable-rows) uses less
+  memory for large schedules and shape files. Each repeated sequence
+  still keeps the last record in the file.
+
 - [Graph construction](ARCHITECTURE.md#street-compilation) now
   reuses memory while importing OpenStreetMap ways. Street permissions,
   timing policy and saved graph format are unchanged.

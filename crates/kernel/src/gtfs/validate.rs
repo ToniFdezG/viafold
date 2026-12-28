@@ -16,9 +16,10 @@
 //! error saying so ([`Outcome::Fails`]).
 
 use super::csv::{for_each_row, Header, ReadError, Row};
-use super::jparse::{parse_double, parse_int, INT_MISSING};
+use super::feed::sequences::{order, push};
+use super::jparse::{clock_parts, parse_double, parse_int, INT_MISSING};
 use super::zip::{Archive, Limits};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::hash::{BuildHasherDefault, Hasher};
 
 /// The hash of rustc's `FxHasher`: much faster than SipHash on the short
@@ -175,6 +176,7 @@ struct TripRec {
 /// index into `Feed.stop_names`) and its pickup and drop-off types.
 #[derive(Clone, Copy)]
 struct StopTimeRec {
+    sequence: i32,
     line: i64,
     stop: Option<u32>,
     pickup: i32,
@@ -197,8 +199,9 @@ struct Feed {
     routes: HashSet<String>,
     stops: BTreeMap<String, StopRec>,
     trips: HashMap<String, TripRec>,
-    /// The sequence numbers of each shape's points.
-    shapes: HashMap<String, BTreeSet<i32>>,
+    /// Only single-point shapes fail the post-load check. Some(n) is
+    /// the sole sequence number so far, None means two or more.
+    shapes: HashMap<String, Option<i32>>,
     flex_groups: HashSet<Option<String>>,
     /// The ids of the GTFS-Flex zones of `locations.geojson`.
     locations: HashSet<String>,
@@ -206,7 +209,9 @@ struct Feed {
     flex_trips: BTreeMap<Option<String>, ()>,
     /// Stop times per trip by `stop_sequence`, a repeated sequence keeping
     /// the last row.
-    stop_times: HashMap<Option<String>, BTreeMap<i32, StopTimeRec>>,
+    /// A blank trip ID uses the empty string, which cannot occur as a
+    /// present key. It still receives all normal field diagnostics.
+    stop_times: HashMap<String, Vec<StopTimeRec>>,
     /// The stop ids of `stop_times.txt`, interned.
     stop_index: HashMap<String, u32>,
     stop_names: Vec<String>,
@@ -380,14 +385,7 @@ impl<'a> Table<'a, '_> {
         let Some(s) = self.value(f, col, required) else {
             return;
         };
-        let mut parts: Vec<&str> = s.split(':').collect();
-        while parts.len() > 1 && parts.last() == Some(&"") {
-            parts.pop();
-        }
-        let parsed: Option<Vec<i32>> = (parts.len() == 3)
-            .then(|| parts.iter().map(|p| parse_int(p)).collect())
-            .flatten();
-        match parsed {
+        match clock_parts(s) {
             Some(v) => {
                 self.range(f, 0.0, 72.0, f64::from(v[0]));
                 self.range(f, 0.0, 59.0, f64::from(v[1]));
@@ -906,13 +904,19 @@ fn load_all(f: &mut Feed, a: &Archive) -> Result<(), String> {
     })?;
 
     load_table(f, a, "shapes", false, |f, t| {
-        let id = t.field(f, "shape_id", true);
+        let id = t.value(f, "shape_id", true);
         t.double(f, "shape_pt_lat", true, -90.0, 90.0);
         t.double(f, "shape_pt_lon", true, -180.0, 180.0);
         let seq = t.int(f, "shape_pt_sequence", true, 0, i32::MAX, 0);
         t.double(f, "shape_dist_traveled", false, 0.0, f64::MAX);
         if let Some(id) = id {
-            f.shapes.entry(id).or_default().insert(seq);
+            match f.shapes.get_mut(id) {
+                Some(first) if *first != Some(seq) => *first = None,
+                Some(_) => (),
+                None => {
+                    f.shapes.insert(id.to_owned(), Some(seq));
+                }
+            }
         }
     })?;
 
@@ -1150,11 +1154,7 @@ fn load_all(f: &mut Feed, a: &Archive) -> Result<(), String> {
             }
             let window = |c: &str| {
                 let v = t.r.get(t.h.col(c));
-                let mut p: Vec<&str> = v.split(':').collect();
-                while p.len() > 1 && p.last() == Some(&"") {
-                    p.pop();
-                }
-                !v.is_empty() && p.len() == 3 && p.iter().all(|x| parse_int(x).is_some())
+                clock_parts(v).is_some()
             };
             if !window("start_pickup_drop_off_window") || !window("end_pickup_drop_off_window") {
                 f.push(
@@ -1177,7 +1177,7 @@ fn load_all(f: &mut Feed, a: &Archive) -> Result<(), String> {
                 );
             }
         }
-        let trip = t.field(f, "trip_id", true);
+        let trip = t.value(f, "trip_id", true);
         t.time(f, "arrival_time", false);
         t.time(f, "departure_time", false);
         let stop = t.value(f, "stop_id", false);
@@ -1188,22 +1188,13 @@ fn load_all(f: &mut Feed, a: &Archive) -> Result<(), String> {
         t.double(f, "shape_dist_traveled", false, 0.0, f64::MAX);
         t.int(f, "timepoint", false, 0, 1, INT_MISSING);
         let rec = StopTimeRec {
+            sequence: seq,
             line: t.row,
             stop: stop.map(|s| f.intern_stop(s)),
             pickup,
             drop_off,
         };
-        match f.stop_times.get_mut(&trip) {
-            Some(times) => {
-                times.insert(seq, rec);
-            }
-            None => {
-                f.stop_times
-                    .entry(trip.clone())
-                    .or_default()
-                    .insert(seq, rec);
-            }
-        }
+        push(&mut f.stop_times, trip.unwrap_or_default(), rec);
         t.reference(f, "trip_id", true, |f, s| f.trips.contains_key(s));
         if flex {
             // flexTripIds.add(trip_id): MapDB refuses a null key
@@ -1217,11 +1208,13 @@ fn load_all(f: &mut Feed, a: &Archive) -> Result<(), String> {
                     ),
                 );
             }
-            f.flex_trips.insert(trip, ());
+            f.flex_trips.insert(trip.map(str::to_owned), ());
         } else {
             t.reference(f, "stop_id", true, |f, s| f.stops.contains_key(s));
         }
     })?;
+
+    order(&mut f.stop_times, |call| call.sequence);
 
     let mut pairs = HashSet::default();
     load_table(f, a, "transfers", false, |f, t| {
@@ -1267,15 +1260,9 @@ fn load_all(f: &mut Feed, a: &Archive) -> Result<(), String> {
             ids[i] = Some(id.to_owned());
             let end = f
                 .stop_times
-                .get(&ids[i])
-                .and_then(|calls| {
-                    if i == 0 {
-                        calls.last_key_value()
-                    } else {
-                        calls.first_key_value()
-                    }
-                })
-                .and_then(|(_, call)| call.stop)
+                .get(id)
+                .and_then(|calls| if i == 0 { calls.last() } else { calls.first() })
+                .and_then(|call| call.stop)
                 .map(|pos| f.stop_names[pos as usize].as_str());
             if end.is_none_or(|actual| {
                 s.is_some_and(|selected| {
@@ -1391,8 +1378,9 @@ fn post_load(f: &mut Feed) {
     for trip in flex {
         let times: Vec<StopTimeRec> = f
             .stop_times
-            .get(&trip)
-            .map_or_else(Vec::new, |m| m.values().copied().collect());
+            .get(trip.as_deref().unwrap_or_default())
+            .cloned()
+            .unwrap_or_default();
         if times.len() != 2 {
             let line = trip
                 .as_ref()
@@ -1466,18 +1454,17 @@ fn find_patterns_failure(f: &Feed) -> Option<String> {
     let mut order: Vec<Key> = Vec::new();
     let mut trip_ids: Vec<&String> = f.trips.keys().collect();
     trip_ids.sort(); // MapDB's map, by trip_id (UTF-16 order for BMP text)
-    let none = BTreeMap::new();
     for id in trip_ids {
         let key_trip = Some(id.clone());
         if f.flex_trips.contains_key(&key_trip) {
             continue;
         }
-        let times = f.stop_times.get(&key_trip).unwrap_or(&none);
+        let times = f.stop_times.get(id).map_or(&[][..], Vec::as_slice);
         let key: Key = (
             f.trips[id].route.as_deref(),
-            times.values().map(|s| s.stop).collect(),
-            times.values().map(|s| s.pickup).collect(),
-            times.values().map(|s| s.drop_off).collect(),
+            times.iter().map(|s| s.stop).collect(),
+            times.iter().map(|s| s.pickup).collect(),
+            times.iter().map(|s| s.drop_off).collect(),
         );
         let entry = patterns.entry(key.clone()).or_default();
         if entry.is_empty() {
@@ -1491,7 +1478,7 @@ fn find_patterns_failure(f: &Feed) -> Option<String> {
         let stops = &key.1;
         // new Pattern(): the first trip's geometry
         if let Some(shape) = &f.trips[first].shape {
-            if f.shapes.get(shape).is_some_and(|p| p.len() == 1) {
+            if f.shapes.get(shape).is_some_and(Option::is_some) {
                 return Some(format!(
                     "shape '{shape}' of trip '{first}' has a single point, and cannot be \
                      drawn as a line (a shape needs at least two points)"

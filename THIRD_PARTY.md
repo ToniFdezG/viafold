@@ -26,6 +26,15 @@ hooks, cache manager, bindings, benchmark data, upstream tests and apps.
 [Independent comparisons](tests/reference.rs) exercise the production
 code and the unmodified reference on the same small inputs.
 
+[Ordered sequences](crates/kernel/src/gtfs/feed/sequences.rs) adapt
+the large tables from `gtfs/feed.rs`. The [validator](crates/kernel/src/gtfs/validate.rs)
+and [timetable loader](crates/kernel/src/transit/layer.rs) retain
+separate row types and share the rule for duplicates. The
+[clock parser](crates/kernel/src/gtfs/jparse.rs) handles trailing
+empty fields without a per-time vector. [Tests](tests/reference.rs)
+compare shared diagnostics and record Viafold's additional checks for
+linked vehicles.
+
 The [PBF reader](crates/kernel/src/osm/pbf.rs) accepts node and way
 compilers. [Attribute compilation](crates/kernel/src/street/build/attributes.rs)
 adapts the way and node decisions from `street/build.rs`, using

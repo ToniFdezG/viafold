@@ -17,6 +17,18 @@ pub fn parse_int(s: &str) -> Option<i32> {
     s.parse().ok()
 }
 
+/// Split a GTFS clock like Java. Ignore trailing empty fields and
+/// preserve signed, out-of-range parts for separate diagnostics.
+pub(super) fn clock_parts(s: &str) -> Option<[i32; 3]> {
+    let mut parts = s.trim_end_matches(':').split(':');
+    let parsed = [
+        parse_int(parts.next()?)?,
+        parse_int(parts.next()?)?,
+        parse_int(parts.next()?)?,
+    ];
+    parts.next().is_none().then_some(parsed)
+}
+
 /// Java `Double.parseDouble(s)`: leading and trailing characters up to
 /// U+0020 are ignored; then an optional sign and `NaN`, `Infinity`, a
 /// decimal number (`1`, `1.`, `.5`, `1e-3`) with an optional `f`, `F`,
@@ -114,4 +126,47 @@ fn parse_hex(s: &str) -> Option<f64> {
         v += f64::from(c.to_digit(16)?) * scale;
     }
     Some(v * 2f64.powi(exp))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn clock_split_matches_independent_parts_and_discards_only_trailing_empty_fields() {
+        let cases = [
+            "",
+            "00",
+            "06",
+            "24",
+            "+60",
+            "-1",
+            " 7 ",
+            "27",
+            "x",
+            "2147483648",
+            "-2147483648",
+            "00000000001",
+        ];
+        for h in cases {
+            for m in cases {
+                for s in cases {
+                    for suffix in ["", ":", "::", ":0", "::3"] {
+                        let clock = format!("{h}:{m}:{s}{suffix}");
+                        let mut parts: Vec<_> = clock.split(':').collect();
+                        while parts.last() == Some(&"") {
+                            parts.pop();
+                        }
+                        let expected = match parts.as_slice() {
+                            [h, m, s] => parse_int(h)
+                                .zip(parse_int(m))
+                                .zip(parse_int(s))
+                                .map(|((h, m), s)| [h, m, s]),
+                            _ => None,
+                        };
+                        assert_eq!(clock_parts(&clock), expected, "{clock}");
+                    }
+                }
+            }
+        }
+    }
 }

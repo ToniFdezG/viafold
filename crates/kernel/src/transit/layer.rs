@@ -484,7 +484,7 @@ type Interpolated = Option<(Vec<i32>, Vec<i32>)>;
 /// a latitude outside ±90° and on a longitude that is not finite (NaN
 /// included; it measures any finite longitude): `Err` with the position of
 /// such a stop.
-fn interpolate(rows: &[&StopTime], coords: &[(f64, f64)]) -> Result<Interpolated, usize> {
+fn interpolate(rows: &[StopTime], coords: &[(f64, f64)]) -> Result<Interpolated, usize> {
     let n = rows.len();
     let mut arr: Vec<Option<i32>> = Vec::with_capacity(n);
     let mut dep: Vec<Option<i32>> = Vec::with_capacity(n);
@@ -958,14 +958,12 @@ impl TransitLayer {
         let mut route_index: HashMap<&str, u32> = HashMap::new();
         let mut shape_index: HashMap<&str, Option<u32>> = HashMap::new();
 
-        // stop_times per trip, by stop_sequence; a repeated sequence keeps the last row.
-        let mut times: HashMap<&str, BTreeMap<i32, &StopTime>> = HashMap::new();
-        for st in &feed.stop_times {
-            times
-                .entry(st.trip_id.as_str())
-                .or_default()
-                .insert(st.stop_sequence, st);
-        }
+        // Resolve each source row once, after applying feed-local ordering.
+        let stop_rows: Vec<_> = feed
+            .stops
+            .iter()
+            .map(|s| stop_index[s.stop_id.as_str()])
+            .collect();
         // frequency entries per trip, in file order
         let mut freqs: HashMap<&str, Vec<FrequencyEntry>> = HashMap::new();
         for f in &feed.frequencies {
@@ -984,7 +982,7 @@ impl TransitLayer {
             feed.trips.iter().map(|t| (t.trip_id.as_str(), t)).collect();
         self.changes
             .links
-            .add(feed, &stops, &stop_index, &trips, &times, &freqs)
+            .add(feed, &stop_rows, &trips, &freqs)
             .map_err(GtfsError::R5Fails)?;
         // gtfs-lib pattern key -> R5 pattern index
         let mut pattern_of: HashMap<PatternKey, usize> = HashMap::new();
@@ -1004,16 +1002,14 @@ impl TransitLayer {
                     "NullPointerException",
                 ));
             };
-            let rows: Vec<&StopTime> = times
-                .get(trip_id)
-                .map_or_else(Vec::new, |r| r.values().copied().collect());
+            let rows = feed.stop_times.get(trip_id).map_or(&[][..], Vec::as_slice);
             if rows.is_empty() {
                 dropped.no_stop_times += 1;
                 continue;
             }
             let Some(stop_seq) = rows
                 .iter()
-                .map(|r| stop_index.get(r.stop_id.as_str()).copied())
+                .map(|r| stop_rows.get(r.stop_row).copied())
                 .collect::<Option<Vec<u32>>>()
             else {
                 dropped.unknown_stop += 1; // referential integrity error
@@ -1053,12 +1049,12 @@ impl TransitLayer {
                 .iter()
                 .map(|&s| (self.stop_lat[s as usize], self.stop_lon[s as usize]))
                 .collect();
-            let interpolated = interpolate(&rows, &coords).map_err(|k| {
+            let interpolated = interpolate(rows, &coords).map_err(|k| {
                 r5_fails(
                     format!(
                         "stop '{}' of trip '{trip_id}', next to a stop time without a time, \
                          has no valid coordinates",
-                        rows[k].stop_id
+                        feed.stops[rows[k].stop_row].stop_id
                     ),
                     "IllegalArgumentException",
                 )
@@ -1133,9 +1129,7 @@ impl TransitLayer {
                                     ));
                                 }
                                 let s = points.map(|points| {
-                                    self.shapes.push(
-                                        points.values().map(|&(lon, lat)| [lon, lat]).collect(),
-                                    );
+                                    self.shapes.push(points.iter().map(|p| p.point).collect());
                                     self.shape_ids.push(id.to_string());
                                     (self.shapes.len() - 1) as u32
                                 });
@@ -1154,12 +1148,12 @@ impl TransitLayer {
                     });
                     self.pattern_route.push(ri);
                     let shape_dists = feed
-                        .shape_dists
+                        .shapes
                         .get(trip.shape_id.as_str())
-                        .filter(|m| m.values().all(|d| !d.is_nan()));
+                        .filter(|m| m.iter().all(|p| !p.distance.is_nan()));
                     let cuts = match (shape, shape_dists) {
                         (Some(_), Some(m)) if rows.iter().all(|r| !r.shape_dist.is_nan()) => {
-                            let dists: Vec<f64> = m.values().copied().collect();
+                            let dists: Vec<f64> = m.iter().map(|p| p.distance).collect();
                             Some(cuts_by_distance(&dists, rows.iter().map(|r| r.shape_dist)))
                         }
                         _ => None,
@@ -1268,7 +1262,7 @@ impl TransitLayer {
                 block_id: trip.block_id.clone(),
                 headsign: trip.headsign.clone(),
                 evidence: {
-                    let facts = |row: &&StopTime| {
+                    let facts = |row: &StopTime| {
                         u8::from(row.arrival.is_none())
                             | (u8::from(row.departure.is_none()) << 1)
                             | (u8::from(row.approximate) << 2)
