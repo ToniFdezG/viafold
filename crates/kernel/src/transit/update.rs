@@ -265,7 +265,7 @@ pub fn apply_trip_updates(
             continue;
         }
         for (ti, t) in p.trips.iter().enumerate() {
-            let Some(u) = pending.get(t.trip_id.as_str()).copied() else {
+            let Some(u) = pending.get(t.trip_id.as_ref()).copied() else {
                 continue;
             };
             if !base.services[t.service as usize].active_on(date, weekday) {
@@ -283,7 +283,7 @@ pub fn apply_trip_updates(
                     "trip descriptor conflicts with the static timetable",
                 ));
             }
-            pending.remove(t.trip_id.as_str());
+            pending.remove(t.trip_id.as_ref());
             let (other, today) = *services
                 .entry(t.service)
                 .or_insert_with(|| split_service(&mut layer, t.service, date));
@@ -314,7 +314,7 @@ mod tests {
     fn predicted_time_is_a_boundary_when_interpolating_the_next_gap() {
         let trip = TripSchedule {
             wheelchair: 0,
-            trip_id: "first".to_owned(),
+            trip_id: "first".into(),
             direction_id: None,
             block_id: None,
             headsign: None,

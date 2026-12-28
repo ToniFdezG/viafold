@@ -678,3 +678,39 @@ reserialization. The older 216 MiB file predates the [OSM stairs](stations.md#al
 classification. Fresh builds with either binary include that marker and
 retain the fixed-step class on 5,542 more street segments. Only the
 street class array and the metadata section differ from the old copy.
+
+## Compare trip label storage
+
+Use the [same three graphs and host](#compare-timetable-storage) and
+build the base at `243f821`. The candidate [shares optional text](../ARCHITECTURE.md#trip-labels)
+and borrows checked columns during loading. Sample retained RSS
+after `info` in five alternating pairs. In a separate stream per
+binary ask for `fleet` with `include_runs` enabled, the corresponding
+service date and a 300-second grid on [0, 140400). Hash every output
+byte including summary and terminal records. Report medians over four
+alternating pairs. Fleet CPU and elapsed seconds cover the entire
+process, including graph loading and output to a local reader.
+
+| Graph MiB | Loaded MiB before → after | Runs | Fleet peak MiB before → after | Fleet CPU s before → after | Fleet elapsed s before → after |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 50 | 79.4 → 76.3 | 17,828 | 80.1 → 77.5 | 0.0302 → 0.0298 | 0.0322 → 0.0311 |
+| 168 | 283.3 → 255.5 | 1,184,452 | 289.8 → 261.9 | 0.4956 → 0.5028 | 0.4986 → 0.5057 |
+| 216 | 321.5 → 303.1 | 16,681 | 323.0 → 304.3 | 0.1132 → 0.1106 | 0.1147 → 0.1121 |
+
+The complete fleet responses matched. The middle graph uses estimated
+headways heavily. Its median CPU increased by 1.5%. On the separate
+[assignment workload](#compare-search-workspace) all 14,806 ordered
+rows matched at one and four workers. With four workers the median peak
+fell by 2.1 to 29.0 MiB. On the largest graph four-worker CPU rose
+from 0.857 to 0.872 seconds. The 216 detailed responses also matched,
+including missing journeys. Their median peak fell from 92.3 to 90.0 MiB,
+CPU from 1.485 to 1.475 seconds and elapsed from 1.511 to 1.496 seconds.
+
+In four alternating pairs of the [sampled matrix panel](#compare-timetable-storage)
+all 221,892 cells and terminal records matched. Median peak RSS fell
+by 2.3, 16.8 and 18.3 MiB. Process CPU in seconds was 0.642 → 0.639,
+1.045 → 1.019 and 2.834 → 2.851 respectively. Treat small changes in
+either direction as inconclusive. Files remained the same size and
+both readers reproduced every original byte. Fresh builds matched
+each other on all three inputs. Actual savings depend on the number
+of trips, repetitions and label lengths.

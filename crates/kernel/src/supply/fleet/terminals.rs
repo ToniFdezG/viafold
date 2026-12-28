@@ -29,7 +29,7 @@ pub(super) fn groups(
     for s in runs {
         let p = &layer.patterns[s.pattern as usize];
         let trip = &p.trips[s.trip as usize];
-        if !trip.is_frequency() && trip.block_id.as_ref().is_some_and(|id| !id.is_empty()) {
+        if !trip.is_frequency() && layer.block_id(trip).is_some_and(|id| !id.is_empty()) {
             continue;
         }
         let group = stops
