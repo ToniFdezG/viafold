@@ -10,6 +10,7 @@ flowchart TD
     Engine -->|shared streets and timetable| Search[Journey search]
     Analysis --> Rows[Matrix rows and accessibility scores]
     Analysis --> Grid[Travel times on a grid]
+    Analysis --> Service[Headways and vehicle assignments]
     Rows --> Export[Stream, Parquet or CSV]
     Grid --> Contours[GeoJSON contours]
     Search --> Replay[Replay clocks and check constraints]
@@ -249,6 +250,23 @@ from the heuristic. A node is pruned only if the weighted union of
 selected and undecided sites cannot improve it. Failure to finish
 produces an error. Thread count and search budget do not change the
 definition of coverage.
+
+## Service planning
+
+The [service scan](crates/kernel/src/supply/mod.rs) selects active
+trips directly on the same timetable. A band reads a whole arithmetic
+series with its occurrence count. The [fleet iterator](crates/kernel/src/supply/fleet/order.rs)
+merges sorted scheduled departures with a heap of frequency cursors.
+It reports runs to a sink and keeps summaries, current vehicles and
+pending reservations. Sampling uses differences between grid indices.
+The exact network peak uses a second-by-second sweep for dense departures
+up to 2 MiB and a heap of in-progress trips otherwise.
+
+[Distances](crates/kernel/src/supply/length.rs) use a lazy shared table
+of at most 2 MiB per network, keyed by immutable pattern position.
+Extra patterns use a table local to the current call. A clone shares
+the distances. A derived timetable or graph load gets an empty table.
+Caches never enter saved files. See [the worked example](docs/service.md).
 
 ## Where resources go
 

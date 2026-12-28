@@ -26,10 +26,17 @@ Viafold also adds its own modules. The [last-mile index](crates/kernel/src/trans
 [transfer compiler](crates/kernel/src/transit/walk.rs) and
 [storage layout](crates/kernel/src/saved/mod.rs) work together. The
 kernel never loads an upstream binary. It omits upstream applications,
-assignment and supply tools, cross-language export
+assignment tools, cross-language export
 hooks, cache manager, bindings, benchmark data, upstream tests and data.
 [Independent comparisons](tests/reference.rs) exercise the production
 code against [independent outputs](tests/reference/README.md) for the same small inputs.
+
+The [service bands](crates/kernel/src/supply/bands.rs) adapt the quantile
+and cycle definitions from `supply.rs`. Viafold counts frequency occurrences
+by integer ranges, shares exact pattern lengths and merges overlapping
+periods. The [fleet implementation](crates/kernel/src/supply/fleet.rs)
+processes one chronological stream across lines. See the [expanded oracle](crates/kernel/src/supply/bands/tests.rs)
+and [vehicle tests](tests/supply.rs).
 
 The [facility models](crates/kernel/src/location) adapt the original
 `location/{mod,cover,median,capacity,catchment,budget,distance}.rs`

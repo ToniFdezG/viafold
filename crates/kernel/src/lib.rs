@@ -30,6 +30,11 @@ pub use publication::write_new;
 mod saved;
 mod shared;
 mod street;
+mod supply;
+pub use supply::{
+    transit_supply, transit_vehicles, FleetSummary, ServiceGrid, ServiceReport, SupplyBy,
+    SupplyParams, SupplyRow, VehicleRun, VehiclesParams,
+};
 mod sys;
 mod transit;
 mod transit_scenario;
