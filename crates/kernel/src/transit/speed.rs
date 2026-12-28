@@ -9,6 +9,8 @@ use crate::{shared::Shared, CancelToken, StreetNetwork};
 use std::sync::{Arc, Condvar, Mutex, OnceLock, Weak};
 use std::time::Duration;
 
+mod lower;
+
 type Row = [(u32, i32)];
 
 /// Only the immutable reference table is serialized. A derived view
@@ -75,6 +77,7 @@ impl Transfers {
 /// weak reference to the search buffers used for cold rows.
 #[derive(Debug)]
 pub(super) struct SpeedCache {
+    lower: OnceLock<lower::Lower>,
     state: Mutex<State>,
     vertices: Shared<Vec<i32>>,
     patterns: Shared<Vec<Vec<u32>>>,
@@ -130,6 +133,7 @@ impl SpeedCache {
             vertices: layer.stop_vertex.clone(),
             patterns: layer.patterns_for_stop.clone(),
             count: layer.patterns.len(),
+            lower: OnceLock::new(),
             state: Mutex::default(),
         }
     }
@@ -191,6 +195,12 @@ struct View {
 }
 
 impl View {
+    fn builder<'a>(&self, lease: &'a mut Lease<'_>) -> &'a mut TransferBuilder<super::walk::Pages> {
+        lease.builder.get_or_insert_with(|| {
+            TransferBuilder::new(&self.net, &self.cache.vertices, self.cache.count)
+        })
+    }
+
     fn get<'a>(&self, stop: usize, slot: &'a OnceLock<Box<Row>>) -> Option<&'a Row> {
         if let Some(row) = slot.get() {
             return Some(row);
@@ -208,11 +218,7 @@ impl View {
         let row = if vertex < 0 {
             Vec::new()
         } else {
-            guard
-                .builder
-                .get_or_insert_with(|| {
-                    TransferBuilder::new(&self.net, &self.cache.vertices, self.cache.count)
-                })
+            self.builder(&mut guard)
                 .row(
                     &self.net,
                     &self.cache.patterns,
@@ -251,7 +257,7 @@ struct Lease<'a> {
     owned: bool,
 }
 impl Workspace {
-    fn acquire(&self, cancel: &CancelToken, slot: &OnceLock<Box<Row>>) -> Option<Lease<'_>> {
+    fn acquire<T>(&self, cancel: &CancelToken, slot: &OnceLock<T>) -> Option<Lease<'_>> {
         let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
         loop {
             if cancel.is_cancelled() {

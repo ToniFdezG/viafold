@@ -76,6 +76,42 @@ impl<D: Labels> TransferBuilder<D> {
         (self.reduce(stop, patterns_for_stop), timed)
     }
 
+    /// Search once across all speeds. Dropping station charges can
+    /// only increase reachability. Retain every reached platform here
+    /// because the winner on a pattern may depend on the passenger.
+    pub(in crate::transit) fn lower_bounds(
+        &mut self,
+        net: &StreetNetwork,
+        start: usize,
+        vertex: u32,
+        patterns: &[Vec<u32>],
+    ) -> Vec<(u32, i32)> {
+        self.scratch.reset();
+        self.scratch.relax::<false>(
+            net,
+            std::iter::once((vertex as usize, 0, false)),
+            TRANSFER_LIMIT_MM,
+            |e| {
+                if net.edge_flags[e] & crate::street::flags::PATHWAY != 0 {
+                    0
+                } else {
+                    net.pair_length_mm[e / 2].max(0)
+                }
+            },
+        );
+        self.scratch
+            .reached()
+            .filter_map(|(v, mm)| {
+                let stop = self.order_stop[self.pos_of_vertex.at(v)? as usize];
+                // Exact row selection only emits the closest stop on
+                // some pattern. A station-only vertex can still be on
+                // the walk, but can never be its boarding destination.
+                (stop as usize != start && !patterns[stop as usize].is_empty())
+                    .then_some((stop, mm))
+            })
+            .collect()
+    }
+
     fn reduce(&mut self, s: usize, patterns_for_stop: &[Vec<u32>]) -> Vec<(u32, i32)> {
         let Self {
             pos_of_vertex,
