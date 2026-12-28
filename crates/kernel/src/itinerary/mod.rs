@@ -33,8 +33,8 @@ mod wkt;
 pub(crate) use hops::{pattern_hops, stop_distances};
 use options::expected_wait_itineraries;
 pub use options::{
-    journey_times, stop_walks, JourneyOutcome, JourneyTime, JourneyWindow, StopWalk,
-    StopWalkParams, StopWalks,
+    journey_times, journey_traces, stop_walks, JourneyOutcome, JourneyRide, JourneyTime,
+    JourneyTrace, JourneyWindow, StopWalk, StopWalkParams, StopWalks,
 };
 pub(crate) use options::{trip_options_impl, Cache};
 

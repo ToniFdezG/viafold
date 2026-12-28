@@ -1,6 +1,9 @@
-//! Time-only output from the detailed search. One set of street searches
+//! Clocks and optional ride labels from the detailed search. One set of street searches
 //! and reverse lower bounds serves every clock requested for the pair.
 mod area;
+mod traces;
+pub use traces::{journey_traces, JourneyRide, JourneyTrace};
+
 use super::{dispatch, JourneyScan, Point, Shared, Split, StopPaths, ViaOrders, Worker};
 use crate::options::bounds::Bounds;
 use crate::options::search::{Arrival, Search, Step, StopLeg, NONE};
@@ -9,6 +12,20 @@ use crate::{Criterion, Mode, Network, RouteError, TransitLayer, TripOptionsParam
 use area::WalkArea;
 use std::borrow::Cow;
 use std::collections::HashMap;
+
+trait Capture: Sized {
+    fn empty(outcome: JourneyOutcome) -> Self;
+    fn selected(time: JourneyTime, search: &Search, arrival: Arrival) -> Self;
+}
+
+impl Capture for JourneyOutcome {
+    fn empty(outcome: JourneyOutcome) -> Self {
+        outcome
+    }
+    fn selected(time: JourneyTime, _: &Search, _: Arrival) -> Self {
+        Self::Found(time)
+    }
+}
 
 /// One closed interval of service seconds on a single query clock.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -63,6 +80,24 @@ pub fn journey_times(
     windows: &[JourneyWindow],
     params: &TripOptionsParams,
 ) -> Result<Vec<Vec<JourneyOutcome>>, RouteError> {
+    dispatch_clocks(
+        network,
+        origins,
+        destinations,
+        windows,
+        params,
+        |sh, _, o, d, worker| clocks(sh, o, d, windows, worker),
+    )
+}
+
+fn dispatch_clocks<R: Send>(
+    network: &Network,
+    origins: &[Point],
+    destinations: &[Point],
+    windows: &[JourneyWindow],
+    params: &TripOptionsParams,
+    compute: impl Fn(&Shared, usize, Point, Point, &mut Worker) -> Result<R, RouteError> + Sync,
+) -> Result<Vec<R>, RouteError> {
     if windows.is_empty()
         || windows.iter().any(|w| {
             w.start_s < 0
@@ -99,7 +134,7 @@ pub fn journey_times(
         destinations,
         &p,
         &network.option_cache,
-        |sh, _, o, d, worker| clocks(sh, o, d, windows, worker),
+        compute,
     )
 }
 
@@ -144,7 +179,7 @@ impl Endpoints {
     }
 }
 
-fn street_times(windows: &[JourneyWindow], direct: Option<(i32, i32)>) -> Vec<JourneyOutcome> {
+fn street_times<T: Capture>(windows: &[JourneyWindow], direct: Option<(i32, i32)>) -> Vec<T> {
     windows
         .iter()
         .map(|w| {
@@ -163,17 +198,17 @@ fn street_times(windows: &[JourneyWindow], direct: Option<(i32, i32)>) -> Vec<Jo
                 estimated: false,
             })
         })
-        .map(|t| t.map_or(JourneyOutcome::Unreachable, JourneyOutcome::Found))
+        .map(|t| T::empty(t.map_or(JourneyOutcome::Unreachable, JourneyOutcome::Found)))
         .collect()
 }
 
-fn clocks(
+fn clocks<T: Capture>(
     sh: &Shared,
     o: Point,
     d: Point,
     windows: &[JourneyWindow],
     worker: &mut Worker,
-) -> Result<Vec<JourneyOutcome>, RouteError> {
+) -> Result<Vec<T>, RouteError> {
     let Worker {
         splits: scratch,
         search,
@@ -263,12 +298,12 @@ fn clocks(
 }
 
 impl JourneyScan<'_> {
-    fn clocks(
+    fn clocks<T: Capture>(
         &mut self,
         search: &mut Search,
         windows: &[JourneyWindow],
         cancel: &crate::CancelToken,
-    ) -> Result<Vec<JourneyOutcome>, RouteError> {
+    ) -> Result<Vec<T>, RouteError> {
         let relaxed = self.sn.with_estimates();
         let mut fallback = relaxed.as_ref().map(|sn| JourneyScan {
             sn,
@@ -278,53 +313,83 @@ impl JourneyScan<'_> {
         let mut out = Vec::with_capacity(windows.len());
         for w in windows {
             cancel.check()?;
-            let result = if let Some(t) = self.query(search, w)? {
-                JourneyOutcome::Found(t)
+            let result = if let Some((_, answer)) = self.query::<T>(search, w)? {
+                answer
             } else if let Some(scan) = &mut fallback {
-                if scan.query(search, w)?.is_some() {
-                    JourneyOutcome::EstimatesRequired
+                if scan.query::<JourneyOutcome>(search, w)?.is_some() {
+                    T::empty(JourneyOutcome::EstimatesRequired)
                 } else {
-                    JourneyOutcome::Unreachable
+                    T::empty(JourneyOutcome::Unreachable)
                 }
             } else {
-                JourneyOutcome::Unreachable
+                T::empty(JourneyOutcome::Unreachable)
             };
             out.push(result);
         }
         Ok(out)
     }
 
-    fn query(
+    pub(super) fn latest(
+        &mut self,
+        search: &mut Search,
+        start_s: i32,
+        deadline_s: i32,
+    ) -> Result<Option<JourneyTime>, RouteError> {
+        let w = JourneyWindow {
+            start_s,
+            deadline_s,
+            arrive_by: true,
+        };
+        Ok(self
+            .query::<JourneyOutcome>(search, &w)?
+            .map(|(time, _)| time))
+    }
+
+    fn query<T: Capture>(
         &mut self,
         search: &mut Search,
         w: &JourneyWindow,
-    ) -> Result<Option<JourneyTime>, RouteError> {
-        if w.arrive_by {
-            self.latest(search, w.start_s, w.deadline_s)
-        } else {
-            self.fastest(search, w.start_s, w.deadline_s)
+    ) -> Result<Option<(JourneyTime, T)>, RouteError> {
+        if !w.arrive_by {
+            return self.fastest(search, w.start_s, w.deadline_s);
         }
+        let hint = self.sn.departure_hint(
+            self.access,
+            self.egress,
+            self.direct.map(|d| d.0),
+            w.start_s,
+            w.deadline_s,
+            &self.planner.p.cancel,
+        )?;
+        crate::options::deadline::latest(
+            w.start_s,
+            w.deadline_s,
+            hint,
+            |dep| self.fastest(search, dep, w.deadline_s),
+            |(trip, _)| trip.arrival_s,
+        )
     }
 
-    pub(super) fn fastest(
+    fn fastest<T: Capture>(
         &mut self,
         search: &mut Search,
         dep: i32,
         deadline: i32,
-    ) -> Result<Option<JourneyTime>, RouteError> {
+    ) -> Result<Option<(JourneyTime, T)>, RouteError> {
         let found = self
             .arrivals(search, dep, Some(deadline))?
             .into_iter()
             .min_by_key(|a| a.total);
-        Ok(found
-            .filter(|a| a.total <= deadline - dep)
-            .map(|a| JourneyTime {
+        Ok(found.filter(|a| a.total <= deadline - dep).map(|a| {
+            let time = JourneyTime {
                 departure_s: dep,
                 arrival_s: dep + a.total,
                 walking_s: a.walk,
                 boardings: a.rides,
                 estimated: estimated(self.sn.layer, search, a),
-            }))
+            };
+            (time, T::selected(time, search, a))
+        }))
     }
 }
 

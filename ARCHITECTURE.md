@@ -318,6 +318,12 @@ survives the study. See the [shape comparison](docs/measurements.md#compare-shap
   distinguishes missing service from estimated-only journeys. It changes
   only which events can be used, sharing all street clocks, transfer
   replays, timetable indices and bounds.
+  [Sparse traces](crates/kernel/src/itinerary/options/clocks/traces.rs)
+  retain the pattern, schedule, two positions and exact service clocks
+  from each chosen label. The deadline search carries each feasible
+  result across probes by value. A later unsuccessful probe can recycle
+  the worker's arena without invalidating the earlier choice. The
+  matrix reader captures just a clock and allocates no ride vector.
   Each worker retains up to 1,024 origins and 512 KiB of access legs
   plus hash keys and one destination's egress legs and reverse bounds.
   A walking origin can also keep its starting edge ID and the four
