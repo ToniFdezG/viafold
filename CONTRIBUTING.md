@@ -20,8 +20,9 @@ Each [pull request](https://docs.github.com/en/actions/reference/workflows-and-a
 checks the proposed merge on Linux. A push to `main` checks the integrated
 commit. Topic branches use local checks until a pull request opens.
 Run the manual Verify Viafold workflow for a standalone branch check.
-Manual runs also build for macOS. On private `main` they retain checksummed
-internal wheels for seven days. No job releases to a package registry.
+Manual runs also build for macOS. Use synthetic data for all jobs.
+Actions logs are public. CI verifies the wheels on the runner and
+does not upload them. Use `./scripts/package` for a local copy.
 
 ## Verification
 
