@@ -515,6 +515,17 @@ See the [flow example](docs/assignment.md).
   edge costs, ties and the reported path. If either stop list is empty,
   only a direct trip can succeed.
 
+- [Detailed search labels](crates/kernel/src/options/search/frontier.rs)
+  keep a four-byte head index at each stop. A live label links to an
+  older one or the end of its stop's list. A self-link marks a record
+  kept only for reconstructing paths. Pruning never changes a journey's
+  predecessor. To board a new vehicle, count labels by stop and scatter
+  their indices in insertion order. Mark patterns once in an ordered
+  [bit set](crates/kernel/src/transit/bitset.rs) shared with the
+  sampled router. Actual label and pattern counts determine the space
+  needed. A through trip can have a terminal record outside every live
+  list. See the [worker comparison](docs/measurements.md#compare-search-workspace).
+
 - [Routing](src/search.rs) uses one point pair and one worker. Forward
   search asks for arrival time as the single criterion. Reverse search
   reuses access, egress, timetable and lower bounds across second-level

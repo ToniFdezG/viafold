@@ -2,6 +2,20 @@
 
 ## 2026-12-28
 
+### Reduce per-worker memory in detailed searches
+
+Replace per-stop vectors with linked indices inside the label arena.
+Group live boarding candidates in stable order without sorting tuples.
+Reuse the sampled router's pattern marks and the round buffer.
+[Reference checks](crates/kernel/src/options/search/frontier/tests.rs)
+cover 4,096 insertions, stale marks, ties and empty rounds.
+
+Verified the workspace, examples and [process measurements](docs/measurements.md#compare-search-workspace).
+All 14,806 ordered assignment rows and 216 complete route responses
+matched. The largest observed median peak reduction with four workers
+was 2.2 MiB. Single-worker RSS differences were below one MiB.
+Aggregate evidence lives in `research-evidence/2026-12-28-frontier/`.
+
 ### Share timetable scans across departures from one origin
 
 The [batch planner](crates/kernel/src/itinerary/options/clocks/batch.rs)
