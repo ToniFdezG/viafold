@@ -76,6 +76,73 @@ fn verify(net: &Engine, q: &JourneyMatrixRequest) {
 }
 
 #[test]
+fn walking_budget_includes_the_last_second_of_access_and_egress() {
+    let net = network(include_bytes!("fixtures/fixture.zip"));
+    for (access, egress, seconds) in [
+        (-77.04932, -77.03068, 59),
+        (-77.04931, -77.03069, 60),
+        (-77.04930, -77.03070, 61),
+    ] {
+        for turns in [false, true] {
+            for at_origin in [false, true] {
+                let mut q = query();
+                q.policy.walk_intersections = turns;
+                q.origins = vec![viafold::Coordinate::new(
+                    if at_origin { access } else { -77.05 },
+                    38.9,
+                )];
+                q.destinations = vec![viafold::Coordinate::new(
+                    if at_origin { -77.03 } else { egress },
+                    38.91,
+                )];
+                for arrive_by in [false, true] {
+                    q.arrive_by = arrive_by;
+                    q.at_s = vec![if arrive_by { 30700 } else { 28500 }];
+                    q.limits.walk_minutes = 2;
+                    let reference = run(&net, &q)[0][0];
+                    // The connector at the other end takes one second.
+                    assert!(
+                        matches!(reference, JourneyCell::Found { walking_s, .. } if walking_s == seconds + 1)
+                    );
+                    q.limits.walk_minutes = 1;
+                    verify(&net, &q);
+                    let expected = if seconds <= 60 {
+                        reference
+                    } else {
+                        JourneyCell::Unreachable
+                    };
+                    assert_eq!(
+                        run(&net, &q)[0][0],
+                        expected,
+                        "{seconds}s, turns={turns}, access={at_origin}, arrive_by={arrive_by}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_served_stop_beyond_the_first_two_hundred_remains_reachable() {
+    let net = network(include_bytes!("fixtures/crowded.zip"));
+    let mut q = query();
+    q.origins = vec![viafold::Coordinate::new(-77.05, 38.901)];
+    q.destinations = vec![viafold::Coordinate::new(-77.03, 38.909)];
+    for turns in [false, true] {
+        q.policy.walk_intersections = turns;
+        for arrive_by in [false, true] {
+            q.arrive_by = arrive_by;
+            q.at_s = vec![if arrive_by { 30900 } else { 28500 }];
+            verify(&net, &q);
+            assert!(matches!(
+                run(&net, &q)[0][0],
+                JourneyCell::Found { boardings: 2, .. }
+            ));
+        }
+    }
+}
+
+#[test]
 fn same_clocks_at_boarding_and_arrival_boundaries() {
     let net = network(include_bytes!("fixtures/fixture.zip"));
     let mut q = query();

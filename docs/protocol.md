@@ -385,12 +385,19 @@ threshold is one second before the inclusive schedule margin, never
 before the actual arrival. A same-stop change does not cross the street.
 A walk between metro stops has two street connections.
 
+Detailed searches include the last permitted second of each access
+and egress leg. A 60-second walk fits a one-minute limit. A 61-second
+walk does not. Search continues across all stops inside the budget,
+even if hundreds of nearer stops have no usable departures. For
+transfers, the stored distance must fit the walking budget at the
+requested speed and the final leg must fit the time limit. Both
+limits include equality.
+
 With `walk_intersections`, the angular delay at a real street junction
 is the smaller turn in degrees divided by 20 and by walking speed in m/s,
 with millisecond resolution. Round each edge and turn up to a millisecond,
 carry the fraction through the walk and round the completed leg up to
-whole seconds. Include the two endpoint gaps once. Enumerate all stops
-in the walking budget, even in dense areas. The signal allowance uses OSM
+whole seconds. Include the two endpoint gaps once. The signal allowance uses OSM
 `crossing=traffic_signals` at street vertices. A vehicle light alone
 does not impose a pedestrian stop. A stop connector has no
 turn angle. Transfer walks use the same path for timing and drawing,

@@ -10,12 +10,14 @@
 //! the states R5 keeps per edge. This module follows `StreetRouter.route()`
 //! (R5 7.6) step by step: a state arena with back pointers, the per-edge
 //! state lists of `bestStatesAtEdge` in insertion order, the exact queue,
-//! the `StopVisitor` of transit stop searches (at most 200 stops, none
-//! closer than five minutes by bicycle or car), reverse searches (for
+//! the `StopVisitor` of transit stop searches (minimum five minutes
+//! by bicycle or car), reverse searches (for
 //! egress legs), and `getState(Split)` / `getStateAtVertex` with their
 //! tie rules.
 //!
-//! One deliberate difference: a car search toward a destination (the
+//! Every stop inside the travel budget remains eligible. The first
+//! 200 stops may all be closed, have the wrong modes or serve a
+//! different part of town. A car search toward a destination (the
 //! direct car trip of the itineraries and of `trip_options()`) returns the
 //! fastest route. R5 estimates the time left at 2.22 m/s, far below the
 //! speed of most streets, so its search is not exact and returns slower,
@@ -23,8 +25,7 @@
 //! estimate never overstates the time left ([`CarBound`],
 //! [`Router::car_estimate`]), the search stops when no state left can
 //! arrive sooner, and two states inside the same turn restrictions are
-//! compared by time. Walking and cycling searches, and car searches without
-//! a destination (access, egress, stops), are R5's.
+//! compared by time.
 //!
 //! Another: when the origin and the destination meet the same street
 //! segment, R5's search reaches the destination only from an end of the
@@ -73,9 +74,6 @@ type EdgeMap<V> = HashMap<u32, V, std::hash::BuildHasherDefault<EdgeHash>>;
 
 /// No state (`backState == null`).
 pub(crate) const NONE: u32 = u32::MAX;
-
-/// R5 `PointToPointQuery.MAX_ACCESS_STOPS`.
-pub(crate) const MAX_ACCESS_STOPS: usize = 200;
 
 /// `SphericalDistanceLibrary.EARTH_CIRCUMFERENCE_METERS * 1000 / (360 *
 /// VertexStore.FIXED_FACTOR)`.
@@ -207,10 +205,6 @@ struct JavaQueue {
 }
 
 impl JavaQueue {
-    fn clear(&mut self) {
-        self.a.clear();
-    }
-
     fn is_empty(&self) -> bool {
         self.a.is_empty()
     }
@@ -1115,10 +1109,6 @@ impl<'a> Router<'a> {
                     if *e > s0.dur {
                         *e = s0.dur;
                     }
-                }
-                if self.stops.len() >= MAX_ACCESS_STOPS && !self.req.walk_intersections {
-                    self.queue.clear();
-                    break;
                 }
             }
             if let Some(d) = self.dest {

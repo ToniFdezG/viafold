@@ -184,9 +184,22 @@ C:1,08:30:00,08:30:00,B,2,0,0
 """,
     })
 
+def crowded(folder: Path, base: dict[str, str]) -> None:
+    """The nearest 201 platforms on either side have no morning service."""
+    tables = base.copy()
+    for stop, lat, lon in (("X", 38.901, -77.050), ("Y", 38.909, -77.030)):
+        tables["trips"] += f"L:1,S,early-{stop},Yard\n"
+        for index in range(201):
+            key = f"{stop}{index}"
+            tables["stops"] += f"{key},Bay {key},{lat},{lon},0,\n"
+            clock = f"01:{index // 60:02}:{index % 60:02}"
+            tables["stop_times"] += f"early-{stop},{clock},{clock},{key},{index+1}\n"
+    write(folder, "crowded", tables)
+
 def generate(folder: Path) -> None:
     base = network()
     write(folder, "weekday", base)
+    crowded(folder, base)
     stations(folder, base)
     cross = {k: v for k, v in base.items() if not k.startswith("calendar")}
     cross["trips"] = """route_id,service_id,trip_id,trip_headsign

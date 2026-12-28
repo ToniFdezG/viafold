@@ -216,6 +216,12 @@ impl ItineraryParams {
         }
     }
 
+    /// The street queue excludes states at its limit. Include the
+    /// passenger's last permitted second in both search directions.
+    fn stop_search_limit(&self, mode: Mode) -> i32 {
+        self.max_time_s(mode).saturating_add(1)
+    }
+
     fn direct_limit_s(&self, override_walk: Option<u32>) -> i32 {
         let limit = match (self.mode, override_walk) {
             (Mode::Walk, Some(s)) => i32::try_from(s).unwrap_or(i32::MAX),

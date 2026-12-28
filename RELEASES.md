@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Detailed routes and [journey matrices](docs/protocol.md#journey-matrix)
+  now accept the last allowed walking second and consider all stops
+  in range. Previously a trip could disappear in a dense area or
+  exactly at a walking or transfer limit.
+
 - Set [`--query-timeout-s`](docs/http.md#capacity-and-privacy) to
   limit HTTP search time. Closing the response also cancels pending
   work. Rust callers can share a `CancelToken` with a query.
