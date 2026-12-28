@@ -128,6 +128,30 @@ The first row reports `unreachable`. The second gives a departure of
 28,738 and an arrival of 30,601. `estimates_required` means a strict
 search returned no trip and an estimate would allow one.
 
+## What if a line closes?
+
+For the [demo](../examples/transfer.py), compare the same two
+destinations with and without the second line. The restriction
+applies to one call and leaves the graph unchanged.
+
+```python
+import viafold
+
+skip: viafold.RouteFilter = {"exclude": [{"feed": "fixture", "route": "R2"}]}
+with viafold.Network("demo.viafold") as network:
+    for rules in [viafold.Limits(walk_minutes=5),
+                  viafold.Limits(walk_minutes=5, route_filter=skip)]:
+        rows = list(network.matrix(
+            date=20260715, departures_s=[28500], limits=rules,
+            origins=[(-77.05, 38.9)],
+            destinations=[(-77.04, 38.905), (-77.03, 38.91)],
+        ))
+        print(rows[0]["minutes"])
+```
+
+The rows are `[15, 35]` and `[15, None]`. To restrict travel to selected
+lines, use [`include`](protocol.md#select-transit-routes) instead.
+
 ## Methods
 
 All query parameters use the [protocol's units, defaults and limits](protocol.md).

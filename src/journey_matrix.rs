@@ -178,6 +178,7 @@ impl Engine {
             .unwrap_or_default();
         let network = self.view(q.mode, q.date, &q.limits, through as u32)?;
         let (mut params, _) = search::parameters(&q.reference(), q.allow_estimates, 1)?;
+        params.routes = network.routes.clone();
         params.n_threads = q.limits.threads;
         params.cancel = cancel.clone();
         let points = |positions: &[Coordinate]| -> Result<Vec<Option<Point>>, String> {

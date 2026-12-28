@@ -18,7 +18,7 @@ fn protocol_examples_work_against_one_loaded_graph() {
     .unwrap();
     Engine::new(net).unwrap().save(&graph).unwrap();
     let mut requests = Vec::new();
-    let mut expected = Vec::new();
+    let mut expected = std::collections::BTreeMap::<usize, Vec<Value>>::new();
     for block in include_str!("../docs/protocol.md")
         .split("```json\n")
         .skip(1)
@@ -33,7 +33,11 @@ fn protocol_examples_work_against_one_loaded_graph() {
             if record.get("op").is_some() {
                 requests.push(record);
             } else {
-                expected.push(record);
+                let request = requests
+                    .len()
+                    .checked_sub(1)
+                    .expect("response without request");
+                expected.entry(request).or_default().push(record);
             }
         }
     }
@@ -62,7 +66,10 @@ fn protocol_examples_work_against_one_loaded_graph() {
     let mut records = text
         .lines()
         .map(|line| serde_json::from_str::<Value>(line).unwrap());
-    assert!(!expected.is_empty());
+    assert!(
+        expected.len() >= 2,
+        "show matrix results with and without the route filter"
+    );
     let mut visited = std::collections::BTreeSet::new();
     for (i, q) in requests.iter().enumerate() {
         let op = q["op"].as_str().unwrap();
@@ -86,8 +93,8 @@ fn protocol_examples_work_against_one_loaded_graph() {
                 break;
             }
         }
-        if i == 0 {
-            assert_eq!(results, expected);
+        if let Some(rows) = expected.get(&i) {
+            assert_eq!(&results, rows, "example {i}");
         }
         let first = &results[0];
         match op {

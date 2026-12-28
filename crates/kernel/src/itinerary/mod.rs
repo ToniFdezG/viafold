@@ -64,6 +64,8 @@ pub struct ItineraryParams {
     /// The public transport modes; empty
     /// (the default) for a street-only itinerary.
     pub transit_modes: Vec<TransitMode>,
+    /// Intersect allowed transit modes with this feed-specific route selection.
+    pub routes: Option<crate::RouteSelection>,
     /// The street mode from public transport to the destination
     /// (default [`Mode::Walk`]).
     pub egress_mode: Mode,
@@ -133,6 +135,7 @@ impl Default for ItineraryParams {
         ItineraryParams {
             mode: Mode::Walk,
             transit_modes: Vec::new(),
+            routes: None,
             egress_mode: Mode::Walk,
             date: 0,
             departure_time: 0,
@@ -161,6 +164,9 @@ impl Default for ItineraryParams {
 
 impl ItineraryParams {
     fn check(&self) -> Result<(), String> {
+        if self.transit_modes.is_empty() && self.routes.is_some() {
+            return Err("route selection requires at least one transit mode".into());
+        }
         let t = crate::TransitParams {
             date: if self.transit_modes.is_empty() {
                 20190513

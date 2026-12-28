@@ -37,10 +37,43 @@ Unexpected fields, misspelled modes and invalid ranges fail the request.
 | `bike_max_lts` | 2 | Highest level of traffic stress to ride, 1 to 4. |
 | `max_snap_m` | unset | Reject an endpoint beyond this straight street gap, 0 to 1,600 m. |
 | `transit_modes` | all | Nonempty list of unique names. See [supported modes](../crates/kernel/src/transit/raptor.rs). |
+| `route_filter` | unset | [Include or exclude lines](#select-transit-routes) by feed and GTFS route ID. |
 | `seed` | 1729 | Integer 0 to 2,147,483,647 for frequency draws in transit matrices. |
 | `threads` | 1 | Upper bound from 1 to 8. Single-pair queries always use one worker. |
 | `extended_hours` | false | Allow seconds through 172,799 on one service date. See [overnight trips](#overnight-trips). |
 | `adjacent_days` | false | Combine overlapping service dates for transit and enable the extended query clock. |
+
+### Select transit routes
+
+Use `limits.route_filter` to test how a trip changes when a line is
+unavailable. On the [demo network](../examples/transfer.ndjson), R1
+still reaches the transfer in 15 minutes. Without R2, the second
+destination is unreachable within the five-minute walk limit.
+
+```json
+{"op":"matrix","date":20260715,"departures_s":[28500],"origins":[[-77.05,38.9]],"destinations":[[-77.04,38.905],[-77.03,38.91]],"limits":{"walk_minutes":5,"trip_minutes":60,"rides":2,"route_filter":{"exclude":[{"feed":"fixture","route":"R2"}]}}}
+```
+
+The stream returns a row and a terminal count.
+
+```json
+{"type":"row","sample":0,"departure_s":28500,"origin":0,"percentile":50,"network_has_frequencies":false,"minutes":[15,null]}
+{"type":"end","rows":1}
+```
+
+Supply exactly one of `include` or `exclude`, with 1 to 256 unique
+pairs. Use the feed namespace from `info` and the original `route_id`
+from the feed or a [stop board](#check-departures-and-arrivals).
+A colon in a local ID is literal. An unknown pair is an error. A known
+line with no service on the chosen date contributes no vehicles.
+
+The filter applies to every transit segment, including a change of
+line [on the same vehicle](#staying-on-board). It combines with
+`transit_modes`, service calendars and cancellations. The search
+can choose another line or a direct walk. Street-only modes reject the
+filter. Journeys, visits, both matrix types, accessibility and reach
+use the same restriction. Stop boards and timetable inspection still
+describe the full network.
 
 ### Overnight trips
 

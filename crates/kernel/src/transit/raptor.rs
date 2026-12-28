@@ -418,13 +418,11 @@ pub struct Filtered {
 }
 
 impl Filtered {
-    /// Patterns with an active service whose mode is one of `modes`. Errors
-    /// on a route type R5 does not know (R5 fails the whole request then,
-    /// whatever the modes).
+    /// Build tables only for patterns selected by TransitLayer::allowed_patterns.
     pub fn new(
         layer: &TransitLayer,
         active: &[bool],
-        modes: &[TransitMode],
+        allowed: &[bool],
     ) -> Result<Filtered, String> {
         // FrequencyRandomOffsets.randomize draws an offset for every entry
         // of every frequency trip of the network with nextInt(headway),
@@ -448,10 +446,7 @@ impl Filtered {
             running_frequency: vec![false; layer.patterns.len()],
         };
         for (pi, p) in layer.patterns.iter().enumerate() {
-            let allowed = route_type_mode(p.route_type)
-                .ok_or_else(|| format!("unsupported GTFS route_type {}", p.route_type))?
-                .is_some_and(|m| modes.contains(&m));
-            if !(allowed && p.services.iter().any(|&s| active[s as usize])) {
+            if !allowed[pi] {
                 f.patterns.push(None);
                 f.tables.push(ScheduleTable::default());
                 f.freq_bounds.push(Vec::new());

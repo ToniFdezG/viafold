@@ -386,8 +386,10 @@ impl<'a> Context<'a> {
         expected: bool,
     ) -> Result<Self, RouteError> {
         let active = layer.active_services(p.date, weekday(p.date));
-        let filtered =
-            Filtered::new(layer, &active, &p.transit_modes).map_err(RouteError::Invalid)?;
+        let allowed = layer
+            .allowed_patterns(&active, &p.transit_modes, p.routes.as_ref())
+            .map_err(RouteError::Invalid)?;
+        let filtered = Filtered::new(layer, &active, &allowed).map_err(RouteError::Invalid)?;
         let walk_speed = (p.walk_speed * 5.0 / 18.0) as f32;
         let walk_mms = (walk_speed * 1000.0f32) as i32;
         let link = |mode| {

@@ -217,6 +217,9 @@ setting. Compare the candidate lists before changing the timetable.
 - Compare pickup, drop-off, the vehicle, stop position and service day.
   Keep estimated clocks separate. Check every transfer against the
   actual access and egress geometry.
+- [Restrict travel to the selected lines](protocol.md#select-transit-routes)
+  to test whether a transfer is still feasible. A line restriction
+  leaves the choice of vehicle and platform open.
 - Check candidate filtering, search windows and the cost objective.
   A generalized cost ranking, an earliest arrival and a Pareto set
   answer different questions.

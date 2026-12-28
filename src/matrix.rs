@@ -134,6 +134,7 @@ impl Engine {
         p.date = date;
         if mode == MatrixMode::Transit {
             p.transit_modes = limits.services()?;
+            p.routes = view.routes.clone();
             // One i32 per stop and effective iteration, per concurrent origin.
             let draws = if frequencies {
                 sampling.draws_per_minute

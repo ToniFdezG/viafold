@@ -170,7 +170,10 @@ mod tests {
             27779, 27839, 27840, 27841, 28200, 28739, 28800, 28861, 29639, 29640, 29760, 30200,
         ] {
             let make = || {
-                let mut filtered = Filtered::new(layer, &active, TransitMode::ALL).unwrap();
+                let allowed = layer
+                    .allowed_patterns(&active, TransitMode::ALL, None)
+                    .unwrap();
+                let mut filtered = Filtered::new(layer, &active, &allowed).unwrap();
                 filtered.restrict_window(layer, start, 4, 3600);
                 filtered
             };

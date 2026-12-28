@@ -29,6 +29,9 @@ impl TravelMode {
         if self != Self::Transit && limits.adjacent_days {
             return Err("adjacent_days requires transit routing".into());
         }
+        if self != Self::Transit && limits.route_filter.is_some() {
+            return Err("route_filter requires transit routing".into());
+        }
         if self != Self::Transit && limits.transit_modes.is_some() {
             return Err("transit_modes requires transit routing".into());
         }
@@ -53,6 +56,47 @@ impl Limits {
             out.push(item);
         }
         Ok(out)
+    }
+}
+
+/// A GTFS route in a specific feed. A colon in a local ID has no special meaning.
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct RouteKey {
+    /// Namespace shown in the graph inventory.
+    pub feed: String,
+    /// Original GTFS route_id, not a short name.
+    pub route: String,
+}
+
+/// Restrict riding to the named routes or exclude them. Lists require
+/// 1..=256 distinct feed and route pairs. A direct walk remains eligible.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RouteFilter {
+    /// Only these lines are eligible.
+    Include(Vec<RouteKey>),
+    /// All lines except these remain eligible.
+    Exclude(Vec<RouteKey>),
+}
+
+impl RouteFilter {
+    pub(crate) fn resolve(
+        &self,
+        layer: &viafold_kernel::TransitLayer,
+    ) -> Result<viafold_kernel::RouteSelection, String> {
+        let (Self::Include(list) | Self::Exclude(list)) = self;
+        if !(1..=viafold_kernel::RouteSelection::MAX_KEYS).contains(&list.len()) {
+            return Err("route_filter requires 1..256 feed and route pairs".into());
+        }
+        let keys: Vec<_> = list
+            .iter()
+            .map(|k| (k.feed.as_str(), k.route.as_str()))
+            .collect();
+        match self {
+            Self::Include(_) => layer.include_routes(&keys),
+            Self::Exclude(_) => layer.exclude_routes(&keys),
+        }
     }
 }
 

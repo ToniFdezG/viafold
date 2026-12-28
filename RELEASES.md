@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Set [`limits.route_filter`](docs/protocol.md#select-transit-routes) to
+  include or exclude lines on one request. The graph and timetables
+  stay unchanged. Rust callers using exhaustive struct literals should
+  add `route_filter: None` to `Limits` and `routes: None` to the kernel
+  parameter types, or use their defaults.
+
 - Query [departures and arrivals](docs/protocol.md#check-departures-and-arrivals)
   with `stop_board`. Predictions, non-exact intervals and inferred times
   require `allow_estimates`. Use `adjacent_days` for nearby service dates.

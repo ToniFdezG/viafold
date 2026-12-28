@@ -2,6 +2,19 @@
 
 ## 2026-12-28
 
+### Restrict transit by feed and line
+
+Applied [route filters](docs/protocol.md#select-transit-routes) before
+search in detailed journeys and sampled analyses. The two RAPTOR
+implementations use the same eligibility rules. Tested a later branch,
+staying on board, overnight trips, cancellations, draws, invalid filters
+and concurrent feeds sharing IDs. Verified the CLI, HTTP and the installed
+Python package on 3.11, 3.13 and 3.14. All 182 tests and the demo passed.
+Line coverage was 94.03% in the library, 84.25% in adapters and 75.38%
+in the kernel. On one projected calendar, keeping each selected set of
+lines preserved all 62 endpoints. Removing the selected lines gave 58
+alternatives and four misses. Route selection cannot pin a vehicle.
+
 ### Separate transfer feasibility from route selection
 
 Replayed all walks in both sets of 61 matched journeys and checked

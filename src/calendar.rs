@@ -17,6 +17,7 @@ struct Entry {
 pub(crate) struct View<'a> {
     base: &'a Network,
     selected: Option<Arc<CalendarWindow>>,
+    pub(crate) routes: Option<viafold_kernel::RouteSelection>,
 }
 
 impl Deref for View<'_> {
@@ -74,6 +75,7 @@ impl Engine {
         let mut view = View {
             base: &self.network,
             selected: None,
+            routes: None,
         };
         if mode != TravelMode::Transit {
             return Ok(view);
@@ -116,6 +118,11 @@ impl Engine {
         {
             return Err("no active transit service on requested date".into());
         }
+        view.routes = limits
+            .route_filter
+            .as_ref()
+            .map(|f| f.resolve(layer))
+            .transpose()?;
         Ok(view)
     }
 }

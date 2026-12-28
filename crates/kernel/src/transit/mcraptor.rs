@@ -32,7 +32,7 @@
 
 mod through;
 use super::layer::TransitLayer;
-use super::raptor::{route_type_mode, Offsets, TransitMode, UNREACHED};
+use super::raptor::{Offsets, UNREACHED};
 use crate::fares::{FareBounds, FareCalculator, FareProgress};
 use crate::jcompat::{double_hash, objects_hash, MersenneTwister};
 use crate::CancelToken;
@@ -383,26 +383,6 @@ pub(crate) struct McRaptor<'a> {
     /// Per pattern scratch: the latest (trip, board position) of a
     /// scheduled trip put for a state, by arena index.
     slot: Vec<Slot>,
-}
-
-/// The patterns a search may ride: running on a service active on the
-/// date (`pattern.servicesActive.intersects(servicesActive)`) and of one of
-/// `modes`. Errors on a route type R5 does not know.
-pub(crate) fn allowed_patterns(
-    layer: &TransitLayer,
-    active: &[bool],
-    modes: &[TransitMode],
-) -> Result<Vec<bool>, String> {
-    layer
-        .patterns
-        .iter()
-        .map(|p| {
-            let m = route_type_mode(p.route_type)
-                .ok_or_else(|| format!("unsupported GTFS route_type {}", p.route_type))?;
-            Ok(m.is_some_and(|m| modes.contains(&m))
-                && p.services.iter().any(|&s| active[s as usize]))
-        })
-        .collect()
 }
 
 /// The times of a pattern's trips, laid out for the search.

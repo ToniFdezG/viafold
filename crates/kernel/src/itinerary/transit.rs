@@ -72,14 +72,14 @@ impl<'a> Planner<'a> {
         let active = layer.active_services(p.date, weekday(p.date));
         // The options search has its own indices. Copying all arrivals
         // and departures into a second RAPTOR table here only adds work.
+        let mc_allowed = layer
+            .allowed_patterns(&active, &p.transit_modes, p.routes.as_ref())
+            .map_err(RouteError::Invalid)?;
         let filtered = use_fast_raptor
-            .then(|| Filtered::new(layer, &active, &p.transit_modes))
+            .then(|| Filtered::new(layer, &active, &mc_allowed))
             .transpose()
             .map_err(RouteError::Invalid)?;
         let vertex_stop = stop_index(layer);
-        let mc_allowed =
-            crate::transit::mcraptor::allowed_patterns(layer, &active, &p.transit_modes)
-                .map_err(RouteError::Invalid)?;
         let fares = calc.map(|calc| McFares {
             calc,
             max_fare: crate::transit::matrix::max_fare_cents(p.max_fare),
