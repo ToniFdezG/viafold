@@ -14,6 +14,10 @@ from ._types import (
     Candidate,
     Catchment,
     FacilityModel,
+    FleetQuery,
+    FleetRow,
+    SupplyQuery,
+    SupplyRow,
     FacilityPlan,
     Chain,
     ClockQuery,
@@ -59,7 +63,13 @@ _SINGLE = {
     "via",
     "reach",
 }
-_STREAMED = {"journey_matrix": "journey_row", "matrix": "row", "accessibility": "score"}
+_STREAMED = {
+    "supply": "supply_row",
+    "fleet": "fleet_row",
+    "journey_matrix": "journey_row",
+    "matrix": "row",
+    "accessibility": "score",
+}
 _MAX_LINE = 1 << 20
 
 
@@ -364,6 +374,18 @@ class Network:
                     "endpoint_walk_s": endpoint_walk_s,
                 }
             )["trip"],
+        )
+
+    def supply(self, **query: Unpack[SupplyQuery]) -> Generator[SupplyRow, None, None]:
+        """Yield any exclusion notice and nonempty departure bands."""
+        return cast(
+            Generator[SupplyRow, None, None], self.records({**query, "op": "supply"})
+        )
+
+    def fleet(self, **query: Unpack[FleetQuery]) -> Generator[FleetRow, None, None]:
+        """Yield optional runs, any exclusion notice, then route and network totals."""
+        return cast(
+            Generator[FleetRow, None, None], self.records({**query, "op": "fleet"})
         )
 
     def journey_matrix(

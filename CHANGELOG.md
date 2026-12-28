@@ -2,6 +2,23 @@
 
 ## 2026-12-28
 
+### Expose service studies on the resident engine
+
+Added typed Rust and Python requests with streamed responses on the CLI
+and HTTP. The default fleet response retains only route and network
+summaries. Exclusion notices and optional per-run details count toward
+the terminal frame. Checks cover invalid bands and grids, a disconnected
+sink, cancellation, filter scope, the two manual examples, the installed
+wheel and HTTP parity. The policy still measures one service date.
+
+Verified 291 Rust tests, strict mypy and 20 installed-package checks
+on each of Python 3.11, 3.13 and 3.14. Replayed all 1,202,280 runs from
+two external projected timetables through the installed client. Both
+independent sweeps agreed on peak, first peak second, distinct vehicles,
+line counts and all 936 grid values. The larger input includes 1,139,394
+headway-only occurrences, so its counts are estimates. See
+`research-evidence/2026-12-28-service/installed.ndjson`.
+
 ### Measure scheduled service and assign vehicles
 
 Added compressed frequency bands, a bounded cache of exact pattern lengths

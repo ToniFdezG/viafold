@@ -11,6 +11,10 @@ same [service clock](protocol.md#convert-a-service-clock).
 | How many vehicles are running at once? | Peak number of trips in progress | Vehicles |
 | How many vehicles cover the day? | Distinct assignments under a stated turnaround policy | Vehicles |
 
+Use [Python](python.md#compare-service-and-vehicle-needs), send
+[`supply` and `fleet` requests](protocol.md#service-and-fleet) through
+the command line or HTTP, or call [the Rust engine](../src/service.rs).
+
 ## Follow six departures
 
 Run the [Rust example](../examples/service.rs) from the checkout.

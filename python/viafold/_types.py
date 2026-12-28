@@ -452,3 +452,121 @@ class Catchment(TypedDict):
     ratio: list[float]
     catchment_demand: list[float]
     unreached_supply: float
+
+
+class SupplyQuery(TypedDict):
+    """Departure bands on one service day. All clocks are in seconds."""
+
+    date: int
+    bands: NotRequired[Sequence[tuple[int, int]]]
+    by: NotRequired[Literal["route_direction", "route", "pattern"]]
+    layover_s: NotRequired[int]
+    route_filter: NotRequired[RouteFilter]
+
+
+class FleetGrid(TypedDict):
+    """Sample from start_s inclusive to end_s exclusive."""
+
+    start_s: int
+    end_s: int
+    step_s: int
+
+
+class FleetQuery(TypedDict):
+    """Assign vehicles across selected lines, optionally emitting each run."""
+
+    date: int
+    layover_s: NotRequired[int]
+    terminal_radius_m: NotRequired[float]
+    grid: NotRequired[FleetGrid]
+    include_runs: NotRequired[bool]
+    route_filter: NotRequired[RouteFilter]
+
+
+class ExcludedCalls(TypedDict):
+    """Active one-call templates excluded before time-band selection."""
+
+    type: Literal["supply_row", "fleet_row"]
+    kind: Literal["excluded"]
+    single_calls: int
+
+
+class ServiceBand(TypedDict):
+    """One nonempty group. Running times are p10, median and p90 in seconds."""
+
+    type: Literal["supply_row"]
+    kind: Literal["band"]
+    feed: str | None
+    route: str
+    short_name: str | None
+    route_type: int
+    direction: int | None
+    pattern: int | None
+    band: int
+    start_s: int
+    end_s: int
+    trips: int
+    headway_only: int
+    estimated: int
+    zero_duration: int
+    first_s: int
+    last_s: int
+    mean_headway_s: float | None
+    max_headway_s: int | None
+    running_s: list[float]
+    mean_distance_m: float | None
+    speed_kmh: float | None
+    vehicle_hours: float
+    vehicle_km: float | None
+    cycle_s: float | None
+    assumed_return: bool | None
+    vehicles: int | None
+
+
+# Functional spelling retains the GTFS endpoint field "from".
+VehicleRun = TypedDict(
+    "VehicleRun",
+    {
+        "type": Literal["fleet_row"],
+        "kind": Literal["run"],
+        "feed": str | None,
+        "route": str,
+        "trip": str,
+        "block": str | None,
+        "linked": bool,
+        "vehicle": int,
+        "order": int,
+        "from": str,
+        "to": str,
+        "departure_s": int,
+        "arrival_s": int,
+        "headway_only": bool,
+        "estimated": bool,
+    },
+)
+
+
+class FleetSummary(TypedDict):
+    """One route or the network total, which has a null route."""
+
+    type: Literal["fleet_row"]
+    kind: Literal["summary"]
+    feed: str | None
+    route: str | None
+    trips: int
+    headway_only: int
+    estimated: int
+    zero_duration: int
+    linked: int
+    vehicles: int
+    peak: int
+    peak_s: int | None
+    running_s: int
+    idle_s: int
+    conflicts: int
+    grid: FleetGrid | None
+    in_service: list[int]
+
+
+SupplyRow = ServiceBand | ExcludedCalls
+FleetRow = VehicleRun | FleetSummary | ExcludedCalls
