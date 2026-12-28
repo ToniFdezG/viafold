@@ -20,7 +20,7 @@ evaluation and network analysis. Pick a question to get started.
 
 | Task | Use | Unit or output |
 | --- | --- | --- |
-| Trace passenger demand through transfers | [Passenger assignment](assignment.md) | Loads by segment, departure, line and stop |
+| Trace passenger demand through transfers | [Passenger assignment](assignment.md) | Loads by segment, departure, line and stop, plus vehicle occupancy |
 | Check scheduled service and fleet needs | [Service and fleet](service.md) | Departure gaps, running time, simultaneous and distinct vehicles |
 | Compare departure windows or headways | [Sampled matrix](protocol.md#matrix) | Whole minutes per percentile |
 | Check many fixed times or deadlines | [Journey matrix](protocol.md#journey-matrix) | Status and seconds per pair |

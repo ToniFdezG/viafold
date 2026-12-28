@@ -115,6 +115,7 @@ fn coincident_points_still_require_valid_projections_and_service_clocks() {
         }],
         by_pair: false,
         by_trip: true,
+        capacity: None,
     };
     net.assign(&load, |r| {
         assert!(matches!(r,AssignmentRow::Summary(s) if s.direct==9.5 && s.boardings==0.));

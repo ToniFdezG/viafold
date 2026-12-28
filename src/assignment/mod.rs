@@ -1,4 +1,6 @@
 //! Assign weighted travel demand without constructing a Cartesian matrix.
+mod capacity;
+pub use capacity::{CapacityRule, Crowding, Occupancy, VehicleCapacity};
 mod flow;
 mod tally;
 mod types;
@@ -61,6 +63,14 @@ impl Engine {
     ) -> Result<(), String> {
         checkpoint(cancel)?;
         q.check()?;
+        let capacities = q
+            .capacity
+            .as_ref()
+            .map(|plan| {
+                let layer = self.network.transit().ok_or("capacity requires transit")?;
+                capacity::Capacities::new(plan, layer, cancel)
+            })
+            .transpose()?;
         let prepared = q.query.prepare(self, cancel)?;
         let mut totals =
             tally::Tally::new(&prepared.network, q, prepared.params.timing.equal_stops);
@@ -91,7 +101,7 @@ impl Engine {
                 }
             }
         }
-        totals.finish(send)
+        totals.finish(capacities.as_ref(), cancel, send)
     }
 }
 

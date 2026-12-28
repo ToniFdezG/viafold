@@ -15,6 +15,61 @@ class Demand(TypedDict):
     passengers: float
 
 
+class ModeCapacity(TypedDict):
+    """Passenger capacity for an uppercase transit mode across feeds."""
+
+    kind: Literal["mode"]
+    mode: str
+    capacity: float
+
+
+class RouteCapacity(TypedDict):
+    """Feed-local line, optionally restricted to one direction."""
+
+    kind: Literal["route"]
+    feed: str
+    route: str
+    direction: NotRequired[Literal[0, 1]]
+    capacity: float
+
+
+class TripCapacity(TypedDict):
+    """Vehicle capacity for a scheduled trip or frequency template."""
+
+    kind: Literal["trip"]
+    feed: str
+    trip: str
+    capacity: float
+
+
+CapacityRule = ModeCapacity | RouteCapacity | TripCapacity
+
+
+class VehicleCapacity(TypedDict, total=False):
+    """Provide a positive default, a nonempty rule list or both."""
+
+    default: float
+    rules: Sequence[CapacityRule]
+
+
+class Occupancy(TypedDict):
+    """Nominal capacity, factor and excess on a single occupied run segment."""
+
+    capacity: float | None
+    load_factor: float | None
+    excess: float | None
+
+
+class Crowding(TypedDict):
+    """Counts of occupied run segments and maximum assessed load factor."""
+
+    assessed: int
+    over_capacity: int
+    missing_capacity: int
+    pooled: int
+    peak_load_factor: float | None
+
+
 class AssignmentQuery(TypedDict):
     """One sparse demand table. Each row contributes its full passenger weight."""
 
@@ -22,6 +77,7 @@ class AssignmentQuery(TypedDict):
     demand: Sequence[Demand]
     by_pair: NotRequired[bool]
     by_trip: NotRequired[bool]
+    capacity: NotRequired[VehicleCapacity]
 
 
 class _Row(TypedDict):
@@ -71,6 +127,7 @@ class TripLoad(_Row, LoadedSegment):
     start_s: int | None
     departure_s: int | None
     expected: bool
+    occupancy: NotRequired[Occupancy]
 
 
 class StopLoad(_Row):
@@ -92,6 +149,7 @@ class RouteLoad(_Row):
     continuations: float
     passenger_hours: float
     passenger_km: float | None
+    crowding: NotRequired[Crowding]
     peak: LoadedSegment
 
 
@@ -109,6 +167,7 @@ class AssignmentSummary(_Row):
     transfers: float
     passenger_hours: float
     passenger_km: float | None
+    crowding: NotRequired[Crowding]
 
 
 AssignmentRow = (

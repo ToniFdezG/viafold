@@ -4,7 +4,7 @@ Use measured or modeled demand to find how many riders use each part
 of a service. A demand record identifies two points, a clock and a
 weight. Viafold puts its entire weight on the fastest feasible journey.
 A record can also produce a direct walk, a miss or a rejected estimate.
-The model is deterministic. It assumes vehicles have room.
+The model is deterministic. You can [compare loads to available places](#check-vehicle-occupancy) after the search.
 
 ## Follow passengers through a transfer
 
@@ -95,6 +95,84 @@ memory. Check `kind` on each row.
 For streamed requests verify `end.rows` too. On any failure or cancellation
 discard the entire output, including any earlier pair rows.
 
+## Check vehicle occupancy
+
+Add `capacity` to an assignment to identify crowded parts of the
+timetable. Supply places per vehicle, using the same passenger units
+as the demand. A standing-room policy can use a different limit from
+a seated-only study. Keep the definition consistent across the study.
+The comparison leaves every journey and passenger weight in place.
+It cannot predict who will be denied boarding or which alternative
+they might take.
+
+For the [seven records](../examples/assignment.json) above, suppose the
+default is 16 places and T1 has 15. The [Rust example](../examples/assignment.rs)
+runs both calculations. Its feed is named `line`. Substitute the feed
+name from `info` if you built the [tutorial](first-journey.md) graph.
+
+```json
+{
+  "capacity": {
+    "default": 16,
+    "rules": [
+      {"kind": "trip", "feed": "line", "trip": "T1", "capacity": 15}
+    ]
+  }
+}
+```
+
+| Occupied run segment | Load | Places | Load factor | Excess |
+| --- | ---: | ---: | ---: | ---: |
+| T1 from A to X | 14.25 | 15 | 0.95 | 0 |
+| T2 from X to B | 17 | 16 | 1.0625 | 1 |
+
+With `by_trip` enabled, each `trip` row includes `occupancy`. The
+`load_factor` is `load / capacity`. The `excess` is demand above
+capacity, with a minimum of zero. Exactly full vehicles have zero
+excess. The sum of excesses across segments can count the same rider
+more than once.
+
+With or without `by_trip`, each `route` and the final `summary`
+include `crowding`. The counts refer to **occupied run segments**.
+A vehicle carrying the same riders past four stops contributes three
+segments. The following three groups partition the occupied breakdown.
+
+| Field | Includes |
+| --- | --- |
+| `assessed` | Identified departures with a capacity. `over_capacity` counts the subset with positive excess. |
+| `missing_capacity` | Identified departures without a matching rule or default. All three occupancy values are null. |
+| `pooled` | Headway templates without individual departure times. A nominal capacity can be shown, but factor and excess are null. |
+
+`peak_load_factor` covers only assessed segments and is null when
+there are none. Check the missing and pooled counts before comparing
+two lines. For example, 3 and 8 riders on two exact departures with
+8 places each give a maximum factor of 1. A pooled load of 11 riders
+on an expected headway gives no single-vehicle factor.
+
+### Choose capacity rules
+
+Order in the input has no effect. The first matching level below wins.
+
+| Priority | `kind` | Fields in addition to `capacity` |
+| ---: | --- | --- |
+| 1 | `trip` | `feed`, `trip`. Applies to every occurrence on every included service date. |
+| 2 | `route` | `feed`, `route`, `direction` equal to 0 or 1. A missing direction cannot match. |
+| 3 | `route` | `feed`, `route` with direction omitted. Includes unknown directions. |
+| 4 | `mode` | `mode` from the [transit modes](protocol.md), for example `BUS`. Covers all feeds. |
+| 5 | Default | Set `default` directly in `capacity`. Omit it to keep unmatched capacities unknown. |
+
+Use positive finite numbers, including at least one rule or a default.
+Up to 4,096 rules are allowed. A repeated key, invalid mode or direction,
+or unknown scoped route or trip fails the request. Keys are checked
+against the loaded graph, even if a service is inactive on the query
+date. Valid modes and directions can match no departures. A vehicle
+that continues under another trip ID uses the rule of the new trip.
+Set consistent capacities for linked trips when modeling a single
+unchanged vehicle. No comparisons appear when `capacity` is omitted.
+
+See the [independent checks](measurements.md#verify-vehicle-occupancy)
+and [Python example](python.md#count-riders-on-each-segment).
+
 ## Work and limits
 
 A request accepts up to 4,096 positions per axis, 64 clocks and 65,536
@@ -107,7 +185,8 @@ departure in the same batch when possible. Eligible groups can
 [share a timetable scan](measurements.md#compare-shared-departures).
 
 The engine refuses over one million selected rides, 262,144 distinct
-occupied intervals or one million output rows. Optional breakdowns
+occupied intervals or one million output rows. A capacity study tracks
+run intervals even when `by_trip` is false. Optional breakdowns
 count toward those limits. The [wire limit](protocol.md) also applies.
 Splitting a request changes the meaning of its peaks. Recombine loads
 by full keys before finding a maximum. Retain the same graph snapshot

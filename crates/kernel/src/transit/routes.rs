@@ -35,6 +35,27 @@ impl TransitLayer {
         Some((scoped.split_once(':')?.0, &p.route_id))
     }
 
+    /// One feed and local route ID per pattern in graph order.
+    /// Inactive patterns and repeated IDs are included.
+    pub fn route_keys(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.patterns.iter().filter_map(|p| self.route_key(p))
+    }
+
+    /// Scoped trip IDs in graph order, including inactive services.
+    /// A frequency template contributes one key. Synthetic trips without
+    /// IDs are omitted. No materialized index or time expansion is needed.
+    pub fn trip_keys(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.patterns
+            .iter()
+            .filter_map(|p| Some((self.route_key(p)?.0, p)))
+            .flat_map(|(feed, p)| {
+                p.trips
+                    .iter()
+                    .filter(|t| !t.trip_id.is_empty())
+                    .map(move |t| (feed, t.trip_id.as_str()))
+            })
+    }
+
     /// Keep only these (feed, route_id) pairs. Requires 1..=256 distinct
     /// IDs with at least one pattern in this layer, active or inactive.
     pub fn include_routes(&self, keys: &[(&str, &str)]) -> Result<RouteSelection, String> {
@@ -67,10 +88,7 @@ impl TransitLayer {
         }
         let mut seen = vec![false; keys.len()];
         let mut left = keys.len();
-        for p in &self.patterns {
-            let Some(key) = self.route_key(p) else {
-                continue;
-            };
+        for key in self.route_keys() {
             let Ok(i) = keys.binary_search(&key) else {
                 continue;
             };

@@ -2,6 +2,19 @@
 
 ## 2026-12-28
 
+### Compare demand with vehicle capacity
+
+Add opt-in comparisons by trip, route and direction, mode and default.
+Keep unidentified headways and missing capacities separate. Count
+occupied spans without serializing every run when only summaries are
+requested. The model does not deny a boarding or reroute passengers.
+
+Checked the workspace, Rust example, Python types, installed wheels on
+Python 3.11, 3.13 and 3.14 and loopback HTTP. An [independent reader](docs/measurements.md#verify-vehicle-occupancy)
+matched 5,129 occupied run segments and 305 line groups on three
+graphs with synthetic demand and capacities. All original fields
+were preserved. See `research-evidence/2026-12-28-capacity/`.
+
 ### Reduce per-worker memory in detailed searches
 
 Replace per-stop vectors with linked indices inside the label arena.
