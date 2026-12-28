@@ -136,7 +136,7 @@ pub struct Call<'a> {
     pub metro_node: Option<i64>,
     /// Optional GTFS name.
     pub name: Option<&'a str>,
-    /// Seconds since midnight or relative to the template's first arrival.
+    /// Seconds since midnight or relative to the template's first departure.
     pub arrival_s: i32,
     /// Same clock as arrival.
     pub departure_s: i32,

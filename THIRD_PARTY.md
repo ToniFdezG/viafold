@@ -41,6 +41,11 @@ distance to report the [connector clock](docs/protocol.md#check-projections).
 [Timing tests](tests/stop_access.rs) compare both connectors against the
 same on-street trip at three speeds.
 
+Frequency templates use the [first departure](crates/kernel/src/transit/layer.rs)
+as the zero offset. [Service tests](tests/service.rs) verify the
+difference from the upstream first-arrival convention for a vehicle
+that waits at its origin, including older graphs and adjacent dates.
+
 The [car landmark calculator](crates/kernel/src/street/landmarks.rs)
 uses the street router's [radix queue](crates/kernel/src/street/router.rs)
 and writes one column at a time. Tests compare all directed bounds

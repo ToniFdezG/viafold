@@ -302,8 +302,12 @@ repeat visits. The original GTFS `stop_sequence` identifies the call,
 including nonconsecutive values and zero. Synthetic lines are numbered
 from one in travel order. For `service_day` the integer clocks are seconds from
 midnight and can exceed 86,399. For `template_offset` the times are
-offsets from the template's first arrival. Read `periods` before using
-a template. A non-exact period describes headways only.
+offsets from the template's **first departure**, as specified for
+[GTFS frequency periods](https://gtfs.org/documentation/schedule/reference/#frequenciestxt).
+A vehicle arriving two minutes early at its first stop has an arrival
+offset of −120 and a departure offset of zero. For an exact period
+starting at 08:00, it leaves at 08:00. Read `periods` before using a
+template. A non-exact period describes headways only.
 
 `info.profile` records the [access profile](stations.md#choose-a-profile).
 `pathways` counts declared edges, `station_connectors` counts inferred

@@ -303,6 +303,13 @@ avoid it. The working set can grow for long extended windows and overlapping
 requests on different dates. Save the original graph and reconstruct
 the transient calendar view on demand.
 
+[Frequency templates](crates/kernel/src/transit/layer.rs) have zero
+offset at the first departure. Waiting at the first stop can put its
+arrival before zero. [Graph loading](crates/kernel/src/transit/saved.rs)
+recognizes older format-7 templates with the first arrival at zero
+and shifts their offsets once without changing the frequency periods
+or trip indices.
+
 A frequency template that is inactive on the anchor date gives its draw
 slot to the first projected vehicle using that template. Further dates
 draw independently. Original slot order stays stable across horizons and

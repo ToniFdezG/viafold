@@ -295,6 +295,15 @@ loop,08:20:00,08:20:00,B,100
         "frequencies": "trip_id,start_time,end_time,headway_secs,exact_times\nA:1,08:00:00,08:10:00,300,1\n",
     }
     write(folder, "exact_frequency", timed)
+    # A two-minute layover at the first stop does not move the first
+    # advertised departure or any subsequent service along this route.
+    for name, exact in (("frequency_dwell", 1), ("headway_dwell", 0)):
+        write(folder, name, timed | {
+            "stop_times": timed["stop_times"].replace(
+                "08:00:00,08:00:00,A", "07:58:00,08:00:00,A"
+            ),
+            "frequencies": timed["frequencies"].replace("300,1", f"300,{exact}"),
+        })
     # A local and a frequency service both pass through a closed middle stop.
     write(folder, "pass_through", base | {
         "routes": """route_id,agency_id,route_short_name,route_type,route_long_name
