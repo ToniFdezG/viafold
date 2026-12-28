@@ -22,7 +22,7 @@ fn xy(p: Coordinate) -> [f64; 2] {
     [p.longitude(), p.latitude()]
 }
 
-fn distance(a: Coordinate, b: Coordinate) -> f64 {
+pub(crate) fn distance(a: Coordinate, b: Coordinate) -> f64 {
     haversine_m(xy(a), xy(b))
 }
 

@@ -78,6 +78,7 @@ use longitude first. The clock uses GTFS service seconds measured from local noo
 | [Reach](docs/protocol.md#reach) | Sampled travel-time contours as GeoJSON multipolygons |
 | [GTFS Realtime](docs/realtime.md) | Dated delays, skipped stops, cancellations and translated alerts from local snapshots |
 | [Service clock](docs/protocol.md#convert-a-service-clock) | Convert between local time, UTC, Unix time and service seconds, including daylight saving changes |
+| [Stops and routes](docs/catalogue.md) | Find transit locations and lines by name, service date or ID, then check nearby stops and import exclusions |
 | [Stop board](docs/protocol.md#check-departures-and-arrivals) | Departures, arrivals, predictions and frequency intervals at a stop |
 | [Stop access](docs/protocol.md#walk-to-or-from-stops) | Stops within walking time of a point, including one-way gates and station allowances |
 | [Station paths](docs/stations.md) | Directional signs, station transfers, step-free routing and wheelchair boarding rules |
@@ -91,7 +92,7 @@ and per-departure breakdowns.
 
 | Engine | Journey planning | Network analysis | Interfaces |
 | --- | --- | --- | --- |
-| **Viafold** | Multimodal routes, arrival deadlines, ordered visits, step-free access, stop boards and real-time updates | Matrices, travel-time percentiles, isochrones, accessibility, facility location, passenger assignment and fleet planning | Rust, Python, CLI, HTTP |
+| **Viafold** | Multimodal routes, arrival deadlines, ordered visits, step-free access, stop and line search, departure boards and real-time updates | Matrices, travel-time percentiles, isochrones, accessibility, facility location, passenger assignment and fleet planning | Rust, Python, CLI, HTTP |
 | [OpenTripPlanner 2](https://docs.opentripplanner.org/en/latest/) | Multimodal routes, shared mobility, real-time updates and alerts | [Recommends R5 for travel-time analysis](https://docs.opentripplanner.org/en/latest/Analysis/) | [GraphQL](https://docs.opentripplanner.org/en/latest/apis/GTFS-GraphQL-API/) |
 | [r5r](https://github.com/ipea/r5r) ([R5](https://github.com/conveyal/r5)) | Detailed itineraries, transfers and fares | Departure and arrival matrices, travel-time breakdowns and access to opportunities | R |
 | [MOTIS](https://github.com/motis-project/motis) | Multimodal routes, real-time updates and shared mobility | [Reachable stops and one-to-many street routing](https://github.com/motis-project/motis/blob/master/openapi.yaml) | REST |

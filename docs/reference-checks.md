@@ -1,11 +1,11 @@
 # Reference workload checks
 
-These runs compare a single Viafold revision with the engines a caller
-might replace. The [migration guide](migration.md) defines the units to
+These runs compare identified Viafold builds with reference engines
+and source data. The [migration guide](migration.md) defines the units to
 compare. The [measurement procedure](measurements.md#before-replacing-a-reference-engine)
 describes the wider adoption target.
 
-## Setup
+## Routing setup
 
 On 28 December 2026 we built `e67da23` from a clean Git archive with
 Rust 1.97.1 on macOS ARM64, 10 logical CPUs and 24 GiB RAM. Both panels
@@ -107,3 +107,47 @@ windows, candidate counts, response schemas and reachability differ.
 These numbers describe the cost of the observed workloads. They
 cannot establish equal service quality or a speed ratio for equivalent
 answers. See the [remaining checks](../ROADMAP.md#conditions-for-adoption).
+
+## Stop and line inventories
+
+This separate check uses the catalogue introduced after `0b4107a`
+with `cargo build --locked --release --no-default-features --bin viafold`.
+Use three format 7 graph inputs, eight GTFS archives in total.
+A and B cover the projected schedules above with the stair-aware
+builder. C includes station pathways.
+Read the original ZIP tables with a separate Python 3.13 CSV and
+calendar implementation. Preserve feed scope, trim unquoted ID
+whitespace, sort calls by sequence, check clocks and apply calendar
+exceptions. Test one service date per network. Keep the graph's
+standard access profile. Count each frequency template once.
+
+| Network | Locations | Without positions | Lines | Locations with service | Lines with service | Scheduled trips on date | Templates on date |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 2,900 | 0 | 114 | 2,697 | 111 | 17,828 | 0 |
+| B | 23,213 | 0 | 747 | 14,829 | 708 | 45,060 | 38,416 |
+| C | 10,320 | 579 | 367 | 7,272 | 176 | 16,681 | 0 |
+
+A raw count of `trips.txt` overstates B's retained service. Two
+lines had no calls for any trip. Across all dates, 131 trips had no
+calls and 2,711 had a hop with a negative duration. Of these, four
+and 612 respectively belonged to the tested day. Independently
+counted exclusions agreed with `info.dropped_trips` for every feed.
+Two unquoted stop IDs contained trailing space. No clocks were
+repaired or discarded solely to improve agreement.
+
+Page the catalogue at 257 locations or 37 lines, then change page
+sizes for the filtered scans. Across 615 responses, every compared
+set and count matched after accounting for these import rules.
+Check all location IDs, names, coordinates, route IDs, short and long
+names, types, scheduled and frequency counts and dated example-trip
+membership. Compare dated boarding and alighting locations, text and
+box filters, and both directions of the stop-to-line lookup for a
+sample of 109 lines. The independent radius calculation agreed on
+4,484 selected stops and their order. Maximum distance difference
+was below one micrometre.
+
+These are inventory checks on fixed snapshots. They establish
+neither street reachability nor a guarantee that a given connection
+is possible. Reproduce the boundary cases with
+`cargo test --locked --test catalogue` and
+`cargo test --locked --lib catalogue`.

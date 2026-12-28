@@ -9,6 +9,7 @@ evaluation and network analysis. Pick a question to get started.
 
 | Question | Guide | Result to check |
 | --- | --- | --- |
+| Which lines serve this stop? | [Find stops and lines](catalogue.md) | Feed, local ID, date, service and import exclusions |
 | Can I reach the platform in time? | [Walk to a stop](protocol.md#walk-to-or-from-stops) and [check its board](protocol.md#check-departures-and-arrivals) | Direction, walking seconds, margin and boarding permission |
 | Can I make a connection without stairs? | [Station paths and access profiles](stations.md) | Directional steps, declared accessibility and missing evidence |
 | How late can I leave? | [Departures and deadlines](protocol.md#detailed-route) | The last feasible departure and arrival, including the final walk |

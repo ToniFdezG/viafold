@@ -2,6 +2,30 @@
 
 ## 2026-12-28
 
+### Discover stops, lines and import exclusions
+
+The [catalogue](docs/catalogue.md) reads one graph and returns bounded
+pages in Rust, Python, the CLI and HTTP. Cursors preserve ties and
+must still match the active filters. Retained patterns explain service
+by date, stop or route. An unplaced indoor node no longer needs a
+coordinate to appear in an inventory. Static import exclusions appear
+in `info` by feed, without file paths.
+
+The [independent comparison](docs/reference-checks.md#stop-and-line-inventories)
+covered eight feeds, 36,433 locations and 1,228 lines. On the combined
+graph, 131 trips without calls and 2,711 with a backwards hop explained
+the raw differences in trip counts. Checked every retained line and
+location and 109 sampled line-to-stop lookups. Paging uses bounded
+storage but scans the selection again. Run a full export against
+a fixed snapshot. Local aggregate results and reproduction notes
+are under `research-evidence/2026-12-28-transit-catalogue/`.
+
+The full workspace passed 350 tests including documentation. Native
+line coverage was 95.25% for the library, 83.52% for adapters and
+81.34% for the kernel. Checked Clippy, Ruff, mypy, regenerated fixtures,
+guide links, Rust and Python examples, 23 installed-package checks
+each on Python 3.11, 3.13 and 3.14 and loopback HTTP with live refresh.
+
 ### Validate feed reports on graph reload
 
 A damaged graph with a valid checksum could lose a feed report or

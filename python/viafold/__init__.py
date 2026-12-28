@@ -19,6 +19,16 @@ from ._assignment import (
     StopLoad,
     TripLoad,
 )
+from ._catalogue import (
+    CatalogueCursor,
+    CatalogueRoute,
+    CatalogueStop,
+    Near,
+    Routes,
+    RoutesQuery,
+    Stops,
+    StopsQuery,
+)
 from ._client import Network, QueryError, ViafoldError, build, executable, validate_gtfs
 from ._types import (
     AccessibleStop,
@@ -155,6 +165,14 @@ __all__ = [
     "RouteQuery",
     "Sampling",
     "Score",
+    "CatalogueCursor",
+    "CatalogueRoute",
+    "CatalogueStop",
+    "Near",
+    "Routes",
+    "RoutesQuery",
+    "Stops",
+    "StopsQuery",
     "StopAccess",
     "StopAccessQuery",
     "ViafoldError",
