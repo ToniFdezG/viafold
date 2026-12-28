@@ -110,6 +110,38 @@ class Wheel(unittest.TestCase):
                 list(net.fleet(date=20260715, grid={**grid, "step_s": 0}))
             self.assertEqual(len(list(net.fleet(date=20260718))), 1)
 
+    def test_wait_policy_applies_only_to_an_estimated_ride(self) -> None:
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work)
+            for name in ("grid.osm.pbf", "headway_dwell.zip"):
+                shutil.copyfile(ROOT / "tests/fixtures" / name, folder / name)
+            graph = folder / "headways.viafold"
+            viafold.build(folder, graph)
+            query = {
+                **ROUTE,
+                "destination": [-77.04, 38.905],
+                "at_s": 28800,
+            }
+            with viafold.Network(graph) as net:
+                for rule, arrival in [
+                    ("half_headway", 29552),
+                    ("full_headway", 29702),
+                ]:
+                    policy = {"frequency_wait": rule, "board_slack_s": 0}
+                    with self.assertRaises(viafold.QueryError):
+                        net.route(**query, policy=policy)
+                    result = net.route(**query, policy=policy, allow_estimates=True)
+                    assert result is not None
+                    self.assertTrue(result["estimated"])
+                    self.assertEqual(result["arrival_s"], arrival)
+                    (ride,) = [
+                        leg for leg in result["journey"]["legs"] if leg.get("trip")
+                    ]
+                    self.assertTrue(ride["quality"]["expected_wait"])
+                    self.assertEqual(ride["quality"]["frequency_wait"], rule)
+                with self.assertRaises(viafold.QueryError):
+                    net.route(**query, policy={"frequency_wait": "private-value"})
+
     def test_service_quality_records_keep_single_call_exclusions(self) -> None:
         with tempfile.TemporaryDirectory() as work:
             folder = Path(work)

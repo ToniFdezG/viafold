@@ -2,6 +2,53 @@
 
 ## 2026-12-28
 
+### Run the headway example on the intended timetable
+
+The first CI run after adding the JSON request exercised it on the
+two-bus graph. Reproduced the resulting missing candidate locally.
+Kept that manual's scheduled assertions and moved the request next
+to its illustrated example. A [dedicated test](tests/frequency_wait.rs)
+loads the headway fixture and checks the published request, arrival
+and estimate flag. Re-ran both manuals after the documentation edit.
+
+### Separate service assumptions from endpoint differences
+
+Rebuilt the OTP 2.10.0 graph from the same six projected feeds and
+street extract as network B. The [72-query check](docs/reference-checks.md#journeys-on-a-network-with-headways)
+found 64 common results. On `23e3063` the full-headway setting
+reduced the median absolute gap from 341 to 69 seconds. Independent
+source checks covered 334 selected rides across all three methods.
+[Forward replays](docs/accuracy.md#replay-the-deadline-as-a-departure)
+met 28 of 31 deadlines one second later in OTP. Recorded access
+restrictions and unresolved differences. Network A retained all 72
+selected outcomes.
+
+Compared three processes and five passes per method. The paired
+default route used 4.5% more warm CPU than `71c723a`. Do not treat
+different answers as equal work. Verified each repeated endpoint,
+the test windows and documentation links. Local aggregates and
+checks are in `research-evidence/2026-12-28-frequency-waits/`.
+
+### Choose the wait model for headway service
+
+Implemented an optional [full interval](docs/protocol.md#frequency-waits)
+in both detailed pattern scans. Deadlines, alternatives, paired clocks
+and assignment use the same boarding time. Published trips keep their
+exact departures. Added the selected rule to ride evidence, wired the
+Python type and included a [worked diagram](docs/computations.md#estimate-a-wait-between-vehicles)
+for the first-stop dwell fixtures.
+
+Reproduced three rejected requests before implementing the policy.
+Verified 356 Rust tests, including enumeration around period changes,
+ties, deadline inversion, strict estimates and shared graph reuse.
+Checked the examples and diagrams, documentation, Clippy, Ruff and mypy.
+The private wheel passed 24 checks under each of Python 3.11, 3.13
+and 3.14 and agreed with the HTTP service on loopback. A bad rule
+returns HTTP 400 before dispatch. The existing half-headway model
+keeps its inclusive estimated end and historical offset. A full
+headway is a planning allowance, never a service guarantee. Local
+checks and diagrams are in `research-evidence/2026-12-28-frequency-waits/`.
+
 ### Explain the calculations with reproducible diagrams
 
 [What it computes](README.md#what-it-computes) groups journey times,

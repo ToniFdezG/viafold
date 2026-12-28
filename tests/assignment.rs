@@ -250,6 +250,17 @@ fn frequency_templates_do_not_invent_individual_vehicle_departures() {
     assert_eq!(runs[0]["start_s"], Value::Null);
     assert_eq!(runs[0]["load"], 11.);
     assert_eq!(data.last().unwrap()["estimated"], 11.);
+
+    q.query.policy.frequency_wait = viafold::FrequencyWait::FullHeadway;
+    q.query.policy.board_slack_s = 0;
+    let full = rows(&net, &q);
+    let pairs = kind(&full, "pair");
+    assert_eq!(pairs[0]["journey"]["arrival_s"], 29_402);
+    assert_eq!(pairs[1]["journey"]["arrival_s"], 29_702);
+    let runs = kind(&full, "trip");
+    assert_eq!(runs.len(), 1);
+    assert_eq!(runs[0]["start_s"], Value::Null);
+    assert_eq!(runs[0]["load"], 11.);
 }
 
 #[test]

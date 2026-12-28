@@ -32,6 +32,12 @@ hooks, cache manager, bindings, benchmark data, upstream tests and data.
 [Independent comparisons](tests/reference.rs) exercise the production
 code against [independent outputs](tests/reference/README.md) for the same small inputs.
 
+The [boarding calculation](crates/kernel/src/options/search/frequency.rs)
+retains the original half-headway and exact schedule arithmetic from
+`options/search.rs`. Viafold adds an explicit full-interval model and
+[tests](tests/frequency_wait.rs) for deadline inversion, dwell, timing
+evidence and policy changes on the same graph.
+
 The [passenger study](src/assignment) uses the shortest-path load
 and movement definitions in `assign.rs` as a reference. The reader,
 interval sweep and report are new implementations. They take individual

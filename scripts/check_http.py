@@ -131,6 +131,15 @@ def verify(binary: Path, graph: Path, port: int, updates: Path | None) -> None:
         assert json.loads(request("POST", url, route, **content))["candidate"] is None
         return
     examples = (ROOT / "examples/transfer.ndjson").read_bytes().splitlines()
+    scheduled = json.loads(examples[1])
+    scheduled["policy"] = {"frequency_wait": "full_headway"}
+    payload = json.dumps(scheduled).encode()
+    assert request("POST", url, payload, **content) == request(
+        "POST", url, examples[1], **content
+    )
+    scheduled["policy"]["frequency_wait"] = "private-wait"
+    bad = request("POST", url, json.dumps(scheduled).encode(), 400, **content)
+    assert json.loads(bad)["error"] and b"private-wait" not in bad
     filtered = json.loads(examples[1])
     filtered["limits"]["route_filter"] = {
         "exclude": [{"feed": "fixture", "route": "R2"}]
