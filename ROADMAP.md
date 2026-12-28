@@ -6,15 +6,85 @@ returns defensible answers within its resource budget. Assess each
 workload separately. Never choose a search policy from a city, network
 name, operator, host or benchmark.
 
+## Project checkpoint
+
+**28 December 2026 · Development preview.** The last routing change
+is [a987012](https://github.com/ToniFdezG/viafold/commit/a987012891d22b10e5eff4969aaf1733dc8d938c).
+The [source](https://github.com/ToniFdezG/viafold) is public. Original
+work uses [MIT](LICENSE). Keep the [third-party notices](THIRD_PARTY.md).
+Build from source until a registry release is available. New graphs
+use format 8. Format 7 stays readable and retains
+its version on save. [Rebuild](RELEASES.md) to include the new station
+attributes.
+
+### What works today
+
+- [One graph](ARCHITECTURE.md) serves journeys, departure and arrival
+  matrices, sampled travel times, accessibility and isochrones through
+  [Rust, Python, CLI and local HTTP](docs/installation.md). Check the
+  [operation guide](docs/README.md) for catalogues, predictions,
+  assignment, fleet planning, facilities and file exports.
+- The [sampled r5r comparison](docs/reference-checks.md#sampled-matrices-with-r5r)
+  matched 291,200 distinct cells on two networks. The [additional cases](docs/reference-checks.md#additional-window-and-percentile-checks)
+  matched 1,123,200 cells, including missing values. These are historical
+  panels on projected schedules. Repeat them on the proposed adoption
+  revision.
+- [Transfer margins and station clocks](docs/reference-checks.md#compare-station-walking-times)
+  are explicit policy choices. The optional `otp` clock matched all
+  6,454 directed step observations at five speeds. That check excludes
+  lifts and path selection. With `after_minimum` and `otp`, 86 of 96
+  requests on the station network (C) succeeded in both engines. The median absolute gap on
+  shared journeys was 7 seconds. Seven gaps exceeded five minutes.
+- Optimizations cover [frequency deadlines](docs/measurements.md#predict-deadlines-on-frequency-service),
+  [through services](docs/measurements.md#follow-through-services-backwards),
+  [path replay](docs/measurements.md#reuse-the-last-verified-journey) and
+  [walking speeds](docs/measurements.md#alternate-station-clocks).
+  The last change reduced CPU on alternating profiles. Peak memory
+  rose slightly and new locations at a fixed speed could be slower.
+  The [engineering log](CHANGELOG.md#2026-12-28) separates the test
+  panels and records the baseline for each.
+
+### Where to resume
+
+1. **Reproduce the baseline.** Read [AGENTS.md](AGENTS.md) and follow
+   [verification](CONTRIBUTING.md#verification). Run `./scripts/check`
+   and `./scripts/demo` on a clean checkout. Use the same input revisions
+   and policies on both sides of any [new comparison](docs/measurements.md#before-replacing-a-reference-engine).
+   Synthetic fixtures are in Git. Operational feeds and point sets are
+   external.
+2. **Trace the seven outliers first.** Reproduce the [four groups of cases](docs/accuracy.md#compare-a-pathway-clock-with-a-complete-journey)
+   in small fixtures. Fix the vehicle and direction, compare the entry,
+   connector, station path and exit separately, then replay the last
+   feasible departure and the next second. Preserve access restrictions,
+   physical distance and the distinction between an estimate and a
+   timetable. Recheck all three panels, including trips found by only
+   one engine.
+3. **Repeat the resource and accuracy checks.** Separate cold, newly
+   visited and repeated locations at fixed and changing speeds with
+   one and four clients. Compare p95, CPU and peak RSS with identical
+   replies. Add a third independent matrix input, then compare weighted
+   access and fares before proposing a migration.
+4. **Before publishing packages**, verify the dependency inventory and
+   redistribution notices for each binary, clean installation, upgrades
+   and rollback on each target platform. Keep preview upload guards
+   enabled until a release is approved. Report sensitive issues via
+   [private disclosure](SECURITY.md).
+
 ## Current priorities
 
-| Priority | State | Evidence and next decision |
+| Priority | Verified so far | Next decision |
 | --- | --- | --- |
-| Explain journey differences | Open on three networks | [Schedules](docs/reference-checks.md#journeys-with-opentripplanner) had 61 of 72 requests in common and [headways](docs/reference-checks.md#journeys-on-a-network-with-headways) had 64 of 72. [Mapped stations](docs/reference-checks.md#journeys-through-mapped-stations) had 86 of 96. A [source audit](docs/reference-checks.md#vehicle-evidence-across-three-networks) found no mismatches in 966 ride checks. The [optional margin after the minimum](docs/reference-checks.md#separate-the-passenger-margin-from-a-published-minimum) narrowed nine gaps. [Pathway times](docs/reference-checks.md#compare-station-walking-times) matched 6,454 directed steps at five speeds. Investigate the [seven remaining large gaps](docs/accuracy.md#compare-a-pathway-clock-with-a-complete-journey) on C, including entrance choice and final street links. |
-| Preserve analysis accuracy | Verified for sampled matrices on two networks | The [one-minute panel](docs/reference-checks.md#sampled-matrices-with-r5r) and [seven additional sampling cases](docs/reference-checks.md#additional-window-and-percentile-checks) matched r5r, including zeros and unreachable percentiles. Compare accessibility totals, fare constraints and boundary cases on another independent network. |
-| Lower memory and CPU | In progress | [Transfer rows](docs/measurements.md#compare-station-transfers-at-different-walking-speeds) and [trip storage](docs/measurements.md#compare-trip-label-storage) have matched comparisons. The [period index](docs/measurements.md#skip-inactive-headway-periods) reduced CPU on the headway panel. [Shared deadlines](docs/measurements.md#share-deadline-predictions) helped scheduled trips. [Shared walks](docs/measurements.md#reuse-walks-across-matrix-cells) cut repeat work on three networks. [Boarding and alighting limits](docs/measurements.md#discard-connections-that-miss-a-deadline) helped the scheduled panel only. [Inverse frequency clocks](docs/measurements.md#predict-deadlines-on-frequency-service) now cover exact and estimated periods. The [reverse search for through services](docs/measurements.md#follow-through-services-backwards) now uses dated trip identities. Individual deadlines can [reuse a verified path](docs/measurements.md#reuse-the-last-verified-journey). [Station bounds](docs/measurements.md#alternate-station-clocks) can be shared across passenger speeds. Measure tail latency and peak memory under several clients. |
-| Discover service | Verified on three inventories | [Stop and line search](docs/catalogue.md) matched [independent inventories](docs/reference-checks.md#stop-and-line-inventories) after accounting for import exclusions. Verify cross-page reads during snapshot replacement and add station hierarchy lookup. |
-| Deliver a reusable engine | In progress | [Rust, Python, CLI and HTTP](docs/installation.md) share the same graph. Check installed artifacts, failure recovery and packaging on each intended platform. The [source repository](https://github.com/ToniFdezG/viafold) is public. Review [licensing](LICENSE) before a package release. |
+| Explain journey differences | Journeys found in both engines and median absolute gaps were [61/72 and 32 s on A](docs/reference-checks.md#journeys-with-opentripplanner), [64/72 and 69 s on B with full waits](docs/reference-checks.md#journeys-on-a-network-with-headways), and [86/96 and 7 s on C with the comparison clock](docs/reference-checks.md#compare-station-walking-times). | Trace the [remaining differences](docs/accuracy.md#compare-a-pathway-clock-with-a-complete-journey). The [ride audit](docs/reference-checks.md#vehicle-evidence-across-three-networks) found no mismatches in 966 ride checks. It does not validate street access. |
+| Preserve analysis accuracy | Sampled matrices matched on one scheduled and one multi-feed frequency network. | Compare accessibility totals, fares and cutoff boundaries on a third input. |
+| Lower memory and CPU | [Shared deadlines](docs/measurements.md#share-deadline-predictions), [shared walks](docs/measurements.md#reuse-walks-across-matrix-cells) and [station bounds](docs/measurements.md#alternate-station-clocks) reduced repeat work in different workloads. | Measure concurrent requests and the cost of filling caches. Use the same graph for all clients. |
+| Discover service | [Stop and line search](docs/catalogue.md) matched three [independent inventories](docs/reference-checks.md#stop-and-line-inventories) after import exclusions. | Verify cross-page reads during snapshot replacement and add station hierarchy lookup. |
+| Distribute the engine | The [source installation](docs/installation.md) supports local builds. CI tests Linux wheels. | Check recovery, upgrades and [binary notices](THIRD_PARTY.md#changes-and-distribution) on each target platform. |
+
+For earlier performance work see [transfer rows](docs/measurements.md#compare-station-transfers-at-different-walking-speeds),
+[trip storage](docs/measurements.md#compare-trip-label-storage),
+[inactive periods](docs/measurements.md#skip-inactive-headway-periods)
+and [boarding limits](docs/measurements.md#discard-connections-that-miss-a-deadline).
+The benefits varied by workload.
 
 ## Conditions for adoption
 
@@ -45,10 +115,12 @@ material change. See the [full procedure](docs/measurements.md#before-replacing-
 | Area | Available evidence | Remaining work |
 | --- | --- | --- |
 | Travel analysis | [Journey matrices](tests/journey_matrix.rs), [isochrones](docs/protocol.md#reach), [accessibility](docs/protocol.md#accessibility) and [catchments](docs/facilities.md) | Compare surface cells and weighted totals to independent results on additional networks. |
-| Service planning | [Fleet and supply](docs/service.md), [loads and occupancy](docs/assignment.md) | Test capacity-constrained boarding and rerouting separately. A measured overload does not predict who waits for the next vehicle. |
+| Service planning | [Fleet and supply](docs/service.md), [loads and occupancy](docs/assignment.md) | Model denied boardings, waiting and rerouting when a vehicle fills. Check passenger conservation and departure order. Current capacity checks report overloads. |
 | Time and predictions | [Service clocks](tests/clock.rs), [dated delays and alerts](docs/realtime.md) | One graph has one agency time zone. Cross-zone service, added trips and vehicle location queries remain open. |
-| Street and transit modes | [Station access](docs/stations.md), [street profiles](tests/streets.rs) and [scenarios](docs/advanced.md#test-a-service-change) | Shared vehicles, parking transfers and time-dependent traffic need independent data, route feasibility and validation. |
-| Interoperability | [Migration guide](docs/migration.md), [exports](docs/export.md) and [advanced Rust APIs](docs/advanced.md) | Existing client protocols need adapters. Several scenario and fare operations are available only in Rust. |
+| Street and transit modes | [Station access](docs/stations.md), [street profiles](tests/streets.rs) and [scenarios](docs/advanced.md#test-a-service-change) | Flexible service zones, shared vehicles, parking transfers and time-dependent traffic need independent data, route feasibility and validation. |
+| Interoperability | [Migration guide](docs/migration.md), [exports](docs/export.md) and [advanced Rust APIs](docs/advanced.md) | Expose the remaining fare, scenario and individual sample operations to Python and the protocol with Rust equivalence tests. R and JavaScript clients currently need an adapter. |
+| Frequency service | [Wait policies](docs/protocol.md#frequency-waits) and [sampling](docs/protocol.md#matrix) | Evaluate groups of attractive lines where a rider takes the first suitable vehicle. Check combined waits and frequency-weighted demand splits against independent examples. |
+| Graph reuse | [Saved graphs](docs/installation.md#your-first-network) | Automate build reuse only with verified input content, ordered feed names, options and format version. Test replacements of identical byte length and interrupted writes. |
 
 ## Keeping this page current
 

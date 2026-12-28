@@ -3,7 +3,10 @@
 Clone the [public repository](https://github.com/ToniFdezG/viafold)
 and build a wheel for Python and the command line, or use Cargo for the
 Rust library and CLI. There is no release on a package registry.
-Review the [license terms](../LICENSE) before reuse.
+The [MIT License](../LICENSE) covers original Viafold code. Keep the
+[third-party notices](../THIRD_PARTY.md) with redistributed builds.
+The `publish = false` settings and `Private :: Do Not Upload` classifier
+guard against uploading preview builds to package registries.
 
 | Use case | Entry point | Where the graph lives |
 | --- | --- | --- |

@@ -3,7 +3,9 @@ name = "viafold-kernel"
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.97"
+license = "MIT"
 publish = false
+repository = "https://github.com/ToniFdezG/viafold"
 description = "Viafold street graph, timetable search and matrix algorithms"
 
 [dependencies]

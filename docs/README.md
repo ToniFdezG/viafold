@@ -53,6 +53,9 @@ process timings.
 
 ## Develop Viafold
 
+Start with the [project checkpoint](../ROADMAP.md#project-checkpoint)
+for the current release status, verified results and next investigations.
+
 Read the [architecture](../ARCHITECTURE.md) and [source map](../THIRD_PARTY.md).
 The [contribution guide](../CONTRIBUTING.md) covers local checks, packaging
 and test coverage. Run `cargo doc --locked --workspace --no-deps --open`
