@@ -1,4 +1,5 @@
 //! Weighted load on the fastest feasible journey for each demand record.
+use super::{Crowding, Occupancy, VehicleCapacity};
 use crate::{JourneyCell, JourneyMatrixRequest};
 use serde::{Deserialize, Serialize};
 
@@ -32,6 +33,9 @@ pub struct AssignmentRequest {
     /// Separate segments of individual departures or headway templates.
     #[serde(default)]
     pub by_trip: bool,
+    /// Optional per-vehicle comparison. This never changes the chosen
+    /// journeys. Route and network summaries work without `by_trip`.
+    pub capacity: Option<VehicleCapacity>,
 }
 
 /// One output row. Strings borrow from the read-only timetable snapshot.
@@ -113,6 +117,9 @@ pub struct TripLoad<'a> {
     pub departure_s: Option<i32>,
     /// True for a pooled headway template without an exact run.
     pub expected: bool,
+    /// Vehicle occupancy, present only for a capacity study.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub occupancy: Option<Occupancy>,
 }
 
 /// Door movements. No alighting or reboarding when remaining on board.
@@ -152,6 +159,9 @@ pub struct RouteLoad<'a> {
     /// Maximum pooled load of a single pattern segment. Ties use the
     /// lowest (pattern, position). This is not a single-vehicle peak.
     pub peak: SegmentLoad<'a>,
+    /// Run-segment counts and maximum factor when capacity was requested.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub crowding: Option<Crowding>,
 }
 
 /// Totals for the complete sparse request. The first four outcome groups
@@ -176,6 +186,9 @@ pub struct AssignmentSummary {
     pub transfers: f64,
     /// Time on board, including dwell at linked trip boundaries.
     pub passenger_hours: f64,
+    /// Network-wide run-segment comparison when capacity was requested.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub crowding: Option<Crowding>,
     /// Distance on transit. Null if any occupied interval is unmeasurable.
     pub passenger_km: Option<f64>,
 }

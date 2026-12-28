@@ -22,6 +22,7 @@ struct Pattern {
 
 #[derive(Default)]
 struct LineTotal<'a> {
+    crowding: Crowding,
     boardings: f64,
     continuations: f64,
     travel_s: f64,
@@ -34,6 +35,7 @@ pub(super) struct Tally<'a> {
     date: u32,
     equal_stops: bool,
     by_trip: bool,
+    track_runs: bool,
     intervals: usize,
     rides: usize,
     patterns: BTreeMap<(u32, Option<u8>), Pattern>,
@@ -75,6 +77,7 @@ impl<'a> Tally<'a> {
             date: q.query.date,
             equal_stops,
             by_trip: q.by_trip,
+            track_runs: q.by_trip || q.capacity.is_some(),
             intervals: 0,
             rides: 0,
             patterns: BTreeMap::new(),
@@ -82,6 +85,7 @@ impl<'a> Tally<'a> {
             lines: BTreeMap::new(),
             summary: AssignmentSummary {
                 passenger_km: Some(0.),
+                crowding: q.capacity.as_ref().map(|_| Crowding::default()),
                 ..Default::default()
             },
         }
@@ -208,7 +212,7 @@ impl<'a> Tally<'a> {
                     runs: BTreeMap::new(),
                 });
             self.intervals += usize::from(p.flow.add(r.board_pos, r.alight_pos, weight));
-            if self.by_trip {
+            if self.track_runs {
                 let start = if r.expected {
                     None
                 } else {

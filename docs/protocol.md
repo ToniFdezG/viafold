@@ -357,6 +357,17 @@ line directions and one summary. The 12.5 passengers change once, giving
 The [assignment guide](assignment.md) explains the clocks, keys,
 conservation checks and limits.
 
+For [vehicle occupancy](assignment.md#check-vehicle-occupancy), supply
+`capacity` on the same request. The following example sets 10 places
+on R1 in direction 0 and 20 elsewhere. There is one overloaded run
+segment with 2.5 passengers in excess. The two `trip` records include
+`occupancy`. The `route` and `summary` records include `crowding` even
+if you omit `by_trip`. No other fields or row counts change.
+
+```json
+{"op":"assign","query":{"date":20260715,"at_s":[28500],"origins":[[-77.05,38.9]],"destinations":[[-77.03,38.91]],"limits":{"walk_minutes":3,"trip_minutes":60,"rides":2}},"demand":[{"origin":0,"destination":0,"passengers":12.5}],"by_pair":true,"by_trip":true,"capacity":{"default":20,"rules":[{"kind":"route","feed":"fixture","route":"R1","direction":0,"capacity":10}]}}
+```
+
 ### Service and fleet
 
 Use [service planning](service.md) to compare a line's frequency,
