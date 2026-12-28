@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+[Identical endpoints](docs/protocol.md#check-projections) now produce
+a stationary detailed journey after the usual eligibility checks.
+There is no round trip to the projected street. A sampled travel-time
+matrix continues to use its own distance calculation.
+
 [Passenger assignment](docs/assignment.md) is available through Rust,
 Python, the CLI and HTTP. Use `assign` with sparse weighted demand to
 measure loads by line and departure, transfer volumes, passenger-km and

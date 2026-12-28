@@ -493,3 +493,10 @@ one second below either duration rejected the walk. Setting it to the
 full duration admitted it. Increasing the limit to 90 minutes also
 changed four other results. The walking limit affects real choices.
 The initial reader counted both connectors even for an identical pair.
+
+After changing the identical-endpoint rule, replaying the 120 cases
+changed only the first of those two outcomes. It became a direct
+journey of zero seconds. All 104 transit outcomes, segment counts and
+summed loads stayed the same. The 1,278-second walk was still rejected.
+Check the [connector regression](../tests/coincident.rs) for the case
+where different points project onto the same spot.

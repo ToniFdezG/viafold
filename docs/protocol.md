@@ -586,10 +586,19 @@ walkable. `max_snap_m` can exclude a whole matrix row or column.
 
 Timed projections in `route`, `plan`, `via` and `stop_access` also
 give `connector_ms`. This is the estimated walk between a coordinate and
-the street in isolation. For a journey the cost is already included,
+the street in isolation. For distinct endpoints this cost is included,
 even when both endpoints fall on one edge or geometry is omitted.
 A rejected projection still reports its estimated cost. Raw `snap`
 has no timing policy and omits the field.
+
+When the input coordinates are exactly equal, a valid detailed
+journey has zero seconds and metres. Its single street leg has no
+path or connector, and `omitted_walk_shapes` stays empty. Both snaps
+still describe the projection. Invalid service queries, missing street
+links and `max_snap_m` exclusions keep their normal behavior. Sharing
+a projection alone does not make two points equal. This applies to
+`route`, `plan`, the legs of `via`, `journey_matrix` and `assign`.
+The sampled `matrix` retains its separate network cost model.
 
 Use `gap_m` for the straight-line distance check. The clock uses
 the router's fixed-point distance and the requested walking speed,
