@@ -82,6 +82,12 @@ retains a bounded set of projected walks and shared predecessor paths.
 [Tests](tests/walk_reuse.rs) compare concurrent calls with fresh graphs
 under different policies, clocks and directions.
 
+The [reverse search](crates/kernel/src/options/bounds.rs) can now
+share exact lower bounds across clocks on one active service index.
+The [storage tests](crates/kernel/src/options/bounds/destinations.rs)
+cover the encoding, policy keys and eviction. The search tests compare
+reused bounds with fresh bounds and unpruned answers.
+
 [Street construction](crates/kernel/src/street/build.rs) preserves
 fixed stairways in the pair class. Detailed walks price partial
 segments and complete flights in both directions. [Stair tests](tests/stair_time.rs)

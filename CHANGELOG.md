@@ -2,6 +2,21 @@
 
 ## 2026-12-28
 
+### Share lower bounds across clocks for a repeated destination
+
+Stored exact stop bounds on the active service index. Charged stop
+walks and every additional input to the reverse search must match.
+A wide value bypasses storage. No timetable labels, vehicles selected
+by a query or complete journeys are reused.
+
+The workspace and demo passed with tests that compare fresh, shared
+and unpruned search. Three alternating release pairs matched all 912
+responses per revision on one private network. The 288 queries with
+shifted clocks used 0.432 s median process CPU and 88.2 MiB peak RSS,
+previously 0.556 s and 88.5 MiB. The 120 fresh pairs used 0.391 s
+versus 0.390 s. One pass over 72 fixed requests increased from 0.243
+to 0.259 s. First visits still calculate the full bounds.
+
 ### Reuse exact street walks across service clocks
 
 Reused raw walking legs and the union of their predecessor paths on

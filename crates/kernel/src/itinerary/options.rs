@@ -792,7 +792,8 @@ fn plan_pair(
         (Some(planner), Some(sn), Some(ss))
             if !ss.access_legs.is_empty() && !ss.egress_legs.is_empty() =>
         {
-            let bounds = crate::options::bounds::Bounds::new(sn, &ss.egress_legs);
+            let bounds =
+                crate::options::bounds::Bounds::for_pair(sn, &ss.egress_legs, ss.egress.replayed());
             search.transfer_times.clear();
             let mut scan = JourneyScan {
                 traces: (p.itineraries && !p.osm_link_ids).then_some(&mut ss.traces),

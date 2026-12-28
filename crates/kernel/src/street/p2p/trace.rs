@@ -150,6 +150,11 @@ impl Trace {
 }
 
 impl Router<'_> {
+    /// A replay indicates recent use of the same endpoint.
+    pub(crate) fn replayed(&self) -> bool {
+        self.replay.is_some()
+    }
+
     /// All street vertices in the forward search, including those outside
     /// the retained platform paths.
     pub(crate) fn reached_vertex(&self, v: u32) -> bool {
