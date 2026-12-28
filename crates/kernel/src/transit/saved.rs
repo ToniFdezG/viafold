@@ -19,7 +19,7 @@ use crate::saved::io::{all_below, Read, Sink, Source};
 /// A list of (stop or vertex, time or distance) pairs for each stop.
 pub(crate) type Lists = (super::walk::TransferRows, Vec<bool>);
 
-fn save_dropped(d: &DroppedTrips, to: &mut Sink) {
+fn dropped_counts(d: &DroppedTrips) -> [usize; 7] {
     // every field by name: a new reason does not compile here
     let DroppedTrips {
         no_stop_times,
@@ -30,7 +30,7 @@ fn save_dropped(d: &DroppedTrips, to: &mut Sink) {
         negative_time,
         invalid_frequencies,
     } = *d;
-    let all = [
+    [
         no_stop_times,
         unknown_stop,
         unknown_route,
@@ -38,7 +38,11 @@ fn save_dropped(d: &DroppedTrips, to: &mut Sink) {
         missing_end_time,
         negative_time,
         invalid_frequencies,
-    ];
+    ]
+}
+
+fn save_dropped(d: &DroppedTrips, to: &mut Sink) {
+    let all = dropped_counts(d);
     to.column(all.len(), all.iter().map(|&n| n as u64));
 }
 
@@ -256,6 +260,9 @@ pub(crate) fn load_feeds(from: &mut Source) -> Read<Feeds> {
     }
     let paths = from.strings_any("feed files")?;
     let n = paths.len();
+    if n != feed_ids.len() {
+        return Err("feed report count differs from feed ID count".into());
+    }
     let no_agency = from.bools(n, "feeds")?;
     let off = from.offsets(n, "feed tables")?;
     let mut tables = from.strings(off.total(), "feed tables")?.into_iter();
@@ -270,6 +277,23 @@ pub(crate) fn load_feeds(from: &mut Source) -> Read<Feeds> {
     }
     let dropped_trips = load_dropped(from)?;
     from.end()?;
+    // A public count must fit in usize at both feed and network scope.
+    // Sum by reason before any caller can rely on DroppedTrips::total.
+    let mut totals = [0usize; 7];
+    for report in &feed_reports {
+        for (total, count) in totals.iter_mut().zip(dropped_counts(&report.dropped_trips)) {
+            *total = total
+                .checked_add(count)
+                .ok_or("feed exclusion count overflow")?;
+        }
+    }
+    if totals != dropped_counts(&dropped_trips) {
+        return Err("feed exclusion counts differ from network totals".into());
+    }
+    totals
+        .into_iter()
+        .try_fold(0usize, usize::checked_add)
+        .ok_or("network exclusion count overflow")?;
     Ok(Feeds {
         feed_ids,
         zone,
@@ -856,6 +880,44 @@ pub(crate) fn load_scenario(from: &mut Source) -> Read<crate::TransitScenarioSum
 #[cfg(test)]
 mod tests {
     use crate::{build_from_bytes, BuildOptions, Network};
+
+    #[test]
+    fn inconsistent_feed_reports_never_publish_false_import_counts() {
+        let graph = build_from_bytes(
+            include_bytes!("../../../../tests/fixtures/grid.osm.pbf"),
+            &[
+                (
+                    "a.zip",
+                    include_bytes!("../../../../tests/fixtures/fixture.zip"),
+                ),
+                (
+                    "b.zip",
+                    include_bytes!("../../../../tests/fixtures/fixture.zip"),
+                ),
+            ],
+            &BuildOptions::default(),
+        )
+        .unwrap();
+        let rejects = |layer| {
+            Network::from_bytes(&graph.derived(layer, graph.scenario().clone()).to_bytes()).is_err()
+        };
+        let mut layer = graph.layer().clone();
+        layer.feed_reports.pop();
+        assert!(rejects(layer));
+        let mut layer = graph.layer().clone();
+        layer.feed_reports[0].dropped_trips.negative_time = 1;
+        layer.dropped_trips.no_stop_times = 1;
+        assert!(rejects(layer));
+        let mut layer = graph.layer().clone();
+        layer.feed_reports[0].dropped_trips.unknown_stop = usize::MAX;
+        layer.feed_reports[1].dropped_trips.unknown_stop = 1;
+        assert!(rejects(layer));
+        let mut layer = graph.layer().clone();
+        layer.dropped_trips.unknown_stop = usize::MAX;
+        layer.dropped_trips.negative_time = 1;
+        layer.feed_reports[0].dropped_trips = layer.dropped_trips;
+        assert!(rejects(layer));
+    }
 
     #[test]
     fn read_arrival_relative_frequency_clocks_once_and_reject_corrupt_offsets() {

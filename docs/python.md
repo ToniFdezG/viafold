@@ -95,6 +95,31 @@ that day. To query an earlier instant, anchor the search on the
 previous service day and choose the appropriate
 [overnight options](protocol.md#overnight-trips).
 
+## Which lines serve this stop?
+
+```python
+import viafold
+
+with viafold.Network("demo.viafold") as network:
+    stop = network.stops(text="Transfer", date=20260715)["stops"][0]
+    query: viafold.RoutesQuery = {
+        "feed": stop["feed"], "stop": stop["id"],
+        "date": 20260715, "max_results": 1,
+    }
+    while True:
+        page = network.routes(**query)
+        for line in page["routes"]:
+            print(line["id"], line["example_trip"])
+        cursor = page["next"]
+        if cursor is None:
+            break
+        query["after"] = cursor
+```
+
+The example prints `R1 T1` and `R2 T2`. Use
+[the catalogue](catalogue.md) for map bounds and radius searches.
+Read `network.info()["dropped_trips"]` for import exclusions per feed.
+
 ## Which platforms are within a five-minute walk?
 
 ```python
@@ -298,6 +323,7 @@ as keyword arguments. Use `arrive_by=True` for an arrival deadline.
 | `network.clock(date=…, times=…)` | [Service seconds and local, UTC and Unix timestamps](protocol.md#convert-a-service-clock) in input order |
 | `network.alerts()` | Operator text and selectors for [loaded snapshots](realtime.md) |
 | `network.refresh()` | Reload all configured local updates and return snapshot metadata |
+| `network.stops(text=…)`, `network.routes(feed=…, stop=…)` | [Pages of stops and lines](catalogue.md), with optional service date |
 | `network.stop_board(feed=…, stop=…, date=…, start_s=…, end_s=…)` | [Departures or arrivals](protocol.md#check-departures-and-arrivals), including optional predictions |
 | `network.stop_access(point=…, direction="to_stops")` | [Walking times to or from platforms](protocol.md#walk-to-or-from-stops) and the street projection |
 | `network.snap(points, mode="walk")` | One projected point or `None` per input |

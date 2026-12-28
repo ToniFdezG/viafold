@@ -1,5 +1,8 @@
 //! Borrow passenger information from the exact selected vehicle.
 //! The boarding and alighting positions disambiguate loops in a pattern.
+mod catalogue;
+pub use catalogue::{Catalogue, CataloguePattern};
+
 use super::ItineraryLeg;
 use crate::transit::layer::TripSchedule;
 use crate::TransitLayer;
