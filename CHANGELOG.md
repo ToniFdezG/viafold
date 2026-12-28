@@ -2,6 +2,22 @@
 
 ## 2026-12-28
 
+### Reuse a verified forward search for route geometry
+
+Keep the reverse clock bounds for a single journey. Probe the
+successor first so a correct cutoff leaves the full path in the
+current arena. Repeat the winning second after any later probe.
+Compared with `b0d6933` in [paired release runs](docs/measurements.md#reuse-the-last-verified-journey).
+All 288 route replies and 17,080 deadline cells matched. Individual
+journey CPU decreased on the three graphs, most on headways (20%).
+Four-worker matrix CPU on schedules rose from 0.212 to 0.220 seconds.
+
+Replayed the original 240 comparison requests for both optional
+station clocks against `351d613`. Each set matched all responses,
+all 389 ride checks and both sides of 109 arrival cutoffs. Ran the
+workspace, synthetic deadline cases, examples and diagram checks.
+Local summaries are in `research-evidence/2026-12-28-deadline-witness/`.
+
 ### Trace stay-seated connections back to the first pickup
 
 Follow incoming scheduled links from an eligible exit within the same

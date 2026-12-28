@@ -985,3 +985,34 @@ Elapsed time includes load and communication with the client.
 Single-journey CPU rose by 2.6% and 2.0% on the two inputs without
 through links. The strongest improvement here is specific to a
 workload where a continuation previously disabled the reverse scan.
+
+## Reuse the last verified journey
+
+Compare `b0d6933` with the [deadline search](../crates/kernel/src/options/deadline.rs)
+and [path extraction](../crates/kernel/src/itinerary/options.rs) in
+release mode with HTTP enabled and other optional features disabled.
+The measurements use the [same saved graphs](#follow-through-services-backwards),
+macOS arm64 with ten logical CPUs, 24 GiB and Rust 1.97.1. Ran six
+pairs of fresh processes, alternating order, with three passes of the
+[96 single journeys](#compare-native-journeys) per graph. CPU and peak
+RSS are child process medians. Elapsed time includes startup, graph
+load and the client. Warm percentiles exclude the first pass.
+
+| Input MiB | Trips / 96 | CPU s | Elapsed s | Peak MiB | Warm p50 ms | Warm p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Scheduled 50.0 | 86 | 0.480 → 0.448 | 0.500 → 0.467 | 85.2 → 85.3 | 0.96 → 0.78 | 3.24 → 3.04 |
+| Headways 168.3 | 92 | 2.640 → 2.111 | 2.706 → 2.173 | 270.0 → 269.6 | 8.54 → 6.97 | 13.77 → 9.29 |
+| Station paths 216.0 | 89 | 0.623 → 0.593 | 0.650 → 0.619 | 309.5 → 309.4 | 1.04 → 1.01 | 3.79 → 3.67 |
+
+All 288 complete replies matched, including geometries, estimates and
+failed searches. The largest CPU reduction was 20% on the headway input.
+The median first reply there took 97.2 → 98.1 ms. Memory moved by less
+than 0.4 MiB on each single-journey panel.
+
+Separately, three alternating pairs repeated the [deadline matrices](#discard-connections-that-miss-a-deadline).
+All 17,080 cells matched. Scheduled CPU with four workers increased
+from 0.212 to 0.220 s and peak RSS from 82.8 to 84.0 MiB. With one
+worker the CPU median stayed at 0.181 s. Headway CPU was 0.629 →
+0.631 s and station CPU was 0.689 → 0.641 s. A matrix cell returns
+clocks without drawing a route. It does not need the final geometry
+pass that this change avoids on an exact prediction.

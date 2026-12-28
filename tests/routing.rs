@@ -1090,3 +1090,55 @@ fn transit_retains_the_exact_direct_walk_including_ties_and_endpoint_splits() {
     }
     assert!(matched > 0 && missing > 0);
 }
+
+#[test]
+fn latest_route_replays_the_same_journey_on_every_service_kind() {
+    use viafold::FrequencyWait::{FullHeadway, HalfHeadway};
+    let mut witnesses = 0;
+    for feed in [
+        include_bytes!("fixtures/fixture.zip").as_slice(),
+        include_bytes!("fixtures/headways.zip"),
+        include_bytes!("fixtures/frequency_dwell.zip"),
+        include_bytes!("fixtures/split.zip"),
+        include_bytes!("fixtures/specific_change.zip"),
+        include_bytes!("fixtures/dense.zip"),
+        include_bytes!("fixtures/loop_frequencies.zip"),
+    ] {
+        let graph = build_from_bytes(
+            include_bytes!("fixtures/grid.osm.pbf"),
+            &[("service.zip", feed)],
+            &BuildOptions::default(),
+        )
+        .unwrap();
+        let engine = Engine::new(graph).unwrap();
+        for (board, change, wait) in [
+            (0, 0, HalfHeadway),
+            (0, 120, HalfHeadway),
+            (61, 0, FullHeadway),
+        ] {
+            for end in [29_401, 30_600, 30_601, 31_201] {
+                let mut q = route(end, true);
+                q.allow_estimates = true;
+                q.policy.board_slack_s = board;
+                q.policy.transfer_slack_s = change;
+                q.policy.frequency_wait = wait;
+                let last = engine.route(&q).unwrap();
+                q.arrive_by = false;
+                let Some(trip) = last else {
+                    q.at_s = end - 3600;
+                    assert!(engine.route(&q).unwrap().is_none_or(|t| t.arrival_s > end));
+                    continue;
+                };
+                assert!(trip.arrival_s <= end);
+                q.at_s = trip.departure_s;
+                let replay = engine.route(&q).unwrap().unwrap();
+                assert_eq!(trip.journey, replay.journey);
+                assert_eq!(trip.estimated, replay.estimated);
+                q.at_s += 1;
+                assert!(engine.route(&q).unwrap().is_none_or(|t| t.arrival_s > end));
+                witnesses += 1;
+            }
+        }
+    }
+    assert!(witnesses >= 30);
+}

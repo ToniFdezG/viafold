@@ -66,15 +66,7 @@ impl Rows {
             self.entries.push((*w, allow, row));
             &self.entries.last().expect("inserted row").2
         };
-        let hint = entry.as_ref().and_then(|row| {
-            row.hint(
-                scan.access,
-                scan.direct.map(|d| d.0),
-                w.start_s,
-                w.deadline_s,
-                timing.board_slack_s,
-            )
-        });
+        let hint = scan.prediction(w, entry.as_ref());
         Ok((hint, entry.as_ref()))
     }
 }
