@@ -29,7 +29,10 @@ code and the unmodified reference on the same small inputs.
 [Ordered sequences](crates/kernel/src/gtfs/feed/sequences.rs) adapt
 the large tables from `gtfs/feed.rs`. The [validator](crates/kernel/src/gtfs/validate.rs)
 and [timetable loader](crates/kernel/src/transit/layer.rs) retain
-separate row types and share the rule for duplicates. The
+separate row types and share the rule for duplicates. The validator
+also populates the routing rows for shapes and calls in a checked
+build. [Import tests](tests/import.rs) cover independent compilation,
+diagnostic order and [archive limits](crates/kernel/src/gtfs/zip.rs). The
 [clock parser](crates/kernel/src/gtfs/jparse.rs) handles trailing
 empty fields without a per-time vector. [Tests](tests/reference.rs)
 compare shared diagnostics and record Viafold's additional checks for

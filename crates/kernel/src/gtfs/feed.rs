@@ -222,6 +222,21 @@ pub struct Pathway {
     pub signs: [String; 2],
 }
 
+/// The validator can supply the two largest tables while checking them.
+/// Direct parsing remains available for explicitly unchecked builds.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum RowSource {
+    Direct,
+    Validated,
+}
+
+fn reserve(archive: &Archive, name: &str) -> Result<(), GtfsError> {
+    if let Some(entry) = archive.find(name) {
+        archive.account(entry)?;
+    }
+    Ok(())
+}
+
 /// The tables of one feed.
 #[derive(Debug, Clone, Default)]
 pub struct Feed {
@@ -255,12 +270,15 @@ pub struct Feed {
 /// `TimeParseError` and keeps `INT_MISSING`. Out-of-range parts (`25:61:00`)
 /// are kept, as gtfs-lib keeps them (with a `RangeError`).
 pub(crate) fn gtfs_time(s: &str) -> Option<i32> {
-    let [h, m, sec] = super::jparse::clock_parts(s)?;
+    seconds(super::jparse::clock_parts(s)?)
+}
+
+/// A value that wraps to INT_MISSING is read by R5 as missing.
+pub(super) fn seconds([h, m, sec]: [i32; 3]) -> Option<i32> {
     let v = h
         .wrapping_mul(3600)
         .wrapping_add(m.wrapping_mul(60))
         .wrapping_add(sec);
-    // a value that wraps to INT_MISSING is read by R5 as missing
     (v != INT_MISSING).then_some(v)
 }
 
@@ -351,14 +369,15 @@ impl Feed {
     /// far the archive may expand, also saying how the archive is laid out
     /// (for the warnings about feeds with ignored errors). Errors name the
     /// file, `path`.
-    pub(crate) fn read_zip_checked(
+    pub(crate) fn read_zip(
         path: &std::path::Path,
-        bytes: std::borrow::Cow<'_, [u8]>,
+        bytes: &[u8],
         limits: Limits,
+        rows: RowSource,
     ) -> Result<(Feed, ArchiveLayout), GtfsError> {
         Archive::with_limits(bytes, limits)
             .map_err(GtfsError::from)
-            .and_then(|a| Ok((Self::from_archive(&a)?, ArchiveLayout::of(&a))))
+            .and_then(|a| Ok((Self::from_archive(&a, rows)?, ArchiveLayout::of(&a))))
             .map_err(|error| GtfsError::in_feed(path, error))
     }
 
@@ -367,7 +386,7 @@ impl Feed {
     /// default rather than failing, so that every feed gtfs-lib loads is
     /// read. Records gtfs-lib does not keep (no key) are left out. Fails
     /// only on a missing required table or a file javacsv refuses.
-    pub fn from_archive(a: &Archive) -> Result<Feed, GtfsError> {
+    fn from_archive(a: &Archive, rows: RowSource) -> Result<Feed, GtfsError> {
         let mut feed = Feed::default();
 
         table(a, "agency.txt", |f| {
@@ -427,7 +446,10 @@ impl Feed {
             });
         })?;
 
-        feed.read_calls(a)?;
+        match rows {
+            RowSource::Direct => feed.read_calls(a)?,
+            RowSource::Validated => reserve(a, "stop_times.txt")?,
+        }
 
         const DAYS: [&str; 7] = [
             "monday",
@@ -469,7 +491,10 @@ impl Feed {
             });
         })?;
 
-        feed.read_shapes(a)?;
+        match rows {
+            RowSource::Direct => feed.read_shapes(a)?,
+            RowSource::Validated => reserve(a, "shapes.txt")?,
+        }
         Ok(feed)
     }
 }

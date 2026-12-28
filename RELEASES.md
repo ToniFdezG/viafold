@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- A checked graph build decodes the two largest GTFS tables once.
+  [Import behavior](ARCHITECTURE.md#timetable-rows) and graph
+  compatibility are unchanged.
+
 - [Timetable compilation](ARCHITECTURE.md#timetable-rows) uses less
   memory for large schedules and shape files. Each repeated sequence
   still keeps the last record in the file.

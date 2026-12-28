@@ -261,8 +261,9 @@ impl<'a> Archive<'a> {
             })
     }
 
-    /// Uncompressed contents of an entry.
-    pub fn read(&self, e: &Entry) -> Result<Vec<u8>, ZipError> {
+    /// Charge the same limits for rows supplied by a second, validating
+    /// reader. A caller that reserves an entry must not read it again.
+    pub(super) fn account(&self, e: &Entry) -> Result<(), ZipError> {
         if e.flags & 1 != 0 {
             return err(format!("{}: encrypted entries are not supported", e.name));
         }
@@ -294,6 +295,12 @@ impl<'a> Archive<'a> {
             ));
         }
         self.used.set(total);
+        Ok(())
+    }
+
+    /// Uncompressed contents of an entry.
+    pub fn read(&self, e: &Entry) -> Result<Vec<u8>, ZipError> {
+        self.account(e)?;
         let h = usize::try_from(e.local_header_offset).unwrap_or(usize::MAX);
         if h > self.bytes.len() || u32_at(&self.bytes, h)? != 0x0403_4b50 {
             return err(format!("{}: bad local header", e.name));
@@ -325,5 +332,43 @@ impl<'a> Archive<'a> {
             return err(format!("{}: size differs from the directory", e.name));
         }
         Ok(out)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::gtfs::feed::{Feed, RowSource};
+    use std::path::Path;
+
+    #[test]
+    fn tables_compiled_by_the_validator_still_count_toward_archive_limits() {
+        let bytes = &include_bytes!("../../../../tests/fixtures/ordered.zip")[..];
+        let archive = Archive::from_bytes(bytes).unwrap();
+        let total: u64 = archive.entries.iter().map(|e| e.uncompressed_size).sum();
+        let largest = archive
+            .entries
+            .iter()
+            .map(|e| e.uncompressed_size)
+            .max()
+            .unwrap();
+        let name = Path::new("case.zip");
+        for rows in [RowSource::Direct, RowSource::Validated] {
+            let limits = Limits {
+                max_total: total,
+                max_entry: largest,
+            };
+            assert!(Feed::read_zip(name, bytes, limits, rows).is_ok());
+            let total_limit = Limits {
+                max_total: total - 1,
+                ..limits
+            };
+            assert!(Feed::read_zip(name, bytes, total_limit, rows).is_err());
+            let entry_limit = Limits {
+                max_entry: largest - 1,
+                ..limits
+            };
+            assert!(Feed::read_zip(name, bytes, entry_limit, rows).is_err());
+        }
     }
 }
