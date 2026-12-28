@@ -339,6 +339,56 @@ and unrounded `values`. Unreachable or rejected destinations contribute
 zero. An origin rejected by `max_snap_m` gets null values. Wait for
 `end` with the row count, as for a matrix.
 
+### Facilities and catchments
+
+To choose sites, pass the **complete** cost request in `query`, including
+its `op`. Supply one `matrix` departure and percentile, or one
+`journey_matrix` departure or deadline. Multiple windows would mix
+distinct decisions. Demand weights follow the origins. Supply, capacities
+and existing site indices refer to the destinations. Indices start at zero.
+
+```json
+{"op":"facilities","query":{"op":"journey_matrix","date":20260715,"at_s":[28500],"origins":[[-77.05,38.9]],"destinations":[[-77.03,38.91]],"limits":{"walk_minutes":5,"trip_minutes":60,"rides":2}},"demand":[100],"model":{"kind":"max_cover","count":1,"cutoff_s":2101,"exact_node_limit":100}}
+{"op":"catchment","query":{"op":"matrix","date":20260715,"departures_s":[28500],"origins":[[-77.05,38.9]],"destinations":[[-77.04,38.905],[-77.03,38.91]],"limits":{"walk_minutes":5,"trip_minutes":60,"rides":2}},"demand":[100],"supply":[30,60],"cutoff_s":900}
+```
+
+The detailed journey takes 2,101 seconds. A standard of 2,100 seconds
+would leave this origin uncovered. The second example uses minute
+costs. Its first site is within the inclusive 900-second threshold.
+Its second site has 60 unused units.
+
+| `model.kind` | Required fields | Optional controls |
+| --- | --- | --- |
+| `max_cover` | `count`, `cutoff_s` | Positive `capacity` per destination, or `exact_node_limit` for a proof with at most 64 candidate sites |
+| `set_cover` | `cutoff_s` | `share` of total demand in (0, 1], default 1 |
+| `p_median` | `count` | Minimize demand-weighted minutes |
+| `p_center` | `count` | Minimize worst minutes |
+
+`count` is an upper limit from 1 to 4,096. Only the capacity model
+can reuse candidate sites. `existing` is a list of distinct sites
+already open. Leave at least one candidate. `improve` defaults to
+true and enables local improvements where applicable. An exhausted
+exact search returns an error. Read `exact_nodes` to distinguish a
+completed proof from an ordinary heuristic run.
+
+Both operations return a single record. Check `costs.resolution_s`
+and the `reachable` and `missing` pair counts. A detailed study uses
+journey `duration_s`, including onboard and transfer waits. It counts
+estimated pairs and fails if a strict call would require estimates.
+A sampled study reports `network_has_frequencies` and retains the
+matrix's whole minutes. It cannot certify a boarding or cutoff to
+the second. A row with no reachable site contributes no coverage.
+
+A facility plan reports `sites`, `marginal` gains, `objective`,
+`greedy`, `nearest` and `nearest_s`. `upper_bound` applies to maximum
+coverage. Nearest assignments ignore capacity and the coverage cutoff.
+Use `served` and `flows` for actual capacitated allocations. The
+catchment result contains the `index` per origin, `ratio` and
+`catchment_demand` per site and `unreached_supply`. Weights must be
+finite and nonnegative. `decay` uses the accessibility choices.
+Use a positive `cutoff_s` or zero for fixed exponential. Step decay
+includes the cutoff. See the [worked example](facilities.md).
+
 ### Reach
 
 ```json

@@ -71,6 +71,7 @@ use longitude first. The clock uses GTFS service seconds measured from local noo
 | [Via](docs/protocol.md#visit-a-sequence) | A fixed sequence of activities with durations, time windows and a final deadline |
 | [Journey matrix](docs/protocol.md#journey-matrix) | Departure and arrival times, walking, boardings and timing evidence for each pair and deadline |
 | [Sampled matrix](docs/protocol.md#matrix) | Independent departure windows, seeded headway draws, percentiles and explicit missing cells |
+| [Facilities](docs/protocol.md#facilities-and-catchments) | Site selection, catchments and supply per resident using a single matrix slice |
 | [Accessibility](docs/protocol.md#accessibility) | Weighted opportunities by cutoff, using seconds before rounding |
 | [Reach](docs/protocol.md#reach) | Sampled travel-time contours as GeoJSON multipolygons |
 | [GTFS Realtime](docs/realtime.md) | Dated delays, skipped stops, cancellations and translated alerts from local snapshots |
@@ -82,8 +83,7 @@ use longitude first. The clock uses GTFS service seconds measured from local noo
 
 [Advanced Rust operations](docs/advanced.md) include transit scenarios,
 street speed and cycling stress changes, fare frontiers, elevation costs
-and per-departure breakdowns. [Facility planning](docs/facilities.md)
-uses the same travel times to compare sites and local supply.
+and per-departure breakdowns.
 
 ## How Viafold compares
 

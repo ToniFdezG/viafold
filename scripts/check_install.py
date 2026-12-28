@@ -51,6 +51,45 @@ class Wheel(unittest.TestCase):
             self.assertEqual(result["times"][1]["utc"], "2026-11-01T06:30:00Z")
             self.assertEqual(result["times"][3]["local"], "2026-11-01T01:30:00-05:00")
 
+    def test_site_selection_and_local_supply(self) -> None:
+        matrix = {**MATRIX, "departures_s": [28500]}
+        clock = {**matrix, "at_s": [28500]}
+        del clock["departures_s"]
+        model: viafold.MaxCover = {
+            "kind": "max_cover",
+            "count": 1,
+            "cutoff_s": 2100,
+            "exact_node_limit": 100,
+        }
+        with viafold.Network(self.graph) as net:
+            self.assertEqual(
+                net.facilities(query=matrix, demand=[5], model=model, existing=[0])[
+                    "covered_before"
+                ],
+                5,
+            )
+            plan = net.facilities(query=clock, demand=[5], model=model)
+            self.assertEqual(plan["costs"]["resolution_s"], 1)
+            self.assertEqual(plan["nearest_s"], [901])
+            self.assertEqual(plan["sites"], [0])
+            self.assertGreater(plan["exact_nodes"], 0)
+            ratios = net.catchment(
+                query=clock, demand=[5], supply=[10, 20], cutoff_s=2100
+            )
+            self.assertEqual(ratios["index"], [2])
+            self.assertEqual(ratios["unreached_supply"], 20)
+            weights = net.catchment(
+                query=matrix,
+                demand=[5],
+                supply=[10, 20],
+                cutoff_s=900,
+                decay={"kind": "exponential"},
+            )
+            self.assertAlmostEqual(weights["index"][0], 6.0)
+            with self.assertRaises(viafold.QueryError):
+                net.facilities(query=MATRIX, demand=[5], model=model)
+            self.assertEqual(net.info()["profile"], "standard")
+
     def test_route_filter_is_local_to_the_call(self) -> None:
         skip: viafold.RouteFilter = {"exclude": [{"feed": "fixture", "route": "R2"}]}
         limits = {**ROUTE["limits"], "route_filter": skip}

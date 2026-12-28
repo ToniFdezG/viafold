@@ -8,6 +8,7 @@ type Result<T> = std::result::Result<T, RouteError>;
 enum Column {
     // All u32 values are representable. Missing costs occupy no entry.
     Minutes(Vec<(u32, u32)>),
+    Seconds(Vec<(u32, u32)>),
     // Keep fractional costs exactly without padding each pair to 16 bytes.
     Decimal { rows: Vec<u32>, times: Vec<f64> },
 }
@@ -15,7 +16,7 @@ enum Column {
 impl Column {
     fn len(&self) -> usize {
         match self {
-            Self::Minutes(v) => v.len(),
+            Self::Minutes(v) | Self::Seconds(v) => v.len(),
             Self::Decimal { rows, .. } => rows.len(),
         }
     }
@@ -23,6 +24,7 @@ impl Column {
     fn entries(&self) -> impl Iterator<Item = (u32, f64)> + '_ {
         (0..self.len()).map(move |k| match self {
             Self::Minutes(v) => (v[k].0, f64::from(v[k].1)),
+            Self::Seconds(v) => (v[k].0, f64::from(v[k].1) / 60.0),
             Self::Decimal { rows, times } => (rows[k], times[k]),
         })
     }
@@ -33,6 +35,10 @@ impl Column {
                 .binary_search_by_key(&row, |p| p.0)
                 .ok()
                 .map(|k| f64::from(v[k].1)),
+            Self::Seconds(v) => v
+                .binary_search_by_key(&row, |p| p.0)
+                .ok()
+                .map(|k| f64::from(v[k].1) / 60.0),
             Self::Decimal { rows, times } => rows.binary_search(&row).ok().map(|k| times[k]),
         }
     }
@@ -120,6 +126,35 @@ impl MinuteRows {
     /// Finish without copying the stored pairs.
     pub fn finish(self) -> CostTable {
         self.0
+    }
+}
+
+/// Integer-second counterpart of [MinuteRows]. Values are kept in seconds
+/// until read. All [CostTable] methods express time in fractional minutes.
+#[derive(Debug)]
+pub struct SecondRows(MinuteRows);
+
+impl SecondRows {
+    /// Start a stream with a fixed number of destinations.
+    pub fn new(sites: usize) -> Result<Self> {
+        MinuteRows::new(sites).map(Self)
+    }
+
+    /// Append one demand row, in seconds. Missing pairs remain unreachable.
+    pub fn push(&mut self, seconds: &[Option<u32>]) -> Result<()> {
+        self.0.push(seconds)
+    }
+
+    /// Relabel the integer columns without reallocating their values.
+    pub fn finish(self) -> CostTable {
+        let mut table = self.0.finish();
+        table.max_minutes /= 60.0;
+        for column in &mut table.columns {
+            if let Column::Minutes(values) = column {
+                *column = Column::Seconds(std::mem::take(values));
+            }
+        }
+        table
     }
 }
 

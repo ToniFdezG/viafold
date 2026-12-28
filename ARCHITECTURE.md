@@ -234,7 +234,11 @@ and directed paths.
 
 [Facility planning](docs/facilities.md) has no separate graph. Its
 [table](crates/kernel/src/location/table.rs) is a projection of one
-demand-to-site cost per pair. Missing pairs occupy no slots in a site
+demand-to-site cost per pair. The [request layer](src/facilities.rs)
+accepts a single percentile or one detailed clock. It forwards borrowed
+rows to the column builder. Detailed durations stay in integer seconds
+until the cost model reads them as fractional minutes. A strict pair
+requiring an estimate stops the study. Missing pairs occupy no slots in a site
 column. Every column iterates demand indices in the same order. Candidate
 evaluations can therefore run on different workers without changing the
 summation order. Existing sites remain fixed.

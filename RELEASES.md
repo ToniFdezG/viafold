@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+Use [facilities and catchments](docs/protocol.md#facilities-and-catchments)
+with a sampled matrix or detailed travel times through Rust, Python,
+the stream or HTTP. The [planning guide](docs/facilities.md) includes
+a worked example and explains which solutions have a proof.
+
 The Rust kernel accepts borrowed matrix rows for facility planning,
 supply-to-demand ratios, straight-line distance pairs and budget allocation.
 

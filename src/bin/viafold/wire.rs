@@ -23,6 +23,8 @@ enum Request {
     JourneyMatrix(viafold::JourneyMatrixRequest),
     Reach(viafold::ReachRequest),
     Accessibility(viafold::AccessibilityRequest),
+    Facilities(viafold::FacilityRequest),
+    Catchment(viafold::CatchmentRequest),
 }
 
 #[derive(Deserialize)]
@@ -62,6 +64,8 @@ enum Response<'a> {
         schedule: Option<viafold::Timetable<'a>>,
     },
     Reach(viafold::Reach),
+    Facilities(viafold::FacilityPlan),
+    Catchment(viafold::Catchment),
     Via {
         trip: Option<viafold::Chain>,
     },
@@ -112,6 +116,14 @@ pub(super) fn dispatch(
     match request {
         Request::Via(q) => match engine.via_with_cancel(&q, cancel) {
             Ok(trip) => write(out, Response::Via { trip }),
+            Err(message) => write(out, Response::Error { message: &message }),
+        },
+        Request::Facilities(q) => match engine.facilities_with_cancel(&q, cancel) {
+            Ok(plan) => write(out, Response::Facilities(plan)),
+            Err(message) => write(out, Response::Error { message: &message }),
+        },
+        Request::Catchment(q) => match engine.catchment_with_cancel(&q, cancel) {
+            Ok(result) => write(out, Response::Catchment(result)),
             Err(message) => write(out, Response::Error { message: &message }),
         },
         Request::Reach(q) => match engine.reach_with_cancel(&q, cancel) {

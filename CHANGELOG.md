@@ -2,6 +2,23 @@
 
 ## 2026-12-28
 
+### Use routed costs for site selection and catchments
+
+Connected both studies to the resident engine, command line, HTTP
+and typed Python package. Single sampled slices retain whole minutes.
+Detailed departures and arrival deadlines use integer seconds and
+report estimates. A strict pair requiring an estimate fails the study.
+
+Verified 275 Rust tests including the two new protocol examples, a
+one-second coverage boundary, capacity, errors, cancellation, predicted
+events, route chunks and non-default worker counts. Checked Ruff, strict
+mypy and 18 installed-package tests on each of Python 3.11, 3.13 and
+3.14 with a local HTTP server on macOS arm64. Enumerated 165 subsets
+on each of six synthetic planning cases across two external networks.
+The selected coverage and supply checks agreed on 3,840 input costs.
+The comparison checks the decisions on the supplied times. Many
+detailed trips required estimates.
+
 ### Plan facility locations and compare local supply
 
 Added four siting models, capacity limits, distance pairs, group budgets

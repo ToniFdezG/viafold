@@ -3,6 +3,13 @@
 from ._client import Network, QueryError, ViafoldError, build, executable, validate_gtfs
 from ._types import (
     AccessibleStop,
+    Catchment,
+    CostEvidence,
+    FacilityModel,
+    FacilityPlan,
+    MaxCover,
+    SetCover,
+    TravelObjective,
     BoardEntry,
     Candidate,
     Chain,
@@ -49,6 +56,13 @@ from ._types import (
 
 __all__ = [
     "AccessibleStop",
+    "Catchment",
+    "CostEvidence",
+    "FacilityModel",
+    "FacilityPlan",
+    "MaxCover",
+    "SetCover",
+    "TravelObjective",
     "BoardEntry",
     "Candidate",
     "Chain",
