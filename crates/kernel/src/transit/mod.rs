@@ -8,6 +8,7 @@ pub(crate) mod decay;
 pub(crate) mod egress;
 pub(crate) mod events;
 pub(crate) mod expanded;
+pub(crate) mod labels;
 mod last_mile;
 pub(crate) mod layer;
 pub(crate) mod links;

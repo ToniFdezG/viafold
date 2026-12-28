@@ -194,9 +194,8 @@ pub fn transit_vehicles<'a>(
         };
         let feed = layer.route_key(pat).map(|key| key.0);
         // A frequency row can stand for multiple distinct vehicles.
-        let block = trip
-            .block_id
-            .as_deref()
+        let block = layer
+            .block_id(trip)
             .filter(|id| !id.is_empty() && !trip.is_frequency());
         let key = (s.pattern, s.trip);
         let mut conflict = false;

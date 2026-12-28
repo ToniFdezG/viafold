@@ -460,7 +460,7 @@ impl RideRef {
             selected_trip,
             board_stop_id: layer.stop_ids[pat.stops[board_pos] as usize].clone(),
             alight_stop_id: layer.stop_ids[pat.stops[alight_pos] as usize].clone(),
-            trip_id: trip.map_or_else(String::new, |t| t.trip_id.clone()),
+            trip_id: trip.map_or_else(String::new, |t| t.trip_id.to_string()),
             pattern: pattern as u32,
             direction_id: trip.and_then(|t| t.direction_id),
             board_stop_sequence: board_pos as u32 + 1,

@@ -52,7 +52,7 @@ impl TransitLayer {
                 p.trips
                     .iter()
                     .filter(|t| !t.trip_id.is_empty())
-                    .map(move |t| (feed, t.trip_id.as_str()))
+                    .map(move |t| (feed, t.trip_id.as_ref()))
             })
     }
 

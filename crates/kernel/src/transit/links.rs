@@ -198,7 +198,7 @@ impl Runs {
                     || t.departures().len() != pat.stops.len()
                     || t.is_frequency()
                     || (passengers && !layer.paths.profile.permits(t.wheelchair))
-                    || !wanted.contains(t.trip_id.as_str())
+                    || !wanted.contains(t.trip_id.as_ref())
                 {
                     continue;
                 }
@@ -206,7 +206,7 @@ impl Runs {
                 // Only a unique endpoint of an active trip can supply a link.
                 for (side, pos) in [(0, pat.stops.len() - 1), (1, 0)] {
                     calls
-                        .entry((day, side, pat.stops[pos], t.trip_id.as_str()))
+                        .entry((day, side, pat.stops[pos], t.trip_id.as_ref()))
                         .and_modify(|v| *v = None)
                         .or_insert(Some(vehicle));
                 }

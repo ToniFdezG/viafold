@@ -78,6 +78,24 @@ The file always carries both columns. The [reader](crates/kernel/src/transit/sav
 compares validated byte spans before decoding. See the [storage tests](crates/kernel/src/transit/events/tests.rs)
 and [process measurements](docs/measurements.md#compare-timetable-storage).
 
+### Trip labels
+
+Each [timetable](crates/kernel/src/transit/labels.rs) stores block
+identifiers and destination signs in one UTF-8 string with an array of
+end offsets. Each trip refers to a value by a one-based index. Absence
+uses zero. An explicitly empty value has a real index. Trip IDs have
+their own fixed-length strings.
+
+During construction, an index borrows at most 65,536 distinct values
+from one feed or one saved timetable section. It clears before admitting
+another distinct value. Two copies of the same text can then occupy
+different slots. Always group vehicles by feed and resolved text.
+Only the text and offsets survive in the graph and its immutable views.
+The [reader](crates/kernel/src/saved/io.rs) checks counts, presence bits,
+UTF-8 and character boundaries before exposing any string slice.
+The file still carries complete values. See the [tests](crates/kernel/src/transit/labels/tests.rs)
+and [process measurements](docs/measurements.md#compare-trip-label-storage).
+
 ## Street compilation
 
 The [PBF reader](crates/kernel/src/osm/pbf.rs) visits the compressed

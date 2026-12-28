@@ -702,7 +702,7 @@ fn select(
         let found: HashSet<&str> = candidates
             .iter()
             .flat_map(|&p| trips_of(p))
-            .map(|t| t.trip_id.as_str())
+            .map(|t| t.trip_id.as_ref())
             .filter(|id| wanted.contains(id))
             .collect();
         if let Some(id) = m.trip_ids.iter().find(|id| !found.contains(id.as_str())) {
@@ -717,7 +717,7 @@ fn select(
             ));
         }
     }
-    let by_id = |t: &TripSchedule| wanted.is_empty() || wanted.contains(t.trip_id.as_str());
+    let by_id = |t: &TripSchedule| wanted.is_empty() || wanted.contains(t.trip_id.as_ref());
     let by_direction = |t: &TripSchedule| m.direction_id.is_none_or(|d| t.direction_id == Some(d));
     let period = Period::of(m);
     let (mut any_trip, mut any_direction, mut any_period) = (false, false, false);
@@ -866,16 +866,16 @@ fn first_departure(t: &TripSchedule) -> i32 {
 /// equal departure by `trip_id` (the order a build gives them).
 fn sort_trips(trips: &mut [TripSchedule]) {
     trips.sort_by(|a, b| {
-        (first_departure(a), a.trip_id.as_str()).cmp(&(first_departure(b), b.trip_id.as_str()))
+        (first_departure(a), a.trip_id.as_ref()).cmp(&(first_departure(b), b.trip_id.as_ref()))
     });
 }
 
 /// `<id>:<letter><k>` with the first `k` from 1 that is not in `used`,
 /// which then holds it.
-fn free_id(id: &str, letter: char, used: &mut HashSet<String>) -> String {
+fn free_id(id: &str, letter: char, used: &mut HashSet<Box<str>>) -> Box<str> {
     let mut k = 1u64;
     loop {
-        let new = format!("{id}:{letter}{k}");
+        let new = format!("{id}:{letter}{k}").into_boxed_str();
         if used.insert(new.clone()) {
             return new;
         }
@@ -901,7 +901,7 @@ fn scale(
 ) -> Result<Vec<TripSchedule>, RouteError> {
     let mut is_chosen = vec![false; pattern.trips.len()];
     chosen.iter().for_each(|&t| is_chosen[t] = true);
-    let mut used: HashSet<String> = pattern.trips.iter().map(|t| t.trip_id.clone()).collect();
+    let mut used: HashSet<Box<str>> = pattern.trips.iter().map(|t| t.trip_id.clone()).collect();
     let mut out = Vec::with_capacity(pattern.trips.len());
     // scheduled trips chosen, by service, each in the pattern's order
     let mut groups: BTreeMap<u32, Vec<&TripSchedule>> = BTreeMap::new();
@@ -1020,9 +1020,9 @@ fn scale(
                 wheelchair: from.wheelchair,
                 sequence: from.sequence,
                 direction_id: from.direction_id,
-                headsign: from.headsign.clone(),
+                headsign: from.headsign,
                 evidence: vec![32; from.arrivals().len()].into_boxed_slice(),
-                block_id: if kept { from.block_id.clone() } else { None },
+                block_id: if kept { from.block_id } else { None },
                 service: from.service,
                 times: EventTimes::new(moved(from.arrivals())?, moved(from.departures())?),
                 frequencies: Vec::new(),
@@ -1122,7 +1122,7 @@ fn speed(
 ) -> Result<Vec<TripSchedule>, RouteError> {
     let mut is_chosen = vec![false; pattern.trips.len()];
     sel.trips.iter().for_each(|&t| is_chosen[t] = true);
-    let mut used: HashSet<String> = pattern.trips.iter().map(|t| t.trip_id.clone()).collect();
+    let mut used: HashSet<Box<str>> = pattern.trips.iter().map(|t| t.trip_id.clone()).collect();
     let mut out = Vec::with_capacity(pattern.trips.len());
     for (t, trip) in pattern.trips.iter().enumerate() {
         if !is_chosen[t] {
