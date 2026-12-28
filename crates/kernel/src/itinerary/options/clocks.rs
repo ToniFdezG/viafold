@@ -2,6 +2,8 @@
 //! and reverse lower bounds serves every clock requested for the pair.
 mod area;
 mod batch;
+mod grid;
+pub(super) use grid::Recent;
 mod hints;
 mod targets;
 mod traces;
@@ -156,7 +158,7 @@ struct Origin {
 struct Destination {
     key: Key,
     split: Option<Split>,
-    legs: Vec<StopLeg>,
+    legs: std::sync::Arc<[StopLeg]>,
     bounds: Bounds,
     hints: hints::Rows,
 }
@@ -217,6 +219,7 @@ fn clocks<T: Capture>(
     windows: &[JourneyWindow],
     worker: &mut Worker,
     initial: &[Correction],
+    grid: Option<&grid::Grid>,
 ) -> Result<Vec<T>, RouteError> {
     let Worker {
         splits: scratch,
@@ -227,7 +230,10 @@ fn clocks<T: Capture>(
         return Err(RouteError::Invalid("invalid journey endpoint".into()));
     }
     if o == d {
-        let linked = find_split(sh.net, o.0, o.1, sh.p.mode, scratch).is_some();
+        let linked = grid.map_or_else(
+            || find_split(sh.net, o.0, o.1, sh.p.mode, scratch).is_some(),
+            |g| g.exit(d).split.is_some(),
+        );
         return Ok(street_times(windows, linked.then_some((0, 0))));
     }
     let mut via = ViaOrders::as_stated();
@@ -242,7 +248,10 @@ fn clocks<T: Capture>(
         return Ok(street_times(windows, direct(scratch, &mut via)));
     };
     let paths = StopPaths::from_planner(planner, sn, None);
-    let origin = match endpoints.access.get(&key(o)) {
+    let origin = match grid
+        .map(|g| g.access(o))
+        .or_else(|| endpoints.access.get(&key(o)))
+    {
         Some(stored) => Cow::Borrowed(stored),
         None => {
             let (walk, legs) = paths.access(o, scratch, &mut via);
@@ -262,7 +271,9 @@ fn clocks<T: Capture>(
             .unwrap_or_else(|| find_split(sh.net, d.0, d.1, Mode::Walk, scratch));
         split.is_some_and(|ds| area.possible(sh.net, &ds))
     });
-    let direct = if possible {
+    let direct = if let Some(grid) = grid {
+        grid.direct(o, d).map(|t| (t, t))
+    } else if possible {
         direct(scratch, &mut via)
     } else {
         None
@@ -279,7 +290,13 @@ fn clocks<T: Capture>(
             // Release old bounds before allocating the next reverse search.
             endpoints.last.take();
             endpoints.targets.take();
-            let (_, split, legs) = paths.egress(d, scratch, &mut via)?;
+            let (split, legs) = if let Some(grid) = grid {
+                let col = grid.exit(d);
+                (col.split, col.legs.clone())
+            } else {
+                let (_, split, legs) = paths.egress(d, scratch, &mut via)?;
+                (split, legs.into())
+            };
             let bounds = Bounds::new(sn, &legs);
             endpoints.last = Some(Destination {
                 key: key(d),
@@ -308,7 +325,7 @@ fn clocks<T: Capture>(
                 search,
                 windows,
                 &sh.p.cancel,
-                repeated.then_some(&mut dest.hints),
+                (repeated || grid.is_some()).then_some(&mut dest.hints),
             )?
         }
     };

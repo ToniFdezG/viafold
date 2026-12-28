@@ -841,3 +841,39 @@ CPU and peak memory are child process medians. Elapsed time includes
 startup and pipes. Only the scheduled panel showed a substantial CPU
 reduction. Its median peak rose by 1.3 MiB. The other inputs still
 spent most of their time in forward searches and transfer walks.
+
+## Reuse walks across matrix cells
+
+Compare `5604339` with the [shared walks](../crates/kernel/src/itinerary/options/clocks/grid.rs)
+on the [same five requests](#share-deadline-predictions), once as
+departures and once as deadlines. The first request had no saved
+walks. Each fresh process used one direction and one worker count.
+Three process pairs alternated order on macOS arm64 with Rust 1.97.1,
+ten logical CPUs and 24 GiB. Both release builds enabled only HTTP
+among optional features. Elapsed time includes the client, graph load,
+all replies and exit. CPU and peak RSS are child process medians.
+
+Each direction on the scheduled graph used 32 × 32 points with
+7,168 cells, of which 5,915 had a trip. Each direction on the other
+two graphs used 14 × 14 points with 1,372 cells. Headways gave 1,237
+trips in each direction. Station paths gave 1,198 for departure and
+1,195 for arrival. All 34,160 cells across the configurations matched
+the original bytes, including every failure status and tie.
+
+| Graph MiB | Clock | Workers | CPU s | Elapsed s | Peak MiB |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Scheduled 50.0 | Depart | 1 | 0.658 → 0.323 | 0.662 → 0.326 | 82.0 → 80.3 |
+| Scheduled 50.0 | Arrive | 1 | 1.197 → 0.756 | 1.201 → 0.759 | 80.9 → 80.3 |
+| Scheduled 50.0 | Depart | 4 | 1.169 → 0.418 | 0.335 → 0.148 | 92.3 → 87.3 |
+| Scheduled 50.0 | Arrive | 4 | 3.084 → 0.900 | 0.813 → 0.277 | 90.5 → 84.5 |
+| Headways 168.3 | Depart | 2 | 1.404 → 1.294 | 0.773 → 0.718 | 276.7 → 277.1 |
+| Headways 168.3 | Arrive | 2 | 6.379 → 5.824 | 3.255 → 3.029 | 271.1 → 269.9 |
+| Station paths 216.0 | Depart | 2 | 0.890 → 0.732 | 0.514 → 0.436 | 308.1 → 308.0 |
+| Station paths 216.0 | Arrive | 2 | 2.680 → 2.451 | 1.397 → 1.318 | 308.5 → 307.8 |
+
+A separate run shared walks within each request only. With four
+workers on the scheduled input it used 0.563 s of CPU for departures
+and 1.070 s for deadlines. The single retained set helps when the
+points recur. Distinct layouts can evict each other. In-flight readers
+can keep older sets alive. One headway run showed a small peak increase.
+See the [privacy implications](../SECURITY.md) before sharing a process.
