@@ -1,0 +1,20 @@
+{
+  "query": {
+    "date": 20260715,
+    "at_s": [28500, 28800],
+    "origins": [[-77.05, 38.9], [-77.04, 38.905]],
+    "destinations": [[-77.03, 38.91], [-77.04, 38.905], [-77.05, 38.9], [0, 0]],
+    "limits": {"walk_minutes": 3, "trip_minutes": 60, "rides": 2}
+  },
+  "demand": [
+    {"origin": 0, "destination": 0, "passengers": 12.5},
+    {"origin": 0, "destination": 1, "passengers": 1.25},
+    {"origin": 0, "destination": 0, "passengers": 0.5},
+    {"origin": 1, "destination": 0, "passengers": 4},
+    {"origin": 0, "destination": 2, "passengers": 3},
+    {"origin": 0, "destination": 3, "passengers": 7},
+    {"origin": 0, "destination": 0, "sample": 1, "passengers": 2}
+  ],
+  "by_pair": true,
+  "by_trip": true
+}

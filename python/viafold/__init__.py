@@ -1,5 +1,17 @@
 """Local multimodal routing and accessibility using a resident Rust graph."""
 
+from ._assignment import (
+    AssignmentQuery,
+    AssignmentRow,
+    AssignmentSummary,
+    Demand,
+    LoadedSegment,
+    PairLoad,
+    RouteLoad,
+    SegmentLoad,
+    StopLoad,
+    TripLoad,
+)
 from ._client import Network, QueryError, ViafoldError, build, executable, validate_gtfs
 from ._types import (
     AccessibleStop,
@@ -66,6 +78,16 @@ from ._types import (
 __all__ = [
     "AccessibleStop",
     "ExcludedCalls",
+    "AssignmentQuery",
+    "AssignmentRow",
+    "AssignmentSummary",
+    "Demand",
+    "LoadedSegment",
+    "PairLoad",
+    "RouteLoad",
+    "SegmentLoad",
+    "StopLoad",
+    "TripLoad",
     "FleetGrid",
     "FleetQuery",
     "FleetRow",

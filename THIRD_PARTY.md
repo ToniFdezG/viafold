@@ -26,10 +26,18 @@ Viafold also adds its own modules. The [last-mile index](crates/kernel/src/trans
 [transfer compiler](crates/kernel/src/transit/walk.rs) and
 [storage layout](crates/kernel/src/saved/mod.rs) work together. The
 kernel never loads an upstream binary. It omits upstream applications,
-assignment tools, cross-language export
+upstream assignment tools, cross-language export
 hooks, cache manager, bindings, benchmark data, upstream tests and data.
 [Independent comparisons](tests/reference.rs) exercise the production
 code against [independent outputs](tests/reference/README.md) for the same small inputs.
+
+The [passenger study](src/assignment) uses the shortest-path load
+and movement definitions in `assign.rs` as a reference. The reader,
+interval sweep and report are new implementations. They take individual
+departure or arrival clocks and use the exact vehicles selected by the
+detailed search. [Tests](tests/assignment.rs) check demand conservation
+and [measurements](docs/measurements.md#compare-passenger-assignment)
+record the observed differences from the minute-based source.
 
 The [sparse ride reader](crates/kernel/src/itinerary/options/clocks/traces.rs)
 shares the clock search in `itinerary/options.rs` and the definition of

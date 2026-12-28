@@ -81,7 +81,13 @@ fn protocol_examples_work_against_one_loaded_graph() {
             assert_ne!(ty, "error", "example {i}: {}", r["message"]);
             let partial = matches!(
                 ty,
-                "row" | "journey_row" | "score" | "connection" | "supply_row" | "fleet_row"
+                "row"
+                    | "journey_row"
+                    | "score"
+                    | "connection"
+                    | "supply_row"
+                    | "fleet_row"
+                    | "assignment_row"
             );
             if !partial {
                 if ty == "end" {
@@ -106,6 +112,14 @@ fn protocol_examples_work_against_one_loaded_graph() {
             "alerts" => assert_eq!(first["alerts"], json!([])),
             "timetable" => assert!(first["schedule"].is_object()),
             "via" => assert_eq!(first["trip"]["visits"][0]["start_s"], 29420),
+            "assign" => {
+                assert_eq!(results.len(), 12);
+                assert_eq!(first["kind"], "pair");
+                assert_eq!(first["journey"]["arrival_s"], 30601);
+                assert_eq!(results[10]["kind"], "summary");
+                assert_eq!(results[10]["boardings"], 25.);
+                assert_eq!(results[10]["transfers"], 12.5);
+            }
             "supply" => {
                 assert_eq!(results.len(), 2);
                 assert_eq!(first["kind"], "band");
@@ -206,6 +220,7 @@ fn protocol_examples_work_against_one_loaded_graph() {
         "accessibility",
         "supply",
         "fleet",
+        "assign",
         "facilities",
         "catchment",
         "reach",
