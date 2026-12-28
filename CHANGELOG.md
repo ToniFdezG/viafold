@@ -2,6 +2,16 @@
 
 ## 2026-12-28
 
+### Separate transfer feasibility from route selection
+
+Replayed all walks in both sets of 61 matched journeys and checked
+the [eight largest endpoint differences](docs/accuracy.md#explain-the-eight-gaps-above-five-minutes).
+Repeated the 72 OTP queries with the original filters and controlled
+walking costs. One different candidate explained 1,080 seconds of
+a 1,103-second gap. Applying the same cost to every request worsened
+16 endpoints. Checked documentation, links and the demo. No change
+to routing defaults. The single network has a projected calendar.
+
 ### Inspect departures, arrivals and headway periods
 
 Added [stop boards](docs/protocol.md#check-departures-and-arrivals)
