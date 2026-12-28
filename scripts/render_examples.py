@@ -59,6 +59,30 @@ def query(binary: Path, graph: Path, op: str, **params: Any) -> list[Record]:
     return records
 
 
+Ring = list[list[float]]
+
+
+def ordered_ring(ring: Ring) -> Ring:
+    """Rotate a closed ring for drawing, keeping every vertex and the winding."""
+    if len(ring) < 4 or ring[0] != ring[-1]:
+        raise ValueError("expected a closed contour")
+    points = ring[:-1]
+    first = min(points)
+    # A contour can visit the same extreme more than once.
+    ordered = min(
+        points[i:] + points[:i] for i, point in enumerate(points) if point == first
+    )
+    return [*ordered, first]
+
+
+def ordered_polygons(polygons: list[list[Ring]]) -> list[list[Ring]]:
+    """Remove host-specific traversal order without moving holes between shells."""
+    return sorted(
+        [ordered_ring(shell), *sorted(map(ordered_ring, holes))]
+        for shell, *holes in polygons
+    )
+
+
 def coverage(binary: Path, graph: Path, base: Record, narrow: bool) -> str:
     """Project the actual GeoJSON rings at the same scale on each map."""
     cutoffs = [5, 20, 40]
@@ -133,7 +157,7 @@ def coverage(binary: Path, graph: Path, base: Record, narrow: bool) -> str:
         if len(polygons) != j + 1:
             raise ValueError("review the three connected areas")
         marks.append(path(grid, "#a8b7c1", 0.9))
-        for polygon in polygons:
+        for polygon in ordered_polygons(polygons):
             rings = []
             for ring in polygon:
                 points = (f"{x:.1f},{y:.1f}" for x, y in (xy(*p) for p in ring))
