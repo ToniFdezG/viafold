@@ -766,3 +766,47 @@ recalculation at 750, 1,222 and 1,416 mm/s. Across the three inputs
 109,299 rows matched in destination order and cost. The [fixture tests](../crates/kernel/src/transit/speed/tests.rs)
 also cover cache eviction, calendar exceptions, predictions, cancellation
 and competing readers.
+
+## Skip inactive headway periods
+
+Compared `23e3063` with the period index in this change on macOS
+arm64 with Rust 1.97.1, ten logical CPUs and 24 GiB. Both used
+`--release --no-default-features --features http` on the same saved
+format 7 graphs. The index lives in the active search only. No graph
+bytes change.
+
+The [native route driver](#compare-native-journeys) checked every
+response byte, including geometry, on each of three networks. For
+each input, 48 synthetic pairs and a second between 06:00 and
+22:00 were sampled with seed 599621. Query each pair in both
+directions of time. Two pairs of fresh processes made three passes
+each. Timings include startup. The p95 column pools replay requests.
+
+| Input | Graph MiB | Found / 96 | CPU s | Elapsed s | Peak MiB | Replay p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Scheduled | 50.0 | 86 | 0.513 → 0.487 | 0.538 → 0.506 | 86.0 → 85.1 | 3.23 → 3.17 |
+| Six feeds with headways | 168.3 | 92 | 3.044 → 2.867 | 3.108 → 2.943 | 269.7 → 269.9 | 21.35 → 18.96 |
+| Station paths | 216.0 | 89 | 0.664 → 0.661 | 0.688 → 0.683 | 308.8 → 309.1 | 3.54 → 3.59 |
+
+The [72-request server panel](reference-checks.md#server-costs-on-network-b)
+used one serial client and one worker. Rotate the builds and wait
+policies over four fresh processes per combination, five passes each.
+Warm CPU is the median server CPU for one of the last three passes.
+Check the chosen clocks against the baseline separately for each rule.
+All passes agreed, including the four misses.
+
+| Wait | Warm CPU s | Warm p50 ms | Warm p95 ms | Peak MiB | Total CPU s | Elapsed s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Half headway | 1.020 → 0.844 | 12.71 → 10.95 | 37.59 → 24.87 | 271.9 → 270.6 | 5.20 → 4.42 | 5.37 → 4.56 |
+| Full headway | 0.985 → 0.856 | 11.73 → 10.84 | 32.13 → 26.51 | 269.9 → 271.1 | 5.08 → 4.49 | 5.22 → 4.64 |
+
+Small changes in peak memory and the slightly higher p95 on the
+third input warrant a repeat. These are local observations with
+one client. A schedule with many overlapping periods can require
+the whole scan.
+
+A second rotation compared the default only. Three fresh processes
+per build, five passes each, used 1.015 s of warm CPU on `71c723a`,
+0.987 s on `23e3063` and 0.884 s with the index. The earlier 4.5%
+increase between the first two builds did not repeat. The index used
+less CPU than both in this run.
