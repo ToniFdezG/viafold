@@ -378,3 +378,44 @@ For a reproducible small case, run `cargo run --locked --example service`
 and `cargo test --locked --test supply`. The [guide](service.md) explains
 the inputs and the [dense test](../tests/supply.rs) checks every one of
 172,800 departures and the first exact peak.
+
+## Compare shape distances
+
+The [native driver](../examples/measure_shapes.rs) reads the pattern
+table, extracts line geometry and requests the first daily service
+summary on the same loaded graph. For the [fixture above](#measuring-cost-and-accuracy-together),
+use the following command.
+
+```sh
+cargo run --release --locked --example measure_shapes -- "$D/transfer.viafold" 20260715
+```
+
+Use the same driver, toolchain, build profile and graph file on both
+revisions. Check the digest, calls, lines, points and group counts
+before looking at the times. The digest covers the binary64 pattern
+distances, route vertices, mean distance, speed and vehicle-km.
+It cannot establish agreement with a separate router.
+
+A native release harness using the same operations on macOS arm64 with
+Rust 1.97.1 compared the kernel at `40a31ed` with the [index](../ARCHITECTURE.md#shape-distances).
+Each row is a median across five fresh processes, alternating order by
+pair. Pattern and service times exclude loading and hashing. CPU, wall
+time and peak RSS include loading, all three calls and the digest.
+The graphs were unchanged, at 50, 168 and 216 MiB on disk.
+
+| Stop calls | Kernel | Patterns ms | First service ms | CPU s | Wall s | Peak MiB |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 7,378 | Baseline | 24.58 | 20.22 | 0.075 | 0.078 | 83.8 |
+| 7,378 | Indexed | 8.64 | 7.29 | 0.046 | 0.048 | 83.9 |
+| 75,755 | Baseline | 867.49 | 774.39 | 1.829 | 1.834 | 405.4 |
+| 75,755 | Indexed | 310.11 | 269.36 | 0.766 | 0.768 | 391.8 |
+| 23,600 | Baseline | 84.72 | — | 0.203 | 0.205 | 352.9 |
+| 23,600 | Indexed | 32.47 | — | 0.150 | 0.152 | 352.9 |
+
+All digests matched, including 3,856,473 line vertices. The first
+two graphs use projected service with 222 and 1,327 directional groups.
+The third graph has no trips on the requested date. Only its static
+pattern and line data contribute to the comparison. The index trades
+temporary storage for fewer segment comparisons, so peak RSS can rise
+on small inputs. Repeated service reports can reuse the existing
+[pattern length cache](../ARCHITECTURE.md#service-planning).

@@ -195,6 +195,7 @@ pub(crate) fn transit_patterns(
         stop_times: stop_times.then(PatternStopTimes::default),
         ..TransitPatterns::default()
     };
+    let mut meter = crate::fastmath_trig::Length::default();
     for (p, pat) in layer.patterns.iter().enumerate() {
         let index = p as u32;
         let mode = mode_name(pat.route_type)?;
@@ -219,7 +220,7 @@ pub(crate) fn transit_patterns(
                 .and_then(|s| layer.shape_ids.get(s as usize).cloned()),
         );
 
-        let dists = crate::itinerary::stop_distances(net, layer, p);
+        let dists = crate::itinerary::stop_distances(net, layer, p, &mut meter);
         let stops = &mut t.pattern_stops;
         for (k, &s) in pat.stops.iter().enumerate() {
             stops.pattern.push(index);

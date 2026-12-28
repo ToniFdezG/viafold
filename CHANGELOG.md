@@ -2,6 +2,23 @@
 
 ## 2026-12-28
 
+### Preserve exact geometry while cutting long lines
+
+Borrow existing cuts, skip distant segment groups in source order and
+reuse one line and a bounded table of exact trigonometric results.
+[Five alternating pairs](docs/measurements.md#compare-shape-distances)
+agreed on all 106,733 stop calls, 3,856,473 vertices and the speed,
+distance and vehicle-km fields for 1,549 groups. The largest first
+service report fell from 774 to 269 ms. On the smallest input the
+median process peak rose by 0.1 MiB. The third graph had no service
+on the selected date.
+
+Verified 297 Rust tests, docs, Clippy, examples, the minimal build,
+20 package checks on each of Python 3.11, 3.13 and 3.14 and loopback
+HTTP. All 216 stream replies across three routing profiles matched
+byte for byte against the prior build, including 30 without a journey.
+Local evidence lives in `research-evidence/2026-12-28-shapes/`.
+
 ### Verify proposed and completed merges
 
 Scoped the push trigger to `main`. Pull requests keep all three Linux
