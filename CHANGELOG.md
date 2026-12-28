@@ -2,6 +2,15 @@
 
 ## 2026-12-28
 
+### Run the headway example on the intended timetable
+
+The first CI run after adding the JSON request exercised it on the
+two-bus graph. Reproduced the resulting missing candidate locally.
+Kept that manual's scheduled assertions and moved the request next
+to its illustrated example. A [dedicated test](tests/frequency_wait.rs)
+loads the headway fixture and checks the published request, arrival
+and estimate flag. Re-ran both manuals after the documentation edit.
+
 ### Separate service assumptions from endpoint differences
 
 Rebuilt the OTP 2.10.0 graph from the same six projected feeds and

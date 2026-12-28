@@ -147,3 +147,20 @@ fn scheduled_frequency_never_charges_an_extra_wait() {
         assert!(net.route(&q).unwrap().is_none());
     }
 }
+
+#[test]
+fn illustrated_request_uses_the_headway_feed() {
+    let source = include_str!("../docs/computations.md");
+    let (_, block) = source.split_once("```json\n").expect("frequency example");
+    let (body, _) = block.split_once("```").expect("closed JSON block");
+    let mut value: serde_json::Value = serde_json::from_str(body).unwrap();
+    assert_eq!(
+        value.as_object_mut().unwrap().remove("op"),
+        Some(json!("route"))
+    );
+    let q: RouteRequest = serde_json::from_value(value).unwrap();
+    let engine = network(include_bytes!("fixtures/headway_dwell.zip"));
+    let candidate = engine.route(&q).unwrap().unwrap();
+    assert_eq!(candidate.arrival_s, 29_702);
+    assert!(candidate.estimated);
+}

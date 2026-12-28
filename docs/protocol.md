@@ -800,10 +800,6 @@ at `S`, so this rule can yield an earlier estimate near opening.
 The engine considers all periods and prefers a scheduled departure
 on a tie. Neither estimate guarantees service or accounts for crowding.
 
-```json
-{"op":"route","date":20260715,"at_s":28800,"origin":[-77.05,38.9],"destination":[-77.04,38.905],"limits":{"walk_minutes":5,"trip_minutes":60,"rides":2},"policy":{"board_slack_s":0,"frequency_wait":"full_headway"},"allow_estimates":true}
-```
-
 With the synthetic `headway_dwell.zip` and `grid.osm.pbf` this
 [example](computations.md#estimate-a-wait-between-vehicles) reaches
 the destination at 08:15:02. `quality.expected_wait` is true on
