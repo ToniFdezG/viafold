@@ -253,6 +253,8 @@ request. A sink can abort library execution by returning an error.
 {"op":"matrix","date":20260715,"departures_s":[28500],"origins":[[-77.05,38.9]],"destinations":[[-77.03,38.91]],"sampling":{"window_minutes":10,"draws_per_minute":3,"percentiles":[10,50,90]}}
 ```
 
+See [five departures and three percentiles](computations.md#sample-a-departure-window) on the demo graph.
+
 Each departure starts an independent window of 1–180 minutes. Samples
 start at that exact second and advance by 60 s within the same day.
 On a network with headways, use 1–60 seeded draws per minute. Timetables
@@ -318,6 +320,7 @@ each cutoff sums weights multiplied by the chosen decay. The default
 uses travel times in seconds **strictly below** each cutoff. The example
 gives `[0,3,3,8]` and `[0,0,0,1]`.
 
+Compare the [five weight curves](computations.md#weight-the-destinations).
 The optional `decay` object accepts these choices.
 
 | `kind` | Rule and extra fields |
@@ -477,6 +480,7 @@ includes the cutoff. See the [worked example](facilities.md).
 {"op":"reach","mode":"transit","origin":[-77.05,38.9],"date":20260715,"at_s":28500,"cutoffs":[5,20,40],"zoom":12}
 ```
 
+[Compare three cutoffs](computations.md#map-reachable-areas) on the same grid.
 This departure query builds one travel-time surface, then traces cumulative
 contours. It accepts matrix `sampling` and `limits`. The snap limit applies
 only to the supplied origin. An unlinked or rejected origin is an error.
@@ -614,6 +618,7 @@ Transit projects on foot. Each route also returns both `snaps` even
 if the line cannot be drawn. A connector does not prove that the gap is
 walkable. `max_snap_m` can exclude a whole matrix row or column.
 
+See [how the off-street walk changes a departure](computations.md#link-a-point-to-a-street).
 Timed projections in `route`, `plan`, `via` and `stop_access` also
 give `connector_ms`. This is the estimated walk between a coordinate and
 the street in isolation. For distinct endpoints this cost is included,

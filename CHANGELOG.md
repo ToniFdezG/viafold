@@ -2,6 +2,26 @@
 
 ## 2026-12-28
 
+### Explain the calculations with reproducible diagrams
+
+[What it computes](README.md#what-it-computes) groups journey times,
+access to places and transit operations. The
+[illustrated guide](docs/computations.md) follows the synthetic
+transfer through street projection, boarding, departure sampling,
+reach, opportunity weighting and passenger loads. The
+[renderer](scripts/render_examples.py) checks four SVG diagrams and
+their narrow variants against a fresh CLI build. A separate formula
+check covers nearest ranks and the five decay rules. CI also runs
+the catalogue and assignment examples. The manual test now checks
+the actual page contents and next keys of both catalogue operations.
+
+Verified 350 workspace tests, documentation, examples, Ruff and mypy.
+Offline Chromium and WebKit selected the expected sources on local
+Markdown previews at 390, 640, 641 and 1,100 pixels. Checked the
+diagram labels for clipping and overlap. GitHub's presentation can
+differ from these local previews. Screenshots and checks are under
+`research-evidence/2026-12-28-computations/`.
+
 ### Compare sampled windows with r5r
 
 On the same `bb26fa3` archive and prepared graphs as the previous

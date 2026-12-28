@@ -1,0 +1,515 @@
+"""Reproduce the manual's data diagrams using the local CLI and synthetic feeds."""
+
+import argparse
+import json
+import math
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
+from itertools import groupby
+from typing import Any
+from xml.sax.saxutils import escape
+
+ROOT = Path(__file__).resolve().parents[1]
+ASSETS = ROOT / "docs" / "assets"
+Record = dict[str, Any]
+INK = "#162c40"
+TEAL = "#006a72"
+RUST = "#a5431f"
+
+
+def svg(title: str, description: str, width: int, height: int, marks: list[str]) -> str:
+    lines = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}" role="img" aria-labelledby="title description">',
+        f'<title id="title">{escape(title)}</title>',
+        f'<desc id="description">{escape(description)}</desc>',
+        "<style>",
+        'text { font: 20px "Helvetica Neue", Arial, sans-serif; font-variant-numeric: tabular-nums; fill: #162c40 }',
+        ".head { font-size: 24px; font-weight: 600 }",
+        ".key { font-size: 18px; fill: #415568 }",
+        ".label { font-weight: 600; paint-order: stroke; stroke: white; stroke-width: 4px; stroke-linejoin: round }",
+        "</style>",
+        f'<rect width="{width}" height="{height}" fill="white"/>',
+        *marks,
+    ]
+    return "\n  ".join(lines) + "\n</svg>\n"
+
+
+def text(x: int, y: int, value: str, style: str = "", anchor: str = "middle") -> str:
+    kind = f' class="{style}"' if style else ""
+    return f'<text x="{x}" y="{y}" text-anchor="{anchor}"{kind}>{escape(value)}</text>'
+
+
+def path(d: str, stroke: str, width: float = 1, fill: str = "none") -> str:
+    return f'<path d="{d}" fill="{fill}" fill-rule="evenodd" fill-opacity="0.8" stroke="{stroke}" stroke-width="{width}" stroke-linejoin="round"/>'
+
+
+def query(binary: Path, graph: Path, op: str, **params: Any) -> list[Record]:
+    data = json.dumps({"op": op, **params}) + "\n"
+    raw = subprocess.check_output([binary, "stream", graph], input=data, text=True)
+    records = [json.loads(line) for line in raw.splitlines()]
+    if op in ("reach", "route", "stop_access"):
+        if len(records) != 1 or records[0]["type"] != op:
+            raise ValueError(f"{op} did not return one record")
+    elif not records or records[-1] != {"type": "end", "rows": len(records) - 1}:
+        raise ValueError(f"incomplete {op} result")
+    else:
+        records.pop()
+    return records
+
+
+def coverage(binary: Path, graph: Path, base: Record, narrow: bool) -> str:
+    """Project the actual GeoJSON rings at the same scale on each map."""
+    cutoffs = [5, 20, 40]
+    (origin,) = base["origins"]
+    (start,) = base["departures_s"]
+    (reply,) = query(
+        binary,
+        graph,
+        "reach",
+        mode="transit",
+        origin=origin,
+        at_s=start,
+        date=base["date"],
+        limits=base["limits"],
+        cutoffs=cutoffs,
+        zoom=12,
+    )
+    (totals,) = query(
+        binary,
+        graph,
+        "accessibility",
+        query=base,
+        opportunities=[[3, 5]],
+        cutoffs=cutoffs,
+    )
+    features = sorted(
+        reply["collection"]["features"], key=lambda f: f["properties"]["cutoff_minutes"]
+    )
+    if totals["values"] != [0, 3, 8] or len(features) != len(cutoffs):
+        raise ValueError("review the example's job counts or contour set")
+    # The fixture has 11 junctions on each axis. Project in Web Mercator
+    # to preserve the proportions of the grid used by reach.
+    east, north = base["destinations"][-1]
+    west, south = origin
+    scale = 256 / math.radians(east - west)
+
+    def mercator(lat: float) -> float:
+        return math.asinh(math.tan(math.radians(lat)))
+
+    def xy(lon: float, lat: float) -> tuple[float, float]:
+        return scale * math.radians(lon - west), scale * (
+            mercator(north) - mercator(lat)
+        )
+
+    marks = []
+    height = xy(west, south)[1]
+    grid = "".join(
+        f"M{25.6 * i:.1f} 0V{height:.1f}M0 {height * i / 10:.1f}H256" for i in range(11)
+    )
+    for j, f in enumerate(features):
+        if f["properties"]["cutoff_minutes"] != cutoffs[j]:
+            raise ValueError("wrong contour order")
+        duration = f"{cutoffs[j]} min"
+        jobs = f"{totals['values'][j]:.0f} jobs"
+        if narrow:
+            marks.extend(
+                [
+                    f'<g transform="translate(24 {22 + j * 205})">',
+                    text(285, 74, duration, "head", "start"),
+                    text(285, 108, jobs, "", "start"),
+                ]
+            )
+        else:
+            marks.extend(
+                [
+                    f'<g transform="translate({32 + j * 320} 63)">',
+                    text(0, -26, duration, "head", "start"),
+                    text(256, -27, jobs, "", "end"),
+                ]
+            )
+        polygons = f["geometry"]["coordinates"]
+        if len(polygons) != j + 1:
+            raise ValueError("review the three connected areas")
+        marks.append(path(grid, "#a8b7c1", 0.9))
+        for polygon in polygons:
+            rings = []
+            for ring in polygon:
+                points = (f"{x:.1f},{y:.1f}" for x, y in (xy(*p) for p in ring))
+                rings.append("M" + " ".join(p for p, _ in groupby(points)) + "Z")
+            marks.append(path("".join(rings), TEAL, 2, "#8ed7cd"))
+        for i, point in enumerate([origin, *base["destinations"]]):
+            x, y = xy(*point)
+            fill = INK if i == 0 else "white"
+            marks.append(
+                f'<circle cx="{x:.1f}" cy="{y:.1f}" r="5.5" stroke="{INK}" stroke-width="2.5" fill="{fill}"/>'
+            )
+            marks.append(
+                text(
+                    round(x) + [12, 12, -12][i],
+                    round(y) + [-10, -10, 24][i],
+                    "AXB"[i],
+                    "label",
+                    "end" if i == 2 else "start",
+                )
+            )
+        marks.append("</g>")
+    if narrow:
+        marks.extend(
+            [
+                text(218, 647, "A · Alpha   /   X · Transfer   /   B · Bravo", "key"),
+                text(218, 680, "3 jobs at X and 5 jobs at B", "key"),
+            ]
+        )
+    else:
+        marks.extend(
+            [
+                text(32, 276, "A · Alpha", "key", "start"),
+                text(352, 276, "X · Transfer · 3 jobs", "key", "start"),
+                text(672, 276, "B · Bravo · 5 jobs", "key", "start"),
+            ]
+        )
+    return svg(
+        "Transit reach from Alpha at 07:55",
+        "Each map uses the same street grid and a five-minute walking limit per leg. At 5 minutes only the origin area is reachable. At 20 minutes Transfer adds 3 jobs. At 40 minutes Bravo adds another 5.",
+        436 if narrow else 960,
+        706 if narrow else 300,
+        marks,
+    )
+
+
+def access(binary: Path, graph: Path, base: Record, narrow: bool) -> str:
+    """Check the projected walk and the last usable second at a shifted origin."""
+    point = [-77.0492, 38.90025]
+    limits = base["limits"]
+    params = {"point": point, "walk_minutes": limits["walk_minutes"]}
+    (walk,) = query(binary, graph, "stop_access", **params)
+    (blocked,) = query(binary, graph, "stop_access", **params, max_snap_m=25)
+    (stop,) = walk["stops"]
+    seconds = stop["seconds"]
+    gap = walk["snap"]["gap_m"]
+    connector = walk["snap"]["connector_ms"] // 1000
+    q = {
+        "date": base["date"],
+        "origin": point,
+        "destination": base["destinations"][-1],
+        "limits": limits,
+    }
+    (latest,) = query(binary, graph, "route", **q, arrive_by=True, at_s=30601)
+    trip = latest["candidate"]
+    start = trip["departure_s"]
+    (later,) = query(binary, graph, "route", **q, at_s=start + 1)
+    if (
+        (stop["id"], round(gap, 1), connector, seconds, start)
+        != ("A", 27.8, 27, 97, 28642)
+        or later["candidate"] is not None
+        or blocked["status"] != "beyond_limit"
+    ):
+        raise ValueError("review the connector, walking time or deadline")
+    # The left detail is schematic. The right-hand vertical scale uses
+    # one drawing unit per second, including the full boarding margin.
+    marks = [
+        text(28, 36, "Walk to Alpha", "head", "start"),
+        path("M24 296H435" if narrow else "M471 14V278", "#c4cdd5"),
+        path("M24 205H435 M64 180V241 M383 180V241", "#94a4b3", 3),
+        path("M64 205H260", TEAL, 6),
+        path("M171 195l-12 10 12 10", TEAL, 4),
+        f'<path d="M260 84V205" fill="none" stroke="{RUST}" stroke-width="4" stroke-dasharray="7 5"/>',
+        f'<circle cx="260" cy="84" r="7" fill="{INK}"/>',
+        f'<circle cx="260" cy="205" r="6" fill="white" stroke="{TEAL}" stroke-width="3"/>',
+        f'<circle cx="64" cy="205" r="8" fill="white" stroke="{INK}" stroke-width="3"/>',
+        text(243, 91, "Origin", "", "end"),
+        text(277, 138, f"{gap:.1f} m", "", "start"),
+        text(277, 162, f"{connector} s", "key", "start"),
+        text(145, 183, "Street", "key"),
+        text(64, 268, "A", "head"),
+        text(260, 268, "Projection", "key"),
+        '<g transform="translate(-481 310)">' if narrow else "<g>",
+        text(512, 36, "Catch R1 at 08:00", "head", "start"),
+        path("M649 84V181", TEAL, 5),
+        path("M649 181V242", INK, 5),
+        *[
+            f'<circle cx="649" cy="{y}" r="6" fill="white" stroke="{INK}" stroke-width="3"/>'
+            for y in (84, 181, 242)
+        ],
+        text(622, 91, trip["journey"]["departureTime"], "", "end"),
+        text(622, 188, "07:58:59", "", "end"),
+        text(622, 249, "08:00:00", "", "end"),
+        text(677, 91, "Leave the origin", "", "start"),
+        text(677, 140, f"Walk · {seconds} s", "key", "start"),
+        text(677, 188, "Reach Alpha", "", "start"),
+        text(677, 219, "Boarding margin · 61 s", "key", "start"),
+        text(677, 249, "R1 leaves", "", "start"),
+        "</g>",
+    ]
+    return svg(
+        "How a street projection affects a boarding deadline",
+        "A 27.8 metre gap contributes 27 seconds to a 97-second walk. The last feasible departure is 07:57:22. Arrive at Alpha at 07:58:59 to allow the 61 seconds required before departure. The street detail is schematic.",
+        464 if narrow else 950,
+        594 if narrow else 294,
+        marks,
+    )
+
+
+def window(binary: Path, graph: Path, base: Record, narrow: bool) -> str:
+    """Compare five separate departure minutes with a single sampled window."""
+    (start,) = base["departures_s"]
+    departures = [start + i * 60 for i in range(5)]
+    rows = query(binary, graph, "matrix", **{**base, "departures_s": departures})
+    ps = [10, 50, 90]
+    summary = query(
+        binary,
+        graph,
+        "matrix",
+        **base,
+        sampling={"window_minutes": 5, "percentiles": ps},
+    )
+    if [r["departure_s"] for r in rows] != departures or [
+        r["percentile"] for r in summary
+    ] != ps:
+        raise ValueError("matrix row order changed")
+    if [r["minutes"] for r in summary] != [[12, 32], [14, 34], [None, None]]:
+        raise ValueError("review the example percentiles")
+    if [r["minutes"] for r in rows] != [
+        [15, 35],
+        [14, 34],
+        [13, 33],
+        [12, 32],
+        [None, None],
+    ]:
+        raise ValueError("review the five departures in the guide")
+    marks = [
+        text(24, 36, "Departure", "head", "start"),
+        text(224, 36, "X", "head"),
+        text(325, 36, "B", "head"),
+        path("M24 50H375", "#8293a0", 1.3),
+    ]
+
+    def values(x: int, y: int, row: Record) -> None:
+        for i, minutes in enumerate(row["minutes"]):
+            center = x + 101 * i
+            color = "#eff2f5" if minutes is None else ["#d9efed", "#acdcd7"][i]
+            marks.append(
+                f'<rect x="{center - 49}" y="{y - 27}" width="98" height="39" fill="{color}"/>'
+            )
+            marks.append(text(center, y, "—" if minutes is None else str(minutes)))
+
+    for i, r in enumerate(rows):
+        clock = r["departure_s"]
+        y = 86 + i * 42
+        marks.append(
+            text(24, y, f"{clock // 3600:02d}:{clock // 60 % 60:02d}", "", "start")
+        )
+        values(224, y, r)
+    # Align both X and B columns when the tables stack.
+    column = 794 if narrow else 773
+    marks.extend(
+        [
+            '<g transform="translate(-570 308)">' if narrow else "<g>",
+            text(594, 36, "Percentile", "head", "start"),
+            text(column, 36, "X", "head"),
+            text(column + 101, 36, "B", "head"),
+            path(f"M594 50H{column + 151}", "#8293a0", 1.3),
+        ]
+    )
+    for i, r in enumerate(summary):
+        y = 86 + i * (42 if narrow else 84)
+        p = r["percentile"]
+        rank = math.ceil(len(rows) * p / 100)
+        for k, minutes in enumerate(r["minutes"]):
+            ordered = sorted(
+                (s["minutes"][k] for s in rows),
+                key=lambda t: math.inf if t is None else t,
+            )
+            if ordered[rank - 1] != minutes:
+                raise ValueError("independent nearest-rank check failed")
+        marks.extend(
+            [text(596, y, f"P{p}", "", "start"), text(687, y, f"#{rank}", "key")]
+        )
+        values(column, y, r)
+    marks.append("</g>")
+    if narrow:
+        marks.extend(
+            [
+                text(199, 301, "Sort each destination column", "key"),
+                path("M24 513H375", "#b4c1ca"),
+                text(24, 544, "X · Transfer", "key", "start"),
+                text(375, 544, "B · Bravo", "key", "end"),
+                text(24, 577, "Whole minutes", "key", "start"),
+                text(375, 577, "—  No trip", "key", "end"),
+            ]
+        )
+    else:
+        marks.extend(
+            [
+                text(480, 134, "Sort each", "key"),
+                text(480, 158, "column", "key"),
+                path("M409 184H551M540 174l11 10-11 10", TEAL, 2.4),
+                path("M24 284H925", "#b4c1ca"),
+                text(24, 315, "X · Transfer", "key", "start"),
+                text(193, 315, "B · Bravo", "key", "start"),
+                text(594, 315, "Whole minutes", "key", "start"),
+                text(925, 315, "—  No trip", "key", "end"),
+            ]
+        )
+    return svg(
+        "Five departures and three travel-time percentiles",
+        "Alpha to Transfer and Bravo takes 15 and 35 minutes at 07:55, one minute less at each start through 07:58 and becomes unreachable at 07:59. Ranks one, three and five give 12 and 32, 14 and 34, then two missing times.",
+        400 if narrow else 950,
+        601 if narrow else 338,
+        marks,
+    )
+
+
+def weight(kind: str, t: float) -> float:
+    """Independent formulae for the displayed 0 to 60 minute domain."""
+    if kind == "step":
+        return float(t < 1800)
+    if kind == "linear":
+        return min(1.0, max(0.0, 1 - (t - 1200 + 0.5) / 1200))
+    if kind == "exponential":
+        return math.exp(-math.log(2) * t / 1800)
+    if kind == "fixed_exponential":
+        return math.exp(-0.001 * t)
+    if kind == "logistic":
+        scale = math.pi / (math.sqrt(3) * 600)
+        return (1 + math.exp(-1800 * scale)) / (1 + math.exp((t - 1800) * scale))
+    raise ValueError(kind)
+
+
+def curves(binary: Path, graph: Path, base: Record, narrow: bool) -> str:
+    """Plot theoretical weights and locate two actual accessibility scores."""
+    settings: list[tuple[str, str, Record]] = [
+        ("Step", "30 min", {"kind": "step"}),
+        ("Linear", "20 min ramp", {"kind": "linear", "width_minutes": 20}),
+        (
+            "Logistic",
+            "SD 10 min",
+            {"kind": "logistic", "standard_deviation_minutes": 10},
+        ),
+        ("Exponential", "30 min half-life", {"kind": "exponential"}),
+        ("Fixed rate", "0.001 / s", {"kind": "fixed_exponential", "rate": 0.001}),
+    ]
+    marks = []
+    for i, (name, subtitle, decay) in enumerate(settings):
+        kind = str(decay["kind"])
+        rows = query(
+            binary,
+            graph,
+            "accessibility",
+            query=base,
+            opportunities=[[1, 0], [0, 1]],
+            cutoffs=[0 if kind == "fixed_exponential" else 30],
+            decay=decay,
+        )
+        y0, x0 = divmod(i, 2 if narrow else len(settings))
+        marks.extend(
+            [
+                f'<g transform="translate({36 + x0 * 198} {y0 * 255})">',
+                text(74, 34, name),
+                text(74, 59, subtitle, "key"),
+                path("M0 85H148 M0 141H148 M74 85V197", "#d4dce1"),
+                path("M0 85V197H148", "#718493", 1.3),
+            ]
+        )
+        if x0 == 0:
+            marks.extend(
+                [text(-12, 91, "1", "key", "end"), text(-12, 203, "0", "key", "end")]
+            )
+        for tick in (0, 30, 60):
+            marks.append(text(74 * tick // 30, 224, str(tick), "key"))
+        points = (
+            "M0 85H74V197H148"
+            if kind == "step"
+            else "M"
+            + " ".join(
+                f"{148 * t / 3600:.1f},{197 - 112 * weight(kind, t):.1f}"
+                for t in range(0, 3601, 60)
+            )
+        )
+        marks.append(path(points, TEAL, 3.2))
+        for t, r in zip((900, 2100), rows, strict=True):
+            actual = r["values"][0]
+            if not math.isclose(actual, weight(kind, t), abs_tol=1e-10):
+                raise ValueError(f"{kind} disagrees with the analytical weight")
+            x = 148 * t / 3600
+            y = 197 - 112 * actual
+            if t == 900:
+                marks.append(
+                    f'<circle cx="{x:.1f}" cy="{y:.1f}" r="6" fill="{INK}" stroke="white" stroke-width="1.5"/>'
+                )
+            else:
+                marks.append(
+                    f'<rect x="{x - 6:.1f}" y="{y - 6:.1f}" width="12" height="12" fill="{RUST}" stroke="white" stroke-width="1.5"/>'
+                )
+        marks.append("</g>")
+    if narrow:
+        marks.extend(
+            [
+                text(235, 576, "Travel time", "key", "start"),
+                text(235, 599, "in minutes", "key", "start"),
+                f'<circle cx="241" cy="650" r="6" fill="{INK}"/>',
+                text(258, 656, "X · 15 min", "", "start"),
+                f'<rect x="235" y="686" width="12" height="12" fill="{RUST}"/>',
+                text(258, 699, "B · 35 min", "", "start"),
+            ]
+        )
+    else:
+        marks.extend(
+            [
+                text(36, 273, "Travel time (min)", "key", "start"),
+                f'<circle cx="430" cy="266" r="6" fill="{INK}"/>',
+                text(447, 273, "Transfer · 15 min", "key", "start"),
+                f'<rect x="719" y="260" width="12" height="12" fill="{RUST}"/>',
+                text(742, 273, "Bravo · 35 min", "key", "start"),
+            ]
+        )
+    return svg(
+        "Weight of one opportunity as travel time rises",
+        "A thirty-minute cutoff counts Transfer once and Bravo zero times under the step rule. Linear and logistic transitions give Bravo a partial weight. Exponential uses the cutoff as half-life. Fixed exponential uses a rate per second.",
+        418 if narrow else 990,
+        760 if narrow else 296,
+        marks,
+    )
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("binary", type=Path, help="Local Viafold CLI")
+    parser.add_argument(
+        "--write",
+        action="store_true",
+        help="Replace the generated diagrams in docs/assets",
+    )
+    args = parser.parse_args()
+    base = json.loads((ROOT / "examples/transfer.ndjson").read_text().splitlines()[0])
+    del base["op"]
+    base["departures_s"] = base["departures_s"][:1]
+    binary = args.binary.resolve(strict=True)
+    with tempfile.TemporaryDirectory() as work:
+        graph = Path(work) / "demo.viafold"
+        for name in ("grid.osm.pbf", "fixture.zip"):
+            shutil.copyfile(ROOT / "tests/fixtures" / name, graph.parent / name)
+        subprocess.run([binary, "build", graph.parent, graph], check=True)
+        for name, draw in [
+            ("access", access),
+            ("reach", coverage),
+            ("window", window),
+            ("decay", curves),
+        ]:
+            for narrow in (False, True):
+                data = draw(binary, graph, base, narrow)
+                suffix = "-narrow" if narrow else ""
+                path_out = ASSETS / f"{name}{suffix}.svg"
+                if args.write:
+                    path_out.write_text(data, encoding="utf-8")
+                elif data != path_out.read_text(encoding="utf-8"):
+                    raise SystemExit(
+                        f"Review {path_out.name} against current CLI output"
+                    )
+                print(f"Verified {path_out.name}")
+
+
+if __name__ == "__main__":
+    main()

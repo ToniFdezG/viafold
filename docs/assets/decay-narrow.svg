@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="418" height="760" viewBox="0 0 418 760" role="img" aria-labelledby="title description">
+  <title id="title">Weight of one opportunity as travel time rises</title>
+  <desc id="description">A thirty-minute cutoff counts Transfer once and Bravo zero times under the step rule. Linear and logistic transitions give Bravo a partial weight. Exponential uses the cutoff as half-life. Fixed exponential uses a rate per second.</desc>
+  <style>
+  text { font: 20px "Helvetica Neue", Arial, sans-serif; font-variant-numeric: tabular-nums; fill: #162c40 }
+  .head { font-size: 24px; font-weight: 600 }
+  .key { font-size: 18px; fill: #415568 }
+  .label { font-weight: 600; paint-order: stroke; stroke: white; stroke-width: 4px; stroke-linejoin: round }
+  </style>
+  <rect width="418" height="760" fill="white"/>
+  <g transform="translate(36 0)">
+  <text x="74" y="34" text-anchor="middle">Step</text>
+  <text x="74" y="59" text-anchor="middle" class="key">30 min</text>
+  <path d="M0 85H148 M0 141H148 M74 85V197" fill="none" fill-rule="evenodd" fill-opacity="0.8" stroke="#d4dce1" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M0 85V197H148" fill="none" fill-rule="evenodd" fill-opacity="0.8" stroke="#718493" stroke-width="1.3" stroke-linejoin="round"/>
+  <text x="-12" y="91" text-anchor="end" class="key">1</text>
+  <text x="-12" y="203" text-anchor="end" class="key">0</text>
+  <text x="0" y="224" text-anchor="middle" class="key">0</text>
+  <text x="74" y="224" text-anchor="middle" class="key">30</text>
+  <text x="148" y="224" text-anchor="middle" class="key">60</text>
+  <path d="M0 85H74V197H148" fill="none" fill-rule="evenodd" fill-opacity="0.8" stroke="#006a72" stroke-width="3.2" stroke-linejoin="round"/>
+  <circle cx="37.0" cy="85.0" r="6" fill="#162c40" stroke="white" stroke-width="1.5"/>
+  <rect x="80.3" y="191.0" width="12" height="12" fill="#a5431f" stroke="white" stroke-width="1.5"/>
+  </g>
+  <g transform="translate(234 0)">
+  <text x="74" y="34" text-anchor="middle">Linear</text>
+  <text x="74" y="59" text-anchor="middle" class="key">20 min ramp</text>
+  <path d="M0 85H148 M0 141H148 M74 85V197" fill="none" fill-rule="evenodd" fill-opacity="0.8" stroke="#d4dce1" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M0 85V197H148" fill="none" fill-rule="evenodd" fill-opacity="0.8" stroke="#718493" stroke-width="1.3" stroke-linejoin="round"/>
+  <text x="0" y="224" text-anchor="middle" class="key">0</text>
+  <text x="74" y="224" text-anchor="middle" class="key">30</text>
+  <text x="148" y="224" text-anchor="middle" class="key">60</text>
+  <path d="M0.0,85.0 2.5,85.0 4.9,85.0 7.4,85.0 9.9,85.0 12.3,85.0 14.8,85.0 17.3,85.0 19.7,85.0 22.2,85.0 24.7,85.0 27.1,85.0 29.6,85.0 32.1,85.0 34.5,85.0 37.0,85.0 39.5,85.0 41.9,85.0 44.4,85.0 46.9,85.0 49.3,85.0 51.8,90.6 54.3,96.2 56.7,101.8 59.2,107.4 61.7,113.0 64.1,118.6 66.6,124.2 69.1,129.8 71.5,135.4 74.0,141.0 76.5,146.6 78.9,152.2 81.4,157.8 83.9,163.4 86.3,169.0 88.8,174.6 91.3,180.2 93.7,185.8 96.2,191.4 98.7,197.0 101.1,197.0 103.6,197.0 106.1,197.0 108.5,197.0 111.0,197.0 113.5,197.0 115.9,197.0 118.4,197.0 120.9,197.0 123.3,197.0 125.8,197.0 128.3,197.0 130.7,197.0 133.2,197.0 135.7,197.0 138.1,197.0 140.6,197.0 143.1,197.0 145.5,197.0 148.0,197.0" fill="none" fill-rule="evenodd" fill-opacity="0.8" stroke="#006a72" stroke-width="3.2" stroke-linejoin="round"/>
+  <circle cx="37.0" cy="85.0" r="6" fill="#162c40" stroke="white" stroke-width="1.5"/>
+  <rect x="80.3" y="163.0" width="12" height="12" fill="#a5431f" stroke="white" stroke-width="1.5"/>
+  </g>
+  <g transform="translate(36 255)">
+  <text x="74" y="34" text-anchor="middle">Logistic</text>
+  <text x="74" y="59" text-anchor="middle" class="key">SD 10 min</text>
+  <path d="M0 85H148 M0 141H148 M74 85V197" fill="none" fill-rule="evenodd" fill-opacity="0.8" stroke="#d4dce1" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M0 85V197H148" fill="none" fill-rule="evenodd" fill-opacity="0.8" stroke="#718493" stroke-width="1.3" stroke-linejoin="round"/>
+  <text x="-12" y="91" text-anchor="end" class="key">1</text>
+  <text x="-12" y="203" text-anchor="end" class="key">0</text>
+  <text x="0" y="224" text-anchor="middle" class="key">0</text>
+  <text x="74" y="224" text-anchor="middle" class="key">30</text>
+  <text x="148" y="224" text-anchor="middle" class="key">60</text>
+  <path d="M0.0,85.0 2.5,85.1 4.9,85.2 7.4,85.3 9.9,85.5 12.3,85.7 14.8,85.9 17.3,86.2 19.7,86.6 22.2,87.0 24.7,87.4 27.1,88.0 29.6,88.7 32.1,89.4 34.5,90.4 37.0,91.5 39.5,92.7 41.9,94.2 44.4,96.0 46.9,98.0 49.3,100.3 51.8,102.9 54.3,105.9 56.7,109.2 59.2,112.9 61.7,116.9 64.1,121.2 66.6,125.8 69.1,130.7 71.5,135.7 74.0,140.8 76.5,145.8 78.9,150.8 81.4,155.7 83.9,160.3 86.3,164.6 88.8,168.7 91.3,172.3 93.7,175.6 96.2,178.6 98.7,181.2 101.1,183.5 103.6,185.5 106.1,187.3 108.5,188.8 111.0,190.1 113.5,191.1 115.9,192.1 118.4,192.9 120.9,193.5 123.3,194.1 125.8,194.6 128.3,195.0 130.7,195.3 133.2,195.6 135.7,195.8 138.1,196.0 140.6,196.2 143.1,196.3 145.5,196.4 148.0,196.5" fill="none" fill-rule="evenodd" fill-opacity="0.8" stroke="#006a72" stroke-width="3.2" stroke-linejoin="round"/>
+  <circle cx="37.0" cy="91.5" r="6" fill="#162c40" stroke="white" stroke-width="1.5"/>
+  <rect x="80.3" y="158.6" width="12" height="12" fill="#a5431f" stroke="white" stroke-width="1.5"/>
+  </g>
+  <g transform="translate(234 255)">
+  <text x="74" y="34" text-anchor="middle">Exponential</text>
+  <text x="74" y="59" text-anchor="middle" class="key">30 min half-life</text>
+  <path d="M0 85H148 M0 141H148 M74 85V197" fill="none" fill-rule="evenodd" fill-opacity="0.8" stroke="#d4dce1" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M0 85V197H148" fill="none" fill-rule="evenodd" fill-opacity="0.8" stroke="#718493" stroke-width="1.3" stroke-linejoin="round"/>
+  <text x="0" y="224" text-anchor="middle" class="key">0</text>
+  <text x="74" y="224" text-anchor="middle" class="key">30</text>
+  <text x="148" y="224" text-anchor="middle" class="key">60</text>
+  <path d="M0.0,85.0 2.5,87.6 4.9,90.1 7.4,92.5 9.9,94.9 12.3,97.2 14.8,99.5 17.3,101.7 19.7,103.9 22.2,106.0 24.7,108.1 27.1,110.1 29.6,112.1 32.1,114.1 34.5,116.0 37.0,117.8 39.5,119.6 41.9,121.4 44.4,123.1 46.9,124.8 49.3,126.4 51.8,128.1 54.3,129.6 56.7,131.2 59.2,132.7 61.7,134.1 64.1,135.6 66.6,137.0 69.1,138.4 71.5,139.7 74.0,141.0 76.5,142.3 78.9,143.5 81.4,144.8 83.9,145.9 86.3,147.1 88.8,148.2 91.3,149.4 93.7,150.5 96.2,151.5 98.7,152.6 101.1,153.6 103.6,154.6 106.1,155.5 108.5,156.5 111.0,157.4 113.5,158.3 115.9,159.2 118.4,160.1 120.9,160.9 123.3,161.7 125.8,162.5 128.3,163.3 130.7,164.1 133.2,164.8 135.7,165.6 138.1,166.3 140.6,167.0 143.1,167.7 145.5,168.3 148.0,169.0" fill="none" fill-rule="evenodd" fill-opacity="0.8" stroke="#006a72" stroke-width="3.2" stroke-linejoin="round"/>
+  <circle cx="37.0" cy="117.8" r="6" fill="#162c40" stroke="white" stroke-width="1.5"/>
+  <rect x="80.3" y="141.1" width="12" height="12" fill="#a5431f" stroke="white" stroke-width="1.5"/>
+  </g>
+  <g transform="translate(36 510)">
+  <text x="74" y="34" text-anchor="middle">Fixed rate</text>
+  <text x="74" y="59" text-anchor="middle" class="key">0.001 / s</text>
+  <path d="M0 85H148 M0 141H148 M74 85V197" fill="none" fill-rule="evenodd" fill-opacity="0.8" stroke="#d4dce1" stroke-width="1" stroke-linejoin="round"/>
+  <path d="M0 85V197H148" fill="none" fill-rule="evenodd" fill-opacity="0.8" stroke="#718493" stroke-width="1.3" stroke-linejoin="round"/>
+  <text x="-12" y="91" text-anchor="end" class="key">1</text>
+  <text x="-12" y="203" text-anchor="end" class="key">0</text>
+  <text x="0" y="224" text-anchor="middle" class="key">0</text>
+  <text x="74" y="224" text-anchor="middle" class="key">30</text>
+  <text x="148" y="224" text-anchor="middle" class="key">60</text>
+  <path d="M0.0,85.0 2.5,91.5 4.9,97.7 7.4,103.4 9.9,108.9 12.3,114.0 14.8,118.9 17.3,123.4 19.7,127.7 22.2,131.7 24.7,135.5 27.1,139.1 29.6,142.5 32.1,145.7 34.5,148.6 37.0,151.5 39.5,154.1 41.9,156.6 44.4,159.0 46.9,161.2 49.3,163.3 51.8,165.2 54.3,167.1 56.7,168.8 59.2,170.5 61.7,172.0 64.1,173.5 66.6,174.8 69.1,176.1 71.5,177.3 74.0,178.5 76.5,179.6 78.9,180.6 81.4,181.5 83.9,182.4 86.3,183.3 88.8,184.1 91.3,184.8 93.7,185.5 96.2,186.2 98.7,186.8 101.1,187.4 103.6,188.0 106.1,188.5 108.5,189.0 111.0,189.5 113.5,189.9 115.9,190.3 118.4,190.7 120.9,191.1 123.3,191.4 125.8,191.7 128.3,192.1 130.7,192.3 133.2,192.6 135.7,192.9 138.1,193.1 140.6,193.3 143.1,193.5 145.5,193.8 148.0,193.9" fill="none" fill-rule="evenodd" fill-opacity="0.8" stroke="#006a72" stroke-width="3.2" stroke-linejoin="round"/>
+  <circle cx="37.0" cy="151.5" r="6" fill="#162c40" stroke="white" stroke-width="1.5"/>
+  <rect x="80.3" y="177.3" width="12" height="12" fill="#a5431f" stroke="white" stroke-width="1.5"/>
+  </g>
+  <text x="235" y="576" text-anchor="start" class="key">Travel time</text>
+  <text x="235" y="599" text-anchor="start" class="key">in minutes</text>
+  <circle cx="241" cy="650" r="6" fill="#162c40"/>
+  <text x="258" y="656" text-anchor="start">X · 15 min</text>
+  <rect x="235" y="686" width="12" height="12" fill="#a5431f"/>
+  <text x="258" y="699" text-anchor="start">B · 35 min</text>
+</svg>

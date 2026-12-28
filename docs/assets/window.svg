@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="950" height="338" viewBox="0 0 950 338" role="img" aria-labelledby="title description">
+  <title id="title">Five departures and three travel-time percentiles</title>
+  <desc id="description">Alpha to Transfer and Bravo takes 15 and 35 minutes at 07:55, one minute less at each start through 07:58 and becomes unreachable at 07:59. Ranks one, three and five give 12 and 32, 14 and 34, then two missing times.</desc>
+  <style>
+  text { font: 20px "Helvetica Neue", Arial, sans-serif; font-variant-numeric: tabular-nums; fill: #162c40 }
+  .head { font-size: 24px; font-weight: 600 }
+  .key { font-size: 18px; fill: #415568 }
+  .label { font-weight: 600; paint-order: stroke; stroke: white; stroke-width: 4px; stroke-linejoin: round }
+  </style>
+  <rect width="950" height="338" fill="white"/>
+  <text x="24" y="36" text-anchor="start" class="head">Departure</text>
+  <text x="224" y="36" text-anchor="middle" class="head">X</text>
+  <text x="325" y="36" text-anchor="middle" class="head">B</text>
+  <path d="M24 50H375" fill="none" fill-rule="evenodd" fill-opacity="0.8" stroke="#8293a0" stroke-width="1.3" stroke-linejoin="round"/>
+  <text x="24" y="86" text-anchor="start">07:55</text>
+  <rect x="175" y="59" width="98" height="39" fill="#d9efed"/>
+  <text x="224" y="86" text-anchor="middle">15</text>
+  <rect x="276" y="59" width="98" height="39" fill="#acdcd7"/>
+  <text x="325" y="86" text-anchor="middle">35</text>
+  <text x="24" y="128" text-anchor="start">07:56</text>
+  <rect x="175" y="101" width="98" height="39" fill="#d9efed"/>
+  <text x="224" y="128" text-anchor="middle">14</text>
+  <rect x="276" y="101" width="98" height="39" fill="#acdcd7"/>
+  <text x="325" y="128" text-anchor="middle">34</text>
+  <text x="24" y="170" text-anchor="start">07:57</text>
+  <rect x="175" y="143" width="98" height="39" fill="#d9efed"/>
+  <text x="224" y="170" text-anchor="middle">13</text>
+  <rect x="276" y="143" width="98" height="39" fill="#acdcd7"/>
+  <text x="325" y="170" text-anchor="middle">33</text>
+  <text x="24" y="212" text-anchor="start">07:58</text>
+  <rect x="175" y="185" width="98" height="39" fill="#d9efed"/>
+  <text x="224" y="212" text-anchor="middle">12</text>
+  <rect x="276" y="185" width="98" height="39" fill="#acdcd7"/>
+  <text x="325" y="212" text-anchor="middle">32</text>
+  <text x="24" y="254" text-anchor="start">07:59</text>
+  <rect x="175" y="227" width="98" height="39" fill="#eff2f5"/>
+  <text x="224" y="254" text-anchor="middle">—</text>
+  <rect x="276" y="227" width="98" height="39" fill="#eff2f5"/>
+  <text x="325" y="254" text-anchor="middle">—</text>
+  <g>
+  <text x="594" y="36" text-anchor="start" class="head">Percentile</text>
+  <text x="773" y="36" text-anchor="middle" class="head">X</text>
+  <text x="874" y="36" text-anchor="middle" class="head">B</text>
+  <path d="M594 50H924" fill="none" fill-rule="evenodd" fill-opacity="0.8" stroke="#8293a0" stroke-width="1.3" stroke-linejoin="round"/>
+  <text x="596" y="86" text-anchor="start">P10</text>
+  <text x="687" y="86" text-anchor="middle" class="key">#1</text>
+  <rect x="724" y="59" width="98" height="39" fill="#d9efed"/>
+  <text x="773" y="86" text-anchor="middle">12</text>
+  <rect x="825" y="59" width="98" height="39" fill="#acdcd7"/>
+  <text x="874" y="86" text-anchor="middle">32</text>
+  <text x="596" y="170" text-anchor="start">P50</text>
+  <text x="687" y="170" text-anchor="middle" class="key">#3</text>
+  <rect x="724" y="143" width="98" height="39" fill="#d9efed"/>
+  <text x="773" y="170" text-anchor="middle">14</text>
+  <rect x="825" y="143" width="98" height="39" fill="#acdcd7"/>
+  <text x="874" y="170" text-anchor="middle">34</text>
+  <text x="596" y="254" text-anchor="start">P90</text>
+  <text x="687" y="254" text-anchor="middle" class="key">#5</text>
+  <rect x="724" y="227" width="98" height="39" fill="#eff2f5"/>
+  <text x="773" y="254" text-anchor="middle">—</text>
+  <rect x="825" y="227" width="98" height="39" fill="#eff2f5"/>
+  <text x="874" y="254" text-anchor="middle">—</text>
+  </g>
+  <text x="480" y="134" text-anchor="middle" class="key">Sort each</text>
+  <text x="480" y="158" text-anchor="middle" class="key">column</text>
+  <path d="M409 184H551M540 174l11 10-11 10" fill="none" fill-rule="evenodd" fill-opacity="0.8" stroke="#006a72" stroke-width="2.4" stroke-linejoin="round"/>
+  <path d="M24 284H925" fill="none" fill-rule="evenodd" fill-opacity="0.8" stroke="#b4c1ca" stroke-width="1" stroke-linejoin="round"/>
+  <text x="24" y="315" text-anchor="start" class="key">X · Transfer</text>
+  <text x="193" y="315" text-anchor="start" class="key">B · Bravo</text>
+  <text x="594" y="315" text-anchor="start" class="key">Whole minutes</text>
+  <text x="925" y="315" text-anchor="end" class="key">—  No trip</text>
+</svg>
