@@ -2,6 +2,46 @@
 
 ## 2026-12-28
 
+### Explain the calculations with reproducible diagrams
+
+[What it computes](README.md#what-it-computes) groups journey times,
+access to places and transit operations. The
+[illustrated guide](docs/computations.md) follows the synthetic
+transfer through street projection, boarding, departure sampling,
+reach, opportunity weighting and passenger loads. The
+[renderer](scripts/render_examples.py) checks four SVG diagrams and
+their narrow variants against a fresh CLI build. A separate formula
+check covers nearest ranks and the five decay rules. CI also runs
+the catalogue and assignment examples. The manual test now checks
+the actual page contents and next keys of both catalogue operations.
+
+Verified 350 workspace tests, documentation, examples, Ruff and mypy.
+Offline Chromium and WebKit selected the expected sources on local
+Markdown previews at 390, 640, 641 and 1,100 pixels. Checked the
+diagram labels for clipping and overlap. GitHub's presentation can
+differ from these local previews. Screenshots and checks are under
+`research-evidence/2026-12-28-computations/`.
+
+The first Linux check differed on the 20-minute contour. Reproduced
+the difference using both contour traversal orders on the same host.
+All three bands agreed at full precision after rotating the rings
+and sorting the polygons. Updated the renderer and added tests for
+repeated vertices, interior rings, winding and closure. The API
+still returns the original geometry and vertex order.
+
+### Compare sampled windows with r5r
+
+On the same `bb26fa3` archive and prepared graphs as the previous
+[reference check](docs/reference-checks.md#additional-window-and-percentile-checks),
+seven configurations agreed on 1,123,200 distinct cells with r5r
+2.5.0, including 184,187 absent and 4,914 zero values. Repeating
+the second case with one thread matched all 208,000 cells. Kept two
+weekend dates with reduced service. These are fresh accuracy checks
+on projected timetables, without resource measurements. Verified
+the ordered digests, counts, links and diagram metadata. Local
+reproduction notes and aggregate results are in
+`research-evidence/2026-12-28-departure-windows/`.
+
 ### Discover stops, lines and import exclusions
 
 The [catalogue](docs/catalogue.md) reads one graph and returns bounded

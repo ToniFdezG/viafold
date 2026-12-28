@@ -184,6 +184,31 @@ fn protocol_examples_work_against_one_loaded_graph() {
                 assert_eq!(times[1], times[2]);
                 assert_eq!(times[1], times[3]);
             }
+            "stops" => {
+                let ids: Vec<_> = first["stops"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|s| s["id"].as_str().unwrap())
+                    .collect();
+                if q.get("near").is_some() {
+                    assert_eq!(ids, ["X"]);
+                    assert_eq!(first["stops"][0]["distance_m"], 0.0);
+                } else {
+                    assert_eq!(ids, ["B", "X"]);
+                }
+                assert!(first["next"].is_null());
+            }
+            "routes" => {
+                let last = q.get("after").is_some();
+                assert_eq!(first["routes"].as_array().unwrap().len(), 1);
+                assert_eq!(first["routes"][0]["id"], if last { "R2" } else { "R1" });
+                if last {
+                    assert!(first["next"].is_null());
+                } else {
+                    assert_eq!(first["next"], json!({"feed":"fixture","id":"R1"}));
+                }
+            }
             "stop_board" => {
                 let (trip, at) = if first["event"] == "arrival" {
                     ("T1", 29400)
@@ -221,6 +246,8 @@ fn protocol_examples_work_against_one_loaded_graph() {
         "station_path",
         "timetable",
         "snap",
+        "stops",
+        "routes",
         "stop_access",
         "clock",
         "stop_board",
