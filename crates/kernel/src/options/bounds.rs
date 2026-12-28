@@ -14,6 +14,8 @@
 //! on a network with a trip whose times do, there are no bounds (every stop
 //! gets 0).
 
+mod destinations;
+
 use super::search::{Network, StopLeg};
 use crate::street::router::RadixHeap;
 
@@ -70,7 +72,7 @@ impl Bounds {
     }
 }
 
-/// The graph behind the bounds, built once per call.
+/// The graph behind the bounds, shared with the active service index.
 pub(crate) struct Graph {
     /// Per stop, the `(pattern, position)` of the running patterns there.
     pos_of_stop: Vec<Vec<(u32, u32)>>,
@@ -86,10 +88,11 @@ pub(crate) struct Graph {
     /// The pattern of each vehicle-position node (from node `2 * n`).
     owner: Vec<u32>,
     n_nodes: usize,
+    destinations: destinations::Destinations,
 }
 
 impl Graph {
-    /// Upper bound for the payload kept between calls, excluding the allocator.
+    /// Payload of the service index. Destination entries have their own budget.
     pub(super) fn payload(&self) -> usize {
         fn rows<T>(v: &Vec<Vec<T>>) -> usize {
             v.capacity() * size_of::<Vec<T>>()
@@ -166,6 +169,7 @@ impl Graph {
             rev_transfers,
             owner,
             n_nodes: next,
+            destinations: destinations::Destinations::default(),
         })
     }
 }
@@ -332,7 +336,13 @@ mod tests {
                     )
                     .unwrap();
                     for d in 0..n {
-                        let b = Bounds::new(&sn, &[leg(d)]);
+                        let direct = Bounds::for_pair(&sn, &[leg(d)], false);
+                        let first = Bounds::for_pair(&sn, &[leg(d)], true);
+                        let b = Bounds::for_pair(&sn, &[leg(d)], true);
+                        for result in [&first, &b] {
+                            assert_eq!(result.off, direct.off);
+                            assert_eq!(result.on, direct.on);
+                        }
                         for o in 0..n {
                             for departure in [28499, 28500, 28738, 28739, 28858, 28859] {
                                 let mut solve = |bounds: &Bounds, deadline| {

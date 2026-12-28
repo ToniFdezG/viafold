@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- [Detailed routing](ARCHITECTURE.md#where-resources-go) can reuse
+  exact lower bounds when a destination walk recurs on the same
+  service index. The index may retain up to 2 MiB of additional data.
+
 - [Plans and stop inspection](ARCHITECTURE.md#where-resources-go)
   can reuse projections and footpaths when the service clock changes.
   The network keeps up to 2 MiB of path data in memory. See the

@@ -411,6 +411,19 @@ and directed paths.
   monotone integer queue. Time and boarding costs are nonnegative,
   so a path over the entire request budget can be discarded. The
   queue and distances are reused across criteria and freed per pair.
+
+  A repeat of the destination walk can use [stored lower bounds](crates/kernel/src/options/bounds/destinations.rs).
+  Each active service index owns up to 64 destinations or 2 MiB of
+  payload in insertion order. The index fixes vehicle eligibility,
+  through links, walking speed, transfer distance and interpolation.
+  A lookup also compares all charged egress legs, the boarding and
+  transfer margins, time and ride limits and the walking objective.
+  The clock remains free to change. Each row keeps six integer values
+  for the two states of a stop, with a reserved value for infinity.
+  A finite value outside 0–65,534 or an entry over 256 KiB bypasses
+  storage. Keys, active queries and replaced indices can add memory.
+  Journey matrices keep their own per-destination bounds.
+
   A frequency vehicle with a checked template offset on a timetable
   with nonnegative running and dwell times cannot arrive before it
   boards. Drop boardings beyond the deadline. Scanning in boarding
