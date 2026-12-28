@@ -86,6 +86,8 @@ pub struct RoutePolicy {
     pub stairs_time_factor: f64,
     /// Clock for directed GTFS pathways.
     pub pathway_timing: PathwayTiming,
+    /// Also consider walking directly on mapped pathways at exact GTFS entrance coordinates.
+    pub exact_entrances: bool,
     /// Waive metro overhead for unambiguous nearby OSM boarding nodes.
     /// This does not verify physical station access.
     pub osm_boarding_links: bool,
@@ -107,6 +109,7 @@ impl Default for RoutePolicy {
             walk_intersections: false,
             stairs_time_factor: p.stairs_time_factor,
             pathway_timing: Default::default(),
+            exact_entrances: false,
             osm_boarding_links: false,
             direct_walk_s: None,
         }
@@ -119,6 +122,9 @@ impl RoutePolicy {
         network: &viafold_kernel::Network,
         mode: crate::TravelMode,
     ) -> Result<(), String> {
+        if self.exact_entrances && mode != crate::TravelMode::Transit {
+            return Err("exact_entrances requires transit mode".into());
+        }
         if self.pathway_timing != PathwayTiming::PerStep
             && !matches!(mode, crate::TravelMode::Walk | crate::TravelMode::Transit)
         {
@@ -147,6 +153,7 @@ impl RoutePolicy {
             walk_intersections: self.walk_intersections,
             stairs_time_factor: self.stairs_time_factor,
             pathway_timing: self.pathway_timing.into(),
+            exact_entrances: self.exact_entrances,
             osm_boarding_links: self.osm_boarding_links,
             direct_walk_s: self.direct_walk_s,
         }

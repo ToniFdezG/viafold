@@ -115,6 +115,8 @@ pub struct TimingPolicy {
     pub stairs_time_factor: f64,
     /// Which station clock to use on GTFS pathways.
     pub pathway_timing: crate::PathwayTiming,
+    /// Also consider walking directly on mapped pathways at exact GTFS entrance coordinates.
+    pub exact_entrances: bool,
     /// Optional experiment. Waive station overhead on unambiguous OSM
     /// matches while retaining the actual street-link walking time.
     pub osm_boarding_links: bool,
@@ -141,6 +143,7 @@ impl Default for TimingPolicy {
             walk_intersections: false,
             stairs_time_factor: 1.0,
             pathway_timing: Default::default(),
+            exact_entrances: false,
             osm_boarding_links: false,
             direct_walk_s: None,
         }

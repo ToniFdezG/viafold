@@ -82,6 +82,7 @@ class Policy(TypedDict, total=False):
     walk_intersections: bool
     stairs_time_factor: float
     pathway_timing: PathwayTiming
+    exact_entrances: bool
     osm_boarding_links: bool
     direct_walk_s: int
 
@@ -155,6 +156,7 @@ class Projection(TypedDict):
     street: list[float]
     gap_m: float
     connector_ms: NotRequired[int]
+    at_entrance: NotRequired[bool]
 
 
 class StopAccessQuery(TypedDict):
@@ -167,6 +169,7 @@ class StopAccessQuery(TypedDict):
     walk_intersections: NotRequired[bool]
     stairs_time_factor: NotRequired[float]
     pathway_timing: NotRequired[PathwayTiming]
+    exact_entrances: NotRequired[bool]
     subway_access_s: NotRequired[int]
     osm_boarding_links: NotRequired[bool]
     max_snap_m: NotRequired[float | None]
@@ -183,6 +186,7 @@ class AccessibleStop(TypedDict):
     seconds: int
     allowance_s: int
     mapped_station: bool
+    at_entrance: NotRequired[bool]
     wheelchair_boarding: bool | None
 
 

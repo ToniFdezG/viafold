@@ -112,8 +112,10 @@ pub(crate) fn check_endpoints(
         }
         let mut valid = walk.geometry.is_some();
         if index == 0 {
-            valid &= clip(walk, snaps[0].street, false);
-            if snaps[0].gap_m > 0.1 {
+            if !snaps[0].at_entrance {
+                valid &= clip(walk, snaps[0].street, false);
+            }
+            if !snaps[0].at_entrance && snaps[0].gap_m > 0.1 {
                 walk.endpoint_connector = Some(EndpointConnector {
                     source: "coordinate-snap".into(),
                     street_path_verified: false,
@@ -124,8 +126,10 @@ pub(crate) fn check_endpoints(
             walk.from.coordinate = Some(origin);
         }
         if index + 1 == count {
-            valid &= clip(walk, snaps[1].street, true);
-            if snaps[1].gap_m > 0.1 && walk.endpoint_connector.is_none() {
+            if !snaps[1].at_entrance {
+                valid &= clip(walk, snaps[1].street, true);
+            }
+            if !snaps[1].at_entrance && snaps[1].gap_m > 0.1 && walk.endpoint_connector.is_none() {
                 walk.endpoint_connector = Some(EndpointConnector {
                     source: "coordinate-snap".into(),
                     street_path_verified: false,

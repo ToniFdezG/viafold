@@ -1,5 +1,27 @@
 # Engineering log
 
+## 2026-12-29
+
+### Start or finish a transit walk at a mapped entrance
+
+Added [exact entrance access](docs/stations.md#start-at-a-known-entrance)
+to stop inspection, transit planning and journey clocks, starting from
+`fdb4294`. Preserved the default street search, graph format and sampled
+matrix model. Reproduced the one-second boarding and arrival boundaries
+before the change. Checked gate direction, access profiles, overlapping
+feeds, reload, snap limits, geometry and grid reuse at adjacent points.
+
+The [three-network replay](docs/reference-checks.md#compare-exact-entrances)
+checked 389 rides and 109 deadlines. Requested clocks agreed exactly in
+52 of 86 shared journeys on C, up from two. Fifteen gaps grew and six
+exceeded five minutes. [Street connectivity and preference controls](docs/accuracy.md#isolate-the-entrance-and-the-street)
+distinguish the remaining cases. The [resource check](docs/measurements.md#measure-entrance-walks)
+found similar peak RSS and slightly higher CPU in the default comparison.
+The default replies also matched across 810 additional requests with
+varying profiles, including 430 deadline checks. Verified the Rust
+workspace, demo, Python types, installed wheel and one and four HTTP clients. Local evidence
+is in `research-evidence/2026-12-29-entrances/`.
+
 ## 2026-12-28
 
 ### Keep complete upstream trees out of the public branch

@@ -68,7 +68,9 @@ are within reach at Bravo. [Reproduce the maps and counts](docs/computations.md#
   stops, check which lines serve them on a date and inspect
   [arrivals and departures](docs/protocol.md#check-departures-and-arrivals).
   Check [walking access](docs/protocol.md#walk-to-or-from-stops) and
-  [step-free station paths](docs/stations.md) separately.
+  [step-free station paths](docs/stations.md) separately. Start a trip
+  [at a known entrance](docs/stations.md#start-at-a-known-entrance)
+  when the passenger is already at the gate.
 - **[Service and fleet](docs/service.md).** Measure headways, running
   times, speeds, vehicle-hours and vehicle-kilometres by line and time
   band. Use vehicle blocks or terminal connections to estimate the

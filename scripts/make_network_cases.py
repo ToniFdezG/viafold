@@ -93,6 +93,13 @@ exit,B,O,7,0,8,7,,,1.3,Way out,
         "08:12:00", "07:12:00"
     )
     write(folder, "pathways", line)
+    # Keep the indoor times but place both gates clear of their street
+    # projections. Only a passenger at the published point starts inside.
+    write(folder, "station_entrances", line | {
+        "stops": line["stops"]
+        .replace("N,North entrance,38.900,-77.050,", "N,North entrance,38.90012073,-77.04960031,")
+        .replace("O,Exit,38.910,-77.030,", "O,Exit,38.90987133,-77.03050031,")
+    })
     write(folder, "station_fractional", line | {
         "pathways": line["pathways"].replace("1,1,100,245,", "1,1,239.2,,")
     })

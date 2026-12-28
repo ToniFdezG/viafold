@@ -370,5 +370,7 @@ fn rounding_a_platform_walk_can_change_the_next_boarding() {
     }
 }
 
+#[path = "stations/entrances.rs"]
+mod entrances;
 #[path = "stations/timing.rs"]
 mod timing;

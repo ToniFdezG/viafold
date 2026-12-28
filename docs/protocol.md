@@ -641,8 +641,11 @@ walkable. `max_snap_m` can exclude a whole matrix row or column.
 See [how the off-street walk changes a departure](computations.md#link-a-point-to-a-street).
 Timed projections in `route`, `plan`, `via` and `stop_access` also
 give `connector_ms`. This is the estimated walk between a coordinate and
-the street in isolation. For distinct endpoints this cost is included,
-even when both endpoints fall on one edge or geometry is omitted.
+the street in isolation. For distinct endpoints using a street connector
+this cost is included, even on one edge or when geometry is omitted.
+When a passenger starts or ends directly at a [mapped entrance](stations.md#start-at-a-known-entrance),
+the corresponding journey snap reports `at_entrance: true` and zero
+connector time. The street point and gap still describe the projection.
 A rejected projection still reports its estimated cost. Raw `snap`
 has no timing policy and omits the field.
 
@@ -677,12 +680,14 @@ Alpha before boarding and the second finds Bravo after alighting.
 Only `point` is required. Set `direction` to `to_stops` (default) or
 `from_stops`. A one-way gate can change the answer. Supply `walk_minutes`
 (1–240, default 20), `walk_kmh` (0.1–12, default 3.6), `walk_intersections`,
-`stairs_time_factor`, `pathway_timing`, `subway_access_s`, `osm_boarding_links` and
+`stairs_time_factor`, `pathway_timing`, `exact_entrances`, `subway_access_s`, `osm_boarding_links` and
 `max_snap_m` at the top level.
 Use the same settings as the [journey](#detailed-route) for a comparison.
 Walking limits include the last full second.
 
 The single `stop_access` record includes the direction, `snap` and a status.
+The optional `at_entrance: true` belongs to each stop that uses a
+direct station walk. Those walks incur no cost for the shared snap.
 
 | Status | Meaning |
 | --- | --- |
@@ -748,6 +753,7 @@ The optional route `policy` object changes detailed searches only.
 | `osm_boarding_links` | false | Experimental. Waive the metro allowance on an unambiguous nearby OSM reference. |
 | `walk_intersections` | false | Route walks with angular delay and a 15-second signal allowance. Check transfer paths on the streets. |
 | `pathway_timing` | `per_step` | Choose a [GTFS station clock](stations.md#choose-how-station-walks-are-timed). The other values are `walk_speed` and `otp`. Use walk or transit mode. |
+| `exact_entrances` | `false` | For transit, also search [direct station walks](stations.md#start-at-a-known-entrance) from or to an exact mapped entrance. Street coverage and snap limits still apply. |
 | `stairs_time_factor` | 1 | Multiply walking time on fixed outdoor or indoor OSM steps by a factor from 1 to 10 inclusive. |
 | `direct_walk_s` | unset | Set an independent direct walk limit in seconds, up to the total journey horizon. Access, transfers and egress keep their own limit. |
 

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+Transit journeys and `stop_access` can start or end [at an exact
+GTFS entrance](docs/stations.md#start-at-a-known-entrance). Set
+`policy.exact_entrances` on journey requests or `exact_entrances` on
+stop access. The optional `at_entrance` flag identifies a selected
+station walk without a street connector. Existing requests and saved
+graphs remain valid. Rust callers constructing full policy or request
+literals should set the new field to `false` for the previous behavior.
+
 Git commit IDs changed when the public history was rebuilt around
 the selected source components. Follow the [checkout guide](CONTRIBUTING.md#working-from-an-older-checkout)
 before contributing from an older clone. The license, saved graphs

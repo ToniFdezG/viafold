@@ -106,11 +106,15 @@ impl RouteFilter {
 pub struct Projection {
     pub street: Coordinate,
     pub gap_m: f64,
-    /// Standalone off-street walking cost in milliseconds. Charged on
-    /// detailed trips between distinct points. Absent on untimed
+    /// Standalone off-street walking cost in milliseconds. Zero when
+    /// the journey uses a mapped entrance directly. Absent on untimed
     /// projections and sampled surfaces.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub connector_ms: Option<u32>,
+    /// The chosen leg starts or ends at the exact GTFS entrance. In this
+    /// case street and gap_m describe only the unused street projection.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub at_entrance: bool,
 }
 
 /// Inspect endpoint projections before routing a large set of points.
@@ -175,6 +179,7 @@ impl Engine {
                         street: Coordinate::new(x.lon, x.lat),
                         gap_m: x.distance_m,
                         connector_ms,
+                        at_entrance: false,
                     })
                 })
                 .transpose()

@@ -300,6 +300,35 @@ lifts, street linkage, path selection and generalized cost. Separate
 [synthetic tests](../tests/stations/timing.rs) cover published lift times,
 level spans, signed stairs, reloaded graphs and zero-time steps.
 
+### Compare exact entrances
+
+Keep the same inputs, `after_minimum` and the `otp` pathway clock
+as in [the station replay](#compare-station-walking-times). Change
+only [the entrance policy](stations.md#start-at-a-known-entrance).
+All 192 endpoints on C lie exactly at published doors. This panel
+tests that specific use case. It cannot predict how often an address
+or a phone location will qualify.
+
+| C, shared journeys | Count | Exact requested clock, street → entrance | Median absolute gap | Absolute gap over 300 s |
+| --- | ---: | ---: | ---: | ---: |
+| Departures | 45 | 0 → 19 | 8 → 7 s | 5 → 5 |
+| Deadlines | 41 | 2 → 33 | 5 → 0 s | 2 → 1 |
+| Total | 86 | 2 → 52 | 7 → 0 s | 7 → 6 |
+
+Coverage stayed at 86 shared journeys, three Viafold-only journeys
+and seven with neither answer inside the request horizon. Absolute
+gaps fell on 56 journeys, stayed equal on 15 and rose on 15 by up to
+12 seconds. The nearest-rank p95 fell from 591 to 540 seconds. The
+largest gap grew from 1,797 to 1,800 seconds. An equal requested clock
+does not imply an identical path or equal times at both ends.
+
+All 144 responses on A and B stayed byte-identical. Across all three
+panels, [vehicle checks](accuracy.md#audit-the-vehicles-in-a-reply)
+found no discrepancies in 389 rides. All 109 selected deadline starts
+worked on forward replay and failed one second later. See the
+[street and station controls](accuracy.md#isolate-the-entrance-and-the-street)
+and [resource measurements](measurements.md#measure-entrance-walks).
+
 ### Vehicle evidence across three networks
 
 For a separate [source audit](accuracy.md#audit-the-vehicles-in-a-reply)

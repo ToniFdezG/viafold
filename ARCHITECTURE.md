@@ -676,6 +676,20 @@ See the [flow example](docs/assignment.md).
   256 misses can enter. The admission list, keys, in-flight references
   and scratch memory count separately. A miss runs the complete search.
 
+- [Exact entrance walks](crates/kernel/src/itinerary/options/endpoints/entrances.rs)
+  run after street trace lookup. The immutable pathway table lazily indexes
+  outdoor endpoints of explicit GTFS links by their original coordinate
+  pair. It stores one 32-bit stop index per entrance. Adding links
+  invalidates the index. Loading a graph starts with an empty index.
+  At a match, seed a separate forward or reverse search at every matching
+  entrance. Expand only active `PATHWAY` edges with the same clock, terminal
+  restrictions and walking limit. Compare milliseconds per stop before
+  applying station allowances. The winner supplies the path and the clock.
+  No entrance state enters the street cache or the direct-walk tree.
+  Reusable journey grids also compare the first matching stop index at
+  each endpoint. On one immutable graph it identifies the entire group of
+  coincident doors without retaining query coordinates.
+
 - [Direct walks](crates/kernel/src/itinerary/options.rs) in a transit
   query can use the completed access search to rule out a second
   street search. If both endpoints use walking and the direct budget
