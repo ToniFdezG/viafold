@@ -2,6 +2,19 @@
 
 ## 2026-12-28
 
+### Compare sampled windows with r5r
+
+On the same `bb26fa3` archive and prepared graphs as the previous
+[reference check](docs/reference-checks.md#additional-window-and-percentile-checks),
+seven configurations agreed on 1,123,200 distinct cells with r5r
+2.5.0, including 184,187 absent and 4,914 zero values. Repeating
+the second case with one thread matched all 208,000 cells. Kept two
+weekend dates with reduced service. These are fresh accuracy checks
+on projected timetables, without resource measurements. Verified
+the ordered digests, counts, links and diagram metadata. Local
+reproduction notes and aggregate results are in
+`research-evidence/2026-12-28-departure-windows/`.
+
 ### Discover stops, lines and import exclusions
 
 The [catalogue](docs/catalogue.md) reads one graph and returns bounded
