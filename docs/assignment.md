@@ -102,6 +102,9 @@ demand records. Here `cell_budget` counts input records per batch,
 from 1 through 65,536. The engine can use smaller batches of up to
 4,096 records. It avoids building the Cartesian matrix. Identical
 keys share a search within a batch. Weight addition follows input order.
+For many destinations from one origin, place the records for that
+departure in the same batch when possible. Eligible groups can
+[share a timetable scan](measurements.md#compare-shared-departures).
 
 The engine refuses over one million selected rides, 262,144 distinct
 occupied intervals or one million output rows. Optional breakdowns

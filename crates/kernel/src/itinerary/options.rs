@@ -243,7 +243,11 @@ pub(crate) fn trip_options_impl(
     p: &TripOptionsParams,
     cache: &Cache,
 ) -> Result<Vec<Vec<TripOption>>, RouteError> {
-    dispatch(net, transit, origins, destinations, p, cache, plan_pair)
+    dispatch(net, transit, origins, destinations, p, cache, |sh| {
+        workers(sh, origins.len(), |i, worker| {
+            plan_pair(sh, i, origins[i], destinations[i], worker)
+        })
+    })
 }
 
 type Point = (f64, f64);
@@ -264,7 +268,7 @@ fn dispatch<R: Send>(
     destinations: &[Point],
     p: &TripOptionsParams,
     cache: &Cache,
-    compute: impl Fn(&Shared, usize, Point, Point, &mut Worker) -> Result<R, RouteError> + Sync,
+    run: impl FnOnce(&Shared) -> Result<Vec<R>, RouteError>,
 ) -> Result<Vec<R>, RouteError> {
     if let Some(end) = p.arrive_by_s {
         if p.time_window != 1
@@ -361,11 +365,18 @@ fn dispatch<R: Send>(
         shared.layer = Some(layer);
         shared.planner = Some(planner);
     }
-    let n = origins.len();
+    run(&shared)
+}
+
+fn workers<R: Send>(
+    shared: &Shared,
+    n: usize,
+    compute: impl Fn(usize, &mut Worker) -> Result<R, RouteError> + Sync,
+) -> Result<Vec<R>, RouteError> {
+    let p = shared.p;
     let next = AtomicUsize::new(0);
     let threads = crate::street::router::worker_threads(p.n_threads, n);
     let cancel = &p.cancel;
-    let shared = &shared;
     type Chunk<R> = Result<Vec<(usize, R)>, RouteError>;
     let chunks: Vec<Chunk<R>> = crate::sys::scoped(0..threads, |_| {
         let mut out = Vec::new();
@@ -375,7 +386,7 @@ fn dispatch<R: Send>(
             if i >= n {
                 break;
             }
-            let v = compute(shared, i, origins[i], destinations[i], &mut worker)?;
+            let v = compute(i, &mut worker)?;
             out.push((i, v));
         }
         Ok(out)
@@ -654,10 +665,7 @@ impl JourneyScan<'_> {
                     if current.step == Step::Transfer {
                         let before = search.arena[current.back as usize];
                         let key = (before.stop, current.stop);
-                        if !sn.cfg.timing.replay_walks()
-                            && !planner.layer.mapped_station(key.0 as usize)
-                            && !planner.layer.mapped_station(key.1 as usize)
-                        {
+                        if !sn.replay_transfer(key.0, key.1) {
                             k = current.back;
                             continue;
                         }
@@ -674,9 +682,7 @@ impl JourneyScan<'_> {
                                 },
                             );
                             slot.insert(time);
-                            let actual = time
-                                .saturating_add(sn.connection(key.0))
-                                .saturating_add(sn.connection(key.1));
+                            let actual = sn.transfer_seconds(key.0, key.1, time);
                             changed |= actual > current.time - before.time;
                         }
                     }

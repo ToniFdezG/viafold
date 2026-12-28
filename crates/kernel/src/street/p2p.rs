@@ -41,6 +41,10 @@
 //! mode of the state arriving at its vertex.
 
 mod foot;
+
+fn end_seconds(distance_mm: i32, factor: f64, speed: f32) -> i32 {
+    (f64::from(distance_mm) * factor / 1000.0 / f64::from(speed) + 0.5).floor() as i32
+}
 mod labels;
 mod trace;
 use super::flags::*;
@@ -1273,8 +1277,7 @@ impl<'a> Router<'a> {
                     };
                     let speed = self.speed_on(edge as usize, mode);
                     let factor = self.stair_factor(edge as usize);
-                    let trav =
-                        (f64::from(dist) * factor / 1000.0 / f64::from(speed) + 0.5).floor() as i32;
+                    let trav = end_seconds(dist, factor, speed);
                     let (dur, credit) = if self.mode == Mode::Walk && self.req.walk_intersections {
                         let penalty = if dist > 0 && !self.at_vertex(split, from_v) {
                             self.foot_turn_ms(&s, edge as usize)

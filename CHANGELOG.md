@@ -2,6 +2,24 @@
 
 ## 2026-12-28
 
+### Share timetable scans across departures from one origin
+
+The [batch planner](crates/kernel/src/itinerary/options/clocks/batch.rs)
+reuses a walking tree and one time-only search per departure on eligible
+groups. Strict misses get a separate estimate probe. Deadline and
+transfer replay searches retain pair-specific pruning. Added tests
+against single journeys, identical coordinates, transfer restrictions,
+mixed windows, cache overflow, two feeds and every assignment row.
+
+Ran the workspace checks, examples and [release comparisons](docs/measurements.md#compare-shared-departures).
+Verified 4,096 generated comparisons on eight synthetic timetables
+against unpruned pair searches. The three 40 × 40 studies used 57%,
+72% and 39% less process CPU. Peak memory changed by up to 1.6 MiB.
+An earlier version regressed on station transfers. Use reverse bounds
+from the actual destination set and repeat only affected pairs with
+their own bounds. No workload-size cutoff is used. Local evidence lives in
+`research-evidence/2026-12-28-departures/`.
+
 ### Remove the round trip from a point to its own street projection
 
 A failing fixture charged 110 seconds to reach the original coordinate

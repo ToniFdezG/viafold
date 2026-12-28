@@ -443,3 +443,69 @@ fn direct_clocks_match_street_only_with_and_without_access_coverage() {
         }
     }
 }
+
+#[test]
+fn many_direct_walks_match_point_routes_beyond_the_exit_cache_limit() {
+    let net = network(include_bytes!("fixtures/fixture.zip"));
+    let mut q = query();
+    q.origins.truncate(1);
+    q.at_s.truncate(1);
+    q.destinations = (0..1030)
+        .map(|i| {
+            viafold::Coordinate::new(
+                -77.05 + f64::from(i % 39) * 0.00012,
+                38.9 + f64::from(i / 39) * 0.00009,
+            )
+        })
+        .collect();
+    q.limits.threads = 1;
+    q.limits.transit_modes = Some(vec!["RAIL".into()]);
+    let reference = |q: &JourneyMatrixRequest| {
+        let mut single = q.clone();
+        single.mode = TravelMode::Walk;
+        single.limits.transit_modes = None;
+        run(&net, &single)
+    };
+    assert_eq!(run(&net, &q), reference(&q));
+    q.destinations.reverse();
+    q.policy.direct_walk_s = Some(112);
+    q.limits.walk_kmh = 4.5;
+    q.origins[0] = viafold::Coordinate::new(-77.04965, 38.9005);
+    assert_eq!(run(&net, &q), reference(&q));
+}
+
+#[test]
+fn shared_departures_replay_only_the_transfers_that_need_a_real_walk() {
+    let streets = [
+        (
+            &include_bytes!("fixtures/barriers.osm.pbf")[..],
+            &include_bytes!("fixtures/stair_transfer.zip")[..],
+        ),
+        (
+            include_bytes!("fixtures/grid.osm.pbf"),
+            include_bytes!("fixtures/pathways.zip"),
+        ),
+        (
+            include_bytes!("fixtures/grid.osm.pbf"),
+            include_bytes!("fixtures/station_fractional.zip"),
+        ),
+    ];
+    for (street, feed) in streets {
+        let graph =
+            k::build_from_bytes(street, &[("service", feed)], &BuildOptions::default()).unwrap();
+        let net = Engine::new(k::Network::from_bytes(&graph.to_bytes()).unwrap()).unwrap();
+        let mut q = query();
+        q.destinations
+            .extend([q.origins[0], viafold::Coordinate::new(-77.0497, 38.9003)]);
+        q.at_s = vec![28_500, 28_738, 28_500];
+        q.limits.threads = 1;
+        for turns in [false, true] {
+            q.policy.walk_intersections = turns;
+            for (factor, minutes) in [(1., 8), (2., 8), (2., 5)] {
+                q.limits.walk_minutes = minutes;
+                q.policy.stairs_time_factor = factor;
+                verify(&net, &q);
+            }
+        }
+    }
+}
