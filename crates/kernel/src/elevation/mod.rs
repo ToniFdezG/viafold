@@ -1,4 +1,4 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! Slope costs for walking and cycling from an elevation raster, as R5 7.6
 //! adds them with Tobler's or Minetti's cost function
 //! (`RasterCost`, `ElevationLoader`, `RasterDataSourceSampler`,
@@ -144,7 +144,7 @@ fn read_elevation(r: &Raster<'_>, lon: f64, lat: f64, s: &mut Suspect) -> ElevRe
         // stores (in decimetres), the answer is the same on every machine.
         // Near the envelope's edge R5 elsewhere may also read 0 m outside
         // or fail on the sliver past the last pixel: always ambiguous.
-        // peabiru keeps StrictMath's pixel, the same on every machine.
+        // Viafold keeps StrictMath's pixel, the same on every machine.
         let near = r.georef.near_boundary(x, y, margin);
         if near != Near::No {
             let dm = |m: f64| java_round(m * 10.0) as i16;
@@ -348,7 +348,7 @@ fn suspect_warnings(s: Suspect, n: usize, nodata: Option<f64>, crs: &str) -> Vec
             "{} of the {n} elevation samples on the network lie within nanometres of a \
              boundary between pixels of different values (or of the raster's edge) once in \
              {crs}: which pixel such a sample falls in depends on the last bits of the \
-             projection's sines and cosines, which differ between machines; peabiru \
+             projection's sines and cosines, which differ between machines; Viafold \
              computes them the same way on every machine, so the result is reproducible, \
              but the choice between the two pixels is arbitrary. Reprojecting the raster \
              to EPSG:4326 (gdalwarp -t_srs EPSG:4326) removes the ambiguity",

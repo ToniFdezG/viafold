@@ -1,10 +1,10 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! Bit-exact stand-ins for the Java library behaviour R5 results depend on:
 //! the commons-math3 3.0 Mersenne Twister and `BitsStreamGenerator.nextInt`,
 //! `java.util.Objects.hash`, and the slot layout (hence iteration order) of
 //! Trove 3 open-addressing int hash maps. Checked against the R5 7.6 jar.
 //!
-//! [`MersenneTwister`] is a translation to Rust, by the peabiru authors, of
+//! [`MersenneTwister`] is a translation to Rust, by the authors credited in licenses/kernel, of
 //! parts of `org.apache.commons.math3.random.MersenneTwister` and
 //! `BitsStreamGenerator` of Apache Commons Math 3.0 (Copyright 2001-2012 The
 //! Apache Software Foundation; Apache License, Version 2.0), themselves

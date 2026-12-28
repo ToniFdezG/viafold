@@ -1,4 +1,6 @@
 //! Differential street checks. Native point tuples are (latitude, longitude).
+#[path = "support/baselines.rs"]
+mod baselines;
 use viafold::kernel::{
     self as k, CarSpeeds, LtsChange, LtsLine, Mode, Network, RouteParams, Scenario, SpeedPolygon,
     StreetEngine, StreetMatrix,
@@ -173,31 +175,26 @@ fn wheelchair_obstacles_change_pedestrian_access_only() {
 #[test]
 fn compiled_way_attributes_match_the_reference_for_each_street_mode() {
     let points = axis();
-    for pbf in [
+    let matrices: baselines::Rows<Vec<Option<u32>>> =
+        serde_json::from_str(include_str!("reference/street.json")).unwrap();
+    for (f, pbf) in [
         &include_bytes!("fixtures/grid.osm.pbf")[..],
         &include_bytes!("fixtures/junction.osm.pbf")[..],
         &include_bytes!("fixtures/barriers.osm.pbf")[..],
-    ] {
-        let reference = peabiru_core::build_from_bytes(pbf, &[], &Default::default()).unwrap();
+    ]
+    .into_iter()
+    .enumerate()
+    {
         let mut single = k::BuildOptions::default();
         single.n_threads = 1;
         let net = k::build_from_bytes(pbf, &[], &single).unwrap();
         let parallel = k::build_from_bytes(pbf, &[], &Default::default()).unwrap();
         assert_eq!(net.to_bytes(), parallel.to_bytes());
-        for (mode, other) in [
-            (Mode::Walk, peabiru_core::Mode::Walk),
-            (Mode::Bicycle, peabiru_core::Mode::Bicycle),
-            (Mode::Car, peabiru_core::Mode::Car),
-        ] {
+        for mode in [Mode::Walk, Mode::Bicycle, Mode::Car] {
             let mut p = RouteParams::default();
             p.n_threads = 1;
             p.engine = StreetEngine::Search;
-            let mut r = peabiru_core::RouteParams::default();
-            r.n_threads = 1;
-            r.engine = peabiru_core::StreetEngine::Search;
-            let expected =
-                peabiru_core::street_travel_time_matrix(&reference, &points, &points, other, &r)
-                    .unwrap();
+            let expected = matrices.cells(&format!("{f}_{mode:?}"));
             let actual = table(&net, mode, &points, &p);
             assert_eq!(actual.as_slice(), expected.as_slice(), "{mode:?}");
         }

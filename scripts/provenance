@@ -1,35 +1,46 @@
 #!/bin/sh
-# A checkout needs only the audited sources. Reject wholesale reimports.
+# Verify selected adaptations and the notices distributed with the package.
 set -eu
 cd "$(dirname "$0")/.."
-for path in vendor/peabiru vendor/vigo; do
-    if [ -e "$path" ]; then
-        echo "Unexpected upstream tree at $path" >&2
-        exit 1
-    fi
-done
-for notice in licenses/peabiru/LICENSE-MIT licenses/peabiru/LICENSE-THIRD-PARTY \
-    licenses/parquet/LICENSE.txt licenses/parquet/NOTICE.txt licenses/snap/COPYING \
-    licenses/chrono/LICENSE.txt licenses/chrono-tz/LICENSE licenses/sha2/LICENSE-MIT \
-    licenses/vigo/LICENSE licenses/vigo/NOTICE licenses/vigo/cch/LICENSE licenses/vigo/cch/NOTICE; do
-    test -s "$notice"
-    grep -Fq "$notice" THIRD_PARTY.md
-done
-grep -Fq 'viafold-kernel = { path = "crates/kernel" }' Cargo.toml
-grep -Fq 'peabiru-core = "=0.1.10"' Cargo.toml
-tree=$(cargo tree --locked -p viafold --edges normal)
-if printf '%s\n' "$tree" | grep -Eq 'peabiru-core|vigo-(model|route)'; then
-    echo "Unexpected second routing dependency" >&2
+if [ -e vendor ]; then
+    echo "Unexpected vendor tree" >&2
     exit 1
 fi
+if command -v sha256sum >/dev/null; then
+    sha256sum --check licenses/SHA256SUMS
+else
+    shasum -a 256 -c licenses/SHA256SUMS
+fi
+while read -r digest notice; do
+    test -s "$notice"
+    grep -Fq "$notice" THIRD_PARTY.md
+    grep -Fq "\"$notice\"" pyproject.toml
+done < licenses/SHA256SUMS
+for source in src/model.rs src/modes.rs src/shapes.rs src/realtime/codec.rs \
+    crates/kernel/src/transit/station/compile.rs crates/kernel/src/transit/station/route.rs \
+    scripts/make_timetables.py; do
+    grep -Fq 'Modified for Viafold' "$source"
+    grep -Fq 'licenses/journeys/NOTICE' "$source"
+done
+for source in gtfs/feed.rs transit/raptor.rs street/router.rs network.rs; do
+    grep -Fq 'licenses/kernel' "crates/kernel/src/$source"
+done
+# Review any new direct dependencies, including those used only by tests.
+# A routing benchmark must not silently add an engine to the workspace.
+direct() {
+    tree=$(cargo tree --locked -p "$1" --edges normal,dev --prefix none --depth 1)
+    printf '%s\n' "$tree" | awk 'NR > 1 {print $1}' | LC_ALL=C sort -u | paste -sd ' ' -
+}
+test "$(direct viafold-kernel)" = "miniz_oxide" || {
+    echo 'Review changed kernel dependencies' >&2
+    exit 1
+}
+test "$(direct viafold)" = "axum chrono chrono-tz parquet serde serde_json sha2 tokio tokio-stream tower viafold-kernel" || {
+    echo 'Review changed application dependencies' >&2
+    exit 1
+}
 embedded=$(cargo tree --locked -p viafold --edges normal --no-default-features)
 if printf '%s\n' "$embedded" | grep -Eq '(axum|tokio|parquet|arrow-array) v[0-9]'; then
     echo "Unexpected transport or file dependency in the embedded build" >&2
     exit 1
 fi
-grep -Fq 'VIGO contributors' src/model.rs
-grep -Fq 'VIGO contributors' src/shapes.rs
-grep -Fq 'VIGO contributors' src/realtime/codec.rs
-for source in compile route; do
-    grep -Fq 'VIGO contributors' "crates/kernel/src/transit/station/$source.rs"
-done

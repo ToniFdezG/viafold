@@ -1,4 +1,4 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! Geometry helpers reproducing R5's arithmetic (Java `double`, `(int)` casts).
 
 /// Radius and correction used by R5's equirectangular `fastDistance`.

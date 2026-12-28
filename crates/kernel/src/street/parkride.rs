@@ -1,4 +1,4 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! Park-and-ride connectors (R5 `buildParkAndRideAreas` / `buildParkAndRideNodes`)
 //! and the edge splits they make.
 //!

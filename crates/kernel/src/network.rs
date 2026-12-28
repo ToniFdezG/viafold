@@ -1,4 +1,4 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! The crate's central type, [`Network`], how it is built, and the
 //! functions that route on it. The work of each function is done in its
 //! module; this file holds the public signatures and their documentation.
@@ -388,7 +388,7 @@ pub fn build_from_bytes(
 /// or 32 or 64-bit floats, uncompressed or compressed with LZW,
 /// Deflate or PackBits, north up, georeferenced by a tie point and a pixel
 /// scale (what GDAL writes), in WGS 84 longitude and latitude (EPSG:4326)
-/// or in another system whose coordinate transform peabiru computes
+/// or in another system whose coordinate transform Viafold computes
 /// itself: SIRGAS 2000 (4674), SAD69 (4618), Corrego
 /// Alegre 1970-72 (4225), their UTM zones used in Brazil, SIRGAS 2000 /
 /// Brazil Polyconic (5880), WGS 84 / UTM (326xx, 327xx) and WGS 84 /
@@ -396,7 +396,7 @@ pub fn build_from_bytes(
 /// change. In a system other than EPSG:4326, the pixel read for a sample
 /// within nanometres of the boundary between two pixels of different
 /// values (or of the raster's edge) depends on the last bits of the
-/// projection's sines and cosines; peabiru computes them itself, bit
+/// projection's sines and cosines; Viafold computes them itself, bit
 /// for bit the same way, so it reads the same pixel on every
 /// machine, and counts such samples in
 /// [`StreetNetwork::elevation_warnings`] (and so in

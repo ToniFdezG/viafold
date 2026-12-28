@@ -1,5 +1,5 @@
-//! Mode vocabulary adapted from VIGO 1.1.0 common.rs.
-//! Copyright 2026 VIGO contributors. Apache-2.0, see licenses/vigo.
+//! Mode vocabulary adapted from common.rs.
+//! Modified for Viafold. Apache-2.0. Original attribution in licenses/journeys/NOTICE.
 use crate::{Coordinate, Engine, Limits, location};
 use serde::{Deserialize, Serialize};
 use viafold_kernel::{Mode, TransitMode, find_snap};

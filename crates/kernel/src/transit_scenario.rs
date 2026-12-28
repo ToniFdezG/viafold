@@ -1,4 +1,4 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! Public transport scenarios
 //! ([`apply_transit_scenario`](crate::apply_transit_scenario)): a network
 //! derived from another by changing the timetable of some of its routes
@@ -255,7 +255,7 @@ pub enum TransitChange {
         /// error). `None` for every day from the first to the last date
         /// on which some trip of the network runs
         /// ([`transit_service_dates`](crate::transit_service_dates)): a
-        /// service named `peabiru:every_day`, added to the network.
+        /// service named `viafold:every_day`, added to the network.
         service_id: Option<String>,
     },
     /// Another way between two stops. On the selected trips, the part of

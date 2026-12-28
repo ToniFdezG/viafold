@@ -1,5 +1,5 @@
-//! Journey wire types adapted from VIGO 1.1.0 common.rs and journey.rs.
-//! Copyright 2026 VIGO contributors. Apache-2.0, see licenses/vigo.
+//! Journey wire types adapted from common.rs and journey.rs.
+//! Modified for Viafold. Apache-2.0. Original attribution in licenses/journeys/NOTICE.
 //! Viafold keeps only supported evidence types and uses binary64 coordinates.
 use serde::{Deserialize, Serialize};
 

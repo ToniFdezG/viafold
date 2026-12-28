@@ -1,4 +1,4 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! The street network in a saved network: three sections (the arrays of
 //! vertices and edges, the spatial index, and the turn restrictions with
 //! the slope factors), written and read here.

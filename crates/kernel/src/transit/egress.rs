@@ -1,4 +1,4 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! Egress from public transport by bicycle or car (R5 `EgressCostTable`
 //! for `BICYCLE` and `CAR`, then `destructivelyTransposeForPropagationAsNeeded`).
 //!

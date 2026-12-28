@@ -1,10 +1,10 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! GTFS-Flex zones: `locations.geojson`, read as gtfs-lib's
 //! `FlexLocationStreamer` reads it (as bundled in R5 7.6), for the errors
 //! gtfs-lib records and the zone ids that stop times and location groups
 //! may refer to. The zones themselves are never routed on: R5 builds
 //! on-demand services from them only for requests with the `ON_DEMAND`
-//! flag, which peabiru's requests never set.
+//! flag, which Viafold's requests never set.
 //!
 //! gtfs-lib streams the file with Jackson and expects one exact shape: a
 //! `FeatureCollection` object whose only members are `type` and
@@ -27,7 +27,7 @@ pub(crate) enum Locations {
     Unsupported,
 }
 
-/// Why reading fails: gtfs-lib throws (`Fails`) or peabiru cannot tell
+/// Why reading fails: gtfs-lib throws (`Fails`) or Viafold cannot tell
 /// what Jackson would do (`Unread`).
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum LocationsError {
@@ -533,12 +533,12 @@ impl Streamer<'_> {
 
 /// The zones of `locations.geojson`, read as gtfs-lib reads them.
 pub(crate) fn read_locations(bytes: &[u8]) -> Result<Locations, LocationsError> {
-    // Jackson detects UTF-16 and UTF-32 from the first bytes; peabiru
+    // Jackson detects UTF-16 and UTF-32 from the first bytes; Viafold
     // reads UTF-8 only
     let head = &bytes[..bytes.len().min(4)];
     if head.starts_with(b"\xfe\xff") || head.starts_with(b"\xff\xfe") || head.contains(&0) {
         return Err(LocationsError::Unread(
-            "locations.geojson is not in UTF-8, which is the only encoding of it peabiru reads"
+            "locations.geojson is not in UTF-8, which is the only encoding of it Viafold reads"
                 .into(),
         ));
     }

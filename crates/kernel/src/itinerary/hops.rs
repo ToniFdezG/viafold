@@ -1,4 +1,4 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! The lines of rides: R5's `TripPattern.getHopGeometries` with
 //! `saveShapes = true`. A pattern with a GTFS shape is cut along it at the
 //! stops' locations, which R5 finds when it builds the network by

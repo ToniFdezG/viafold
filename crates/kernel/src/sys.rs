@@ -1,4 +1,4 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! What the core asks of the platform: worker threads and a clock.
 //!
 //! WebAssembly without thread support (`wasm32-unknown-unknown`, as used

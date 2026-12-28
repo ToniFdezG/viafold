@@ -1,4 +1,4 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! The pieces of JTS 1.18.1 (Eclipse Public License 2.0 / Eclipse
 //! Distribution License 1.0) that R5's scenario modifications run, ported
 //! for the same results: the `STRtree` spatial index (its query order

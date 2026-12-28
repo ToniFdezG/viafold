@@ -1,4 +1,4 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! Convert way and node tags into the values the street builder consumes.
 //! Each PBF worker borrows its block's string table. No way tag text
 //! survives compilation. Points of interest and relations still need tags.

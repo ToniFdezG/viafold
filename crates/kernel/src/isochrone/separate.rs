@@ -1,4 +1,4 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! Rings to polygons with holes, a port of `separate_polygons()` of the R
 //! package isoband 0.3.0 (Claus O. Wilke, MIT; `src/separate-polygons.cpp`),
 //! which `isoband::iso_to_sfg()` calls to make a `MULTIPOLYGON`.

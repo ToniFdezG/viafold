@@ -1,4 +1,4 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! Scenarios: the car speeds and levels of traffic stress of a street
 //! network changed for one routing call (`new_carspeeds`, `carspeed_scale`
 //! and `new_lts` in the packages).

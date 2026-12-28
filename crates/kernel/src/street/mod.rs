@@ -1,4 +1,4 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! Street network for walk, bike and car routing, built from OpenStreetMap
 //! with the semantics of Conveyal R5 7.6, so travel times are R5's.
 //!
@@ -225,7 +225,7 @@ impl StreetNetwork {
     /// the raster's declared no-data value.
     /// And, in a raster not in EPSG:4326, the samples within nanometres of
     /// a boundary between pixels of different values, where the pixel read
-    /// depends on the last bits of the projection (peabiru reads the same
+    /// depends on the last bits of the projection (Viafold reads the same
     /// one on every machine).
     /// The core never prints them; the packages turn them into warnings.
     pub fn elevation_warnings(&self) -> &[String] {

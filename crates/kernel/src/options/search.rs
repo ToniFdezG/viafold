@@ -1,4 +1,4 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! The multi-criteria round-based search of [`trip_options`](crate::trip_options):
 //! McRAPTOR (Delling, Pajor and Werneck, "Round-Based Public Transit
 //! Routing", 2012) from one departure minute, with Pareto bags of labels

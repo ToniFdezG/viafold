@@ -1,4 +1,4 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! gtfs-lib's test of whether a stop is in a populated place
 //! (`BooleanAsciiGrid.forEarthPopulation`, used by
 //! `PostLoadValidator.validateStopPopulationDensity`).

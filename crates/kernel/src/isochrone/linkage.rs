@@ -1,4 +1,4 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! The links of a grid's cells to the streets, kept with the network for
 //! later surfaces (R5 `LinkageCache` of `LinkedPointSet`s).
 //!

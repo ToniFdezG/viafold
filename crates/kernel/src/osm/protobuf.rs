@@ -1,4 +1,4 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! Minimal protocol-buffers wire-format reader, enough for the OSM PBF
 //! messages. Only the wire types used there are supported; anything else is
 //! reported as an error rather than guessed at.

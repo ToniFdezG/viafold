@@ -1,7 +1,7 @@
-"""Replay synthetic transit requests against two native engines on macOS or Linux.
+"""Replay synthetic transit requests against two Viafold releases on macOS or Linux.
 
-The same-graph mode requires identical Viafold output bytes. With VIGO, compare
-coverage and the requested end of each journey instead. Omit real locations,
+Require identical output by default. Use --compare-coverage to measure changes
+to journey selection or the requested end of each journey. Omit real locations,
 individual timings, raw responses and their hashes from the aggregate report.
 """
 
@@ -71,74 +71,51 @@ class Case:
             points[1],
         )
 
-    def encode(self, i: int, vigo: bool, bypass: bool) -> bytes:
-        q: Record
-        if vigo:
-            q = {
-                "id": str(i),
-                "kind": "route",
-                "mode": "transit",
-                "origin": {"coordinate": self.origin},
-                "destination": {"coordinate": self.destination},
-                "serviceDate": self.day.isoformat(),
-                "time": clock(self.at),
-                "timePreference": "arrive_by" if self.reverse else "depart_at",
-                "maxTransfers": 2,
-                "minimumTransferBufferMinutes": 0,
-                "maxWalkKm": 1.2,
-                "horizonMinutes": 120,
-                "windowMinutes": 0,
-                "allowLongWalk": False,
-                "includeGeometry": True,
-                "includeIntermediateStops": False,
-                "disableCache": bypass,
-            }
-        else:
-            q = {
-                "op": "route",
-                "origin": self.origin,
-                "destination": self.destination,
-                "date": int(self.day.strftime("%Y%m%d")),
-                "at_s": self.at,
-                "arrive_by": self.reverse,
-                "allow_estimates": True,
-                "limits": {
-                    "threads": 1,
-                    "rides": 3,
-                    "walk_minutes": 20,
-                    "walk_kmh": 3.6,
-                    "trip_minutes": 120,
-                },
-                "policy": {"board_slack_s": 0, "transfer_slack_s": 0},
-            }
+    def encode(self) -> bytes:
+        q = {
+            "op": "route",
+            "origin": self.origin,
+            "destination": self.destination,
+            "date": int(self.day.strftime("%Y%m%d")),
+            "at_s": self.at,
+            "arrive_by": self.reverse,
+            "allow_estimates": True,
+            "limits": {
+                "threads": 1,
+                "rides": 3,
+                "walk_minutes": 20,
+                "walk_kmh": 3.6,
+                "trip_minutes": 120,
+            },
+            "policy": {"board_slack_s": 0, "transfer_slack_s": 0},
+        }
         return json.dumps(q, separators=(",", ":")).encode() + b"\n"
 
 
 @dataclass(frozen=True)
 class Answer:
-    # VIGO includes execution metadata in its envelope. Only the journey
-    # itself is comparable across invocations of that engine.
     fingerprint: bytes
     endpoint: int | None
     legs: int = 0
     shapes: int = 0
 
 
-def answer(line: bytes, case: Case, i: int, vigo: bool) -> Answer:
+def answer(line: bytes, case: Case) -> Answer:
     record = json.loads(line)
-    if vigo:
-        if record.get("schema") != "vigo.route.v1" or record.get("id") != str(i):
-            raise ValueError("unexpected VIGO response")
-        journey = record.get("journey")
-        if record.get("status") != ("ok" if journey else "not_found"):
-            raise ValueError("VIGO request failed")
-        digest = hashlib.sha256(json.dumps(journey, sort_keys=True).encode()).digest()
-    else:
-        if record.get("type") != "route":
-            raise ValueError("Viafold request failed")
-        candidate = record["candidate"]
-        journey = candidate["journey"] if candidate is not None else None
-        digest = hashlib.sha256(line).digest()
+    if (
+        not isinstance(record, dict)
+        or record.get("type") != "route"
+        or "candidate" not in record
+    ):
+        raise ValueError("invalid route record")
+    candidate = record["candidate"]
+    if candidate is not None and (
+        not isinstance(candidate, dict)
+        or not isinstance(candidate.get("journey"), dict)
+    ):
+        raise ValueError("invalid candidate")
+    journey = candidate["journey"] if candidate is not None else None
+    digest = hashlib.sha256(line).digest()
     if journey is None:
         return Answer(digest, None)
     a, b = seconds(journey["departureTime"]), seconds(journey["arrivalTime"])
@@ -188,22 +165,11 @@ def compare(
 class Engine:
     binary: Path
     graph: Path
-    vigo: bool = False
-    bypass: bool = False
 
     def run(self, cases: list[Case], passes: int) -> tuple[list[Answer], Record]:
         cmd: list[str | Path] = [self.binary.resolve(), "stream"]
-        if self.vigo:
-            cmd.append("--city")
         cmd.append(self.graph.resolve())
-        # Unrelated VIGO tuning from a shell must not change the workload.
-        env = {k: v for k, v in os.environ.items() if not k.startswith("VIGO_")}
-        env.update(
-            RAYON_NUM_THREADS="2",
-            VIGO_ROUTING_WALK_SPEED_KPH="3.6",
-            VIGO_ROUTING_TRANSFER_RADIUS_M="1000",
-        )
-        payloads = [c.encode(i, self.vigo, self.bypass) for i, c in enumerate(cases)]
+        payloads = [c.encode() for c in cases]
         reference: list[Answer] = []
         latencies: list[list[float]] = []
         started = time.perf_counter()
@@ -212,7 +178,6 @@ class Engine:
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
-            env=env,
         ) as proc:
             assert proc.stdin is not None and proc.stdout is not None
             try:
@@ -227,7 +192,7 @@ class Engine:
                         line = proc.stdout.readline()
                         times.append((time.perf_counter() - before) * 1000)
                         try:
-                            result = answer(line, case, i, self.vigo)
+                            result = answer(line, case)
                         except (ValueError, TypeError, AttributeError, KeyError) as exc:
                             raise RuntimeError(
                                 f"invalid engine response at request {i + 1}"
@@ -279,7 +244,11 @@ def report(samples: list[Record], results: list[Answer]) -> Record:
 
 
 def measure(
-    cases: list[Case], engines: dict[str, Engine], repeats: int, passes: int
+    cases: list[Case],
+    engines: dict[str, Engine],
+    repeats: int,
+    passes: int,
+    exact: bool,
 ) -> Record:
     results: dict[str, list[Answer]] = {}
     runs: dict[str, list[Record]] = {k: [] for k in engines}
@@ -291,16 +260,12 @@ def measure(
                     f"{name} returned inconsistent results across processes"
                 )
             runs[name].append(sample)
-    reference = engines["reference"]
     return {
-        "reference": "vigo" if reference.vigo else "viafold",
-        "vigo_cache_bypassed": reference.bypass if reference.vigo else None,
+        "exact": exact,
         "requests_per_pass": len(cases),
         "passes": passes,
         "fresh_processes_per_engine": repeats,
-        "coverage": compare(
-            cases, results["reference"], results["viafold"], not reference.vigo
-        ),
+        "coverage": compare(cases, results["reference"], results["viafold"], exact),
         "measurements": {
             name: report(samples, results[name]) for name, samples in runs.items()
         },
@@ -312,17 +277,17 @@ def main() -> None:
     parser.add_argument("graph", type=Path)
     parser.add_argument("workload", type=Path)
     parser.add_argument("--binary", type=Path, default=Path("target/release/viafold"))
-    source = parser.add_mutually_exclusive_group(required=True)
-    source.add_argument(
+    parser.add_argument(
         "--baseline",
         type=Path,
+        required=True,
         help="another Viafold executable that reads the same graph",
     )
-    source.add_argument("--vigo", type=Path, help="local VIGO executable")
     parser.add_argument(
-        "--city", type=Path, help="VIGO City from the same feeds and PBF"
+        "--compare-coverage",
+        action="store_true",
+        help="report changed journeys instead of requiring identical responses",
     )
-    parser.add_argument("--disable-vigo-cache", action="store_true")
     parser.add_argument(
         "--repeats", type=int, default=4, help="fresh pairs of processes"
     )
@@ -332,12 +297,6 @@ def main() -> None:
     args = parser.parse_args()
     if sys.platform not in {"darwin", "linux"} or min(args.repeats, args.passes) < 1:
         parser.error("use Linux or macOS and positive counts")
-    if bool(args.vigo) != bool(args.city) or (
-        args.disable_vigo_cache and not args.vigo
-    ):
-        parser.error(
-            "use --vigo and --city together, optionally with --disable-vigo-cache"
-        )
     cases = []
     with args.workload.open("rb") as f:
         for i, line in enumerate(f, 1):
@@ -347,14 +306,12 @@ def main() -> None:
                 parser.error(f"invalid request at line {i}")
     if not cases:
         parser.error("empty workload")
-    reference = (
-        Engine(args.vigo, args.city, True, args.disable_vigo_cache)
-        if args.vigo
-        else Engine(args.baseline, args.graph)
-    )
+    reference = Engine(args.baseline, args.graph)
     engines = {"reference": reference, "viafold": Engine(args.binary, args.graph)}
     try:
-        data = measure(cases, engines, args.repeats, args.passes)
+        data = measure(
+            cases, engines, args.repeats, args.passes, not args.compare_coverage
+        )
     except (ValueError, RuntimeError) as e:
         parser.error(str(e))
     print(json.dumps(data, indent=2))

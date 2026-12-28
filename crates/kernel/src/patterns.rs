@@ -1,4 +1,4 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! The trip patterns and timetables of a network as tables
 //! ([`transit_patterns`](crate::transit_patterns)): what the routing
 //! functions ride on, for loading demand on routes, headways, cycle times

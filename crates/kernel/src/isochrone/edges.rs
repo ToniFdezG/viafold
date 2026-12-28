@@ -1,4 +1,4 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! The street edges of line-based isochrones: the edges table of
 //! `street_network_to_sf()` (the ported `StreetNetwork`) and the centroid
 //! of each edge to route to (as `sf::st_centroid()` computes it, which is

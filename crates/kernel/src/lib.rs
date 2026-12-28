@@ -1,4 +1,4 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! Internal routing algorithms for Viafold. See the repository architecture and license map.
 //! Matrices and itinerary reconstruction share the same street layer and timetable.
 #![forbid(unsafe_code)]

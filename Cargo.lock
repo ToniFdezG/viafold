@@ -453,15 +453,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "peabiru-core"
-version = "0.1.10"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3104efb297295026db52a263b42231283e476f2bf27fea9c8f843621ca639d0b"
-dependencies = [
- "miniz_oxide",
-]
-
-[[package]]
 name = "percent-encoding"
 version = "2.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -747,7 +738,6 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "parquet",
- "peabiru-core",
  "serde",
  "serde_json",
  "sha2",

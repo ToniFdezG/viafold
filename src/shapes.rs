@@ -2,7 +2,7 @@
 //! A connector has no evidence of a walkable path and stays separate.
 use crate::Projection;
 use crate::model::{Coordinate, EndpointConnector, Journey, Leg, StreetLeg};
-// Adapted from VIGO 1.1.0 geo.rs, Copyright 2026 VIGO contributors.
+// Modified for Viafold from geo.rs. Original attribution in licenses/journeys/NOTICE.
 // Apache-2.0. Keep distances in meters and constrain rounding near antipodes.
 const EARTH_RADIUS_M: f64 = 6_371_008.8;
 fn haversine_m(a: [f64; 2], b: [f64; 2]) -> f64 {

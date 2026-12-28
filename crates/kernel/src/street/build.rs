@@ -1,4 +1,4 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! Building a [`StreetNetwork`] from an OpenStreetMap PBF extract, following
 //! R5 7.6 `StreetLayer.loadFromOsm`.
 

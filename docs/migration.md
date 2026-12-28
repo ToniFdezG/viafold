@@ -9,12 +9,12 @@ working copy of the previous router until the checks below pass.
 
 | Existing task | Viafold operation | Comparison unit |
 | --- | --- | --- |
-| r5r travel-time matrix or Peabiru transit matrix | [`matrix`](protocol.md#matrix) | One cell for each sample, origin, destination and percentile |
+| r5r travel-time matrix | [`matrix`](protocol.md#matrix) | One cell for each sample, origin, destination and percentile |
 | R5 opportunity analysis | [`accessibility`](protocol.md#accessibility) | One weight column per opportunity type, one score per cutoff |
-| OTP depart-at or arrive-by journey, VIGO Route | [`route`](protocol.md#detailed-route) | Boardings, events and door-to-door seconds |
+| OTP depart-at or arrive-by journey | [`route`](protocol.md#detailed-route) | Boardings, events and door-to-door seconds |
 | Several itineraries for a traveler | [`plan`](protocol.md#compare-alternatives) | Arrival, walking and transfers at the selected departure |
 | Many origins with a fixed arrival deadline | [`journey_matrix`](protocol.md#journey-matrix) with `arrive_by` | Latest feasible departure and arrival in seconds |
-| VIGO Reach or a Peabiru isochrone | [`reach`](protocol.md#reach) | Sampled points before polygon boundaries |
+| Travel-time surface or isochrone | [`reach`](protocol.md#reach) | Sampled points before polygon boundaries |
 | Station departures or dated trip details | [`stop_board`](protocol.md#check-departures-and-arrivals) and [`timetable`](protocol.md#inspect-a-graph-or-a-trip) | Feed, service date, trip and stop sequence |
 | Changed service, street costs or fares | [Route filters](protocol.md#select-transit-routes) or [Rust scenarios](advanced.md#test-a-service-change) | Difference from an unchanged baseline |
 
@@ -45,10 +45,8 @@ Use one request for several departure times with the same points and
 policy. For a strict arrival constraint use a journey matrix. A rounded
 time or sampled percentile cannot certify a connection.
 
-### From Peabiru
+### From a native travel-time matrix
 
-The [native matrix](https://github.com/StrategicProjects/peabiru-routing/blob/a20884e13de6a11b63ade3baabeee16213844ce5/crates/peabiru-core/src/transit/matrix.rs)
-uses a street search, transit rounds and propagation to destinations.
 The [Viafold native comparison](measurements.md#compare-native-routers)
 checks reachability and every result in the agreed workload. At the
 low-level Rust boundary point tuples use latitude first. Viafold's
@@ -82,19 +80,16 @@ reproduce every preference used to rank paths. See the [walk and
 transfer study](accuracy.md#investigating-differences-with-opentripplanner)
 before changing the policy.
 
-### From VIGO
+### From a many-to-one arrival search
 
 When migrating a shared deadline, keep the destination fixed and
-compare each origin's latest feasible departure. VIGO's [many-origin
-scan](https://github.com/hytangs/vigo/blob/7fb74ef7fe55d4d34043577ba42434611452d43a/crates/vigo-route/src/timetable/many.rs)
-propagates reverse labels from a destination. Viafold's [detailed
+compare each origin's latest feasible departure. Viafold's [detailed
 clock search](../crates/kernel/src/itinerary/options/clocks.rs) shares
 preparation across the clocks for a pair. Measure the actual number
 of origins, destinations and clocks you intend to run.
 
-Check directed walkways in both directions. VIGO [tracks time and
-distance](https://github.com/hytangs/vigo/blob/7fb74ef7fe55d4d34043577ba42434611452d43a/crates/vigo-route/src/timetable/station_access.rs)
-on station paths. Viafold exposes [directional steps](stations.md#inspect-directional-evidence)
+Check time and distance on station walkways in each direction.
+Viafold exposes [directional steps](stations.md#inspect-directional-evidence)
 and boarding evidence. A permitted path to a platform does not
 guarantee that the return walk uses the same stairs or gate.
 

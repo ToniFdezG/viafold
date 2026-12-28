@@ -14,7 +14,6 @@ resolver = "3"
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }
 tokio = { version = "1", features = ["rt", "test-util"] }
-peabiru-core = "=0.1.10"
 
 [features]
 default = ["http", "parquet"]

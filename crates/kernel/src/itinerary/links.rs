@@ -1,4 +1,4 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! The `osm_link_ids = TRUE` columns: the OpenStreetMap ways and the
 //! street edges of each street leg (the stops of each ride, reported with
 //! them, are always known: see `RideRef`).

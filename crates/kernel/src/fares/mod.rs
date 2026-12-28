@@ -1,4 +1,4 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! Transit fares: the fare structure (the object of
 //! `setup_fare_structure()`, `read_fare_structure()` and
 //! `write_fare_structure()`) and the rule-based fare calculator
@@ -14,7 +14,7 @@
 //! give the same fares.
 //!
 //! The calculator, the structure and its builder are translations to Rust,
-//! by the peabiru authors, of r5r's Java classes `FareStructure`,
+//! by the authors credited in licenses/kernel, of r5r's Java classes `FareStructure`,
 //! `FareStructureBuilder` and `RuleBasedInRoutingFareCalculator`
 //! (Copyright (c) 2020 r5r contributors, MIT licence); see
 //! `LICENSE-THIRD-PARTY`.

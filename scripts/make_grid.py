@@ -1,6 +1,6 @@
-"""Generate a small OSM PBF around the synthetic VIGO 0.5.0 transfer stops.
+"""Generate a small OSM PBF around the synthetic transfer stops.
 
-The 11 by 11 crossings clear Peabiru's 40-vertex street island threshold.
+The 11 by 11 crossings clear the kernel's 40-vertex street island threshold.
 An uncompressed OSM PBF with ordinary nodes keeps the fixture deterministic.
 No real street or passenger data is included.
 """

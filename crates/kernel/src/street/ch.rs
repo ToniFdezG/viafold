@@ -1,4 +1,4 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! Street travel-time matrix by contraction hierarchy.
 //!
 //! The street search of [`super::router`] is a Dijkstra over directed-edge

@@ -1,6 +1,6 @@
 //! Directional pathway validation and missing-distance handling adapted from
-//! VIGO 1.1.0, vigo-route/src/timetable/station_access.rs.
-//! Copyright 2026 VIGO contributors. Apache-2.0, see licenses/vigo.
+//! the original timetable/station_access.rs.
+//! Modified for Viafold. Apache-2.0. Original attribution in licenses/journeys/NOTICE.
 //! Viafold keeps parallel links, scopes indices by feed and omits invented
 //! shortcuts between platforms when a station declares its pathways.
 use super::{Link, Paths, AREA_PARENT, INDOOR, MAPPED};

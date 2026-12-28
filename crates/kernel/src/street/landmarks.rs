@@ -1,4 +1,4 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! Landmark lower bounds for car searches toward a destination (the "ALT"
 //! bounds of A* search): the car times from a few vertices (landmarks) to
 //! every vertex and from every vertex to them, on a graph of the network's

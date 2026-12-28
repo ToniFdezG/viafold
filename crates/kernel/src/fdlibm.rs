@@ -1,4 +1,4 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! The functions of `java.lang.StrictMath` that the coordinate transforms
 //! of GeoTools call through `java.lang.Math` (sine, cosine, tangent,
 //! arc tangent, natural logarithm), ported from fdlibm 5.3, which

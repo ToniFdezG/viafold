@@ -50,7 +50,7 @@ compare behavior on both revisions and document the rebuild.
 For detailed searches, [compare routes](docs/measurements.md#compare-native-journeys)
 with a previous release on a shared graph. Include new endpoints, shifted
 clocks and warm requests. Treat changes in coverage separately from
-elapsed time. The optional VIGO comparison needs a local executable.
+elapsed time.
 
 For changes to sampled transit run the [native comparison](docs/measurements.md#compare-native-routers)
 on a fixed workload before and after the change. The two references

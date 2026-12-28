@@ -2,7 +2,6 @@
 /data/
 /research-evidence/
 *.viafold
-*.peabiru
 .env
 .env.*
 .DS_Store

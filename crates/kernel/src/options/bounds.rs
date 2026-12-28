@@ -1,4 +1,4 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! Lower bounds, per stop, of what is still to come on the way to the
 //! destination of one pair: the least time, rides and time on foot from
 //! being at a stop (off a vehicle, or about to board) to the destination,

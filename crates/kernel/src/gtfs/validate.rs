@@ -1,4 +1,4 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! The errors conveyal gtfs-lib (as bundled in R5 7.6) records while it
 //! loads a GTFS feed: `GTFSFeed.loadFromFile` with the table loaders of
 //! `com.conveyal.gtfs.model` and `PostLoadValidator`. A network is not
@@ -142,7 +142,7 @@ impl GtfsFeedError {
 pub(crate) enum Outcome {
     /// gtfs-lib loads the feed, recording these errors.
     Errors(Vec<GtfsFeedError>),
-    /// gtfs-lib throws while loading the feed (or peabiru cannot tell what
+    /// gtfs-lib throws while loading the feed (or Viafold cannot tell what
     /// it records): why.
     Fails(String),
 }

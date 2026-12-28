@@ -1,4 +1,4 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! Public-transport travel-time matrices (`travel_time_matrix()` with
 //! public transport in `mode`): access by the street mode (carried on
 //! on foot after a bicycle or car), RAPTOR over the departure window on the

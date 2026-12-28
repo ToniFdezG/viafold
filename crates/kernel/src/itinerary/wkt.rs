@@ -1,4 +1,4 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! The WKT text of an itinerary leg (JTS's `LineString.toString()`):
 //! JTS 1.18.1's `WKTWriter`, whose ordinates go through `OrdinateFormat`,
 //! a `java.text.DecimalFormat` with pattern `0`, at most 16 fraction

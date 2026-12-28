@@ -1,7 +1,7 @@
-// Adapted for Viafold from Peabiru 0.1.10. See THIRD_PARTY.md and licenses/peabiru.
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! The pairs of [`trip_options`](crate::trip_options): the street searches
 //! of the trip planner (direct trip, access and egress stop searches,
-//! reused from `transit` and `mc`), peabiru's multi-criteria search
+//! reused from `transit` and `mc`), Viafold's multi-criteria search
 //! (`crate::options::search`) at every departure minute, the merge of the
 //! minutes into options, and their legs built as `detailed_itineraries()`
 //! builds them (`Planner::augment`).
