@@ -278,9 +278,9 @@ pub struct ItineraryLeg {
     pub wait: f64,
     /// Whether [`wait`](Self::wait) is an expected wait: true for a ride
     /// boarded on a frequency-based trip whose departures are not scheduled
-    /// (GTFS `frequencies.txt` without `exact_times = 1`), where the wait is
-    /// the minimum time to board plus half the headway and the time the
-    /// ride starts at is not a timetabled one; false for every other leg.
+    /// (GTFS `frequencies.txt` without `exact_times = 1`). The default
+    /// wait model uses half a headway. [`crate::TimingPolicy::full_headway`]
+    /// can reserve a full interval in detailed option searches.
     /// Only the itineraries routed with expected waits have such rides
     /// ([`ItineraryNotes::expected_waits`], and those of
     /// [`trip_options`](crate::trip_options)).

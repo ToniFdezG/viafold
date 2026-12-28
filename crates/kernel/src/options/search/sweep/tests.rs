@@ -77,6 +77,7 @@ fn shared_bounds_keep_the_winning_label_on_varied_timetables() {
                 timing: TimingPolicy {
                     allow_estimates: draw(2) == 0,
                     equal_stops: draw(2) == 0,
+                    full_headway: draw(2) == 0,
                     board_slack_s: draw(121) as u16,
                     transfer_slack_s: draw(181) as u16,
                     ..Default::default()

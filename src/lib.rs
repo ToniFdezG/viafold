@@ -49,7 +49,7 @@ pub type MatrixMode = TravelMode;
 pub use viafold_kernel as kernel;
 pub use viafold_kernel::{AccessProfile, CancelToken};
 mod policy;
-pub use policy::{Interpolation, RoutePolicy};
+pub use policy::{FrequencyWait, Interpolation, RoutePolicy};
 mod realtime;
 pub use realtime::{
     Advisory, Alert, EntitySelector, Freshness, MAX_SNAPSHOT_BYTES, SnapshotInfo, Translation,
@@ -413,7 +413,7 @@ impl Engine {
         let arrival_s = u32::try_from(i64::from(it.departure_s) + i64::from(it.total_duration_s))
             .map_err(|_| "invalid arrival")?;
         let modes = it.legs.iter().map(|l| l.mode.clone()).collect();
-        let mut journey = journey::convert(it, q.date, view, q.policy.interpolation)?;
+        let mut journey = journey::convert(it, q.date, view, &q.policy)?;
         let estimated = journey.legs.iter().any(|l| matches!(l, Leg::Transit(t) if t.quality.schedule != model::ScheduleQuality::Timetable));
         if estimated && !q.allow_estimates {
             return Err("strict search returned an estimated journey".into());

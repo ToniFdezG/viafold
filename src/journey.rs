@@ -50,10 +50,10 @@ pub(crate) fn convert(
     it: Itinerary,
     date: u32,
     view: &crate::calendar::View<'_>,
-    interpolation: crate::Interpolation,
+    policy: &crate::RoutePolicy,
 ) -> Result<Journey, String> {
     let layer = view.transit();
-    let evidence = |s| crate::model::EventEvidence::from_source(s, interpolation);
+    let evidence = |s| crate::model::EventEvidence::from_source(s, policy.interpolation);
     validate_date(date).map_err(|e| e.to_string())?;
     if it.legs.is_empty() || it.departure_s < 0 || it.total_duration_s < 0 {
         return Err("missing legs or invalid journey times".into());
@@ -232,6 +232,7 @@ pub(crate) fn convert(
                 board: Some(evidence(src.board)),
                 alight: Some(evidence(src.alight)),
                 expected_wait: leg.expected_wait,
+                frequency_wait: leg.expected_wait.then_some(policy.frequency_wait),
             },
             service: Some(Identifier {
                 feed,
