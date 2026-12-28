@@ -87,6 +87,10 @@ pub mod flags {
     pub const LTS_MASK: u32 = BIKE_LTS_1 | BIKE_LTS_2 | BIKE_LTS_3 | BIKE_LTS_4;
 }
 
+/// Preserve the public R5 class OTHER while retaining OSM stair evidence
+/// for detailed walks. Split street halves inherit the same class.
+pub(crate) const STEPS: u8 = 5;
+
 /// Vertex flags.
 pub mod vertex_flags {
     pub const TRAFFIC_SIGNAL: u8 = 1 << 0;
@@ -136,7 +140,7 @@ pub struct StreetNetwork {
     /// Per pair: OSM way id.
     pub(crate) pair_way: Vec<i64>,
     /// Per pair: R5 street class code (`StreetClass.forWay`: 0 motorway,
-    /// 1 primary, 2 secondary, 3 tertiary, 4 other), copied by splits.
+    /// 1 primary, 2 secondary, 3 tertiary, 4 other). Fixed steps use the internal subcode STEPS.
     pub(crate) pair_class: Vec<u8>,
     /// R5 `StreetLayer.envelope`: the OSM nodes of every way segment an edge
     /// was attempted for, as `(min_lat, max_lat, min_lon, max_lon)` in node

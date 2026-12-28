@@ -28,6 +28,9 @@ pub struct RoutePolicy {
     /// Route walks with angle and traffic-signal delays. Verify selected
     /// transfer paths on the streets before accepting a connection.
     pub walk_intersections: bool,
+    /// Time multiplier for fixed OSM steps, 1..=10. Leave at one for
+    /// graphs built without step classification.
+    pub stairs_time_factor: f64,
     /// Waive metro overhead for unambiguous nearby OSM boarding nodes.
     /// This does not verify physical station access.
     pub osm_boarding_links: bool,
@@ -45,6 +48,7 @@ impl Default for RoutePolicy {
             transfer_slack_s: p.transfer_slack_s,
             subway_access_s: p.subway_access_s,
             walk_intersections: false,
+            stairs_time_factor: p.stairs_time_factor,
             osm_boarding_links: false,
             direct_walk_s: None,
         }
@@ -52,6 +56,22 @@ impl Default for RoutePolicy {
 }
 
 impl RoutePolicy {
+    pub(crate) fn check_walk(
+        &self,
+        network: &viafold_kernel::Network,
+        mode: crate::TravelMode,
+    ) -> Result<(), String> {
+        if self.stairs_time_factor == 1.0 {
+            return Ok(());
+        }
+        if !matches!(mode, crate::TravelMode::Walk | crate::TravelMode::Transit) {
+            return Err("stairs_time_factor requires walk or transit mode".into());
+        }
+        network
+            .check_stair_time_factor(self.stairs_time_factor)
+            .map_err(|e| e.to_string())
+    }
+
     pub(crate) fn timing(&self, allow_estimates: bool) -> TimingPolicy {
         TimingPolicy {
             allow_estimates,
@@ -60,6 +80,7 @@ impl RoutePolicy {
             transfer_slack_s: self.transfer_slack_s,
             subway_access_s: self.subway_access_s,
             walk_intersections: self.walk_intersections,
+            stairs_time_factor: self.stairs_time_factor,
             osm_boarding_links: self.osm_boarding_links,
             direct_walk_s: self.direct_walk_s,
         }

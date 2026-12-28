@@ -77,6 +77,7 @@ class Policy(TypedDict, total=False):
     transfer_slack_s: int
     subway_access_s: int
     walk_intersections: bool
+    stairs_time_factor: float
     osm_boarding_links: bool
     direct_walk_s: int
 
@@ -160,6 +161,7 @@ class StopAccessQuery(TypedDict):
     walk_minutes: NotRequired[int]
     walk_kmh: NotRequired[float]
     walk_intersections: NotRequired[bool]
+    stairs_time_factor: NotRequired[float]
     subway_access_s: NotRequired[int]
     osm_boarding_links: NotRequired[bool]
     max_snap_m: NotRequired[float | None]

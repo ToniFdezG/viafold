@@ -75,7 +75,34 @@ impl std::fmt::Debug for Network {
     }
 }
 
+// A graph built before stair classification cannot distinguish a flat
+// extract from one whose steps were collapsed into the OTHER class.
+const STAIR_TAGS: &str = "viafold.osm_stairs";
+
 impl Network {
+    /// Whether this build retained the OSM classification of fixed stairways.
+    /// This describes the reader's capabilities, not the completeness of OSM.
+    pub fn has_stair_data(&self) -> bool {
+        self.note(STAIR_TAGS) == Some("1")
+    }
+
+    /// Check a walking multiplier before projection or any streamed output.
+    /// Values below one would invalidate distance-only transfer bounds.
+    pub fn check_stair_time_factor(&self, factor: f64) -> Result<(), crate::RouteError> {
+        if !(1.0..=10.0).contains(&factor) {
+            return Err(crate::RouteError::Invalid(
+                "stairs_time_factor must be between 1 and 10 (inclusive)".into(),
+            ));
+        }
+        if factor != 1.0 && !self.has_stair_data() {
+            return Err(crate::RouteError::Invalid(
+                "missing OSM stair classification, rebuild the graph to use stairs_time_factor"
+                    .into(),
+            ));
+        }
+        Ok(())
+    }
+
     /// A network of `street` and `layer`, whose stops are already linked to
     /// those streets.
     pub(crate) fn new(street: StreetNetwork, layer: TransitLayer) -> Self {
@@ -86,7 +113,7 @@ impl Network {
             street: Arc::new(street),
             layer,
             data,
-            notes: Vec::new(),
+            notes: vec![(STAIR_TAGS.into(), "1".into())],
             scenario: TransitScenarioSummary::default(),
         }
     }
@@ -170,14 +197,8 @@ impl Network {
             .map(|i| self.notes[i].1.as_str())
     }
 
-    /// Keep a text with the network under `key`, in place of any note
-    /// already there. Notes are for the caller's own use: no function
-    /// reads them, and they are saved with the network and read back with
-    /// it ([`Network::save`], [`Network::to_bytes`]). The packages keep
-    /// there what they know about a network besides its data (`data_path`,
-    /// the directory it was built from, and `has_tif`, whether that
-    /// directory held an elevation raster), so that a network saved from
-    /// one of them is whole when read back, in any of them.
+    /// Store a caller note and preserve it on save, reload and scenarios.
+    /// Keys starting with `viafold.` are reserved for engine metadata.
     pub fn set_note(&mut self, key: &str, value: &str) {
         match self.notes.binary_search_by(|(k, _)| k.as_str().cmp(key)) {
             Ok(i) => self.notes[i].1 = value.to_string(),

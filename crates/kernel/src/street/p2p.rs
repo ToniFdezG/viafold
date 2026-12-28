@@ -164,6 +164,12 @@ pub(crate) fn walk_ms(mm: i32, speed: f32) -> i64 {
     (f64::from(mm.max(0)) / f64::from(speed)).ceil() as i64
 }
 
+// Starts and reverse egress use the same off-street speed. The stair
+// factor applies before rounding and never changes the connector.
+fn partial_walk_ms(on: i32, off: i32, speed: f32, factor: f64) -> i64 {
+    ((f64::from(on) * factor + f64::from(off)) / f64::from(speed)).ceil() as i64
+}
+
 fn ceiling(ms: i64) -> (i32, u16) {
     let ms = ms.clamp(0, i64::from(i32::MAX) * 1000);
     let secs = (ms + 999) / 1000;
@@ -264,6 +270,7 @@ pub(crate) struct Req {
     /// `bikeTrafficStress` (`max_lts`).
     pub(crate) lts: i32,
     pub(crate) walk_intersections: bool,
+    pub(crate) stairs_time_factor: f64,
 }
 
 impl Req {
@@ -277,6 +284,7 @@ impl Req {
             bike: Self::meters_per_second(bike_speed),
             lts: max_lts,
             walk_intersections: false,
+            stairs_time_factor: 1.0,
         }
     }
 
@@ -487,6 +495,20 @@ impl<'a> Router<'a> {
         }
     }
 
+    // Only the distance traveled on a tagged flight is weighted. Keep
+    // physical distance for budgets, draw geometry and straight connectors.
+    #[inline]
+    fn stair_factor(&self, edge: usize) -> f64 {
+        if self.req.stairs_time_factor != 1.0
+            && self.mode == Mode::Walk
+            && self.net.pair_class[edge / 2] == super::STEPS
+        {
+            self.req.stairs_time_factor
+        } else {
+            1.0
+        }
+    }
+
     fn speed_on(&self, e: usize, mode: Mode) -> f32 {
         match mode {
             Mode::Car => cms_to_ms(self.net.edge_speed_cms[e]),
@@ -548,9 +570,20 @@ impl<'a> Router<'a> {
             split.distance0_mm + split.distance_to_edge_mm,
         );
         let mut s1 = mk(v1, fwd, d1, split.distance1_mm + split.distance_to_edge_mm);
-        if self.req.walk_intersections && self.mode == Mode::Walk {
-            for state in [&mut s0, &mut s1] {
-                (state.dur, state.credit) = ceiling(walk_ms(state.dist, self.req.walk));
+        let factor = self.stair_factor(fwd);
+        if self.mode == Mode::Walk && (self.req.walk_intersections || factor != 1.) {
+            for (state, on) in [(&mut s0, split.distance0_mm), (&mut s1, split.distance1_mm)] {
+                if self.req.walk_intersections {
+                    (state.dur, state.credit) = ceiling(partial_walk_ms(
+                        on,
+                        split.distance_to_edge_mm,
+                        self.req.walk,
+                        factor,
+                    ));
+                } else {
+                    let seconds = (on / 1000) as f32 / self.req.walk;
+                    state.dur = off.saturating_add((f64::from(seconds) * factor) as i32);
+                }
             }
         }
         s0.mode = m0;
@@ -627,6 +660,9 @@ impl<'a> Router<'a> {
         }
         let Some(probe) = probe else { return };
         let len = self.net.pair_length_mm[e / 2];
+        let factor = self.stair_factor(e);
+        // The probe already includes the factor. Keep the same prorating
+        // rule at unit cost and above, including the full-edge ceiling.
         let partial_s = if partial_mm == 0 {
             0
         } else {
@@ -634,9 +670,9 @@ impl<'a> Router<'a> {
         };
         let off_s = off_mm / ((1000.0f32 * self.req.walk) as i32);
         let (dur, credit) = if self.req.walk_intersections && self.mode == Mode::Walk {
-            ceiling(walk_ms(partial_mm.saturating_add(off_mm), self.req.walk))
+            ceiling(partial_walk_ms(partial_mm, off_mm, self.req.walk, factor))
         } else {
-            ((i64::from(partial_s) + i64::from(off_s)) as i32, 0)
+            (partial_s.saturating_add(off_s), 0)
         };
         if self.time_limit > 0 && dur >= self.time_limit {
             return;
@@ -865,7 +901,8 @@ impl<'a> Router<'a> {
             m => req.speed(m),
         };
         let fixed = station_seconds(flags, len, (speed * 1000.) as i32);
-        let mut trav = (f64::from(len) / 1000.0 / f64::from(speed)).ceil() as i32;
+        let factor = self.stair_factor(e);
+        let mut trav = (f64::from(len) * factor / 1000.0 / f64::from(speed)).ceil() as i32;
         if mode != Mode::Car {
             if let Some(&k) = net.edge_slope.get(e) {
                 // `MultistageTraversalTimeCalculator` with the slope costs
@@ -885,7 +922,7 @@ impl<'a> Router<'a> {
         if fixed > 0 {
             (s1.dur, s1.credit) = ceiling(s0.millis() + i64::from(fixed) * 1000);
         } else if self.mode == Mode::Walk && req.walk_intersections {
-            let mut duration = walk_ms(len, speed);
+            let mut duration = partial_walk_ms(len, 0, speed, factor);
             if let Some(&k) = net.edge_slope.get(e) {
                 duration = i64::from(crate::elevation::sloped_seconds(
                     duration.min(i64::from(i32::MAX)) as i32,
@@ -894,9 +931,9 @@ impl<'a> Router<'a> {
             }
             (s1.dur, s1.credit) = ceiling(s0.millis() + duration.max(1) + self.foot_turn_ms(s0, e));
         } else {
-            s1.dur = s1.dur.wrapping_add(trav + turn);
+            s1.dur = s1.dur.saturating_add(trav.saturating_add(turn));
             if s1.dur == s0.dur {
-                s1.dur += 1;
+                s1.dur = s1.dur.saturating_add(1);
             }
         }
         s1.dist = s1.dist.wrapping_add(len);
@@ -1205,7 +1242,9 @@ impl<'a> Router<'a> {
                         s.mode
                     };
                     let speed = self.speed_on(edge as usize, mode);
-                    let trav = (f64::from(dist) / 1000.0 / f64::from(speed) + 0.5).floor() as i32;
+                    let factor = self.stair_factor(edge as usize);
+                    let trav =
+                        (f64::from(dist) * factor / 1000.0 / f64::from(speed) + 0.5).floor() as i32;
                     let (dur, credit) = if self.mode == Mode::Walk && self.req.walk_intersections {
                         let penalty = if dist > 0 && !self.at_vertex(split, from_v) {
                             self.foot_turn_ms(&s, edge as usize)
@@ -1215,11 +1254,11 @@ impl<'a> Router<'a> {
                         ceiling(
                             s.millis()
                                 + penalty
-                                + walk_ms(dist, speed)
+                                + partial_walk_ms(dist, 0, speed, factor)
                                 + walk_ms(split.distance_to_edge_mm, speed),
                         )
                     } else {
-                        (s.dur.wrapping_add(turn + trav), 0)
+                        (s.dur.saturating_add(turn.saturating_add(trav)), 0)
                     };
                     out.push(St {
                         credit,
@@ -1310,18 +1349,25 @@ impl<'a> Router<'a> {
             return None;
         }
         let along_mm = (d.distance0_mm - o.distance0_mm).abs();
+        let factor = self.stair_factor(e);
         Some(AlongSegment {
             edge: e as u32,
             mode,
             dur: if self.mode == Mode::Walk && self.req.walk_intersections {
                 ceiling(
                     walk_ms(o.distance_to_edge_mm, self.req.walk)
-                        + walk_ms(along_mm, self.req.walk)
+                        + partial_walk_ms(along_mm, 0, self.req.walk, factor)
                         + walk_ms(d.distance_to_edge_mm, self.req.walk),
                 )
                 .0
             } else {
-                o.distance_to_edge_mm / walk_mms + along_mm / on_mms
+                let along = if factor == 1.0 {
+                    along_mm / on_mms
+                } else {
+                    // Match the integer speed of the unit-cost calculation.
+                    (f64::from(along_mm) * factor / f64::from(on_mms)) as i32
+                };
+                (o.distance_to_edge_mm / walk_mms).saturating_add(along)
             },
         })
     }

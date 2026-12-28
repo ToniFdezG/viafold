@@ -43,6 +43,11 @@ stops within the time budget. The upstream cap could discard a useful
 stop just because 200 others were closer. [Boundary tests](tests/journey_matrix.rs)
 exercise both search directions and the last permitted walking second.
 
+[Street construction](crates/kernel/src/street/build.rs) preserves
+fixed stairways in the pair class. Detailed walks price partial
+segments and complete flights in both directions. [Stair tests](tests/stair_time.rs)
+cover connectors, transfer replay, arrival deadlines and graph reloads.
+
 Viafold generalizes the [street radix heap](crates/kernel/src/street/router.rs)
 to carry physical length with a station label. The [station tests](crates/kernel/src/transit/walk/station_tests.rs)
 enumerate attainable lengths independently and check the transfer

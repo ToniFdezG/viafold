@@ -175,6 +175,7 @@ class Wheel(unittest.TestCase):
                 inventory = net.info()
                 self.assertEqual(inventory["feeds"], ["fixture"])
                 self.assertGreater(inventory["linked_stops"], 0)
+                self.assertTrue(inventory["osm_stairs"])
                 snap = net.snap([ROUTE["origin"], [0, 0]])
                 self.assertIsNotNone(snap[0])
                 self.assertIsNone(snap[1])
@@ -183,6 +184,14 @@ class Wheel(unittest.TestCase):
                 self.assertEqual(access["stops"][0]["id"], "A")
                 self.assertEqual(access["stops"][0]["seconds"], 1)
                 self.assertEqual(access["snap"]["connector_ms"], 0)
+                self.assertEqual(
+                    net.stop_access(
+                        point=ROUTE["origin"], walk_minutes=5, stairs_time_factor=2.5
+                    ),
+                    access,
+                )
+                with self.assertRaises(viafold.QueryError):
+                    net.stop_access(point=ROUTE["origin"], stairs_time_factor=0.5)
                 offset = net.stop_access(
                     point=[-77.0496, 38.899877], walk_intersections=True
                 )

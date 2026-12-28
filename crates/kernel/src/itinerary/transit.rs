@@ -430,6 +430,7 @@ impl<'a> Planner<'a> {
     /// RAPTOR's.
     pub(super) fn route_transfer(&self, leg: &mut Leg, from: u32, to: u32, scratch: &mut Vec<u32>) {
         if self.p.walk_intersections
+            || self.p.stairs_time_factor != 1.0
             || self.layer.mapped_station(from as usize)
             || self.layer.mapped_station(to as usize)
         {

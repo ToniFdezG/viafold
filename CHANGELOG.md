@@ -2,6 +2,24 @@
 
 ## 2026-12-28
 
+### Time fixed stairways in detailed walks
+
+The [walking policy](docs/stations.md#allow-more-time-for-stairs) can
+multiply elapsed time on part or all of an OSM flight. Tested transfer
+replay, step-free routing, published station times, arrival deadlines
+and format 7 round trips. Reproduced a one-second decrease at 1.13
+km/h in the first version. The corrected calculation kept times
+nondecreasing across 3,528 synthetic sweeps in both walking models.
+
+The [OTP comparison](docs/accuracy.md#explain-the-five-journeys-found-by-just-one-planner)
+checks five unmatched requests and isolates the difference between
+changing time and changing preference. The default reproduced both
+72-request panels used in the stair experiment. Tripling stair time
+improved eight of 61 matched endpoints with estimates, worsened two
+and increased the count of gaps above five minutes. Verified all
+206 Rust tests, fixture builds, the CLI examples, Python package and
+loopback checks. The option cannot recover missing OSM tags.
+
 ### Reduce the cost of projecting origins and destinations
 
 The [street index](ARCHITECTURE.md#street-projections) no longer

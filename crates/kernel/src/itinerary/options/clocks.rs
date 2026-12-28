@@ -74,6 +74,7 @@ pub fn journey_times(
             "journey times do not support fare constraints".into(),
         ));
     }
+    network.check_stair_time_factor(params.timing.stairs_time_factor)?;
     let mut p = params.clone();
     p.criteria = vec![Criterion::Time];
     p.time_resolution = 1;

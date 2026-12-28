@@ -135,6 +135,8 @@ pub struct StopWalkParams {
     pub walk_kmh: f64,
     /// Use the same turn and signal costs as detailed routing.
     pub walk_intersections: bool,
+    /// Time multiplier for fixed OSM stairs in either direction, 1..=10.
+    pub stairs_time_factor: f64,
     /// Extra connection time at dedicated subway stops without pathways.
     pub subway_access_s: u16,
     /// Waive subway allowances for unambiguous OSM references.
@@ -152,6 +154,7 @@ impl Default for StopWalkParams {
             walk_minutes: 20,
             walk_kmh: 3.6,
             walk_intersections: false,
+            stairs_time_factor: 1.0,
             subway_access_s: 0,
             osm_boarding_links: false,
             max_results: 100,
@@ -200,6 +203,7 @@ pub fn stop_walks<'a>(
     q: &StopWalkParams,
 ) -> Result<StopWalks<'a>, RouteError> {
     q.cancel.check()?;
+    graph.check_stair_time_factor(q.stairs_time_factor)?;
     if !(-90.0..=90.0).contains(&point.0)
         || !(-180.0..=180.0).contains(&point.1)
         || !(1..=240).contains(&q.walk_minutes)
@@ -221,6 +225,7 @@ pub fn stop_walks<'a>(
         max_walk_time: q.walk_minutes as i32,
         walk_speed: q.walk_kmh,
         walk_intersections: q.walk_intersections,
+        stairs_time_factor: q.stairs_time_factor,
         cancel: q.cancel.clone(),
         ..ItineraryParams::default()
     };

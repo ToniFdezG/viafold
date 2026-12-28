@@ -84,6 +84,11 @@ and `direction="from_stops"`. Check `status` when the list is empty
 and `truncated` when you need every match. Walking time excludes the
 wait for a vehicle.
 
+To [allow more time on stairs](stations.md#allow-more-time-for-stairs),
+pass `stairs_time_factor=2.0` to `network.stop_access` and
+`policy={"stairs_time_factor": 2.0}` to `network.route`. Use the same
+multiplier in both calls when comparing platform access.
+
 ## When does the next vehicle leave?
 
 ```python

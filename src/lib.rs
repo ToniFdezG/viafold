@@ -335,6 +335,7 @@ impl Engine {
             return Err("max_options must be 1..16".into());
         }
         q.mode.check(&q.limits)?;
+        q.policy.check_walk(&self.network, q.mode)?;
         let (_, through) = search::window(q.at_s, q.arrive_by, &q.limits)?;
         let view = self.view(q.mode, q.date, &q.limits, through as u32)?;
         let origin = location(&q.origin)?;

@@ -449,7 +449,8 @@ Alpha before boarding and the second finds Bravo after alighting.
 Only `point` is required. Set `direction` to `to_stops` (default) or
 `from_stops`. A one-way gate can change the answer. Supply `walk_minutes`
 (1–240, default 20), `walk_kmh` (0.1–12, default 3.6), `walk_intersections`,
-`subway_access_s`, `osm_boarding_links` and `max_snap_m` at the top level.
+`stairs_time_factor`, `subway_access_s`, `osm_boarding_links` and
+`max_snap_m` at the top level.
 Use the same settings as the [journey](#detailed-route) for a comparison.
 Walking limits include the last full second.
 
@@ -516,6 +517,7 @@ The optional route `policy` object changes detailed searches only.
 | `subway_access_s` | 0 | Add this many walking seconds per street connection at dedicated metro stops, within the walking limit. |
 | `osm_boarding_links` | false | Experimental. Waive the metro allowance on an unambiguous nearby OSM reference. |
 | `walk_intersections` | false | Route walks with angular delay and a 15-second signal allowance. Check transfer paths on the streets. |
+| `stairs_time_factor` | 1 | Multiply walking time on fixed outdoor or indoor OSM steps by a factor from 1 to 10 inclusive. |
 | `direct_walk_s` | unset | Set an independent direct walk limit in seconds, up to the total journey horizon. Access, transfers and egress keep their own limit. |
 
 A non-exact frequency uses half the headway after readiness or the
@@ -543,6 +545,17 @@ turn angle. Transfer walks use the same path for timing and drawing,
 subject to the original 1 km transfer graph. The transfer time is at
 least the stored distance divided by walking speed. Matrix samples
 remain independent of these detailed rules.
+
+Use `stairs_time_factor` with `walk` or `transit` in `route`, `plan`,
+`via` and `journey_matrix` under `policy`. With a factor above 1,
+`info.osm_stairs` must be true. Rebuild older graphs to recover the
+missing tags. The multiplier applies in both directions to the portion
+of a `highway=steps` way you traverse when `conveying` is absent or
+`no`. It leaves physical distance, straight connectors, intersection
+delays and GTFS Pathways unchanged. A factor above 1 also checks
+selected transfers on the street network. Per-edge rounding or a
+different path can change the walk even if the final route avoids
+steps. See the [transfer example](stations.md#allow-more-time-for-stairs).
 
 Return journeys use the same [service clock](#overnight-trips). Check
 the actual detailed legs for all planned connections and deadlines.

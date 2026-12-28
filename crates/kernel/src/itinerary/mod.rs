@@ -58,6 +58,7 @@ use std::sync::Arc;
 #[non_exhaustive]
 pub struct ItineraryParams {
     pub(crate) walk_intersections: bool,
+    pub(crate) stairs_time_factor: f64,
     /// The street mode of the trip without public transport and of the
     /// access to it (default [`Mode::Walk`]).
     pub mode: Mode,
@@ -158,6 +159,7 @@ impl Default for ItineraryParams {
             scenario: crate::Scenario::default(),
             fail_fast_raptor: false,
             walk_intersections: false,
+            stairs_time_factor: 1.0,
         }
     }
 }
@@ -214,6 +216,7 @@ impl ItineraryParams {
     fn req(&self) -> Req {
         let mut req = Req::new(self.walk_speed, self.bike_speed, self.max_lts);
         req.walk_intersections = self.walk_intersections;
+        req.stairs_time_factor = self.stairs_time_factor;
         req
     }
 
