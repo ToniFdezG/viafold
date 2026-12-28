@@ -233,8 +233,16 @@ impl Network {
     }
 
     /// Most networks have only distance-based connectors and need no view.
-    pub(crate) fn at_speed(&self, kmh: f64) -> Option<TransitData> {
-        self.data.as_ref()?.at_speed(&self.street, &self.layer, kmh)
+    pub(crate) fn at_speed(
+        &self,
+        kmh: f64,
+        cancel: &crate::CancelToken,
+    ) -> Result<Option<TransitData>, RouteError> {
+        cancel.check()?;
+        let Some(data) = self.data.as_ref() else {
+            return Ok(None);
+        };
+        data.at_speed(&self.street, &self.layer, kmh, cancel)
     }
 
     pub(crate) fn tuned_pair<'a>(
@@ -426,7 +434,7 @@ pub fn transit_travel_time_matrix(
     p: &TransitParams,
 ) -> Result<TransitMatrix, RouteError> {
     let (layer, data) = network.transit_parts()?;
-    let tuned = network.at_speed(p.walk_speed);
+    let tuned = network.at_speed(p.walk_speed, &p.cancel)?;
     let data = tuned.as_ref().unwrap_or(data);
     crate::transit::matrix::transit_travel_time_matrix(
         &network.street,
@@ -460,7 +468,7 @@ pub fn transit_accessibility(
     a: &AccessibilityParams,
 ) -> Result<Accessibility, RouteError> {
     let (layer, data) = network.transit_parts()?;
-    let tuned = network.at_speed(p.walk_speed);
+    let tuned = network.at_speed(p.walk_speed, &p.cancel)?;
     let data = tuned.as_ref().unwrap_or(data);
     crate::transit::accessibility::transit_accessibility(
         &network.street,
@@ -521,7 +529,7 @@ pub fn expanded_travel_time_matrix(
     p: &TransitParams,
 ) -> Result<ExpandedMatrix, RouteError> {
     let (layer, data) = network.transit_parts()?;
-    let tuned = network.at_speed(p.walk_speed);
+    let tuned = network.at_speed(p.walk_speed, &p.cancel)?;
     let data = tuned.as_ref().unwrap_or(data);
     crate::transit::expanded::expanded_travel_time_matrix(
         &network.street,
@@ -550,7 +558,7 @@ pub fn arrival_travel_time_matrix(
     p: &TransitParams,
 ) -> Result<ExpandedMatrix, RouteError> {
     let (layer, data) = network.transit_parts()?;
-    let tuned = network.at_speed(p.walk_speed);
+    let tuned = network.at_speed(p.walk_speed, &p.cancel)?;
     let data = tuned.as_ref().unwrap_or(data);
     crate::transit::expanded::arrival_travel_time_matrix(
         &network.street,
@@ -611,7 +619,7 @@ pub fn transit_travel_time_surface(
     zoom: i32,
 ) -> Result<TravelTimeSurface, RouteError> {
     let (layer, data) = network.transit_parts()?;
-    let tuned = network.at_speed(p.walk_speed);
+    let tuned = network.at_speed(p.walk_speed, &p.cancel)?;
     let data = tuned.as_ref().unwrap_or(data);
     crate::isochrone::transit_travel_time_surface(&network.street, layer, data, origins, p, zoom)
 }
@@ -698,7 +706,7 @@ pub fn detailed_itineraries_noted(
     let tuned = if p.transit_modes.is_empty() {
         None
     } else {
-        network.at_speed(p.walk_speed)
+        network.at_speed(p.walk_speed, &p.cancel)?
     };
     crate::itinerary::detailed_itineraries_noted(
         &network.street,
@@ -734,7 +742,7 @@ pub fn pareto_frontier(
     let tuned = if p.transit_modes.is_empty() {
         None
     } else {
-        network.at_speed(p.walk_speed)
+        network.at_speed(p.walk_speed, &p.cancel)?
     };
     let transit = if p.transit_modes.is_empty() {
         None

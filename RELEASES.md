@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Cancelling a request now interrupts station transfer preparation
+  between stops. [Concurrent callers](docs/http.md) can continue using
+  the cached walking speed during a new calculation.
+
 - Searches at a different walking speed reuse the recorded extent of
   [station paths](docs/stations.md). This reduces transfer setup work
   without changing the saved graph or the walking limits.

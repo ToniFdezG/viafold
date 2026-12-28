@@ -2,6 +2,22 @@
 
 ## 2026-12-28
 
+### Interrupt transfer setup without blocking readers
+
+Reproduced a blocked worker when a client disconnected during a
+walking speed change. The [cache](crates/kernel/src/transit/speed.rs)
+allows one computation per graph and serves completed rows during
+replacement. Tested concurrent misses, an already cancelled reader,
+an independent deadline and an interrupted partial table. All 189
+Rust tests and the demo passed.
+
+In three loopback trials each, a single worker recovered within 9 ms
+of disconnect or 2 ms of a one-second deadline. Previously the same
+panel took over one second after disconnect. With three clients, the
+median response at a cached speed during a different speed calculation
+went from 2,373 ms to 6.6 ms. Results matched the CLI. This test on one
+station network used synthetic points and does not guarantee latency.
+
 ### Reduce the cost of changing walking speed in stations
 
 Reused the physical search result and two length labels in the

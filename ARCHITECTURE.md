@@ -111,8 +111,19 @@ network, including ties and zero-length edges.
 
 A [stop index](crates/kernel/src/street/stops.rs) stores a small vertex
 interval or a sparse map. Shared stop attachments have a list so that
-a reverse lookup returns every stop. Retain one alternative transfer
-table per network.
+a reverse lookup returns every stop. The [speed cache](crates/kernel/src/transit/speed.rs)
+retains one complete alternative transfer table keyed by integer
+millimetres per second. It belongs to the graph's transfer data. A
+street or stop geometry change builds fresh transfer data. A timetable
+view using the same walking links can share it. The original 1 m/s
+table always remains available.
+
+Only one alternate table can be in preparation. Readers can use
+the current table during a build. On a miss, waiters check their
+own cancellation token while waiting. The builder checks between
+origins and before publication. A successful replacement evicts the
+previous speed. Active readers keep references to their own table.
+A cancelled build discards its partial rows and wakes waiting callers.
 Destination cache keys include walking speed when there are station
 connections. See [the worked example](docs/stations.md).
 

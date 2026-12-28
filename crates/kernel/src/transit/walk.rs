@@ -460,16 +460,22 @@ pub(crate) fn find_transfers_on(
     patterns_for_stop: &[Vec<u32>],
     net: &StreetNetwork,
 ) -> (TransferRows, Vec<bool>) {
-    transfer_costs(layer, patterns_for_stop, net, 1000, None)
+    // A build has no request token and cannot return a partial table.
+    let Ok(result) = transfer_costs(layer, patterns_for_stop, net, 1000, None, || {
+        Ok::<_, std::convert::Infallible>(())
+    });
+    result
 }
 
-pub(crate) fn transfer_costs(
+pub(crate) fn transfer_costs<E>(
     layer: &TransitLayer,
     patterns_for_stop: &[Vec<u32>],
     net: &StreetNetwork,
     speed_mms: i32,
     reuse: Option<(&TransferRows, &[bool])>,
-) -> (TransferRows, Vec<bool>) {
+    mut checkpoint: impl FnMut() -> Result<(), E>,
+) -> Result<(TransferRows, Vec<bool>), E> {
+    checkpoint()?;
     let n = layer.stop_ids.len();
     // stopForStreetVertex: TIntIntHashMap(nStops, 0.5), keys = stop vertices
     // inserted in stop order (unlinked stops put key -1, skipped later).
@@ -501,6 +507,7 @@ pub(crate) fn transfer_costs(
     let mut timed = vec![false; n];
     let mut scratch = WalkScratch::new(net);
     for (s, &v) in layer.stop_vertex.iter().enumerate() {
+        checkpoint()?;
         if v < 0 {
             continue;
         }
@@ -582,7 +589,7 @@ pub(crate) fn transfer_costs(
             dist[order_stop[k as usize] as usize] = i32::MAX;
         }
     }
-    (transfers, timed)
+    Ok((transfers, timed))
 }
 
 /// Walking from stops to grid cells for a single origin. Propagate

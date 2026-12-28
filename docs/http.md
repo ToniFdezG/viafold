@@ -92,6 +92,12 @@ starts after the body is decoded and the graph is selected. It covers
 A cancelled query returns an error record if the connection still
 accepts data. Discard all rows from that query.
 
+On a network with timed station paths, a new walking speed can require
+a [transfer table](../ARCHITECTURE.md#stations-with-fixed-traversal-times).
+A client can cancel while waiting for that table or between stop searches.
+The service continues to answer requests for the previous speed while
+computing the new one. The service never publishes a partial table.
+
 Cancellation is cooperative. A setup step such as preparing the service
 calendar or building an index can finish before the next check. A long
 geometry operation or a blocked write can outlast the timer. A consumer

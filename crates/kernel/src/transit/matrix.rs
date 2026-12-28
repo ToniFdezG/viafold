@@ -438,7 +438,7 @@ pub fn weekday(date: u32) -> usize {
     ((days_from_civil(date) + 3).rem_euclid(7)) as usize
 }
 
-type Alternate = Arc<std::sync::Mutex<Option<(i32, Shared<walk::TransferRows>)>>>;
+type Alternate = Arc<super::speed::SpeedCache>;
 
 /// Transfer lists and a graph-local, bounded last-mile index.
 #[derive(Debug, Clone)]
@@ -457,27 +457,29 @@ impl TransitData {
         net: &StreetNetwork,
         layer: &TransitLayer,
         kmh: f64,
-    ) -> Option<Self> {
-        let alternate = self.alternate.as_ref()?;
+        cancel: &CancelToken,
+    ) -> Result<Option<Self>, RouteError> {
+        let Some(alternate) = self.alternate.as_ref() else {
+            return Ok(None);
+        };
         let speed = (((kmh * 5.0 / 18.0) as f32) * 1000.) as i32;
         if speed <= 0 || speed == 1000 {
-            return None;
+            return Ok(None);
         }
-        let mut slot = alternate.lock().unwrap_or_else(|e| e.into_inner());
-        if slot.as_ref().is_none_or(|(s, _)| *s != speed) {
-            let rows = walk::transfer_costs(
+        let rows = alternate.get(speed, cancel, || {
+            let (rows, _) = walk::transfer_costs(
                 layer,
                 &layer.patterns_for_stop,
                 net,
                 speed,
                 Some((&self.transfers, &self.timed_origins)),
-            )
-            .0;
-            *slot = Some((speed, rows.into()));
-        }
+                || cancel.check(),
+            )?;
+            Ok(rows)
+        })?;
         let mut next = self.clone();
-        next.transfers = slot.as_ref()?.1.clone();
-        Some(next)
+        next.transfers = rows;
+        Ok(Some(next))
     }
 
     pub fn new(net: &StreetNetwork, layer: &TransitLayer) -> Self {

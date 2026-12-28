@@ -19,9 +19,10 @@ use std::time::Instant;
 ///
 /// Clones share the flag. Once cancelled, a token stays cancelled: every
 /// later call made with it returns `Cancelled` without routing a single
-/// origin, so make a new one (the default) for the next call. The setup
-/// before the first origin (validating the parameters, linking the
-/// destinations to the streets) is not interrupted.
+/// origin, so make a new one (the default) for the next call. Station
+/// transfer preparation checks between stops and while waiting for a
+/// different speed. Other setup such as validation and a single street
+/// lookup can finish before the next check.
 #[derive(Debug, Clone, Default)]
 pub struct CancelToken {
     cancelled: Arc<AtomicBool>,
