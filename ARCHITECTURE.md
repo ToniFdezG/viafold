@@ -177,6 +177,13 @@ and directed paths.
   exception on the first vehicle of each period. A path query retains
   individual trips. Sparse patterns and unusual clock ranges use the
   general scan.
+- [Stop lookup](crates/kernel/src/street/stops.rs) maps a reached
+  street vertex back to its stop. Imported stop links usually occupy
+  a compact range near the end of the network. The lookup stores only
+  that range. When it spans more than four times the number of stops,
+  the search switches to a sparse map. Each active planner uses space
+  proportional to stops even on large rural street networks.
+
 - [Routing](src/search.rs) uses one point pair and one worker. Forward
   search asks for arrival time as the single criterion. Reverse search
   reuses access, egress, timetable and lower bounds across second-level

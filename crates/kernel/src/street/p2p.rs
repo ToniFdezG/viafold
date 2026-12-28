@@ -44,6 +44,7 @@ use super::flags::*;
 use super::labels::cms_to_ms;
 use super::link::Split;
 use super::router::{bicycle_end_mode, bicycle_mode_on, car_turn_cost, Mode};
+use super::stops::StopIndex;
 use super::StreetNetwork;
 use std::collections::{HashMap, HashSet};
 
@@ -316,9 +317,9 @@ pub(crate) struct Router<'a> {
     pub(crate) time_limit: i32,
     /// `distanceLimitMeters` (0: none).
     pub(crate) distance_limit_m: i32,
-    /// Transit stop search: the stop of each vertex (`-1` for none) and the
+    /// Transit stop search with the reverse index and the
     /// `StopVisitor`'s minimum time.
-    stop_search: Option<(&'a [i32], i32)>,
+    stop_search: Option<(&'a StopIndex, i32)>,
     /// `StopVisitor.stops`: stop -> seconds.
     pub(crate) stops: HashMap<u32, i32>,
     /// The stops of `stops` in the order they were first put (the order
@@ -456,8 +457,8 @@ impl<'a> Router<'a> {
     }
 
     /// Make this a transit stop search (`transitStopSearch = true`):
-    /// `vertex_stop[v]` is the stop at vertex `v`, or -1.
-    pub(crate) fn stop_search(&mut self, vertex_stop: &'a [i32]) {
+    /// The stop index omits street vertices and unserved indoor nodes.
+    pub(crate) fn stop_search(&mut self, vertex_stop: &'a StopIndex) {
         // ProfileRequest.getMinTimeSeconds: minBikeTime, minCarTime = 5
         let min = match self.mode {
             Mode::Walk => 0,
@@ -1100,10 +1101,9 @@ impl<'a> Router<'a> {
                 break;
             }
             if let Some((vertex_stop, min_time)) = self.stop_search {
-                let stop = vertex_stop[s0.vertex as usize];
-                if stop >= 0 && s0.dur >= min_time {
-                    let e = self.stops.entry(stop as u32).or_insert_with(|| {
-                        self.stops_order.push(stop as u32);
+                if let Some(stop) = vertex_stop.at(s0.vertex).filter(|_| s0.dur >= min_time) {
+                    let e = self.stops.entry(stop).or_insert_with(|| {
+                        self.stops_order.push(stop);
                         i32::MAX
                     });
                     if *e > s0.dur {
