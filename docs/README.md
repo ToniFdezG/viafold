@@ -43,6 +43,13 @@ evaluation and network analysis. Pick a question to get started.
 3. [Investigate a discrepancy](accuracy.md), [measure resource use](measurements.md)
    and [check the graph migration notes](../RELEASES.md) before upgrading.
 
+## Evaluate a migration
+
+Use the [roadmap](../ROADMAP.md) to find the current limits, then
+check the [direct comparisons with r5r and OTP](reference-checks.md).
+Review the request policy and missing journeys before interpreting
+process timings.
+
 ## Develop Viafold
 
 Read the [architecture](../ARCHITECTURE.md) and [source map](../THIRD_PARTY.md).
