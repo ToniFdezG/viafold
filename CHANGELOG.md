@@ -2,6 +2,20 @@
 
 ## 2026-12-28
 
+### Build car landmarks one column at a time
+
+Reused one full-width distance vector and radix queue. Chose
+landmarks before saturating their times for storage. Tested the old
+and new implementation against independent all-pairs distances,
+including one-way streets, unreachable pairs, unsigned times above
+the signed range, zero costs and small components. All 156 tests
+and the demo passed. No saved graph change. Across three alternating
+runs in each of two regions, four modes produced byte-identical
+responses for 1,024 cells and 64 routes per region. Peak process RSS
+fell from 225 to 199 MiB and from 606 to 563 MiB on the mixed tests.
+These include first-use preparation and do not measure warm routing
+alone.
+
 ### Reuse short transfer paths within one itinerary search
 
 Saved up to eight directed traces of at most 256 edges while validating

@@ -184,6 +184,15 @@ and directed paths.
   longer path saves time but uses up a distance budget. Dominance and
   insertion order still decide which states and ties survive.
 
+- [Car landmarks](crates/kernel/src/street/landmarks.rs) provide a
+  lower bound on travel time for point-to-point driving. The first
+  request runs forward and reverse searches from up to eight landmarks
+  and a central seed. The searches share one unsigned radix queue and
+  one distance vector. Selection uses full 32-bit times. Each search
+  writes its two-byte column directly into the final rows. Saturation
+  can weaken the bound but never increase it above the actual time.
+  The network shares the rows until a street scenario invalidates them.
+
 - [Stop lookup](crates/kernel/src/street/stops.rs) maps a reached
   street vertex back to its stop. Imported stop links usually occupy
   a compact range near the end of the network. The lookup stores only

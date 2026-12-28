@@ -31,6 +31,11 @@ stops within the time budget. The upstream cap could discard a useful
 stop just because 200 others were closer. [Boundary tests](tests/journey_matrix.rs)
 exercise both search directions and the last permitted walking second.
 
+The [car landmark calculator](crates/kernel/src/street/landmarks.rs)
+uses the street router's [radix queue](crates/kernel/src/street/router.rs)
+and writes one column at a time. Tests compare all directed bounds
+and compressed entries to a full all-pairs calculation.
+
 Viafold adds [explicit trip links](crates/kernel/src/transit/links.rs)
 and adapts [journey search](crates/kernel/src/options/search/linked.rs),
 [time matrices](crates/kernel/src/transit/raptor/through.rs) and
