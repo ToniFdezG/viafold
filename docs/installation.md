@@ -84,6 +84,9 @@ build. Use a fresh environment when comparing revisions.
 
 ## Your first network
 
+Follow the [worked tutorial](first-journey.md) for expected results
+and a line closure on the same graph.
+
 This uses generated data and the two scheduled vehicles in the
 [fixture](../tests/fixtures). With the command available, run
 

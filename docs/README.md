@@ -1,0 +1,50 @@
+# Viafold documentation
+
+Use one street and timetable graph for journey planning, service
+evaluation and network analysis. Pick a question to get started.
+
+**[Work through a trip](first-journey.md)** · [Install Viafold](installation.md) · [Migrate an existing workload](migration.md) · [Protocol](protocol.md)
+
+## Plan a journey
+
+| Question | Guide | Result to check |
+| --- | --- | --- |
+| Can I reach the platform in time? | [Walk to a stop](protocol.md#walk-to-or-from-stops) and [check its board](protocol.md#check-departures-and-arrivals) | Direction, walking seconds, margin and boarding permission |
+| Can I make a connection without stairs? | [Station paths and access profiles](stations.md) | Directional steps, declared accessibility and missing evidence |
+| How late can I leave? | [Departures and deadlines](protocol.md#detailed-route) | The last feasible departure and arrival, including the final walk |
+| What if I prefer fewer changes? | [Compare journeys](protocol.md#compare-alternatives) and [through services](protocol.md#staying-on-board) | Walk, arrival time and actual boardings |
+| Can I keep several appointments? | [Visit an ordered sequence](protocol.md#visit-a-sequence) | Arrival, opening time, stay and final deadline |
+| Did the timetable change? | [GTFS Realtime](realtime.md) | Snapshot date, alerts, cancellations and predicted events |
+
+## Analyze a network
+
+| Task | Use | Unit or output |
+| --- | --- | --- |
+| Compare departure windows or headways | [Sampled matrix](protocol.md#matrix) | Whole minutes per percentile |
+| Check many fixed times or deadlines | [Journey matrix](protocol.md#journey-matrix) | Status and seconds per pair |
+| Count jobs or services within a budget | [Accessibility](protocol.md#accessibility) | Weighted totals by cutoff |
+| Map reachable areas | [Reach](protocol.md#reach) | A sampled surface and GeoJSON contours |
+| Measure the effect of closing a line | [Service change example](first-journey.md#measure-the-effect-of-a-closure) | Two sets of scores on one graph |
+| Change streets, service or fare assumptions | [Advanced Rust operations](advanced.md) | Isolated scenarios, fare choices and individual samples |
+| Save large batches | [Export tables](export.md) | Typed rows, including missing values |
+
+## Build and operate
+
+1. [Validate the inputs and build a graph](installation.md#your-first-network).
+   Check [projections](protocol.md#check-projections), [service dates](protocol.md#calendars-and-transfer-rules)
+   and the [agency clock](protocol.md#convert-a-service-clock). Use
+   [extended or adjacent days](protocol.md#overnight-trips) for night service.
+2. Open the graph with [Python](python.md), the [command line](protocol.md),
+   [Rust](../examples/transfer.rs) or [a local HTTP service](http.md).
+   Each independent process loads a separate copy.
+3. [Investigate a discrepancy](accuracy.md), [measure resource use](measurements.md)
+   and [check the graph migration notes](../RELEASES.md) before upgrading.
+
+## Develop Viafold
+
+Read the [architecture](../ARCHITECTURE.md) and [source map](../THIRD_PARTY.md).
+The [contribution guide](../CONTRIBUTING.md) covers local checks, packaging
+and test coverage. Run `cargo doc --locked --workspace --no-deps --open`
+from the checkout for the generated Rust API reference.
+
+[Project home](../README.md) · [Security](../SECURITY.md) · [Engineering log](../CHANGELOG.md)

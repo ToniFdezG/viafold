@@ -184,6 +184,8 @@ with viafold.Network("demo.viafold") as network:
 The rows are `[15, 35]` and `[15, None]`. To restrict travel to selected
 lines, use [`include`](protocol.md#select-transit-routes) instead.
 
+For a complete example, [compare access to jobs before and after a closure](first-journey.md#measure-the-effect-of-a-closure).
+
 ## Methods
 
 All query parameters use the [protocol's units, defaults and limits](protocol.md).

@@ -2,6 +2,15 @@
 
 ## 2026-12-28
 
+### Organize guides around transport questions
+
+Added a task index, an end-to-end tutorial and a migration guide
+linking to the routing decisions in four pinned source trees. Verified
+the CLI streams, the Rust client, both Python examples, local links
+and the timetable diagram. The installed package checks now repeat
+the line closure and exact arrival boundary on Python 3.11, 3.13 and
+3.14. Type checks cover the examples. The tutorial uses synthetic data.
+
 ### Bound GTFS decompression and carry unfinished CSV fields
 
 Replaced full CSV table inflation with at most 128 KiB of output
