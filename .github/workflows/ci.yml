@@ -49,6 +49,7 @@ jobs:
           cp tests/fixtures/grid.osm.pbf tests/fixtures/fixture.zip "$RUNNER_TEMP/transfer/"
           target/debug/viafold build "$RUNNER_TEMP/transfer" "$RUNNER_TEMP/demo.viafold"
           python3 -IB scripts/render_examples.py target/debug/viafold
+          tail -n 2 examples/transfer.ndjson | target/debug/viafold stream "$RUNNER_TEMP/demo.viafold" | python3 -IB scripts/audit_rides.py "$RUNNER_TEMP/transfer"
           cargo run --locked --example catalogue
           cargo run --locked --example assignment
           cargo run --locked --example facilities
