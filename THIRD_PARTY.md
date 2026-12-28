@@ -39,6 +39,11 @@ detailed search. [Tests](tests/assignment.rs) check demand conservation
 and [measurements](docs/measurements.md#compare-passenger-assignment)
 record the observed differences from the minute-based source.
 
+The direct leg in `itinerary/mod.rs` and `itinerary/options.rs` checks
+input coordinates before charging connectors. [Stationary journeys](tests/coincident.rs)
+still require a street projection. The adapted endpoint checks in
+`src/shapes.rs` retain a zero distance and no traversed path.
+
 The [sparse ride reader](crates/kernel/src/itinerary/options/clocks/traces.rs)
 shares the clock search in `itinerary/options.rs` and the definition of
 a through boarding in `options/search.rs`. It follows selected labels

@@ -98,6 +98,18 @@ pub(crate) fn check_endpoints(
         let (Leg::Walk(walk) | Leg::Bike(walk) | Leg::Drive(walk)) = leg else {
             continue;
         };
+        if count == 1
+            && origin == destination
+            && walk.duration_seconds == Some(0)
+            && walk.distance_meters == Some(0)
+            && walk.geometry.is_none()
+        {
+            // No connector or street was traversed. A missing shape is
+            // intentional here, so there is no geometry omission to flag.
+            walk.from.coordinate = Some(origin);
+            walk.to.coordinate = Some(destination);
+            continue;
+        }
         let mut valid = walk.geometry.is_some();
         if index == 0 {
             valid &= clip(walk, snaps[0].street, false);

@@ -106,8 +106,9 @@ impl RouteFilter {
 pub struct Projection {
     pub street: Coordinate,
     pub gap_m: f64,
-    /// Standalone off-street walking cost in milliseconds. Included in
-    /// detailed trips, absent on untimed projections and sampled surfaces.
+    /// Standalone off-street walking cost in milliseconds. Charged on
+    /// detailed trips between distinct points. Absent on untimed
+    /// projections and sampled surfaces.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub connector_ms: Option<u32>,
 }
