@@ -31,6 +31,49 @@ The [exhaustive test](../tests/routing.rs) tries every permitted starting
 second. The analysis matrix reports 35 whole minutes for a 07:55 start.
 That cell alone cannot prove this deadline.
 
+### Audit the vehicles in a reply
+
+Use the original GTFS ZIP files from one static build. Pass only `route`
+and `plan` replies to the [source checker](../scripts/audit_rides.py).
+It reads one response per line. To check the two directions of the
+example, run the following from the repository root.
+
+```sh
+cargo build --locked
+D=$(mktemp -d)
+mkdir "$D/transfer"
+cp tests/fixtures/grid.osm.pbf tests/fixtures/fixture.zip "$D/transfer/"
+target/debug/viafold build "$D/transfer" "$D/example.viafold"
+tail -n 2 examples/transfer.ndjson | target/debug/viafold stream "$D/example.viafold" |
+  uv run --no-project --python 3.13 python -IB scripts/audit_rides.py "$D/transfer"
+```
+
+The example produces two replies, two journeys and four scheduled
+rides with zero mismatches. Feed keys, local IDs and coordinates stay
+out of the report. Each ride must have an active service, the reported
+route and trip, an ordered pair of permitted calls and compatible clocks.
+On a loop, one pair must explain both ends on the same vehicle. The
+checker verifies through-trip ID pairs and the service-day offset,
+including changes in UTC offset at local noon.
+
+- `scheduled` and `exact_frequency` distinguish a timetable from an
+  exact departure grid. `headway_estimate` only confirms a compatible
+  template and period. It cannot certify the wait or a real vehicle.
+- Counts of missing source events are separate from ride counts.
+  `copied` checks the other clock at the same stop. `equal_stops`
+  recomputes whole seconds per hop. `distance` checks **only the
+  interval** between timed calls. It does not recompute the geodesic.
+- A mismatch gives exit status 1. Incomplete input, a live prediction,
+  a scenario, a missing feed or a run with no transit legs gives
+  status 2. Use trusted, validated archives. The checker retains
+  distinct ride keys and their source calls. Split large studies into
+  batches to bound memory.
+
+This check cannot establish optimality or street feasibility. Compare
+the walks, transfers and [request horizon](#check-the-request-horizon)
+separately. The [fixture tests](../scripts/test_audit_rides.py) include
+wrong clocks, feed collisions, date exceptions and headway boundaries.
+
 ### Verify the last departure
 
 Work backwards from the example's deadline. Subtract the last walk
@@ -337,11 +380,53 @@ The endpoint match is geometric evidence. It does not establish a
 right to use that road.
 
 For all four Viafold-only results the normal OTP response had no
-qualifying option after the client's walking check. Explicitly
-raising walk reluctance to eight recovered two. Forward replay from
-the Viafold start with debug filtering exposed a feasible option
-on a third. The fourth remains unresolved. Keep this experiment
-separate from the original client counts.
+qualifying option after the client's walking check. Raising walk
+reluctance to eight recovered two. Keeping the original preferences
+and 15 candidates while increasing the search window from 30 to
+60 minutes recovered the other two. One still had no result with
+50 candidates at 30 minutes. In its forward replay, the first walk
+took 39 seconds longer in OTP. Leaving 38 seconds earlier failed.
+Leaving 39 seconds earlier met the original deadline. These retries
+explain the original misses without changing the coverage counts.
+
+## Check the request horizon
+
+On the [network with station pathways](reference-checks.md#journeys-through-mapped-stations)
+one OTP journey took 6,775 seconds after leaving the origin but
+started 640 seconds after the request. Its arrival was 7,415 seconds
+after the requested departure. The 7,200-second horizon excluded
+it. Extending the horizon to 125 minutes also gave Viafold a journey,
+taking 7,445 seconds from the request. For deadlines compare the
+**requested arrival minus actual departure**. Count unused time
+before the deadline as part of the horizon.
+
+The three Viafold-only cases all had deadlines. Asking OTP for a
+60-minute search window recovered all three. Hold this setting apart
+from the trip limit. The search window affects which candidates the
+client sees. It does not determine the maximum duration of a journey.
+
+### Hold the first and last stops fixed
+
+For each of 86 shared journeys, use `stop_access` with the boarding
+and alighting stops from OTP. All 172 walks existed under the adjusted
+Viafold policy. The median signed differences were +25 seconds at
+the start and +18 seconds at the end. In the four cases where OTP beat
+Viafold by over five minutes, the Viafold walk alone missed the
+required boundary.
+
+| Walk | OTP | Viafold | Available | Miss |
+| --- | ---: | ---: | ---: | ---: |
+| Exit | 61 s | 66 s | 61 s | 5 s |
+| Exit | 120 s | 165 s | 159 s | 6 s |
+| Access | 62 s | 112 s | 98 s | 14 s |
+| Access | 63 s | 124 s | 68 s | 56 s |
+
+In the opposite direction eight differences exceeded five minutes.
+For two, OTP took 12 and 23 seconds too long to reach Viafold's first
+vehicle. Two more shared a platform for which the isolated OTP walking
+query found no route. The remaining four had a published minimum
+transfer time. Compare how the planners apply a passenger margin
+before classifying a connection as impossible.
 
 ## Interpreting a disagreement
 

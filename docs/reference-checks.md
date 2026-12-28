@@ -206,6 +206,56 @@ The new default consumed 4.5% more warm CPU in this run.
 | New default | 1.008 | 12.5 / 34.3 | 271.4 | 5.22 / 5.37 |
 | Full headway | 1.029 | 12.7 / 33.0 | 270.3 | 5.24 / 5.39 |
 
+## Journeys through mapped stations
+
+Panel C uses an original, single-feed calendar with directed station
+pathways on January 19, 2027. Both builds used the same street extract
+and GTFS archive. Use Viafold `a6cd309` and a fresh OTP 2.10.0 graph
+with Java 25. Submit 48 synthetic pairs in both time directions at 47
+distinct service clocks. Allow estimates, up to three rides, a speed
+of 1 m/s and 20 minutes per walk. Keep the two-hour trip limit anchored
+to the **request** and use the same OTP candidate count and 30-minute
+search window as on A. This is a feasibility comparison. No build
+or server timing is inferred from this run.
+
+| Request | Both | Only OTP | Only Viafold | Neither | Default median gap | Adjusted median gap | Gaps over five minutes, default → adjusted |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 48 departures | 45 | 0 | 0 | 3 | 54 s | 30 s | 11 → 9 |
+| 48 deadlines | 41 | 0 | 3 | 4 | 107 s | 33 s | 8 → 3 |
+| Total | 86 | 0 | 3 | 7 | 97.5 s | 30 s | 19 → 12 |
+
+Gaps are absolute differences at the requested end of each journey.
+The adjusted policy uses equal-stop interpolation, no initial boarding
+margin, 120 seconds of transfer slack, 120 seconds at dedicated metro
+links and intersection costs. Coverage stayed fixed. All **44**
+selected Viafold deadline starts met the deadline on forward replay.
+None did when starting one second later. This held under both policies.
+
+An independent check of 163 OTP, 170 default and 167 adjusted rides
+found all 500 scheduled rides consistent with the source trip, service,
+call order, permissions and endpoint clocks. See the [walk replay and
+horizon check](accuracy.md#check-the-request-horizon) for the residual
+differences. This panel has no projected service dates.
+
+### Vehicle evidence across three networks
+
+For a separate [source audit](accuracy.md#audit-the-vehicles-in-a-reply)
+with the same Viafold executable, use 48 pairs in both directions
+per graph, then repeat with a second policy. On A and C compare the
+default and adjusted settings above. On B compare the two headway
+assumptions with the adjusted settings. Repeat results contribute to
+the counts. A and B have projected calendars.
+
+| Network | Replies | Selected journeys | Scheduled rides | Headway estimates | Mismatches |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A | 192 | 170 | 318 | 0 | 0 |
+| B | 192 | 184 | 37 | 274 | 0 |
+| C | 192 | 178 | 337 | 0 | 0 |
+
+On A, 224 endpoint clocks were missing. The checker reconstructed
+121 by counting hops and checked the other 103 against their time
+bounds. A missing source clock remains an estimate.
+
 ## Stop and line inventories
 
 This separate check uses the catalogue introduced after `caef5b3`

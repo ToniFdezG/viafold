@@ -2,6 +2,26 @@
 
 ## 2026-12-28
 
+### Check rides independently of route selection
+
+Added the [static GTFS audit](scripts/audit_rides.py), synthetic
+[tests](scripts/test_audit_rides.py) and a stream check in CI. Verified
+the commands, local links, Python checks and 966 selected rides on three
+graphs. The audit checks bounds for distance interpolation. It cannot
+certify an actual headway departure.
+
+Compared 96 synthetic queries on a third network using `a6cd309`
+and OTP 2.10.0. Checked all 500 selected rides from the three search
+configurations against published calls, verified all 44 Viafold
+deadlines and [replayed walks](docs/accuracy.md#check-the-request-horizon).
+Enforcing the two-hour limit from the requested clock ruled out one
+apparently one-sided result. A wider reference search window explained
+the remaining coverage differences on this panel and two on the
+[headway panel](docs/accuracy.md#check-the-eight-one-sided-requests).
+These are separate diagnostic runs. Keep the original counts intact.
+See the [comparison](docs/reference-checks.md#journeys-through-mapped-stations)
+and `research-evidence/2026-12-28-source-audit/` for aggregate results.
+
 ### Trace one request through the kernel
 
 Replaced the network overview with a [trace](ARCHITECTURE.md#trace-a-request)

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+[Audit route and plan replies](docs/accuracy.md#audit-the-vehicles-in-a-reply)
+against static GTFS archives. The checker reports counts and
+distinguishes scheduled clocks, estimates and timing mismatches.
+
 The [execution trace](ARCHITECTURE.md) follows a sampled matrix,
 a journey matrix and a route from the shared graph to their results.
 The [street index](ARCHITECTURE.md#street-directions) shows how the
