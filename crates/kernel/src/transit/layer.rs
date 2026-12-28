@@ -42,7 +42,8 @@ pub struct FrequencyEntry {
 }
 
 /// A trip's times at every stop of its pattern. Frequency trips hold
-/// template times relative to their first arrival.
+/// template times relative to their first departure. The first arrival
+/// may be negative if a vehicle waits before its first departure.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TripSchedule {
     pub trip_id: String,
@@ -70,6 +71,28 @@ pub struct TripSchedule {
 }
 
 impl TripSchedule {
+    /// GTFS frequencies.txt starts the period at the first departure.
+    /// Also used when reading older arrival-relative templates. Applying
+    /// the transform twice leaves the second set of offsets unchanged.
+    pub(super) fn frequency_offsets(
+        arrivals: &mut [i32],
+        departures: &mut [i32],
+    ) -> Result<(), &'static str> {
+        let base = departures
+            .first()
+            .copied()
+            .ok_or("empty frequency template")?;
+        if base == 0 {
+            return Ok(());
+        }
+        for time in arrivals.iter_mut().chain(departures) {
+            *time = time
+                .checked_sub(base)
+                .ok_or("frequency template offset overflow")?;
+        }
+        Ok(())
+    }
+
     pub(crate) fn flags(&self, pos: usize) -> u8 {
         self.evidence.get(pos).copied().unwrap_or_default()
     }
@@ -1197,11 +1220,7 @@ impl TransitLayer {
                     dropped.invalid_frequencies += 1;
                     continue;
                 }
-                let base = arrivals[0];
-                arrivals.iter_mut().for_each(|t| *t = t.wrapping_sub(base));
-                departures
-                    .iter_mut()
-                    .for_each(|t| *t = t.wrapping_sub(base));
+                TripSchedule::frequency_offsets(&mut arrivals, &mut departures).map_err(invalid)?;
             }
             let Some(service) = service else {
                 return Err(r5_fails(

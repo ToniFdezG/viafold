@@ -508,3 +508,89 @@ fn adjacent_dates_match_an_independently_rolled_gtfs_for_search_sampling_and_con
         );
     }
 }
+
+#[test]
+fn frequency_start_anchors_departure_without_charging_the_initial_dwell_twice() {
+    let source = build(&[("line.zip", include_bytes!("fixtures/frequency_dwell.zip"))]).unwrap();
+    let no_dwell = build(&[("line.zip", include_bytes!("fixtures/exact_frequency.zip"))]).unwrap();
+    let mut q = query();
+    q.destination = viafold::Coordinate::new(-77.04, 38.905);
+    for net in [&source, &loaded(&source)] {
+        for (start, expected) in [
+            (28737, Some(29401)),
+            (28738, Some(29401)),
+            (28739, Some(29701)),
+            (29038, Some(29701)),
+            (29039, None),
+        ] {
+            q.at_s = start;
+            q.arrive_by = false;
+            let arrival = net.route(&q).unwrap().map(|c| c.arrival_s);
+            assert_eq!(arrival, expected, "departure {start}");
+        }
+        for (end, expected) in [
+            (29400, None),
+            (29401, Some(28738)),
+            (29402, Some(28738)),
+            (29701, Some(29038)),
+        ] {
+            q.at_s = end;
+            q.arrive_by = true;
+            let departure = net.route(&q).unwrap().map(|c| c.departure_s);
+            assert_eq!(departure, expected, "deadline {end}");
+        }
+        let t = net
+            .timetable(&viafold::TimetableRequest {
+                date: 20260715,
+                feed: "line".into(),
+                trip: "A:1".into(),
+                interpolation: Default::default(),
+            })
+            .unwrap()
+            .unwrap();
+        assert_eq!((t.periods[0].start_s, t.periods[0].end_s), (28800, 29400));
+        assert_eq!(
+            (
+                t.calls[0].arrival_s,
+                t.calls[0].departure_s,
+                t.calls[1].arrival_s
+            ),
+            (-120, 0, 600)
+        );
+        assert_eq!(dwell_matrix(net), dwell_matrix(&no_dwell));
+        q.limits.adjacent_days = true;
+        q.arrive_by = true;
+        q.at_s = 29401;
+        assert_eq!(net.route(&q).unwrap().unwrap().departure_s, 28738);
+        q.limits.adjacent_days = false;
+    }
+}
+
+fn dwell_matrix(net: &Engine) -> Vec<Option<u32>> {
+    let q = serde_json::from_value(serde_json::json!({
+        "origins":[[-77.05,38.9]],"destinations":[[-77.04,38.905]],
+        "date":20260715,"departures_s":[28500,28738,28739,29038,29039],
+        "limits":{"walk_minutes":5,"trip_minutes":60,"rides":1}
+    }))
+    .unwrap();
+    let mut result = Vec::new();
+    net.matrix(&q, |r| {
+        result.extend_from_slice(r.minutes);
+        Ok(())
+    })
+    .unwrap();
+    assert!(result.iter().any(Option::is_some));
+    result
+}
+
+#[test]
+fn expected_headways_keep_the_same_anchor_and_never_become_published() {
+    let net = build(&[("line.zip", include_bytes!("fixtures/headway_dwell.zip"))]).unwrap();
+    let mut q = query();
+    q.destination = viafold::Coordinate::new(-77.04, 38.905);
+    assert!(net.route(&q).unwrap_err().contains("estimated"));
+    q.allow_estimates = true;
+    let c = net.route(&q).unwrap().unwrap();
+    assert!(c.estimated);
+    assert_eq!(c.arrival_s, 28800 + 150 + 600 + 1);
+}

@@ -512,7 +512,7 @@ pub(crate) fn load_patterns(
                     .filter(|&e| e <= n_times)
                     .ok_or("stop times: fewer than the trips have stops")?;
             times = at.end;
-            trips.push(TripSchedule {
+            let mut trip = TripSchedule {
                 trip_id: trip_ids.next().ok_or("trips: an id missing")?,
                 service: trip_service[t],
                 wheelchair: chair[t],
@@ -550,7 +550,16 @@ pub(crate) fn load_patterns(
                         exact: exact[k],
                     })
                     .collect(),
-            });
+            };
+            // Earlier format-7 writers used the first arrival as zero.
+            // Retain every service and pattern index during normalization.
+            if trip.is_frequency() && trip.departures[0] != 0 {
+                if trip.arrivals[0] != 0 || trip.departures[0] < 0 {
+                    return Err("invalid frequency template anchor".into());
+                }
+                TripSchedule::frequency_offsets(&mut trip.arrivals, &mut trip.departures)?;
+            }
+            trips.push(trip);
         }
         let pattern = Pattern {
             route_id,
@@ -830,4 +839,39 @@ pub(crate) fn load_scenario(from: &mut Source) -> Read<crate::TransitScenarioSum
         departures_before,
         departures_after,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{build_from_bytes, BuildOptions, Network};
+
+    #[test]
+    fn read_arrival_relative_frequency_clocks_once_and_reject_corrupt_offsets() {
+        let graph = build_from_bytes(
+            include_bytes!("../../../../tests/fixtures/grid.osm.pbf"),
+            &[(
+                "line.zip",
+                include_bytes!("../../../../tests/fixtures/frequency_dwell.zip"),
+            )],
+            &BuildOptions::default(),
+        )
+        .unwrap();
+        let as_saved = |arrival, departure, last| {
+            let mut layer = graph.layer().clone();
+            let trip = &mut layer.patterns[0].trips[0];
+            trip.arrivals[0] = arrival;
+            trip.departures[0] = departure;
+            trip.arrivals[1] = last;
+            trip.departures[1] = last;
+            graph.derived(layer, graph.scenario().clone()).to_bytes()
+        };
+        let original = graph.to_bytes();
+        let prior = as_saved(0, 120, 720);
+        assert_ne!(original, prior);
+        let upgraded = Network::from_bytes(&prior).unwrap().to_bytes();
+        assert_eq!(upgraded, original);
+        assert_eq!(Network::from_bytes(&upgraded).unwrap().to_bytes(), original);
+        assert!(Network::from_bytes(&as_saved(1, 120, 720)).is_err());
+        assert!(Network::from_bytes(&as_saved(0, 120, i32::MIN)).is_err());
+    }
 }

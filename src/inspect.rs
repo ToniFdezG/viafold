@@ -76,7 +76,7 @@ pub struct Call<'a> {
 }
 
 /// A vehicle's scheduled calls. When periods exist the call clocks are
-/// offsets from the first arrival in the template.
+/// offsets from the first departure in the template.
 #[derive(Debug, Serialize)]
 pub struct Timetable<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]

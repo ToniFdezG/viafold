@@ -2,6 +2,18 @@
 
 ## 2026-12-28
 
+### Anchor frequency templates at the first departure
+
+Reproduced a two-minute shift on exact and non-exact frequency
+service when a vehicle waited two minutes at the first stop. Corrected
+the offset for [GTFS frequency periods](https://gtfs.org/documentation/schedule/reference/#frequenciestxt).
+A negative first arrival offset is valid when checking adjacent
+dates. Earlier format-7 graphs are normalized on read. Added tests
+for fixed departure and deadline boundaries, strict rejection of
+headways, sampled results against a no-dwell control, old graph
+loading and invalid offsets. Regenerated all 48 street and timetable
+fixtures byte for byte. All 167 tests and the demo passed.
+
 ### Record both outcomes of the street intervention
 
 Added the measured connector clock and both the departure and

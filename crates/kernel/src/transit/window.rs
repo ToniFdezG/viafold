@@ -83,7 +83,14 @@ pub fn calendar_window(
             .map(|f| f.end.saturating_add(last))
             .max()
             .unwrap_or(last);
-        if end > 48 * 3600 || trip.arrivals.first().is_none_or(|&t| t < 0) {
+        // A negative template offset for a layover before the first
+        // departure is not a negative service-day clock.
+        let invalid_start = if trip.is_frequency() {
+            trip.frequencies.iter().any(|f| f.start < 0)
+        } else {
+            trip.arrivals.first().is_none_or(|&t| t < 0)
+        };
+        if end > 48 * 3600 || invalid_start {
             return Err(invalid(
                 "adjacent service days require clocks within 48 hours",
             ));
@@ -172,7 +179,7 @@ fn append_day(
                 Ok(())
             };
             if t.is_frequency() {
-                // Template call times are offsets from the first arrival.
+                // Template call times are offsets from the first departure.
                 for f in &mut shifted.frequencies {
                     adjust(&mut f.start)?;
                     adjust(&mut f.end)?;

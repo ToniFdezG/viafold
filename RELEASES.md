@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Frequency periods start at the first departure. If a vehicle waits
+  at its first stop, [timetable offsets](docs/protocol.md#inspect-a-graph-or-a-trip)
+  now begin with a negative arrival and a zero departure. Format-7
+  graphs load without rebuilding. Recompute affected query outputs.
+
 - Timed [street projections](docs/protocol.md#check-projections) include
   `connector_ms` so clients can inspect the walking cost at each end
   even if street geometry is missing.
