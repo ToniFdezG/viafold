@@ -1,12 +1,14 @@
 //! Clocks and optional ride labels from the detailed search. One set of street searches
 //! and reverse lower bounds serves every clock requested for the pair.
 mod area;
+mod batch;
+mod targets;
 mod traces;
 pub use traces::{journey_traces, JourneyRide, JourneyTrace};
 
 use super::{dispatch, JourneyScan, Point, Shared, Split, StopPaths, ViaOrders, Worker};
 use crate::options::bounds::Bounds;
-use crate::options::search::{Arrival, Search, Step, StopLeg, NONE};
+use crate::options::search::{Arrival, Correction, Search, Step, StopLeg, NONE};
 use crate::street::link::find_split;
 use crate::{Criterion, Mode, Network, RouteError, TransitLayer, TripOptionsParams};
 use area::WalkArea;
@@ -84,20 +86,21 @@ pub fn journey_times(
         network,
         origins,
         destinations,
-        windows,
+        batch::Windows::Shared(windows),
         params,
-        |sh, _, o, d, worker| clocks(sh, o, d, windows, worker),
+        std::convert::identity,
     )
 }
 
-fn dispatch_clocks<R: Send>(
+fn dispatch_clocks<T: Capture + Send, R: Send>(
     network: &Network,
     origins: &[Point],
     destinations: &[Point],
-    windows: &[JourneyWindow],
+    schedule: batch::Windows<'_>,
     params: &TripOptionsParams,
-    compute: impl Fn(&Shared, usize, Point, Point, &mut Worker) -> Result<R, RouteError> + Sync,
+    finish: impl Fn(Vec<T>) -> R + Sync,
 ) -> Result<Vec<R>, RouteError> {
+    let windows = schedule.all();
     if windows.is_empty()
         || windows.iter().any(|w| {
             w.start_s < 0
@@ -134,7 +137,7 @@ fn dispatch_clocks<R: Send>(
         destinations,
         &p,
         &network.option_cache,
-        compute,
+        |sh| batch::run(sh, origins, destinations, schedule, finish),
     )
 }
 
@@ -164,6 +167,9 @@ pub(super) struct Endpoints {
     access: HashMap<Key, Origin>,
     bytes: usize,
     last: Option<Destination>,
+    exits: targets::Exits,
+    transfers: targets::TransferWalks,
+    targets: Option<targets::Targets>,
 }
 
 const MAX_ORIGINS: usize = 1024;
@@ -208,6 +214,7 @@ fn clocks<T: Capture>(
     d: Point,
     windows: &[JourneyWindow],
     worker: &mut Worker,
+    initial: &[Correction],
 ) -> Result<Vec<T>, RouteError> {
     let Worker {
         splits: scratch,
@@ -269,6 +276,7 @@ fn clocks<T: Capture>(
         {
             // Release old bounds before allocating the next reverse search.
             endpoints.last.take();
+            endpoints.targets.take();
             let (_, split, legs) = paths.egress(d, scratch, &mut via)?;
             let bounds = Bounds::new(sn, &legs);
             endpoints.last = Some(Destination {
@@ -283,6 +291,7 @@ fn clocks<T: Capture>(
             street_times(windows, direct)
         } else {
             search.transfer_times.clear();
+            search.transfer_times.extend(initial.iter().copied());
             JourneyScan {
                 traces: None,
                 planner,
@@ -385,15 +394,19 @@ impl JourneyScan<'_> {
             .into_iter()
             .min_by_key(|a| a.total);
         Ok(found.filter(|a| a.total <= deadline - dep).map(|a| {
-            let time = JourneyTime {
-                departure_s: dep,
-                arrival_s: dep + a.total,
-                walking_s: a.walk,
-                boardings: a.rides,
-                estimated: estimated(self.sn.layer, search, a),
-            };
+            let time = journey_time(self.sn.layer, search, dep, a);
             (time, T::selected(time, search, a))
         }))
+    }
+}
+
+fn journey_time(layer: &TransitLayer, search: &Search, dep: i32, a: Arrival) -> JourneyTime {
+    JourneyTime {
+        departure_s: dep,
+        arrival_s: dep + a.total,
+        walking_s: a.walk,
+        boardings: a.rides,
+        estimated: estimated(layer, search, a),
     }
 }
 

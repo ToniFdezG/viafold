@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+[Journey matrices and passenger assignments](docs/measurements.md#compare-shared-departures)
+can share work across destinations for a fixed departure. Input order,
+selected rides and strict estimate reporting stay the same.
+
 [Identical endpoints](docs/protocol.md#check-projections) now produce
 a stationary detailed journey after the usual eligibility checks.
 There is no round trip to the projected street. A sampled travel-time

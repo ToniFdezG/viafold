@@ -346,3 +346,28 @@ fn invalid_inputs_cancelled_search_and_closed_sink_have_no_success_summary() {
     assert_eq!(count, 2);
     assert_eq!(rows(&net, &base).last().unwrap()["transit"], 12.5);
 }
+
+#[test]
+fn one_origin_many_destinations_preserves_every_emitted_load() {
+    let net = build(&[("a", LINE), ("b", include_bytes!("fixtures/through.zip"))]);
+    let mut q = request();
+    let points = q.query.destinations.clone();
+    q.query.destinations = (0..64).map(|i| points[i % points.len()]).collect();
+    q.demand.clear();
+    for i in 0..64 {
+        for (o, sample) in [(0, 0), (1, 0), (0, 1)] {
+            q.demand.push(demand(o, i, sample, (i % 5 + 1) as f64 / 8.));
+        }
+    }
+    q.query.cell_budget = 1;
+    let single = rows(&net, &q);
+    assert!(!kind(&single, "trip").is_empty());
+    assert!(!kind(&single, "segment").is_empty());
+    for workers in [1, 3] {
+        q.query.limits.threads = workers;
+        for budget in [64, 128, 4096] {
+            q.query.cell_budget = budget;
+            assert_eq!(rows(&net, &q), single);
+        }
+    }
+}

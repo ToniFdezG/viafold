@@ -362,6 +362,30 @@ See the [flow example](docs/assignment.md).
   drops the previous entry before building bounds. Exact coordinate bits
   identify endpoints within a dispatch. All entries expire with that
   batch, so they cannot cross feeds, service dates, modes or policies.
+- [Shared departures](crates/kernel/src/itinerary/options/clocks/batch.rs)
+  group pairs with identical origin bits and windows when at least
+  two distinct destinations require movement. The group uses walking
+  at both ends and a direct budget within the access tree. A walk
+  compares the same-edge path with both last partial edges, including
+  incoming turn states when needed. Deadline searches stay pairwise.
+  [Reverse bounds](crates/kernel/src/itinerary/options/clocks/targets.rs)
+  start from the least exit cost at each stop among the requested
+  destinations. They can underestimate any individual continuation.
+  A stop can be skipped only when even the best continuation fails.
+  The worker keeps one set of bounds. Reuse requires equality of all
+  ordered destination coordinates within the dispatch.
+  One [forward scan](crates/kernel/src/options/search/sweep.rs) per
+  departure reuses the egress index for the best eligible alighting
+  label at each stop. A single exit walk adds the same seconds to
+  every arrival there. Select the least total duration, then fewest
+  boardings, then first label in insertion order. Direct walks win
+  exact ties. Strict winners own their ride chains before any relaxed
+  scan. If the measured walk lengthens a selected transfer, recompute
+  the affected pair with individual bounds. Only first-probe corrections
+  from that pair can seed its retry. Each worker may retain 1,024
+  exit lists within 512 KiB of leg storage, one scratch list and
+  1,024 directed transfer times per dispatch. Overflow recomputes.
+  See [measurements](docs/measurements.md#compare-shared-departures).
 - [Sampled matrices](src/matrix.rs) turn a cell budget into whole origin chunks
   and move the engine's result vector into the row producer. Live result
   size scales with a chunk, independent of the number of departure times.
