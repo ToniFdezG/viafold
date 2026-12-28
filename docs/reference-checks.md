@@ -144,6 +144,68 @@ These numbers describe the cost of the observed workloads. They
 cannot establish equal service quality or a speed ratio for equivalent
 answers. See the [remaining checks](../ROADMAP.md#conditions-for-adoption).
 
+## Journeys on a network with headways
+
+Built an independent OTP 2.10.0 graph for network B with the same
+street extract and six projected feeds as Viafold. Reused the setup
+above and the optional walking rules from panel A. Test 36 synthetic
+pairs both ways in time, cycling through four service clocks. Reject previously drawn pairs
+in either direction on the 40-point grid with a 1.2 km minimum
+straight-line separation and seed 310825. Select the earliest arrival
+or latest departure among valid results. Turn on estimates. Keep the
+reference client's original response limit and retry rule.
+
+### What changes with the wait policy
+
+Viafold `304ef32` found journeys for the same 68 requests under both [wait policies](protocol.md#frequency-waits),
+including four requests without a qualifying OTP result. OTP found
+68 as well, including four others. Together they covered all
+72 requests. Compare the requested
+endpoint only when both found a journey.
+
+| Request | Both | Only OTP | Only Viafold | Half headway, median absolute gap | Full headway, median absolute gap | Gaps over five minutes, half → full |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 36 departures | 33 | 2 | 1 | 264 s | 38 s | 14 → 2 |
+| 36 deadlines | 31 | 2 | 3 | 473 s | 194 s | 25 → 13 |
+| Total | 64 | 4 | 4 | 341 s | 69 s | 39 → 15 |
+
+The absolute gap narrowed on 59, grew on two and stayed equal on
+three. The two planners used the same sequence of line IDs on 44
+shared journeys with a half headway and 49 with a full headway.
+Compare [the underlying rides and deadline replays](accuracy.md#separate-headway-assumptions-from-deadline-search).
+On network A the switch changed none of the 72 selected results.
+
+### Server costs on network B
+
+Use the same three processes per method, five passes and warm
+aggregation as panel A. The original comparison used `737cdb3`.
+A separate replay ran `304ef32` with a full headway. Checked the
+selected endpoints of every pass against the respective policy.
+For a given policy `plan` and `route` agreed on all selected clocks.
+
+| Method | HTTP calls | Candidates | Warm CPU s | Warm p50 / p95 ms | Peak MiB | Total CPU / elapsed s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| OTP | 74 | 836 | 10.823 | 81.9 / 166.1 | 1,922.2 | 81.19 / 42.39 |
+| Original plan | 72 | 356 | 2.328 | 30.4 / 64.2 | 271.2 | 11.82 / 12.18 |
+| Original route | 72 | 68 | 0.940 | 11.9 / 31.3 | 269.5 | 4.88 / 5.01 |
+| Full headway plan | 72 | 368 | 2.504 | 31.6 / 66.7 | 274.0 | 12.76 / 13.15 |
+| Full headway route | 72 | 68 | 1.004 | 12.5 / 32.6 | 270.2 | 5.15 / 5.29 |
+
+OTP stored 275.9 MiB and Viafold 168.3 MiB. Search windows, candidate
+counts, response fields and feasible paths differ. Compare these as
+server workloads. Quality and equivalent-work targets remain open.
+
+A second experiment rotated only `route` across three builds or settings
+on that same Viafold graph, using the same repetition counts. All 72
+selected outcomes matched between the original and new default.
+The new default consumed 4.5% more warm CPU in this run.
+
+| Route | Warm CPU s | Warm p50 / p95 ms | Peak MiB | Total CPU / elapsed s |
+| --- | ---: | ---: | ---: | ---: |
+| Original | 0.965 | 12.2 / 32.0 | 270.1 | 5.05 / 5.21 |
+| New default | 1.008 | 12.5 / 34.3 | 271.4 | 5.22 / 5.37 |
+| Full headway | 1.029 | 12.7 / 33.0 | 270.3 | 5.24 / 5.39 |
+
 ## Stop and line inventories
 
 This separate check uses the catalogue introduced after `caef5b3`

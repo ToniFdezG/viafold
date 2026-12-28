@@ -260,6 +260,77 @@ gaps, widened two and left 51 unchanged. One gap grew from 39 to 356
 seconds. With published times only, three narrowed and six widened.
 The default stays at one.
 
+## Separate headway assumptions from deadline search
+
+On the [six-feed comparison](reference-checks.md#journeys-on-a-network-with-headways)
+66 of the 68 journeys Viafold found relied on unscheduled service.
+OTP 2.10.0 [reserves a whole headway](https://github.com/opentripplanner/OpenTripPlanner/blob/v2.10.0/application/src/main/java/org/opentripplanner/transit/model/timetable/FrequencyEntry.java)
+on those periods. Viafold's [default](protocol.md#frequency-waits)
+uses half. In the first comparison Viafold reported an earlier
+arrival or later departure on every shared success. Reserving a
+full headway narrowed the median absolute gap from 341 to 69 seconds.
+
+We checked the selected rides directly against the source tables.
+For each one, verify service exceptions, the line, the ordered stop
+pair, boarding and alighting permissions and the ride duration.
+Compare both clocks to published times on scheduled trips. On a
+headway service, subtract the boarding stop offset and check that
+the inferred start lies in the source period. For Viafold's full
+headway also recompute the earliest admissible clock from each
+passenger's previous leg and the transfer allowance.
+
+| Search | Published rides | Headway rides | Failed checks |
+| --- | ---: | ---: | ---: |
+| OTP | 16 | 89 | 0 |
+| Viafold, half headway | 19 | 97 | 0 |
+| Viafold, full headway | 19 | 94 | 0 |
+
+A valid offset cannot confirm when a vehicle actually ran. The
+calendars are projected. These tests check internal feasibility
+against their inputs.
+
+### Replay the deadline as a departure
+
+On 31 shared deadlines, every OTP selection finished before the
+deadline. The median unused time was 178 seconds. A new forward
+request to OTP, **one second later** than its own selected start,
+still met the deadline in 28 cases. Adding the entire unused time to
+the selected start worked in 25, including 23 with the same ordered
+trip templates and boarding and alighting stops. Asking for an hour
+instead of 30 minutes and up to 30 candidates yielded no later
+feasible starts. Listing unfiltered candidates with a limit of 50
+found two.
+
+For example, one itinerary had two rides of 399 and 234 seconds
+and waits of 300 and 420 seconds. OTP left 466 seconds unused.
+Its own forward replay departed 466 seconds later with the same
+rides and met the deadline exactly. The remaining three seconds
+between the replayed and Viafold starts came from the three walks.
+
+This test distinguishes the best returned option from a latest feasible
+start. It does not establish that Viafold's precise departure will work
+under OTP street costs. Only eight of the 31 forward requests at
+Viafold's exact selected second met the deadline in OTP. Keep walking
+budgets and route choices visible when comparing the two.
+
+### Check the eight one-sided requests
+
+The four OTP-only results used the same endpoint. Its returned street
+geometry began or ended within 0.4 m of the projection onto an OSM
+service road tagged `access=private`, about 46 m from the point.
+Viafold's [street permissions](../crates/kernel/src/street/labels.rs)
+exclude that link from ordinary pedestrian routing. The chosen street
+was 83 m away and no stop lay within 20 minutes in either direction.
+The endpoint match is geometric evidence. It does not establish a
+right to use that road.
+
+For all four Viafold-only results the normal OTP response had no
+qualifying option after the client's walking check. Explicitly
+raising walk reluctance to eight recovered two. Forward replay from
+the Viafold start with debug filtering exposed a feasible option
+on a third. The fourth remains unresolved. Keep this experiment
+separate from the original client counts.
+
 ## Interpreting a disagreement
 
 - Verify the input hashes, graph version, route mode, date, service
