@@ -361,6 +361,17 @@ and directed paths.
   the search switches to a sparse map. Each active planner uses space
   proportional to stops even on large rural street networks.
 
+- [Walking to stops](crates/kernel/src/street/p2p/foot.rs) without
+  turn delays uses one expansion per reached vertex. Each directed
+  edge has a fixed nonnegative time. A first arrival over a connector
+  cannot immediately traverse another connector. The first later
+  unrestricted arrival may therefore expand the remaining links.
+  Keep both partial-edge seeds, all accepted states, original queue
+  order and the lowest incoming edge ID on an equal-time tie.
+  [Differential tests](crates/kernel/src/street/p2p/foot/tests.rs)
+  compare every predecessor in both directions. Turn delays, cars,
+  bikes and distance-bounded transfers retain edge-specific labels.
+
 - [Direct walks](crates/kernel/src/itinerary/options.rs) in a transit
   query can use the completed access search to rule out a second
   street search. If both endpoints use walking and the direct budget

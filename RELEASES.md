@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Walking to or from transit stops can reuse the first valid expansion
+  of each street edge. Searches with [intersection costs](docs/protocol.md#detailed-route)
+  continue to distinguish incoming directions.
+
 - [Journey planning](ARCHITECTURE.md#where-resources-go) skips a
   direct walk search when the access walk already rules it out.
 

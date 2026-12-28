@@ -70,6 +70,10 @@ The [street search](crates/kernel/src/street/p2p.rs) keeps all
 stops within the time budget. The upstream cap could discard a useful
 stop just because 200 others were closer. [Boundary tests](tests/journey_matrix.rs)
 exercise both search directions and the last permitted walking second.
+The [time-limited foot search](crates/kernel/src/street/p2p/foot.rs)
+avoids repeating an edge expansion once an eligible walker reaches
+the vertex. [Tests](crates/kernel/src/street/p2p/foot/tests.rs) compare
+the entire state sequence against the retained edge search.
 
 [Street construction](crates/kernel/src/street/build.rs) preserves
 fixed stairways in the pair class. Detailed walks price partial
