@@ -128,6 +128,38 @@ R2,WKD,T2,0,in
 
 def generate(folder: Path) -> None:
     ordered, shuffled = sequence_cases()
+    # A shared block changes lines and overlaps T3. The second vehicle
+    # pair tests exact and nearby terminal matching at a one-minute turn.
+    fleet = TABLES | {
+        "stops": TABLES["stops"] + "Y,Alpha return,38.9003,-77.050\n",
+        "trips": """route_id,service_id,trip_id,direction_id,block_id
+R1,WKD,T1,0,run:1
+R2,WKD,T2,0,run:1
+R1,WKD,T3,0,run:1
+R1,WKD,T4,1,
+R1,WKD,T5,0,
+R1,WKD,T6,1,
+""",
+        "stop_times": TABLES["stop_times"] + """T3,08:05:00,08:05:00,A,1
+T3,08:17:00,08:17:00,X,2
+T4,08:20:00,08:20:00,X,1
+T4,08:32:00,08:32:00,A,2
+T5,08:33:00,08:33:00,Y,1
+T5,08:40:00,08:40:00,X,2
+T6,08:41:00,08:41:00,X,1
+T6,08:57:00,08:57:00,A,2
+""",
+    }
+    instant = TABLES | {
+        "trips": TABLES["trips"] + "R1,WKD,Turn,1\n",
+        "stop_times": TABLES["stop_times"] + """Turn,08:00:00,08:00:00,X,1
+Turn,08:00:00,08:00:00,A,2
+""",
+    }
+    single_call = TABLES | {
+        "trips": TABLES["trips"] + "R1,WKD,Wait,0\n",
+        "stop_times": TABLES["stop_times"] + "Wait,08:00:00,08:26:00,A,1\n",
+    }
     headways = TABLES | {
         "frequencies": """trip_id,start_time,end_time,headway_secs,exact_times
 T1,04:00:00,05:00:00,113,0
@@ -191,7 +223,8 @@ T4,08:35:00,08:35:00,B,2
 """,
     }
     for name, tables in [
-        ("fixture", TABLES), ("headways", headways), ("dense", dense),
+        ("instant", instant), ("single_call", single_call),
+        ("fleet", fleet), ("fixture", TABLES), ("headways", headways), ("dense", dense),
         ("loop_frequencies", loop_frequencies()),
         ("ordered", ordered), ("shuffled", shuffled),
         ("evidence", evidence), ("interchange", interchange), ("night", night),
