@@ -268,6 +268,25 @@ Extra patterns use a table local to the current call. A clone shares
 the distances. A derived timetable or graph load gets an empty table.
 Caches never enter saved files. See [the worked example](docs/service.md).
 
+### Shape distances
+
+The [projection index](crates/kernel/src/itinerary/hops/projection.rs)
+groups adjacent segments into at most 8,192 bounding boxes for the
+current pattern. A stop can return to an earlier segment. The last
+match supplies a distance bound only. A conservative gap test skips
+whole groups, then the original projection compares candidates in
+source order. Short lines and extreme inputs use a full scan.
+Feed-supplied cuts bypass the index.
+
+One scratch line holds the current hop. The [length calculator](crates/kernel/src/fastmath_trig/length.rs)
+keeps the previous endpoint and a direct-mapped table of squared sines.
+The full key is the absolute half-angle in binary64. A collision replaces
+one entry after evaluating the same power function as a miss. The
+table stays empty for traversals with fewer than 16 edges. It grows to 16 KiB, 256 KiB and 1 MiB at
+16, 8,192 and 524,288 edges respectively. A traversal discards each
+smaller table before allocating the next. Neither scratch allocation
+survives the study. See the [shape comparison](docs/measurements.md#compare-shape-distances).
+
 ## Where resources go
 
 - [Build and load](src/lib.rs) use a single PBF reader and versioned

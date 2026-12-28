@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+Reading pattern distances and the first service report for a graph
+uses a [temporary shape index](ARCHITECTURE.md#shape-distances).
+The graph format and travel policies are unchanged.
+
 [`supply` and `fleet`](docs/protocol.md#service-and-fleet) now stream
 service and fleet reports in Python, the CLI and HTTP. Individual runs
 are opt-in. Consumers must read the final row count.

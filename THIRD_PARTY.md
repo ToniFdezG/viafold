@@ -31,6 +31,12 @@ hooks, cache manager, bindings, benchmark data, upstream tests and data.
 [Independent comparisons](tests/reference.rs) exercise the production
 code against [independent outputs](tests/reference/README.md) for the same small inputs.
 
+Viafold changes `itinerary/hops.rs`, `patterns.rs` and `fastmath_trig.rs`
+to borrow saved cuts, stream hop vertices and reuse the endpoint and
+squared sine calculations across a line. The [index](crates/kernel/src/itinerary/hops/projection.rs)
+and [exhaustive comparisons](crates/kernel/src/itinerary/hops/projection/tests.rs)
+check the original segment order and projection fractions.
+
 The [service bands](crates/kernel/src/supply/bands.rs) adapt the quantile
 and cycle definitions from `supply.rs`. Viafold counts frequency occurrences
 by integer ranges, shares exact pattern lengths and merges overlapping
