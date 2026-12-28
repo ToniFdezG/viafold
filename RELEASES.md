@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+[Detailed searches](ARCHITECTURE.md#station-transfer-rows) can reuse
+station transfer bounds when passengers change walking speeds or
+timing policies. The shared cache retains up to 2 MiB of slots and
+rows per graph. Exact walking charges and the file format are unchanged.
+
 [Detailed deadline queries](docs/accuracy.md#verify-the-last-departure)
 reuse the last forward search when it already holds the chosen
 itinerary. No request fields, time limits or result formats change.

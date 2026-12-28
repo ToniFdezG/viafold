@@ -1016,3 +1016,47 @@ worker the CPU median stayed at 0.181 s. Headway CPU was 0.629 →
 0.631 s and station CPU was 0.689 → 0.641 s. A matrix cell returns
 clocks without drawing a route. It does not need the final geometry
 pass that this change avoids on an exact prediction.
+
+## Alternate station clocks
+
+Compare `d383869` with [shared transfer bounds](../ARCHITECTURE.md#station-transfer-rows)
+on the 216.0 MiB format 8 graph with mapped stations. Use the same
+host and release flags as the [journey comparison](#reuse-the-last-verified-journey).
+Sample 12 of its 96 requests without replacement using Python 3.13
+`random.Random(6703).sample`. Keep the date, locations, times and
+directions. Allow estimates, three rides, a 20-minute walk and a
+120-minute trip. Use one worker, intersection delays, equal-stop
+interpolation, zero boarding slack, 120 seconds after the transfer
+minimum and 120 seconds for subway access.
+
+- **Alternating** repeats the following sequence twice, in km/h.
+  3.6 `otp`, 4.5 `walk_speed`, 4.5 `per_step`, 5.4 `otp`,
+  3.6 `walk_speed`, 5.4 `per_step`.
+- **Fixed** uses 4.5 `walk_speed` throughout.
+- **Stored** uses the graph's reference rate of 3.6 `per_step`.
+
+Run three fresh process pairs per sequence, reversing order on the
+second pair. Read `info` before the first route. CPU, elapsed time
+and peak RSS include startup and loading. All values are medians
+across the three processes per build. Compute each process's p50
+and nearest-rank p95 on requests 2–12. With eleven observations the
+p95 is the slowest of them. These requests can still fill cold rows.
+
+| Policy | CPU s | Elapsed s | Peak MiB | Load ms | First ms | Next p50 ms | Next p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Alternating | 15.474 → 1.158 | 15.506 → 1.161 | 311.8 → 312.3 | 95 → 97 | 1,283 → 318 | 1,285 → 84.4 | 1,384 → 140.0 |
+| Fixed | 1.390 → 0.695 | 1.393 → 0.698 | 308.6 → 309.6 | 94 → 95 | 1,223 → 321 | 6.03 → 20.10 | 10.10 → 76.42 |
+| Stored | 0.159 → 0.156 | 0.162 → 0.159 | 307.8 → 307.0 | 96 → 96 | 9.78 → 9.58 | 4.61 → 4.58 | 6.12 → 5.83 |
+
+All response bytes matched, including one miss in each sequence.
+Switching clocks previously repriced every affected row. With the
+shared bounds, the forward search prices the rows it visits. At a
+fixed rate, part of the first request's work moves to later requests.
+
+To separate cold rows from repeated lookups, run four passes of
+the **fixed** sequence in three more alternating pairs. All four
+passes returned the same bytes. In passes 2–4 the median p50 was
+2.27 → 2.30 ms and p95 was 7.30 → 7.22 ms. Across all four passes
+CPU was 1.500 → 0.799 s, elapsed time 1.508 → 0.805 s and peak RSS
+309.3 → 310.0 MiB. Check the mix of new and repeated locations for
+each deployment. The small warm differences are inconclusive.

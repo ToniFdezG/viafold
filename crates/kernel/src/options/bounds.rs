@@ -168,10 +168,16 @@ impl Graph {
             dwell[pi] = w;
         }
         let mut rev_transfers = vec![Vec::new(); n];
-        for s in 0..n {
-            let list = net.transfers.row(s)?;
+        // A transfer can only start after a ride. Street access and
+        // egress do not create off-vehicle transfer origins. Leave all
+        // station vertices in the walking graph.
+        for (s, calls) in pos_of_stop.iter().enumerate() {
+            if calls.is_empty() {
+                continue;
+            }
+            let list = net.transfers.lower_bound_row(s)?;
             for &(t, mm) in list {
-                if mm <= net.cfg.max_transfer_mm {
+                if mm <= net.cfg.max_transfer_mm && !pos_of_stop[t as usize].is_empty() {
                     rev_transfers[t as usize].push((s as u32, mm / net.cfg.walk_mms));
                 }
             }
