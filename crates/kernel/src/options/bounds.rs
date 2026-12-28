@@ -580,6 +580,13 @@ mod tests {
             // fastest trip downstream, including ties at the first stop.
             for f in &mut t.frequencies {
                 f.exact = i % 4 == 0;
+                // Keep one partial block in the window and move the
+                // other 16 templates before it, after the active IDs
+                // in the source. The indexed scan can skip a whole block.
+                if i >= 8 {
+                    f.start -= 7_200;
+                    f.end -= 7_200;
+                }
             }
             if i == 0 {
                 t.times.set(2, t.arrivals()[2] + 90, t.departures()[2] + 90);
@@ -593,10 +600,11 @@ mod tests {
             walk: 1,
         };
         let cancel = CancelToken::default();
-        for allow_estimates in [false, true] {
+        for (allow_estimates, full_headway) in [(false, false), (true, false), (true, true)] {
             let config = Config {
                 timing: TimingPolicy {
                     allow_estimates,
+                    full_headway,
                     ..Default::default()
                 },
                 max_rides: 1,

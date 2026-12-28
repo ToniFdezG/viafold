@@ -2,6 +2,21 @@
 
 ## 2026-12-28
 
+### Skip inactive frequency periods
+
+Added [bounds for active service periods](ARCHITECTURE.md)
+without changing persisted trips, draw order or tie breaks. Checked
+both wait models and strict events against exhaustive scans with
+overlaps, out-of-order templates, exact boundaries and overnight trips.
+Ran the workspace checks, example suite and diagram verification.
+
+On three graphs all 288 distinct [native requests](docs/measurements.md#skip-inactive-headway-periods)
+returned identical bytes to `23e3063`. The headway server workload
+used 17% less warm CPU under the default policy and 13% less under
+the full interval. Peak changes went in both directions. The third
+graph's native p95 rose 0.05 ms. Kept aggregate checks under
+`research-evidence/2026-12-28-service-periods/`.
+
 ### Run the headway example on the intended timetable
 
 The first CI run after adding the JSON request exercised it on the

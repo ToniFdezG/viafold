@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+Detailed searches can [skip inactive service periods](docs/measurements.md#skip-inactive-headway-periods)
+on lines with many headway templates. Boarding rules and the saved
+graph format stay the same.
+
 [Frequency waits](docs/computations.md#estimate-a-wait-between-vehicles)
 can now reserve a whole headway per boarding on services without a
 fixed timetable. Opt in with `policy.frequency_wait` set to
