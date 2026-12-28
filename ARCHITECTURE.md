@@ -687,8 +687,7 @@ See the [flow example](docs/assignment.md).
   adds one boarding per round. It keeps two integer clocks per stop
   and a marker per pattern. Ordered trips can use binary search.
   Overtaking or different boarding evidence requires checking
-  individual vehicles. An active through link or decreasing clocks
-  disable this prediction.
+  individual vehicles. Decreasing clocks disable this prediction.
 
   For a [frequency template](crates/kernel/src/options/search/reverse/headway.rs),
   subtract the arrival offset at each usable exit from its latest
@@ -701,6 +700,14 @@ See the [flow example](docs/assignment.md).
   margin needs a temporary third i32 per stop. First boardings and
   transfers then have different one-second adjustments. Discard
   this row before caching the two final clocks.
+
+  A [through service](crates/kernel/src/options/search/reverse/through.rs)
+  adds no boarding at the trip boundary. Start at a feasible exit on
+  a receiving vehicle. Follow its dated incoming connections, updating
+  earlier pickups on each source trip once per round. Check both
+  terminal clocks and the required evidence even on closed platforms.
+  A terminal is never a new transfer opportunity just because a rider
+  can stay aboard.
 
   A [matrix worker](crates/kernel/src/itinerary/options/clocks/hints.rs)
   starts with the pair-specific prediction. On a repeated destination
@@ -727,6 +734,9 @@ See the [flow example](docs/assignment.md).
   Reserve eight bytes per stop per window, counting strict queries
   twice for a possible retry with estimates. The other cases retain
   static bounds and can still use any complete rows that fit.
+  A worker without static bounds allocates no placeholder arrays.
+  It can skip an exit whose latest feasible alighting precedes
+  departure, even before inspecting the candidate vehicles.
 
   [Refinement](crates/kernel/src/options/deadline.rs) checks the
   proposed departure and the next second with the full forward search.
@@ -877,7 +887,10 @@ the same two-day service.
 
 The [linked trip index](crates/kernel/src/transit/links.rs) resolves
 feed-scoped terminals against active vehicles on each calendar view.
-It stores only direct edges. The three searches scan every eligible
+It stores only direct edges. A deadline search can initialize one
+reverse permutation of those edges per active service index. The
+cache budget counts one machine word per edge even before the first
+use. No path list is stored. The three searches scan every eligible
 first boarding of a linked trip, including later vehicles on FIFO
 patterns. Branches propagate within the same round and each downstream
 vehicle is visited at most once per boarding. Detailed searches add

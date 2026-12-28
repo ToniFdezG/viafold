@@ -29,6 +29,15 @@ pub(crate) struct Bounds {
 }
 
 impl Bounds {
+    /// When a whole batch has reverse timetable rows, a probe needs
+    /// no static per-stop arrays. An absent row means a zero bound.
+    pub(crate) fn without_rows() -> Self {
+        Self {
+            off: Vec::new(),
+            on: Vec::new(),
+        }
+    }
+
     /// No bounds: everything reachable at no cost.
     pub(crate) fn none(n_stops: usize) -> Self {
         Bounds {

@@ -29,7 +29,6 @@ impl Rows {
                 .iter()
                 .all(|w| w.arrive_by && w.start_s < w.deadline_s)
             && sn.graph.is_some()
-            && sn.links.sources().next().is_none()
     }
 
     fn fits(&self, stops: usize) -> bool {
