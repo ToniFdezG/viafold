@@ -9,7 +9,7 @@
 mod clocks;
 use super::geom::minutes_1dp;
 use super::mc::{RawLeg, RawTrip};
-use super::transit::{egress_line, Planner};
+use super::transit::{valid_egress, Planner};
 use super::via::ViaOrders;
 use super::{direct_trip, ItineraryParams, Trip};
 use crate::fares::incremental::FareModel;
@@ -608,7 +608,7 @@ fn egress_stops<'a>(
             let drawable = v >= 0
                 && egress
                     .state_at_vertex(v as u32)
-                    .is_some_and(|st| egress_line(&egress, st, &ds, d).is_some());
+                    .is_some_and(|st| valid_egress(&egress, st, &ds));
             if !drawable {
                 continue;
             }

@@ -2,6 +2,15 @@
 
 ## 2026-12-28
 
+### Separate egress validation from drawing
+
+Kept the split and predecessor checks in a single traversal. Search
+can now validate a stop without materializing geometry for every
+candidate. The selected trip still draws the same line. Added tests
+for valid and unrelated splits. All 151 workspace tests passed. Full
+bytes matched on 216 mixed route requests and 3,456 loopback requests
+across three graphs. The timing differences were small and mixed.
+
 ### Size the reverse stop lookup by transit stops
 
 The stop search stores the span of linked vertices with a sparse
