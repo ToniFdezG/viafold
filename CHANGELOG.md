@@ -2,6 +2,16 @@
 
 ## 2026-12-28
 
+### Measure graph construction on immutable inputs
+
+Added a CLI comparison that alternates order and rejects missing,
+empty or differing graphs. Tested all access profiles, an incompatible
+graph, failed commands and missing output. Checked Python types, local
+links and CI invocation on the fixture. The [build study](docs/measurements.md#compare-graph-builds)
+reports 48 release builds on three private regions, including both
+street-only and scheduled networks. The measurements cover import and
+serialization. They do not measure warm route latency.
+
 ### Organize guides around transport questions
 
 Added a task index, an end-to-end tutorial and a migration guide

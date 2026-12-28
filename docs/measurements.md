@@ -15,6 +15,58 @@ target/release/viafold build "$D/transfer" "$D/transfer.viafold"
 uv run --no-project --python 3.13 scripts/measure.py "$D/transfer.viafold" examples/transfer.ndjson
 ```
 
+## Compare graph builds
+
+Use [the build comparison](../scripts/compare_builds.py) for changes that
+preserve the graph format and contents. Save a release executable from
+the previous revision outside the checkout. After building the candidate
+with the same compiler, build flags and features, run
+
+```sh
+uv run --no-project --python 3.13 python -IB scripts/compare_builds.py \
+  "$D/transfer" --baseline "$D/before/viafold" --candidate target/release/viafold
+```
+
+Replace `"$D/before/viafold"` with the saved executable. Use the same
+input directory for both versions. Each build runs in a fresh process
+and writes a new temporary graph. Four pairs alternate order by default.
+Choose a different count with `--repeats` and the same access profile
+for both versions with `--profile`. A failed build, missing file or
+different SHA-256 digest aborts the comparison.
+
+CPU includes user and system time. Wall time includes startup, input,
+compilation, graph serialization and shutdown. Hashing and cleanup run
+outside the measurement. Peak RSS belongs to each child process. The
+report includes each sample and medians without printing file paths
+or hashes. Host activity and filesystem caches can affect the results.
+The tiny fixture checks correctness. Use a representative network for
+resource planning.
+
+### Import results on three extracts
+
+On 28 December 2026 we compared the standalone release CLI before the
+street and timetable changes (`8c5f685`) and after (`e40c349`). The
+host used macOS arm64, ten logical CPUs, 24 GiB and Rust 1.97.1. Four
+alternating pairs per row gave the following medians. All eight builds
+in each row produced the same graph bytes. The local harness used
+the same process boundaries as the script above.
+
+| Network | CPU s before → after | Elapsed s before → after | Peak MiB before → after | Graph MiB |
+| --- | ---: | ---: | ---: | ---: |
+| A · streets | 2.34 → 2.08 | 2.37 → 2.11 | 422 → 264 | 39.0 |
+| A · streets and transit | 3.51 → 3.00 | 3.54 → 3.02 | 565 → 264 | 50.0 |
+| B · streets | 3.10 → 2.68 | 3.13 → 2.73 | 551 → 310 | 59.7 |
+| B · streets and transit | 10.89 → 7.28 | 10.94 → 7.32 | 1,801 → 754 | 168.3 |
+| C · streets | 10.21 → 9.23 | 10.30 → 9.32 | 1,622 → 941 | 167.8 |
+| C · streets and transit | 17.55 → 15.08 | 17.62 → 15.20 | 1,902 → 1,059 | 216.0 |
+
+A and B use the private extracts in the [native study](#native-results-on-two-networks).
+C is a larger regional extract with a single feed. The street-only
+cases omit all schedules. The comparison covers [street compilation](../ARCHITECTURE.md#street-compilation),
+[typed rows and streaming table import](../ARCHITECTURE.md#timetable-rows)
+together. The native driver below has different setup costs. Use the
+figures within each experiment.
+
 ## Compare journey matrices with single trips
 
 After building the graph above, use the [deadline workload](../examples/deadlines.ndjson)

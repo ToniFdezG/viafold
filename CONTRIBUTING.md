@@ -42,6 +42,11 @@ and [their assertions](tests/examples.rs) in sync. Format with
 frequency regressions. Use `cargo test --locked --test stream` for
 mixed requests, malformed lines, overwrite protection and corrupt files.
 
+For import and storage changes with a stable file format, compare
+[graph builds](docs/measurements.md#compare-graph-builds) on immutable
+inputs and check the resulting bytes. With an intentional migration
+compare behavior on both revisions and document the rebuild.
+
 For changes to sampled transit run the [native comparison](docs/measurements.md#compare-native-routers)
 on a fixed workload before and after the change. The two references
 serve different purposes. [Small fixtures](tests/reference.rs) show
