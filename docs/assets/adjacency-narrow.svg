@@ -1,0 +1,150 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="516" height="681" viewBox="0 0 516 681" role="img" aria-labelledby="title description">
+  <title id="title">Reading both directions from one outgoing index</title>
+  <desc id="description">The offset pair for vertex one selects five outgoing IDs in a flat u32 array. Incoming edges use the opposite ID of each pair. The two orientations of a self-loop already occur in this row, so their order stays fixed.</desc>
+  <style>
+    text { font: 20px "Helvetica Neue", Arial, sans-serif; font-variant-numeric: tabular-nums; fill: #162c40 }
+    .head { font-size: 24px; font-weight: 600 }
+    .key { font-size: 18px; fill: #415568 }
+    .label { font-weight: 600 }
+    .code { font: 18px "SFMono-Regular", Menlo, Consolas, monospace }
+    .method { font: 600 19px "SFMono-Regular", Menlo, Consolas, monospace }
+    .mono { font: 17px "SFMono-Regular", Menlo, Consolas, monospace; fill: #415568 }
+    .a { font: 600 18px "SFMono-Regular", Menlo, Consolas, monospace; fill: #006a72 }
+    .b { font: 600 18px "SFMono-Regular", Menlo, Consolas, monospace; fill: #345a7a }
+    .note { font-size: 17px; fill: #415568 }
+  </style>
+  <style id="dark">
+    @media (prefers-color-scheme: dark) {
+      [fill="#006a72"], .a { fill: #52d3c5 }
+      text { fill: #e5edf5 }
+      [fill="#345a7a"], .b { fill: #90bafa }
+      .key, .mono, .note { fill: #bacbdd }
+      [fill="#d9efed"] { fill: #153942 }
+      [fill="#eff5f7"] { fill: #1b2b3c }
+      [fill="white"] { fill: #101b27 }
+      [stroke="#006a72"] { stroke: #52d3c5 }
+      [stroke="#345a7a"] { stroke: #90bafa }
+      [stroke="#415568"] { stroke: #bacbdd }
+      [stroke="#738ba0"] { stroke: #839fb8 }
+      [stroke="#c5d0d9"] { stroke: #475d73 }
+    }
+  </style>
+  <rect width="516" height="681" fill="white"/>
+  <g id="topology">
+    <path d="M125 104H233" stroke="#345a7a" stroke-width="1.8" fill="none"/>
+    <path d="M233 104l-9 5.4l0 -10.8Z" fill="#345a7a"/>
+    <path d="M233 118H125" stroke="#006a72" stroke-width="1.8" fill="none"/>
+    <path d="M125 118l9 -5.4l0 10.8Z" fill="#006a72"/>
+    <path d="M283 104H391" stroke="#006a72" stroke-width="1.8" fill="none"/>
+    <path d="M391 104l-9 5.4l0 -10.8Z" fill="#006a72"/>
+    <path d="M391 118H283" stroke="#345a7a" stroke-width="1.8" fill="none"/>
+    <path d="M283 118l9 -5.4l0 10.8Z" fill="#345a7a"/>
+    <path d="M251 136V190" stroke="#006a72" stroke-width="1.8" fill="none"/>
+    <path d="M251 190l-5.4 -9l10.8 0Z" fill="#006a72"/>
+    <path d="M265 190V136" stroke="#345a7a" stroke-width="1.8" fill="none"/>
+    <path d="M265 136l5.4 9l-10.8 0Z" fill="#345a7a"/>
+    <path d="M241 93c-86 -99 120 -99 34 0" stroke="#006a72" stroke-width="1.9" fill="none"/>
+    <path d="M267 87c58 -72 -76 -72 -18 0" stroke="#345a7a" stroke-width="1.9" fill="none"/>
+    <path d="M258 19l-8 5l0 -10Z" fill="#006a72"/>
+    <path d="M258 33l8 -5l0 10Z" fill="#345a7a"/>
+    <circle cx="100" cy="111" r="22" stroke="#415568" stroke-width="1.8" fill="white"/>
+    <text x="100" y="117" text-anchor="middle" class="method">v0</text>
+    <circle cx="258" cy="111" r="22" stroke="#006a72" stroke-width="1.8" fill="#d9efed"/>
+    <text x="258" y="117" text-anchor="middle" class="method">v1</text>
+    <circle cx="416" cy="111" r="22" stroke="#415568" stroke-width="1.8" fill="white"/>
+    <text x="416" y="117" text-anchor="middle" class="method">v2</text>
+    <circle cx="258" cy="215" r="22" stroke="#415568" stroke-width="1.8" fill="white"/>
+    <text x="258" y="221" text-anchor="middle" class="method">v3</text>
+    <text x="179" y="94" text-anchor="middle" class="b">0</text>
+    <text x="179" y="140" text-anchor="middle" class="a">1</text>
+    <text x="337" y="94" text-anchor="middle" class="a">2</text>
+    <text x="337" y="140" text-anchor="middle" class="b">3</text>
+    <text x="241" y="168" text-anchor="end" class="a">4</text>
+    <text x="275" y="168" class="b">5</text>
+    <text x="307" y="45" class="a">6</text>
+    <text x="258" y="63" text-anchor="middle" class="b">7</text>
+  </g>
+  <text x="19" y="330" class="mono">out_offsets</text>
+  <text x="177.5" y="291" text-anchor="middle" class="mono">v0</text>
+  <text x="222.5" y="291" text-anchor="middle" class="a">v1</text>
+  <text x="267.5" y="291" text-anchor="middle" class="mono">v2</text>
+  <text x="312.5" y="291" text-anchor="middle" class="mono">v3</text>
+  <text x="357.5" y="291" text-anchor="middle" class="mono">end</text>
+  <g id="offsets">
+    <rect x="155" y="302" width="225" height="43" fill="white"/>
+    <rect x="200" y="302" width="90" height="43" fill="#d9efed"/>
+    <path d="M155 302v43" stroke="#738ba0" stroke-width="1" fill="none"/>
+    <path d="M200 302v43" stroke="#738ba0" stroke-width="1" fill="none"/>
+    <path d="M245 302v43" stroke="#738ba0" stroke-width="1" fill="none"/>
+    <path d="M290 302v43" stroke="#738ba0" stroke-width="1" fill="none"/>
+    <path d="M335 302v43" stroke="#738ba0" stroke-width="1" fill="none"/>
+    <path d="M380 302v43" stroke="#738ba0" stroke-width="1" fill="none"/>
+    <path d="M155 302h225M155 345h225" stroke="#738ba0" stroke-width="1.2" fill="none"/>
+    <text x="177.5" y="330" text-anchor="middle" class="code">0</text>
+    <text x="222.5" y="330" text-anchor="middle" class="a">1</text>
+    <text x="267.5" y="330" text-anchor="middle" class="a">6</text>
+    <text x="312.5" y="330" text-anchor="middle" class="code">7</text>
+    <text x="357.5" y="330" text-anchor="middle" class="code">8</text>
+  </g>
+  <path d="M222.5 345v19H176V417" stroke="#006a72" stroke-width="1.7" fill="none"/>
+  <path d="M176 420l-4.7 -8l9.4 0Z" fill="#006a72"/>
+  <path d="M267.5 345v19H401V417" stroke="#006a72" stroke-width="1.7" fill="none"/>
+  <path d="M401 420l-4.7 -8l9.4 0Z" fill="#006a72"/>
+  <text x="288.5" y="393" text-anchor="middle" class="mono">1 ≤ index &lt; 6</text>
+  <text x="19" y="449" class="mono">out_edges</text>
+  <g id="outgoing">
+    <rect x="131" y="421" width="360" height="43" fill="white"/>
+    <rect x="176" y="421" width="225" height="43" fill="#d9efed"/>
+    <path d="M131 421v43" stroke="#738ba0" stroke-width="1" fill="none"/>
+    <path d="M176 421v43" stroke="#738ba0" stroke-width="1" fill="none"/>
+    <path d="M221 421v43" stroke="#738ba0" stroke-width="1" fill="none"/>
+    <path d="M266 421v43" stroke="#738ba0" stroke-width="1" fill="none"/>
+    <path d="M311 421v43" stroke="#738ba0" stroke-width="1" fill="none"/>
+    <path d="M356 421v43" stroke="#738ba0" stroke-width="1" fill="none"/>
+    <path d="M401 421v43" stroke="#738ba0" stroke-width="1" fill="none"/>
+    <path d="M446 421v43" stroke="#738ba0" stroke-width="1" fill="none"/>
+    <path d="M491 421v43" stroke="#738ba0" stroke-width="1" fill="none"/>
+    <path d="M131 421h360M131 464h360" stroke="#738ba0" stroke-width="1.2" fill="none"/>
+    <text x="153.5" y="449" text-anchor="middle" class="code">0</text>
+    <text x="198.5" y="449" text-anchor="middle" class="a">1</text>
+    <text x="243.5" y="449" text-anchor="middle" class="a">2</text>
+    <text x="288.5" y="449" text-anchor="middle" class="a">4</text>
+    <text x="333.5" y="449" text-anchor="middle" class="a">6</text>
+    <text x="378.5" y="449" text-anchor="middle" class="a">7</text>
+    <text x="423.5" y="449" text-anchor="middle" class="code">3</text>
+    <text x="468.5" y="449" text-anchor="middle" class="code">5</text>
+  </g>
+  <path d="M198.5 464v62" stroke="#345a7a" stroke-width="1.8" fill="none"/>
+  <path d="M198.5 531l-5 -8l10 0Z" fill="#345a7a"/>
+  <path d="M243.5 464v62" stroke="#345a7a" stroke-width="1.8" fill="none"/>
+  <path d="M243.5 531l-5 -8l10 0Z" fill="#345a7a"/>
+  <path d="M288.5 464v62" stroke="#345a7a" stroke-width="1.8" fill="none"/>
+  <path d="M288.5 531l-5 -8l10 0Z" fill="#345a7a"/>
+  <path d="M333.5 464v62" stroke="#345a7a" stroke-width="1.8" fill="none" stroke-dasharray="4 4"/>
+  <path d="M333.5 531l-5 -8l10 0Z" fill="#345a7a"/>
+  <path d="M378.5 464v62" stroke="#345a7a" stroke-width="1.8" fill="none" stroke-dasharray="4 4"/>
+  <path d="M378.5 531l-5 -8l10 0Z" fill="#345a7a"/>
+  <text x="19" y="561" class="mono">in_edges(1)</text>
+  <g id="incoming">
+    <rect x="176" y="533" width="225" height="43" fill="white"/>
+    <rect x="176" y="533" width="225" height="43" fill="#eff5f7"/>
+    <path d="M176 533v43" stroke="#738ba0" stroke-width="1" fill="none"/>
+    <path d="M221 533v43" stroke="#738ba0" stroke-width="1" fill="none"/>
+    <path d="M266 533v43" stroke="#738ba0" stroke-width="1" fill="none"/>
+    <path d="M311 533v43" stroke="#738ba0" stroke-width="1" fill="none"/>
+    <path d="M356 533v43" stroke="#738ba0" stroke-width="1" fill="none"/>
+    <path d="M401 533v43" stroke="#738ba0" stroke-width="1" fill="none"/>
+    <path d="M176 533h225M176 576h225" stroke="#738ba0" stroke-width="1.2" fill="none"/>
+    <text x="198.5" y="561" text-anchor="middle" class="b">0</text>
+    <text x="243.5" y="561" text-anchor="middle" class="b">3</text>
+    <text x="288.5" y="561" text-anchor="middle" class="b">5</text>
+    <text x="333.5" y="561" text-anchor="middle" class="b">6</text>
+    <text x="378.5" y="561" text-anchor="middle" class="b">7</text>
+  </g>
+  <path d="M178 582v7H309v-7" stroke="#415568" stroke-width="1.4" fill="none"/>
+  <text x="243.5" y="611" text-anchor="middle" class="code">e ^ 1</text>
+  <path d="M313 582v7H399v-7" stroke="#415568" stroke-width="1.4" fill="none"/>
+  <text x="356" y="611" text-anchor="middle" class="code">loop</text>
+  <path d="M19 631H492" stroke="#c5d0d9" stroke-width="1.2" fill="none"/>
+  <text x="19" y="661" class="key">5 offsets + 8 IDs at 4 bytes = 52 bytes</text>
+</svg>

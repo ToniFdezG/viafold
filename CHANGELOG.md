@@ -2,6 +2,25 @@
 
 ## 2026-12-28
 
+### Trace one request through the kernel
+
+Replaced the network overview with a [trace](ARCHITECTURE.md#trace-a-request)
+of the calendar view, the worker arrays and the three result types.
+Instrumented a temporary build of `87ceb36` to read the stop-major
+durations and selected predecessor indices. Compared the
+[street index](ARCHITECTURE.md#street-directions) with a full edge
+scan in that build. The synthetic rows illustrate one trip and one
+adjacency slice. Slot numbers can change on other searches.
+
+The [renderer](scripts/render_examples.py) checks both traces against
+three CLI queries. [Diagram tests](scripts/test_diagrams.py) derive
+the index from edge pairs. Ran workspace checks, examples, Python
+checks and contrast tests. Checked 22 SVGs for label collisions,
+and eight Markdown pages at eleven widths from 320 to 1,440 pixels
+in both themes in Chromium and WebKit. Other viewers can fall back
+to the wide layout. Local evidence is in
+`research-evidence/2026-12-28-execution-diagrams/`.
+
 ### Show how one graph serves different searches
 
 Redrew the [architecture](ARCHITECTURE.md), station paths, fleet

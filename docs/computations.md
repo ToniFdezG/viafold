@@ -229,6 +229,11 @@ The renderer checks both versions. Use `--write` to refresh the
 calculated figures and the palette in each SVG after reviewing
 the underlying values.
 
+The [execution trace](../ARCHITECTURE.md) uses the first three of
+the five departure minutes. The renderer compares the two tables
+with leg arrivals and checks all three results. The [street index](../ARCHITECTURE.md#street-directions)
+test derives the outgoing and incoming rows from four segments.
+
 The [timetable check](../scripts/check_docs.py) compares the transfer
 dots in both layouts with GTFS stop times. [Diagram tests](../scripts/test_diagrams.py)
 check the [fleet chart](service.md#follow-six-departures) against

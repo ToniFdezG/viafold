@@ -74,6 +74,9 @@ class PaletteTests(unittest.TestCase):
             (TEAL, "white"),
             ("#345a7a", "white"),
             ("#d9efed", INK),
+            ("#d9efed", TEAL),
+            ("#eff5f7", INK),
+            ("#eff5f7", "#345a7a"),
             ("#acdcd7", INK),
             ("#eff2f5", INK),
         ]:

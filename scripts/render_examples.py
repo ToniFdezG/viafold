@@ -7,9 +7,10 @@ import re
 import shutil
 import subprocess
 import tempfile
-from pathlib import Path
 from itertools import groupby
+from pathlib import Path
 from typing import Any
+from xml.etree import ElementTree as ET
 from xml.sax.saxutils import escape
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -338,6 +339,88 @@ def access(binary: Path, graph: Path, base: Record, narrow: bool) -> str:
         594 if narrow else 294,
         marks,
     )
+
+
+def check_execution(binary: Path, graph: Path, base: Record) -> None:
+    """Check both hand-drawn traces against independent CLI calls on the fixture."""
+    start = base["departures_s"][0]
+    params = {k: base[k] for k in ("date", "limits")}
+    origin, destination = base["origins"][0], base["destinations"][-1]
+    (summary,) = query(
+        binary,
+        graph,
+        "matrix",
+        **base,
+        sampling={"window_minutes": 3, "percentiles": [50]},
+    )
+    (row,) = query(
+        binary,
+        graph,
+        "journey_matrix",
+        **params,
+        at_s=[start],
+        origins=[origin],
+        destinations=[destination],
+    )
+    (cell,) = row["cells"]
+    (result,) = query(
+        binary,
+        graph,
+        "route",
+        **params,
+        at_s=start,
+        origin=origin,
+        destination=destination,
+    )
+    trip = result["candidate"]
+    if (
+        summary["minutes"] != [14, 34]
+        or cell["status"] != "found"
+        or cell["boardings"] != 2
+        or cell["walking_s"] != 2
+        or cell["duration_s"] != 2101
+        or trip["arrival_s"] != cell["arrival_s"]
+        or trip["departure_s"] != cell["departure_s"]
+        or trip["modes"] != ["WALK", "BUS", "BUS", "WALK"]
+    ):
+        raise ValueError("review the three results in the architecture figure")
+    legs = trip["journey"]["legs"]
+    if [leg["route"]["id"]["id"] for leg in legs[1:3]] != ["R1", "R2"]:
+        raise ValueError("review the predecessor chain in the architecture figure")
+    times = []
+    for leg in legs[:3]:
+        h, m, s = map(int, leg["arrivalTime"].split(":"))
+        times.append(3600 * h + 60 * m + s)
+    for name in ("network", "network-narrow"):
+        svg = ET.parse(ASSETS / f"{name}.svg")
+
+        def table(group: str, order: str) -> list[str | None]:
+            marks = svg.findall(f".//*[@id='{group}']/{{*}}text")
+            marks.sort(key=lambda t: tuple(float(t.attrib[k]) for k in order))
+            return [mark.text for mark in marks]
+
+        # Each line contains its index, stop, service clock, rides and predecessor.
+        labels = table("labels", "yx")
+        expected = [
+            str(field)
+            for i, stop in enumerate("AXB")
+            for field in [i, stop, times[i], i, i - 1 if i else "—"]
+        ]
+        if labels != expected:
+            raise ValueError(f"{name}: check the selected labels")
+        # Columns are in reverse departure order. The worker stores durations
+        # through alighting. The access stop has no vehicle arrival.
+        samples = table("durations", "xy")
+        columns = ["A", "B", "X"]
+        for offset in (120, 60, 0):
+            dep = start + offset
+            clock = f"{dep // 3600:02}:{dep // 60 % 60:02}"
+            columns.extend([clock, "—", str(times[2] - dep), str(times[1] - dep)])
+        if samples != columns:
+            raise ValueError(f"{name}: check the three departure columns")
+        text = " ".join(svg.getroot().itertext())
+        if not all(mark in text for mark in ("34 min", "2101", "Walk, R1, R2, walk")):
+            raise ValueError(f"{name}: missing routing result")
 
 
 def window(binary: Path, graph: Path, base: Record, narrow: bool) -> str:
@@ -669,6 +752,7 @@ def main() -> None:
     binary = args.binary.resolve(strict=True)
     with tempfile.TemporaryDirectory() as work:
         graph = example_graph(binary, Path(work) / "transfer", "fixture.zip")
+        check_execution(binary, graph, base)
         for name, draw in [
             ("access", access),
             ("reach", coverage),
@@ -680,7 +764,7 @@ def main() -> None:
                 verify_asset(
                     name, narrow, args.write, draw(binary, graph, base, narrow)
                 )
-    for name in ("network", "station", "fleet", "assignment", "transfer"):
+    for name in ("network", "adjacency", "station", "fleet", "assignment", "transfer"):
         for narrow in (False, True):
             verify_asset(name, narrow, args.write)
 
