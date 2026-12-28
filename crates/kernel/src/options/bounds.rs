@@ -92,6 +92,11 @@ pub(crate) struct Graph {
 }
 
 impl Graph {
+    /// Directed transfers into a boarding stop and their optimistic seconds.
+    pub(super) fn incoming_walks(&self, stop: usize) -> &[(u32, i32)] {
+        &self.rev_transfers[stop]
+    }
+
     /// Payload of the service index. Destination entries have their own budget.
     pub(super) fn payload(&self) -> usize {
         fn rows<T>(v: &Vec<Vec<T>>) -> usize {

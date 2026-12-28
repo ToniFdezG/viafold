@@ -400,10 +400,20 @@ and directed paths.
 - [Routing](src/search.rs) uses one point pair and one worker. Forward
   search asks for arrival time as the single criterion. Reverse search
   reuses access, egress, timetable and lower bounds across second-level
-  probes. The arrival slack suggests the first cutoff. The search checks
-  the hint and its successor, bisects any unresolved interval and replays
-  the latest feasible second with full detail. Only the timetable labels
-  change between probes. It never shifts a reconstructed itinerary.
+  probes. The [reverse timetable scan](crates/kernel/src/options/search/reverse.rs)
+  adds one boarding per round. It keeps two integer clocks per stop
+  and a marker per pattern, then discards them. Ordered trips can use
+  binary search. Overtaking or different boarding evidence requires
+  checking individual vehicles. An active through link, decreasing
+  clocks or a reached frequency pattern disables this prediction.
+
+  [Refinement](crates/kernel/src/options/deadline.rs) checks the
+  proposed departure and the next second with the full forward search.
+  If either check contradicts the prediction, only forward evidence
+  narrows the interval. Without a prediction the first feasible
+  arrival suggests a cutoff. Bisection resolves the remaining seconds.
+  Detailed results replay the latest feasible second with full
+  geometry. See the [clock example](docs/accuracy.md#verify-the-last-departure).
   Each probe bounds elapsed time by the remaining seconds to the
   deadline. Its exclusive intermediate cutoff is at most the deadline
   plus one second, so zero-length egress is valid exactly at the limit.

@@ -2,6 +2,23 @@
 
 ## 2026-12-28
 
+### Predict the last departure by scanning services backwards
+
+Added a reverse scan over marked patterns. The forward solver checks
+the proposed boarding boundary and its successor. A contradiction
+reduces the interval for exact refinement. No itinerary is shifted.
+Headways and through services keep their existing search.
+
+Checked synthetic schedules, loops, directed transfers and event
+evidence against unpruned forward queries. Verified early, late,
+missing and accurate predictions at every cutoff on a short interval.
+The workspace and demo passed. Four alternating pairs on a private
+network matched all 1,440 responses per revision. For 480 shifted
+arrival deadlines the median CPU went from 1.018 to 0.867 s, elapsed
+from 1.027 to 0.875 s, and peak RSS stayed at 92.5 MiB. For 120 new
+deadline pairs CPU went from 0.394 to 0.361 s. Nine policies on the
+existing 72-query comparison also kept the same results.
+
 ### Share lower bounds across clocks for a repeated destination
 
 Stored exact stop bounds on the active service index. Charged stop

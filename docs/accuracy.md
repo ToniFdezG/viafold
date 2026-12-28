@@ -28,6 +28,22 @@ The [exhaustive test](../tests/routing.rs) tries every permitted starting
 second. The analysis matrix reports 35 whole minutes for a 07:55 start.
 That cell alone cannot prove this deadline.
 
+### Verify the last departure
+
+Work backwards from the example's deadline. Subtract the last walk
+to get 08:30:00 at Bravo. R2 is on time. Subtract 61 seconds from
+its 08:15 departure and a connecting vehicle must arrive at Transfer
+by 08:13:59. R1 arrives at 08:10. Its 08:00 departure leaves enough
+time to start walking at 07:58:58.
+
+The [reverse scan](../crates/kernel/src/options/search/reverse.rs)
+predicts this cutoff. Transfer restrictions, a slower street crossing
+or a fare constraint can rule out a vehicle. Viafold runs the full
+forward search at 07:58:58 and 07:58:59. A feasible first journey and
+a missed second journey prove the cutoff when a traveler can wait.
+[Boundary tests](../crates/kernel/src/options/deadline.rs) also cover
+predictions that are early, late or unavailable.
+
 ## Investigating differences with OpenTripPlanner
 
 On 2026-12-27 we compared static schedules on one private metropolitan
