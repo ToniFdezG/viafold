@@ -462,14 +462,13 @@ impl TransitData {
     pub(crate) fn at_speed(
         &self,
         net: &Arc<StreetNetwork>,
-        kmh: f64,
+        speed: super::station::Rate,
         cancel: &CancelToken,
     ) -> Result<Option<Self>, RouteError> {
         let Some(alternate) = self.alternate.as_ref() else {
             return Ok(None);
         };
-        let speed = (((kmh * 5.0 / 18.0) as f32) * 1000.) as i32;
-        if speed <= 0 || speed == 1000 {
+        if speed.mms <= 0 || speed == super::station::Rate::per_step(1000) {
             return Ok(None);
         }
         cancel.check()?;

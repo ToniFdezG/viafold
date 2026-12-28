@@ -103,6 +103,8 @@ pub struct Stop {
     pub wheelchair_boarding: i32,
     /// -1 for no explicit policy, 0 via station, 1 directly from the street.
     pub stop_access: i32,
+    /// A declared vertical position, when resolving an untimed lift.
+    pub level: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -322,7 +324,7 @@ impl<'a> Fields<'a, '_> {
 }
 
 impl Feed {
-    // Viafold's standalone preflight reuses only these two tables. It
+    // Standalone preflight needs only the station tables. It
     // never materializes a second stop_times.txt to check pathways.
     pub(crate) fn station_tables(&mut self, a: &Archive) -> Result<(), GtfsError> {
         table(a, "pathways.txt", |f| {
@@ -345,6 +347,27 @@ impl Feed {
                 ],
             });
         })?;
+        // Resolve levels once per feed. No additional per-stop strings
+        // survive import, even on a large graph without any lifts.
+        let mut levels = HashMap::new();
+        if self
+            .pathways
+            .iter()
+            .any(|p| p.mode == 5 && p.time.is_none())
+        {
+            let mut invalid = false;
+            table(a, "levels.txt", |f| {
+                let id = f.string("level_id");
+                let value = f.double("level_index");
+                invalid |=
+                    id.is_empty() || !value.is_finite() || levels.insert(id, value).is_some();
+            })?;
+            if invalid {
+                return Err(GtfsError::GtfsLibFails(
+                    "missing, invalid or duplicate station level".into(),
+                ));
+            }
+        }
         table(a, "stops.txt", |f| {
             if f.opt("stop_id").is_none() {
                 return; // MissingKeyError: not kept
@@ -359,6 +382,7 @@ impl Feed {
                 parent_station: f.string("parent_station"),
                 wheelchair_boarding: f.int("wheelchair_boarding", 0),
                 stop_access: f.int("stop_access", -1),
+                level: f.opt("level_id").and_then(|id| levels.get(id)).copied(),
             });
         })?;
 
@@ -501,7 +525,8 @@ impl Feed {
 
 /// The tables looked up in a feed: `agency.txt` and those read into a
 /// [`Feed`].
-const TABLES: [&str; 12] = [
+const TABLES: [&str; 13] = [
+    "levels.txt",
     "pathways.txt",
     "transfers.txt",
     "agency.txt",

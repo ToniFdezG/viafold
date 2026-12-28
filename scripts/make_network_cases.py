@@ -96,6 +96,39 @@ exit,B,O,7,0,8,7,,,1.3,Way out,
     write(folder, "station_fractional", line | {
         "pathways": line["pathways"].replace("1,1,100,245,", "1,1,239.2,,")
     })
+    # Two walks just below a 239-second transfer boundary. Rounding
+    # either split separately loses the departure. The entry stairs
+    # have a count and two positions but no length or traversal time.
+    write(folder, "station_clock", line | {
+        "stops": line["stops"].replace("Concourse,38.900,", "Concourse,38.90010,")
+        + "J,Junction,38.905,-77.040,3,H,0,\n",
+        "pathways": line["pathways"]
+        .replace("2,1,7,10,-10", "2,1,,,-31")
+        .replace("transfer,H:1,H:2,1,1,100,245,", "transfer,H:1,J,1,1,119.4,,")
+        .replace("short,H:1,H:2,4,1,30,30,", "short,J,H:2,1,1,119.6,,"),
+    })
+    # Two regular platforms 2.5 levels apart. Untimed lifts are
+    # distinct from the fixed clock in the original fixture.
+    stops = "\n".join(
+        row + "," + {"stop_id": "level_id", "H:1": "low", "H:2": "high"}.get(
+            row.partition(",")[0], ""
+        )
+        for row in line["stops"].splitlines()
+    ) + "\n"
+    levels = line | {
+        "stops": stops.replace("Origin,38.900,", "Origin,38.90010,")
+        .replace("Concourse,38.900,-77.050,3", "Concourse,,,3"),
+        "levels": "level_id,level_index\nlow,-1\nhigh,1.5\n",
+        "pathways": line["pathways"]
+        .replace("east,E,H:1,1,0,25", "east,E,H:1,1,0,37.1856")
+        .replace("lift,G,A,5,1,0,45", "lift,G,A,5,1,0,")
+        .replace("2,1,7,10,-10", "2,1,,,-10")
+        .replace("short,H:1,H:2,4,1,30,30,", "short,H:1,H:2,5,1,0,,"),
+    }
+    write(folder, "station_levels", levels)
+    write(folder, "station_duplicate_level", levels | {
+        "levels": levels["levels"] + "low,2\n",
+    })
     write(folder, "indoor", line | {
         "stops": line["stops"].replace("Concourse,38.900,-77.050,3", "Concourse,,,3"),
         "pathways": line["pathways"]

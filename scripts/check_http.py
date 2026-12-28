@@ -64,6 +64,19 @@ def verify(binary: Path, graph: Path, port: int, updates: Path | None) -> None:
     assert stops["type"] == "stop_access" and stops["status"] == "connected"
     assert stops["matched"] == 1 and not stops["truncated"]
     assert stops["snap"]["connector_ms"] == 0
+    for timing in ("otp", "walk_speed", "per_step"):
+        walk = json.dumps({**json.loads(access), "pathway_timing": timing}).encode()
+        assert stops == json.loads(request("POST", url, walk, **content))
+        station = json.dumps(
+            {
+                "op": "station_path",
+                "feed": "fixture",
+                "from": "A",
+                "to": "B",
+                "pathway_timing": timing,
+            }
+        ).encode()
+        assert json.loads(request("POST", url, station, **content))["path"] is None
     board = b'{"op":"stop_board","date":20260715,"feed":"fixture","stop":"X","start_s":29400,"end_s":29701,"event":"arrival"}'
     arrivals = json.loads(request("POST", url, board, **content))
     assert arrivals["type"] == "stop_board" and arrivals["matched"] == 1

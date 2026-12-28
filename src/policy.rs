@@ -37,6 +37,31 @@ pub enum TransferSlackMode {
     AfterMinimum,
 }
 
+/// How to charge GTFS pathways in detailed routing.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PathwayTiming {
+    /// Round each link up and allow a second per untimed, unmeasured stair.
+    #[default]
+    PerStep,
+    /// Use the walking speed, including count-only stairs in both directions.
+    WalkSpeed,
+    /// Reproduce the OTP 2.10 timing convention for comparison. Unmeasured
+    /// descents and gates can take zero seconds. Assumes one level on an
+    /// untimed lift without a declared span. See the station guide.
+    Otp,
+}
+
+impl From<PathwayTiming> for viafold_kernel::PathwayTiming {
+    fn from(value: PathwayTiming) -> Self {
+        match value {
+            PathwayTiming::PerStep => Self::PerStep,
+            PathwayTiming::WalkSpeed => Self::WalkSpeed,
+            PathwayTiming::Otp => Self::Otp,
+        }
+    }
+}
+
 /// Timing assumptions used in detailed routing. All limits are inclusive.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -59,6 +84,8 @@ pub struct RoutePolicy {
     /// Time multiplier for fixed OSM steps, 1..=10. Leave at one for
     /// graphs built without step classification.
     pub stairs_time_factor: f64,
+    /// Clock for directed GTFS pathways.
+    pub pathway_timing: PathwayTiming,
     /// Waive metro overhead for unambiguous nearby OSM boarding nodes.
     /// This does not verify physical station access.
     pub osm_boarding_links: bool,
@@ -79,6 +106,7 @@ impl Default for RoutePolicy {
             subway_access_s: p.subway_access_s,
             walk_intersections: false,
             stairs_time_factor: p.stairs_time_factor,
+            pathway_timing: Default::default(),
             osm_boarding_links: false,
             direct_walk_s: None,
         }
@@ -91,6 +119,11 @@ impl RoutePolicy {
         network: &viafold_kernel::Network,
         mode: crate::TravelMode,
     ) -> Result<(), String> {
+        if self.pathway_timing != PathwayTiming::PerStep
+            && !matches!(mode, crate::TravelMode::Walk | crate::TravelMode::Transit)
+        {
+            return Err("pathway_timing requires walk or transit mode".into());
+        }
         if self.stairs_time_factor == 1.0 {
             return Ok(());
         }
@@ -113,6 +146,7 @@ impl RoutePolicy {
             subway_access_s: self.subway_access_s,
             walk_intersections: self.walk_intersections,
             stairs_time_factor: self.stairs_time_factor,
+            pathway_timing: self.pathway_timing.into(),
             osm_boarding_links: self.osm_boarding_links,
             direct_walk_s: self.direct_walk_s,
         }

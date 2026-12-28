@@ -279,6 +279,7 @@ pub(crate) struct Req {
     pub(crate) lts: i32,
     pub(crate) walk_intersections: bool,
     pub(crate) stairs_time_factor: f64,
+    pub(crate) rate: crate::transit::station::Rate,
 }
 
 impl Req {
@@ -293,6 +294,7 @@ impl Req {
             lts: max_lts,
             walk_intersections: false,
             stairs_time_factor: 1.0,
+            rate: crate::transit::station::Rate::new(walk_speed, Default::default()),
         }
     }
 
@@ -664,11 +666,9 @@ impl<'a> Router<'a> {
             tr: NONE,
             heuristic: 0,
         };
-        let mut probe = self.traverse_with(&probe_start, NONE, e, self.req);
+        let mut probe = self.traverse_with(&probe_start, NONE, e, self.req.lts);
         if probe.is_none() && self.mode == Mode::Bicycle && self.req.lts > 0 && self.req.lts < 4 {
-            let mut relaxed = self.req;
-            relaxed.lts = 4;
-            probe = self.traverse_with(&probe_start, NONE, e, relaxed);
+            probe = self.traverse_with(&probe_start, NONE, e, 4);
         }
         let Some(probe) = probe else { return };
         let len = self.net.pair_length_mm[e / 2];
@@ -856,7 +856,9 @@ impl<'a> Router<'a> {
 
     /// `Edge.traverse(s0, streetMode, req, timeCalculator)` from state
     /// `s0` (id `s0_id`, or `NONE` for a probe) onto directed edge `e`.
-    fn traverse_with(&mut self, s0: &St, s0_id: u32, e: usize, req: Req) -> Option<St> {
+    /// Only the bicycle stress limit can differ on the starting probe.
+    /// Keep the rest of the walking profile on the router.
+    fn traverse_with(&mut self, s0: &St, s0_id: u32, e: usize, lts: i32) -> Option<St> {
         let net = self.net;
         let vertex = if self.reverse {
             net.edge_from(e)
@@ -899,7 +901,7 @@ impl<'a> Router<'a> {
                     return None;
                 }
             }
-            Mode::Bicycle => mode = bicycle_mode_on(flags, req.lts)?,
+            Mode::Bicycle => mode = bicycle_mode_on(flags, lts)?,
             Mode::Car => {
                 if flags & ALLOWS_CAR == 0 {
                     return None;
@@ -910,7 +912,7 @@ impl<'a> Router<'a> {
         let len = net.pair_length_mm[e / 2];
         let speed = match mode {
             Mode::Car => cms_to_ms(net.edge_speed_cms[e]),
-            m => req.speed(m),
+            m => self.req.speed(m),
         };
         let fixed = station_seconds(flags, len, (speed * 1000.) as i32);
         let factor = self.stair_factor(e);
@@ -932,8 +934,14 @@ impl<'a> Router<'a> {
             0
         };
         if fixed > 0 {
-            (s1.dur, s1.credit) = ceiling(s0.millis() + i64::from(fixed) * 1000);
-        } else if self.mode == Mode::Walk && req.walk_intersections {
+            let duration = if self.req.rate.fractional() {
+                net.pathway_ms(e, self.req.rate)
+                    .unwrap_or(i64::from(fixed) * 1000)
+            } else {
+                i64::from(fixed) * 1000
+            };
+            (s1.dur, s1.credit) = ceiling(s0.millis() + duration);
+        } else if self.mode == Mode::Walk && self.req.walk_intersections {
             let mut duration = partial_walk_ms(len, 0, speed, factor);
             if let Some(&k) = net.edge_slope.get(e) {
                 duration = i64::from(crate::elevation::sloped_seconds(
@@ -943,6 +951,8 @@ impl<'a> Router<'a> {
             }
             (s1.dur, s1.credit) = ceiling(s0.millis() + duration.max(1) + self.foot_turn_ms(s0, e));
         } else {
+            // Whole-second street edges preserve any station fraction.
+            s1.credit = s0.credit;
             s1.dur = s1.dur.saturating_add(trav.saturating_add(turn));
             if s1.dur == s0.dur {
                 s1.dur = s1.dur.saturating_add(1);
@@ -1062,6 +1072,7 @@ impl<'a> Router<'a> {
         }
         if self.mode == Mode::Walk
             && !self.req.walk_intersections
+            && !(self.net.has_station_edges && self.req.rate.fractional())
             && self.dest.is_none()
             && self.target_vertex.is_none()
             && self.distance_limit_m == 0
@@ -1182,7 +1193,7 @@ impl<'a> Router<'a> {
             }
             let v = s0.vertex as usize;
             for e in net.edges(v, self.reverse) {
-                let Some(mut s1) = self.traverse_with(&s0, id, e as usize, self.req) else {
+                let Some(mut s1) = self.traverse_with(&s0, id, e as usize, self.req.lts) else {
                     continue;
                 };
                 if s1.dist <= dist_limit_mm && s1.dur < time_limit && self.admit(&s1) {

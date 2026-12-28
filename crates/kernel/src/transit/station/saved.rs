@@ -16,9 +16,17 @@ impl Paths {
         to.column(n, self.links.iter().map(|p| p.to));
         to.column(n, self.links.iter().map(|p| p.mode));
         to.bools(n, self.links.iter().map(|p| p.both));
-        to.column(n, self.links.iter().map(|p| p.length_mm));
+        if self.legacy {
+            to.column(n, self.links.iter().map(Link::length_mm));
+        } else {
+            to.column(n, self.links.iter().map(|p| p.length_m));
+        }
         to.bools(n, self.links.iter().map(|p| p.measured));
         to.bools(n, self.links.iter().map(|p| p.timed));
+        if !self.legacy {
+            let lifts = || self.links.iter().filter(|p| p.mode == 5 && !p.timed);
+            to.column(lifts().count(), lifts().map(|p| p.levels));
+        }
         to.bools(n, self.links.iter().map(|p| p.slope_known));
         to.column(n, self.links.iter().map(|p| p.seconds));
         to.column(n, self.links.iter().map(|p| p.steps));
@@ -29,7 +37,7 @@ impl Paths {
         }
     }
 
-    pub(crate) fn load(src: &mut Source, stops: &[String]) -> Read<Self> {
+    pub(crate) fn load(src: &mut Source, stops: &[String], legacy: bool) -> Read<Self> {
         let profile = match src.u64()? {
             0 => crate::AccessProfile::Standard,
             1 => crate::AccessProfile::StepFree,
@@ -44,6 +52,7 @@ impl Paths {
             return Err("invalid station access flags".into());
         }
         let mut paths = Paths {
+            legacy,
             profile,
             access,
             ..Default::default()
@@ -56,9 +65,22 @@ impl Paths {
         all_below(&to, stops.len(), "path destinations")?;
         let mode = src.vec_of(n, "pathway modes")?;
         let both = src.bools(n, "pathway direction")?;
-        let distances = src.vec_of(n, "pathway lengths")?;
+        let distances = if legacy {
+            src.column::<i32>(n, "pathway lengths")?
+                .iter()
+                .map(|mm| f64::from(mm) / 1000.)
+                .collect()
+        } else {
+            src.vec_of::<f64>(n, "pathway lengths")?
+        };
         let measured = src.bools(n, "pathway length flags")?;
         let timed = src.bools(n, "pathway clocks")?;
+        let mut levels = if legacy {
+            None
+        } else {
+            let lifts = (0..n).filter(|&i| mode[i] == 5 && !timed[i]).count();
+            Some(src.column::<f64>(lifts, "lift level spans")?.iter())
+        };
         let slope_known = src.bools(n, "published pathway gradients")?;
         let seconds = src.vec_of(n, "pathway seconds")?;
         let steps = src.vec_of(n, "stairs")?;
@@ -81,7 +103,12 @@ impl Paths {
                 to: to[i],
                 mode: mode[i],
                 both: both[i],
-                length_mm: distances[i],
+                length_m: distances[i],
+                levels: if mode[i] == 5 && !timed[i] {
+                    levels.as_mut().and_then(Iterator::next).unwrap_or(0.)
+                } else {
+                    0.
+                },
                 measured: measured[i],
                 timed: timed[i],
                 slope_known: slope_known[i],
@@ -142,7 +169,7 @@ impl super::TransitLayer {
                 }
                 || self.stop_vertex[link.from as usize] != net.pair_from[pair] as i32
                 || self.stop_vertex[link.to as usize] != net.pair_to[pair] as i32
-                || net.pair_length_mm[pair] != link.length_mm
+                || net.pair_length_mm[pair] != link.length_mm()
             {
                 return Err("inconsistent station connection".into());
             }

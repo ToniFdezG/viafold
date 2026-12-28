@@ -556,6 +556,7 @@ fn itinerary_params(p: &TripOptionsParams) -> ItineraryParams {
         fail_fast_raptor: false,
         walk_intersections: p.timing.walk_intersections,
         stairs_time_factor: p.timing.stairs_time_factor,
+        pathway_timing: p.timing.pathway_timing,
     }
 }
 

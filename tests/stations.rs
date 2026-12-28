@@ -369,3 +369,6 @@ fn rounding_a_platform_walk_can_change_the_next_boarding() {
         assert!(net.route(&trip).unwrap().is_none());
     }
 }
+
+#[path = "stations/timing.rs"]
+mod timing;

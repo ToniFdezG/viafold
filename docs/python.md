@@ -141,6 +141,13 @@ pass `stairs_time_factor=2.0` to `network.stop_access` and
 `policy={"stairs_time_factor": 2.0}` to `network.route`. Use the same
 multiplier in both calls when comparing platform access.
 
+Pass `pathway_timing="walk_speed"` to `network.station_path` or
+`network.stop_access` to accumulate indoor walking times in milliseconds.
+Use `policy={"pathway_timing": "walk_speed"}` for journeys. The
+[station guide](stations.md#choose-how-station-walks-are-timed) gives
+an example where this catches an earlier train. The `"otp"` option
+can price a descent at zero seconds. The default is `"per_step"`.
+
 To keep a two-minute margin after the walk and the timetable's
 minimum transfer interval, pass
 `policy={"transfer_slack_s": 120, "transfer_slack_mode": "after_minimum"}`

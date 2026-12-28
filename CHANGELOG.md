@@ -2,6 +2,34 @@
 
 ## 2026-12-28
 
+### Keep station walks in milliseconds
+
+Added two optional [station clocks](docs/stations.md#choose-how-station-walks-are-timed)
+for individual lookups, journeys, passenger loads and journey matrices.
+The default keeps whole seconds per step. Format 8 retains the
+original GTFS lengths and lift level spans. Reading and saving a
+format 7 graph still preserves its version. The first comparison
+found one-millisecond errors from stored lengths. A second check
+isolated missing endpoint coordinates. The final [edge replay](docs/reference-checks.md#compare-station-walking-times)
+matched 6,454 elapsed times in the OTP 2.10.0 JAR on Java 25. Seven
+journey differences over five minutes remain on the station panel.
+
+On the [native workloads](docs/measurements.md#compare-native-journeys)
+compared default release builds with `72bf1d7` in four process pairs
+per network and three passes of 96 routes. All 288 responses matched.
+Median CPU seconds were 0.505 → 0.495, 2.691 → 2.737 and 0.661 → 0.652.
+Peak RSS changed by less than 0.6 MiB. Warm p95 on B rose from 18.28
+to 18.78 ms. A separate three-pair test of the format change on C
+added 38,144 bytes to 226,522,592 bytes. Median CPU was 15.25 → 15.13 s,
+elapsed 15.43 → 15.62 s and peak RSS 1,059.27 → 1,060.08 MiB.
+These comparisons do not establish an overall speed improvement.
+
+Checked corrupt and legacy graph sections, direction, boarding at
+the last second, profile restrictions, speed and policy changes,
+both query directions, repeated windows, the CLI examples, Python
+installation and HTTP. Local aggregates and reproduction notes
+are in `research-evidence/2026-12-28-pathway-clocks/`.
+
 ### Choose when a transfer margin starts
 
 Added [`after_minimum`](docs/protocol.md#calendars-and-transfer-rules)

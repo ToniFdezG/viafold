@@ -66,6 +66,78 @@ difference in arrival comes from missing the first departure by six
 seconds. See the [regression tests](../tests/stations.rs) for deadline,
 matrix and walking speed checks.
 
+## Choose how station walks are timed
+
+A train departs five minutes after the passenger arrives. With a
+61-second transfer margin, the passenger has exactly 239 seconds to
+change platforms. Two passages measure 119.4 m and 119.6 m. At 1 m/s,
+rounding each passage up costs 240 seconds. Carrying the fraction
+across the change costs 239. The difference decides which train the
+passenger can board.
+
+Try [this synthetic case](../tests/stations/timing.rs) on a single graph.
+
+```sh
+D=$(mktemp -d)
+cp tests/fixtures/grid.osm.pbf tests/fixtures/station_clock.zip "$D/"
+viafold build "$D" "$D/example.viafold"
+viafold stream "$D/example.viafold" <<'END'
+{"op":"station_path","feed":"station_clock","from":"H:1","to":"H:2"}
+{"op":"station_path","feed":"station_clock","from":"H:1","to":"H:2","pathway_timing":"walk_speed"}
+{"op":"route","origin":[-77.05,38.9],"destination":[-77.03,38.91],"at_s":28500,"date":20260715,"limits":{"walk_minutes":5,"trip_minutes":60,"rides":2}}
+{"op":"route","origin":[-77.05,38.9],"destination":[-77.03,38.91],"at_s":28500,"date":20260715,"limits":{"walk_minutes":5,"trip_minutes":60,"rides":2},"policy":{"pathway_timing":"otp"}}
+END
+```
+
+The two paths cost 240 and 239 seconds. The journeys arrive at
+08:40:08 and 08:30:08, respectively. All three models respect
+direction, access restrictions, physical limits and published times.
+Use `pathway_timing` at the top level on `station_path` and `stop_access`.
+Pass it inside `policy` on [detailed journeys](protocol.md#detailed-route),
+journey matrices and passenger assignment. The sampled matrix keeps
+the original model.
+
+| Model | Untimed pathways |
+| --- | --- |
+| `per_step` (default) | Round each link up to whole seconds. On stairs without a published length use one second per step. Charge at least one second per link. |
+| `walk_speed` | Use positive length, then separation between **positioned** endpoints, then 0.4 m per stair in either direction. A priced link without any span or stair count takes one second. |
+| `otp` | Apply the [OTP 2.10 pathway clock](https://github.com/opentripplanner/OpenTripPlanner/blob/v2.10.0/street/src/main/java/org/opentripplanner/street/model/edge/PathwayEdge.java#L98-L132) for comparisons. An unpositioned endpoint can use the parent anchor. Without a positive span only an **ascending** count supplies time. A descent or gate can take zero seconds. |
+
+Both speed-based models divide the span by the walking speed, truncate
+to milliseconds per pathway and round the completed walk up to seconds.
+`walk_speed` retains at least a millisecond on positive spans.
+Spherical endpoint distances use a radius of 6,371,010 m for timing.
+The graph retains its original physical distance for budgets.
+The `seconds` on a step are its contribution to the rounded walk.
+A short step can contribute zero after a preceding rounding. Read
+`duration_ms` for its individual time in either speed-based model.
+The default omits this field.
+
+For lifts, `otp` adds a 90-second boarding allowance to a published
+travel time. `walk_speed` uses that published time on its own. If
+the time is absent both speed-based models allow 90 seconds plus
+20 seconds per level, truncating the ride to whole seconds. Use the
+absolute difference of distinct [level indices](https://gtfs.org/documentation/schedule/reference/#levelstxt)
+on two regular stops, otherwise assume one level. A malformed or
+duplicate level in a table needed for untimed lifts fails import.
+The graph profile still determines whether the lift is usable.
+
+The comparison clock covers individual edges. OTP also weighs
+walking effort, selects street links, applies transfer preferences
+and filters alternatives. [Check both the edge times and the selected
+journeys](reference-checks.md#compare-station-walking-times) before
+interpreting the result. A zero-time descent or a parent anchor can
+be a poor estimate for a passenger.
+
+### Reading existing graphs
+
+New builds write format 8. This retains source lengths before rounding
+to millimetres and the level spans of untimed lifts. Format 7 networks
+still load and save as format 7. Their pathway lengths have millimetre
+precision and their untimed lifts assume one level. Check
+`info.graph_format`. Rebuild from source to recover the extra fields.
+Keep the earlier file if older readers need it.
+
 ## Allow more time for stairs
 
 A passenger can use stairs and still need longer to change platforms.
@@ -137,6 +209,7 @@ pair returns a null path.
 
 | Optional constraint | Effect |
 | --- | --- |
+| `pathway_timing` | [Clock model](#choose-how-station-walks-are-timed) for declared pathways |
 | `walk_kmh` | Speed from 0.1 to 12 km/h. Defaults to 3.6 |
 | `step_free` | Apply the additional step-free filter for this lookup. Cannot loosen a restricted graph |
 | `max_distance_mm` | Inclusive physical distance limit. Rejects any step of unknown length |
@@ -159,10 +232,16 @@ directional `sign`, `stairs` and `time_source`.
 | `traversal_time` | Operator's fixed seconds, independent of walking speed |
 | `length` | Walking time from a published length |
 | `coordinates` | Walking time from endpoint separation |
-| `stair_count` | If neither length nor time is supplied, one modeled second per stair in either direction |
+| `stair_count` | Modeled from the signed count with the requested clock |
+| `parent_coordinates` | A station anchor supplied at least one missing position for timing only |
+| `zero_time` | No elapsed time under the comparison rule |
+| `traversal_time_with_wait` | Published lift time plus the boarding allowance |
+| `lift_levels` | Lift allowance and a ride estimated from distinct level indices |
+| `lift_estimate` | Lift allowance and a one-level estimate |
 | `minimum` | Positive minimum for a gate or connector without usable displacement |
 
-Only `traversal_time` sets `timed`. Only a supplied length sets `measured`.
+`timed` reports a published `traversal_time`, including on lifts with a
+separate wait. Only a supplied length sets `measured`.
 Missing indoor coordinates never supply a line on the map. A step
 without a length or positioned endpoints reports `distance_mm: null`,
 as does the complete path if any such step occurs. Street searches
