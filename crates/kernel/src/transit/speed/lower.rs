@@ -1,0 +1,93 @@
+//! Bounds for a reverse search only. Every usable transfer on an
+//! alternate clock is a directed walk within the physical distance cap.
+//! Price each station link at zero, retain all reachable platforms and
+//! charge only outdoor millimetres. The forward scan always reads the
+//! original speed-specific row, including its closest-stop selection.
+use super::{Row, Transfers, View};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::OnceLock;
+
+const MAX_BYTES: usize = 2 * 1024 * 1024;
+type Slot = OnceLock<Option<Box<Row>>>;
+
+#[derive(Debug)]
+pub(super) struct Lower {
+    slots: Box<[Slot]>,
+    left: AtomicUsize,
+}
+
+impl Lower {
+    pub(super) fn new(count: usize, budget: usize) -> Self {
+        let footprint = count.saturating_mul(size_of::<Slot>());
+        let count = if footprint <= budget { count } else { 0 };
+        Self {
+            slots: (0..count).map(|_| Slot::new()).collect(),
+            left: AtomicUsize::new(budget.saturating_sub(footprint)),
+        }
+    }
+
+    fn keep(&self, row: Vec<(u32, i32)>) -> Option<Box<Row>> {
+        let bytes = size_of_val(row.as_slice());
+        self.left
+            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |left| {
+                left.checked_sub(bytes)
+            })
+            .ok()?;
+        Some(row.into_boxed_slice())
+    }
+}
+
+impl Transfers {
+    /// A complete superset is a valid lower bound. If retaining a row
+    /// would exceed the graph's budget, use the exact row for this speed.
+    pub(crate) fn lower_bound_row(&self, stop: usize) -> Option<&Row> {
+        if let Some(view) = &self.view {
+            let at = view.rows.positions[stop];
+            if at != usize::MAX {
+                let lower = view
+                    .cache
+                    .lower
+                    .get_or_init(|| Lower::new(view.rows.ready.len(), MAX_BYTES));
+                if let Some(slot) = lower.slots.get(at) {
+                    if slot.get().is_none() {
+                        view.prepare_lower(stop, slot, lower)?;
+                    }
+                    if let Some(row) = slot.get()?.as_deref() {
+                        return Some(row);
+                    }
+                }
+            }
+        }
+        self.row(stop)
+    }
+}
+
+impl View {
+    #[cold]
+    fn prepare_lower(&self, stop: usize, slot: &Slot, lower: &Lower) -> Option<()> {
+        let mut guard = self.work.acquire(&self.cancel, slot)?;
+        if slot.get().is_some() {
+            return Some(());
+        }
+        if lower.left.load(Ordering::Relaxed) < size_of::<(u32, i32)>() {
+            slot.get_or_init(|| None);
+            return Some(());
+        }
+        let vertex = self.cache.vertices[stop];
+        let row = if vertex < 0 {
+            Vec::new()
+        } else {
+            self.builder(&mut guard).lower_bounds(
+                &self.net,
+                stop,
+                vertex as u32,
+                &self.cache.patterns,
+            )
+        };
+        if self.cancel.is_cancelled() {
+            return None;
+        }
+        slot.get_or_init(|| lower.keep(row));
+        Some(())
+    }
+}

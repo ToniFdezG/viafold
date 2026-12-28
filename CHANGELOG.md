@@ -2,6 +2,26 @@
 
 ## 2026-12-28
 
+### Share station bounds across walking speeds
+
+The reverse transfer search can reuse a directed lower bound. Keep
+the exact forward charges, platform selection and graph format.
+The [paired measurements](docs/measurements.md#alternate-station-clocks)
+against `d383869` matched all replies. CPU fell from 15.474 to 1.158 s
+for 12 alternating requests. Peak RSS rose by 0.5 MiB. At one fixed
+alternate rate the first request improved but later cold rows raised
+p95. Three more passes showed similar warm latency. Checked fallback
+on a full cache, cancellation, reloads, all three clocks, the full
+workspace and diagrams. Both optional clocks reproduced the 240
+replies from `2ec0e2c`, 389 ride checks and 109 deadline replays each.
+
+Also compared `2ec0e2c` and `d383869` on 810 additional synthetic
+requests across three graphs. The same 546 journeys, 228 misses and
+36 strict estimate refusals were returned byte for byte. All 430
+successful deadlines reproduced the journey at the chosen second.
+The following second failed the deadline or the strict policy.
+Local summaries are in `research-evidence/2026-12-28-station-bounds/`.
+
 ### Reuse a verified forward search for route geometry
 
 Keep the reverse clock bounds for a single journey. Probe the

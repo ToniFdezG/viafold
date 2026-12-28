@@ -248,3 +248,98 @@ fn calendar_and_prediction_copies_can_fill_a_shared_workspace_in_any_order() {
     }
     assert_eq!(cold(&table), 0);
 }
+
+#[test]
+fn lower_rows_keep_every_directed_transfer_at_every_clock() {
+    use crate::PathwayTiming::{Otp, PerStep, WalkSpeed};
+    let token = CancelToken::new();
+    let mut verified = 0;
+    let mut strict = 0;
+    for feed in [
+        include_bytes!("../../../../../tests/fixtures/pathways.zip").as_slice(),
+        include_bytes!("../../../../../tests/fixtures/station_clock.zip"),
+        include_bytes!("../../../../../tests/fixtures/indoor.zip"),
+    ] {
+        let graph = build_from_bytes(
+            include_bytes!("../../../../../tests/fixtures/grid.osm.pbf"),
+            &[("station.zip", feed)],
+            &Default::default(),
+        )
+        .unwrap();
+        let data = graph.to_bytes();
+        for net in [&graph, &Network::from_bytes(&data).unwrap()] {
+            for timing in [PerStep, WalkSpeed, Otp] {
+                for speed in [1.8, 3.7, 4.4, 7.2] {
+                    let table = net
+                        .at_pathway_speed(speed, timing, &token)
+                        .unwrap()
+                        .unwrap()
+                        .transfers;
+                    let count = cold(&table);
+                    for i in 0..table.base.len() {
+                        assert!(table.lower_bound_row(i).is_some());
+                    }
+                    assert_eq!(cold(&table), count);
+                    for i in 0..table.base.len() {
+                        let lower = table.lower_bound_row(i).unwrap();
+                        let exact = table.row(i).unwrap();
+                        for &(stop, time) in exact {
+                            let &(_, optimistic) = lower.iter().find(|&&(s, _)| s == stop).unwrap();
+                            assert!(optimistic <= time);
+                            verified += 1;
+                            strict += usize::from(optimistic < time);
+                        }
+                    }
+                }
+            }
+            assert_eq!(net.to_bytes(), data);
+        }
+    }
+    assert!(verified > 0 && strict > 0);
+}
+
+#[test]
+fn exhausted_directory_or_row_budget_uses_exact_rows_without_truncation() {
+    for budget in [0, 1] {
+        let graph = source();
+        let token = CancelToken::new();
+        let table = rows(&graph, 4.4, &token);
+        let view = table.view.as_ref().unwrap();
+        let n = view.rows.ready.len();
+        view.cache
+            .lower
+            .set(lower::Lower::new(
+                n,
+                budget * n * size_of::<OnceLock<Option<Box<Row>>>>(),
+            ))
+            .unwrap();
+        let reference = fresh(&graph, 1222);
+        for (i, row) in reference.iter().enumerate() {
+            assert_eq!(table.lower_bound_row(i), Some(row.as_slice()));
+        }
+        assert_eq!(cold(&table), 0);
+    }
+}
+
+#[test]
+fn cancellation_does_not_publish_partial_bounds_or_wait_for_complete_rows() {
+    let graph = source();
+    let token = CancelToken::new();
+    let table = rows(&graph, 4.4, &token);
+    let ids = marked(&table);
+    let view = table.view.as_ref().unwrap();
+    let first = table.lower_bound_row(ids[0]).unwrap();
+    let hold = view
+        .work
+        .acquire(&token, view.rows.slot(ids[0]).unwrap())
+        .unwrap();
+    let short = CancelToken::with_deadline(std::time::Instant::now() + Duration::from_millis(20));
+    let faster = rows(&graph, 6.1, &short);
+    assert!(std::ptr::eq(faster.lower_bound_row(ids[0]).unwrap(), first));
+    assert!(faster.lower_bound_row(ids[1]).is_none());
+    assert!(short.is_cancelled());
+    drop(hold);
+    assert!(table.lower_bound_row(ids[1]).is_some());
+    assert_eq!(cold(&table), ids.len());
+    assert_eq!(cold(&faster), ids.len());
+}

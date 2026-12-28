@@ -86,7 +86,7 @@ impl<D: Labels> WalkSearch<D> {
         let mut timed = false;
         self.relax::<REVERSE>(net, pending, radius, |e| {
             timed |= net.edge_flags[e] & crate::street::flags::PATHWAY != 0;
-            net.pair_length_mm[e / 2]
+            net.pair_length_mm[e / 2].max(1)
         });
         // The first timed edge must be reachable through a plain prefix.
         // Leave the common case on the allocation-free distance search.
@@ -219,7 +219,7 @@ impl<D: Labels> WalkSearch<D> {
             (u, t, link)
         });
         self.relax::<false>(net, starts.into_iter(), limit - 1, |e| {
-            walk_edge_seconds(net, e, speed)
+            walk_edge_seconds(net, e, speed).max(1)
         });
         direct.clear();
         direct.extend(destinations.iter().map(|d| {
@@ -250,7 +250,11 @@ impl<D: Labels> WalkSearch<D> {
                 if flags & ALLOWS_PEDESTRIAN == 0 || (link && is_link) {
                     continue;
                 }
-                let dist = d.saturating_add(cost(e).max(1));
+                // Zero is a valid lower bound on an unpriced station
+                // edge. Real distance and access calls charge at least one.
+                let expense = cost(e);
+                debug_assert!(expense >= 0);
+                let dist = d.saturating_add(expense);
                 if dist > radius {
                     continue;
                 }
