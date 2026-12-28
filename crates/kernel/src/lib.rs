@@ -79,7 +79,8 @@ pub use options::{
 };
 pub use output::CsvOutput;
 pub use patterns::{
-    PatternFrequencies, PatternRows, PatternStopTimes, PatternStops, PatternTrips, TransitPatterns,
+    PatternDistances, PatternFrequencies, PatternRows, PatternStopTimes, PatternStops,
+    PatternTrips, TransitPatterns,
 };
 pub use street::{
     AccessProfile, BuildOptions, CarSpeeds, LtsChange, LtsLine, Mode, RouteParams, Scenario,

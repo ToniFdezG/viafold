@@ -131,7 +131,10 @@ def verify(binary: Path, graph: Path, port: int, updates: Path | None) -> None:
     clocks.update(op="journey_matrix", at_s=[30600, 30601], arrive_by=True)
     service = b'{"op":"supply","date":20260715,"by":"pattern"}'
     fleet = b'{"op":"fleet","date":20260715,"include_runs":true,"grid":{"start_s":28800,"end_s":30601,"step_s":300}}'
-    for line in [*examples, json.dumps(clocks).encode(), service, fleet]:
+    assign = json.dumps(
+        {"op": "assign", **json.loads((ROOT / "examples/assignment.json").read_text())}
+    ).encode()
+    for line in [*examples, json.dumps(clocks).encode(), service, fleet, assign]:
         fixed = subprocess.check_output(
             [binary, "stream", graph], input=line + b"\n", timeout=15
         )

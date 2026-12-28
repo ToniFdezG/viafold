@@ -287,6 +287,30 @@ table stays empty for traversals with fewer than 16 edges. It grows to 16 KiB, 2
 smaller table before allocating the next. Neither scratch allocation
 survives the study. See the [shape comparison](docs/measurements.md#compare-shape-distances).
 
+## Passenger assignment
+
+The [sparse batch](src/assignment/mod.rs) and [dense clocks](src/journey_matrix.rs)
+share preparation, including the calendar view, route selection and
+endpoint projection checks. A batch groups duplicate demands for the
+same clock index and pair. It restores input order before accumulating
+weights. A failed clock never enters the load calculation.
+
+The [tally](src/assignment/tally.rs) reads the selected vehicle by
+snapshot index. Through trips mark an occupied interval on both patterns.
+Only actual entries and exits create platform movements. Transfers
+remain distinct when two feeds use the same local stop key.
+
+Each interval contributes a weight between two stop positions. The
+[sweep](src/assignment/flow.rs) pools identical intervals. It processes
+their boundaries in order and keeps a tree of positive sums. On exit,
+it clears one leaf and recomputes its ancestors. Subtracting a departing
+group from the overall total can erase a much smaller group still riding.
+For `u` unique intervals and `k` occupied segments the sweep takes
+`O(u log u + k)` time and `O(u)` temporary space. A single interval needs
+no tree. The [report](src/assignment/tally/report.rs) measures only
+occupied patterns, retaining distances for one pattern at a time.
+See the [flow example](docs/assignment.md).
+
 ## Where resources go
 
 - [Build and load](src/lib.rs) use a single PBF reader and versioned
