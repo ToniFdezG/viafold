@@ -1,98 +1,162 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="442" viewBox="0 0 960 442" role="img" aria-labelledby="title description">
-  <title id="title">One graph for travel and service queries</title>
-  <desc id="description">OpenStreetMap streets and optional GTFS trips meet at stop links. The same in-memory network serves journeys, matrices, accessibility and service planning. Save it as a .viafold file to load it again.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="730" viewBox="0 0 960 730" role="img" aria-labelledby="title description">
+  <title id="title">How three Engine methods use one timetable</title>
+  <desc id="description">The calendar view lends one Network to each search. Sampled RAPTOR writes seconds grouped by stop, then ranks each destination. Journey matrices and itineraries use the same label search. Only the itinerary follows the selected predecessor chain to construct legs.</desc>
   <style>
     text { font: 20px "Helvetica Neue", Arial, sans-serif; font-variant-numeric: tabular-nums; fill: #162c40 }
     .head { font-size: 24px; font-weight: 600 }
     .key { font-size: 18px; fill: #415568 }
     .label { font-weight: 600 }
+    .code { font: 18px "SFMono-Regular", Menlo, Consolas, monospace }
+    .method { font: 600 19px "SFMono-Regular", Menlo, Consolas, monospace }
+    .mono { font: 17px "SFMono-Regular", Menlo, Consolas, monospace; fill: #415568 }
+    .a { font: 600 18px "SFMono-Regular", Menlo, Consolas, monospace; fill: #006a72 }
+    .b { font: 600 18px "SFMono-Regular", Menlo, Consolas, monospace; fill: #345a7a }
+    .note { font-size: 17px; fill: #415568 }
   </style>
   <style id="dark">
     @media (prefers-color-scheme: dark) {
-      [fill="#006a72"] { fill: #52d3c5 }
+      [fill="#006a72"], .a { fill: #52d3c5 }
       [fill="#162c40"], text { fill: #e5edf5 }
-      [fill="#415568"], .key { fill: #bacbdd }
+      [fill="#345a7a"], .b { fill: #90bafa }
+      .key, .mono, .note { fill: #bacbdd }
+      [fill="#d9efed"] { fill: #153942 }
       [fill="#eff5f7"] { fill: #1b2b3c }
       [fill="white"] { fill: #101b27 }
       [stroke="#006a72"] { stroke: #52d3c5 }
       [stroke="#162c40"] { stroke: #e5edf5 }
       [stroke="#345a7a"] { stroke: #90bafa }
       [stroke="#415568"] { stroke: #bacbdd }
-      [stroke="#738ba0"] { stroke: #839fb8 }
-      [stroke="#a5431f"] { stroke: #ffab7b }
-      [stroke="#adc0ce"] { stroke: #486177 }
       [stroke="#c5d0d9"] { stroke: #475d73 }
-      [stroke="white"] { stroke: #101b27 }
     }
   </style>
-  <rect width="960" height="442" fill="white"/>
-  <text x="22" y="39" class="head">Inputs</text>
-  <text x="420" y="39" text-anchor="middle" class="head">Shared graph</text>
-  <text x="684" y="39" class="head">Queries</text>
-  <path d="M22 60H938" stroke="#c5d0d9" stroke-width="1.5" fill="none"/>
-  <text x="22" y="123" class="label">GTFS schedules</text>
-  <text x="22" y="151" class="key">Optional ZIP files</text>
-  <text x="22" y="261" class="label">OSM streets</text>
-  <text x="22" y="289" class="key">Required PBF</text>
-  <path d="M200 130H244M200 268H244" stroke="#415568" stroke-width="2.4" fill="none"/>
-  <path d="M251 130l-10 6l0 -12Z" fill="#415568"/>
-  <path d="M251 268l-10 6l0 -12Z" fill="#415568"/>
-  <g aria-label="Street intersections">
-    <path d="M270 268l150 -80 150 80 -150 80Z" fill="#eff5f7"/>
-    <path d="M270 268l150 80M270 268l150 -80" stroke="#738ba0" stroke-width="1.7" fill="none"/>
-    <path d="M285 260l150 80M285 276l150 -80" stroke="#adc0ce" stroke-width="1.2" fill="none"/>
-    <path d="M300 252l150 80M300 284l150 -80" stroke="#adc0ce" stroke-width="1.2" fill="none"/>
-    <path d="M315 244l150 80M315 292l150 -80" stroke="#adc0ce" stroke-width="1.2" fill="none"/>
-    <path d="M330 236l150 80M330 300l150 -80" stroke="#adc0ce" stroke-width="1.2" fill="none"/>
-    <path d="M345 228l150 80M345 308l150 -80" stroke="#adc0ce" stroke-width="1.2" fill="none"/>
-    <path d="M360 220l150 80M360 316l150 -80" stroke="#adc0ce" stroke-width="1.2" fill="none"/>
-    <path d="M375 212l150 80M375 324l150 -80" stroke="#adc0ce" stroke-width="1.2" fill="none"/>
-    <path d="M390 204l150 80M390 332l150 -80" stroke="#adc0ce" stroke-width="1.2" fill="none"/>
-    <path d="M405 196l150 80M405 340l150 -80" stroke="#adc0ce" stroke-width="1.2" fill="none"/>
-    <path d="M420 188l150 80M420 348l150 -80" stroke="#738ba0" stroke-width="1.7" fill="none"/>
+  <rect width="960" height="730" fill="white"/>
+  <g id="borrow">
+    <text x="31" y="33" class="method">Engine::view</text>
+    <path d="M182 27h47" stroke="#162c40" stroke-width="1.8" fill="none"/>
+    <path d="M232 27l-8 5l0 -10Z" fill="#162c40"/>
+    <text x="248" y="33" class="method">calendar::View</text>
+    <path d="M419 27h47" stroke="#162c40" stroke-width="1.8" fill="none"/>
+    <path d="M469 27l-8 5l0 -10Z" fill="#162c40"/>
+    <text x="480" y="33" class="method">&amp;Network</text>
+    <text x="929" y="33" text-anchor="end" class="key">shared across workers</text>
+    <path d="M31 47H929" stroke="#415568" stroke-width="1.5" fill="none"/>
+    <text x="31" y="75" class="mono">street</text>
+    <text x="105.4" y="75" class="code">Arc&lt;StreetNetwork&gt;</text>
+    <text x="341" y="75" class="mono">layer</text>
+    <text x="405" y="75" class="code">TransitLayer</text>
+    <text x="607" y="75" class="mono">data</text>
+    <text x="660.6" y="75" class="code">Option&lt;Arc&lt;TransitData&gt;&gt;</text>
+    <path d="M31 88H929" stroke="#415568" stroke-width="1.5" fill="none"/>
+    <path d="M187 88v23" stroke="#006a72" stroke-width="1.8" fill="none"/>
+    <path d="M187 114l-4.6 -7l9.2 0Z" fill="#006a72"/>
+    <path d="M500 88v23" stroke="#345a7a" stroke-width="1.8" fill="none"/>
+    <path d="M500 114l-4.6 -7l9.2 0Z" fill="#345a7a"/>
+    <path d="M797 88v23" stroke="#345a7a" stroke-width="1.8" fill="none"/>
+    <path d="M797 114l-4.6 -7l9.2 0Z" fill="#345a7a"/>
   </g>
-  <g aria-label="Stop links">
-    <path d="M270 140V268" stroke="#a5431f" stroke-width="2.6" fill="none" stroke-dasharray="6 5"/>
-    <circle cx="270" cy="268" r="5" stroke="#a5431f" stroke-width="3" fill="white"/>
-    <path d="M420 140V268" stroke="#a5431f" stroke-width="2.6" fill="none" stroke-dasharray="6 5"/>
-    <circle cx="420" cy="268" r="5" stroke="#a5431f" stroke-width="3" fill="white"/>
-    <path d="M570 140V268" stroke="#a5431f" stroke-width="2.6" fill="none" stroke-dasharray="6 5"/>
-    <circle cx="570" cy="268" r="5" stroke="#a5431f" stroke-width="3" fill="white"/>
-    <text x="495" y="178" text-anchor="middle" class="key">Stop links</text>
-    <path d="M545 172h25" stroke="#a5431f" stroke-width="1.5" fill="none"/>
+  <g id="samples">
+    <text x="187" y="138" text-anchor="middle" class="a">matrix</text>
+    <path d="M187 146v12" stroke="#006a72" stroke-width="1.8" fill="none"/>
+    <path d="M187 161l-4.6 -7l9.2 0Z" fill="#006a72"/>
+    <text x="187" y="182" text-anchor="middle" class="code">TransitBatch</text>
+    <path d="M187 190v14" stroke="#006a72" stroke-width="1.8" fill="none"/>
+    <path d="M187 207l-4.6 -7l9.2 0Z" fill="#006a72"/>
+    <text x="187" y="230" text-anchor="middle" class="code">route_stop_major</text>
+    <path d="M31 251H348" stroke="#006a72" stroke-width="2.4" fill="none"/>
+    <text x="31" y="277" class="a">StopTimes.data</text>
+    <text x="348" y="277" text-anchor="end" class="mono">Vec&lt;i32&gt;</text>
+    <text x="31" y="304" class="note">RAPTOR · seconds at stop s, draw k</text>
+    <text x="31" y="330" class="code">data[s * n_iter + k]</text>
+    <rect x="31" y="376" width="317" height="91" fill="#d9efed"/>
+    <path d="M31 376H348M31 406H348M31 436H348" stroke="#c5d0d9" stroke-width="1" fill="none"/>
+    <g id="durations">
+      <text x="37" y="397" class="a">A</text>
+      <text x="37" y="427" class="a">B</text>
+      <text x="37" y="457" class="a">X</text>
+      <text x="126.33333333333331" y="366" text-anchor="middle" class="mono">07:57</text>
+      <text x="126.33333333333331" y="397" text-anchor="middle" class="code">—</text>
+      <text x="126.33333333333331" y="457" text-anchor="middle" class="code">780</text>
+      <text x="126.33333333333331" y="427" text-anchor="middle" class="code">1980</text>
+      <text x="215" y="366" text-anchor="middle" class="mono">07:56</text>
+      <text x="215" y="397" text-anchor="middle" class="code">—</text>
+      <text x="215" y="457" text-anchor="middle" class="code">840</text>
+      <text x="215" y="427" text-anchor="middle" class="code">2040</text>
+      <text x="303.6666666666667" y="366" text-anchor="middle" class="mono">07:55</text>
+      <text x="303.6666666666667" y="397" text-anchor="middle" class="code">—</text>
+      <text x="303.6666666666667" y="457" text-anchor="middle" class="code">900</text>
+      <text x="303.6666666666667" y="427" text-anchor="middle" class="code">2100</text>
+    </g>
   </g>
-  <g aria-label="Transit trips">
-    <path d="M270 130H420" stroke="#006a72" stroke-width="7" fill="none"/>
-    <path d="M420 130H570" stroke="#345a7a" stroke-width="7" fill="none"/>
-    <circle cx="270" cy="130" r="8" stroke="#162c40" stroke-width="3.5" fill="white"/>
-    <text x="270" y="107" text-anchor="middle" class="label">Alpha</text>
-    <circle cx="420" cy="130" r="11" stroke="#162c40" stroke-width="3.5" fill="white"/>
-    <circle cx="420" cy="130" r="4" stroke="#162c40" stroke-width="0" fill="#162c40"/>
-    <text x="420" y="107" text-anchor="middle" class="label">Transfer</text>
-    <circle cx="570" cy="130" r="8" stroke="#162c40" stroke-width="3.5" fill="white"/>
-    <text x="570" y="107" text-anchor="middle" class="label">Bravo</text>
-    <text x="345" y="116" text-anchor="middle" class="key">R1</text>
-    <path d="M341 126l5 4 -5 4" stroke="white" stroke-width="2.5" fill="none"/>
-    <text x="495" y="116" text-anchor="middle" class="key">R2</text>
-    <path d="M491 126l5 4 -5 4" stroke="white" stroke-width="2.5" fill="none"/>
+  <g id="profiles">
+    <text x="500" y="138" text-anchor="middle" class="b">journey_matrix</text>
+    <text x="797" y="138" text-anchor="middle" class="b">route</text>
+    <path d="M500 146v12" stroke="#345a7a" stroke-width="1.8" fill="none"/>
+    <path d="M500 161l-4.6 -7l9.2 0Z" fill="#345a7a"/>
+    <path d="M797 146v12" stroke="#345a7a" stroke-width="1.8" fill="none"/>
+    <path d="M797 161l-4.6 -7l9.2 0Z" fill="#345a7a"/>
+    <text x="500" y="182" text-anchor="middle" class="code">journey_times</text>
+    <text x="797" y="182" text-anchor="middle" class="code">trip_options</text>
+    <path d="M500 190v6H797v-6" stroke="#345a7a" stroke-width="1.8" fill="none"/>
+    <path d="M650 196v9" stroke="#345a7a" stroke-width="1.8" fill="none"/>
+    <path d="M650 208l-4.6 -7l9.2 0Z" fill="#345a7a"/>
+    <text x="650" y="230" text-anchor="middle" class="code">Search::run_inner</text>
+    <path d="M386 251H929" stroke="#345a7a" stroke-width="2.4" fill="none"/>
+    <text x="386" y="277" class="b">Search.arena</text>
+    <text x="929" y="277" text-anchor="end" class="mono">Vec&lt;Label&gt;</text>
+    <text x="386" y="304" class="note">Label chain for a 07:55 departure, in service seconds</text>
+    <text x="386" y="330" class="code">arena[i].back</text>
+    <text x="420" y="368" text-anchor="middle" class="mono">i</text>
+    <text x="516" y="368" text-anchor="middle" class="mono">stop</text>
+    <text x="646" y="368" text-anchor="middle" class="mono">time</text>
+    <text x="781" y="368" text-anchor="middle" class="mono">rides</text>
+    <text x="888" y="368" text-anchor="middle" class="mono">back</text>
+    <rect x="386" y="377" width="543" height="89" fill="#eff5f7"/>
+    <g id="labels">
+      <path d="M386 377H929" stroke="#c5d0d9" stroke-width="1" fill="none"/>
+      <text x="420" y="398" text-anchor="middle" class="b">0</text>
+      <text x="516" y="398" text-anchor="middle" class="b">A</text>
+      <text x="646" y="398" text-anchor="middle" class="code">28501</text>
+      <text x="781" y="398" text-anchor="middle" class="code">0</text>
+      <text x="888" y="398" text-anchor="middle" class="code">—</text>
+      <path d="M386 407H929" stroke="#c5d0d9" stroke-width="1" fill="none"/>
+      <text x="420" y="428" text-anchor="middle" class="b">1</text>
+      <text x="516" y="428" text-anchor="middle" class="b">X</text>
+      <text x="646" y="428" text-anchor="middle" class="code">29400</text>
+      <text x="781" y="428" text-anchor="middle" class="code">1</text>
+      <text x="888" y="428" text-anchor="middle" class="code">0</text>
+      <path d="M386 437H929" stroke="#c5d0d9" stroke-width="1" fill="none"/>
+      <text x="420" y="458" text-anchor="middle" class="b">2</text>
+      <text x="516" y="458" text-anchor="middle" class="b">B</text>
+      <text x="646" y="458" text-anchor="middle" class="code">30600</text>
+      <text x="781" y="458" text-anchor="middle" class="code">2</text>
+      <text x="888" y="458" text-anchor="middle" class="code">1</text>
+    </g>
   </g>
-  <path d="M580 201H634M657 110H646Q634 110 634 122V370Q634 382 646 382H657M634 201H657M634 292H657" stroke="#415568" stroke-width="2.4" fill="none"/>
-  <path d="M665 110l-10 6l0 -12Z" fill="#415568"/>
-  <path d="M665 201l-10 6l0 -12Z" fill="#415568"/>
-  <path d="M665 292l-10 6l0 -12Z" fill="#415568"/>
-  <path d="M665 382l-10 6l0 -12Z" fill="#415568"/>
-  <circle cx="634" cy="201" r="4" stroke="#415568" stroke-width="0" fill="#415568"/>
-  <circle cx="634" cy="292" r="4" stroke="#415568" stroke-width="0" fill="#415568"/>
-  <path d="M410 351V381M430 354V384" stroke="#006a72" stroke-width="2.3" fill="none"/>
-  <path d="M410 388l-5 -8l10 0Z" fill="#006a72"/>
-  <path d="M430 348l5 8l-10 0Z" fill="#006a72"/>
-  <text x="420" y="417" text-anchor="middle" class="key">Save or load a .viafold file</text>
-  <text x="684" y="105" class="label">Journeys</text>
-  <text x="684" y="132" class="key">Legs, stops and transfers</text>
-  <text x="684" y="196" class="label">Matrices</text>
-  <text x="684" y="223" class="key">Durations and percentiles</text>
-  <text x="684" y="287" class="label">Access to places</text>
-  <text x="684" y="314" class="key">Scores and contours</text>
-  <text x="684" y="377" class="label">Service planning</text>
-  <text x="684" y="404" class="key">Loads and vehicles</text>
+  <path d="M187 467v38" stroke="#006a72" stroke-width="1.8" fill="none"/>
+  <path d="M187 508l-4.6 -7l9.2 0Z" fill="#006a72"/>
+  <text x="187" y="536" text-anchor="middle" class="key">Egress, then percentile_index</text>
+  <path d="M187 544v16" stroke="#006a72" stroke-width="1.8" fill="none"/>
+  <path d="M187 563l-4.6 -7l9.2 0Z" fill="#006a72"/>
+  <text x="187" y="583" text-anchor="middle" class="a">MatrixRow</text>
+  <text x="187" y="611" text-anchor="middle" class="code">minutes = [14, 34]</text>
+  <text x="187" y="639" text-anchor="middle" class="label">P50 at B · 34 min</text>
+  <path d="M650 467v17" stroke="#345a7a" stroke-width="1.8" fill="none"/>
+  <path d="M650 484H500v23" stroke="#345a7a" stroke-width="1.8" fill="none"/>
+  <path d="M500 510l-4.6 -7l9.2 0Z" fill="#345a7a"/>
+  <path d="M650 484H797v23" stroke="#345a7a" stroke-width="1.8" fill="none"/>
+  <path d="M797 510l-4.6 -7l9.2 0Z" fill="#345a7a"/>
+  <text x="500" y="536" text-anchor="middle" class="key">Read arrival</text>
+  <text x="797" y="536" text-anchor="middle" class="key">path_of follows back</text>
+  <path d="M500 544v16" stroke="#345a7a" stroke-width="1.8" fill="none"/>
+  <path d="M500 563l-4.6 -7l9.2 0Z" fill="#345a7a"/>
+  <path d="M797 544v16" stroke="#345a7a" stroke-width="1.8" fill="none"/>
+  <path d="M797 563l-4.6 -7l9.2 0Z" fill="#345a7a"/>
+  <text x="500" y="583" text-anchor="middle" class="b">JourneyCell::Found</text>
+  <text x="797" y="583" text-anchor="middle" class="b">Candidate</text>
+  <text x="500" y="611" text-anchor="middle" class="code">duration_s = 2101</text>
+  <text x="797" y="611" text-anchor="middle" class="code">arrival_s = 30601</text>
+  <text x="500" y="639" text-anchor="middle" class="label">2 boardings · 2 s walk</text>
+  <text x="797" y="639" text-anchor="middle" class="label">Walk, R1, R2, walk</text>
+  <path d="M31 673H929" stroke="#c5d0d9" stroke-width="1.2" fill="none"/>
+  <text x="31" y="703" class="note">Following back from B reads slots 2 → 1 → 0. Dashes mark missing arrivals or an absent predecessor.</text>
 </svg>

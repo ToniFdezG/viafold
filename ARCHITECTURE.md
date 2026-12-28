@@ -1,40 +1,64 @@
 # One resident network
 
-[Engine](src/lib.rs) owns a street graph and, when available, a
-timetable. Stop links connect the two. A matrix and an itinerary can
-read the same streets, boarding rules and service calendars.
+[Engine](src/lib.rs) owns a [Network](crates/kernel/src/network.rs).
+Each request takes a [calendar view](src/calendar.rs). It borrows
+the base graph or holds a reference to an adjacent-day timetable.
+Both views share the same street allocation.
 
 <picture>
-  <source media="(max-width: 640px)" srcset="docs/assets/network-narrow.svg">
-  <img src="docs/assets/network.svg" alt="OSM streets and optional GTFS trips meet at stop links in one graph. Journey, matrix, accessibility and service queries share it. Saving and loading are optional.">
+  <source media="(max-width: 780px)" srcset="docs/assets/network-narrow.svg">
+  <img src="docs/assets/network.svg" width="100%" alt="Three calls on one network. RAPTOR stores three durations per stop and returns 34 minutes to B at p50. At 07:55 the label search returns 2,101 seconds. Replaying B through X to A recovers two rides.">
 </picture>
 
-The diagram shows the [two-bus example](docs/computations.md). Each
-circle on the timetable connects to a junction in the street grid.
-In a real network a stop may link to the middle of a street or through
-a [station entrance](docs/stations.md).
+## Trace a request
 
-**Build and reuse.** In Rust, `Engine::build` returns a usable engine.
-`save_new` writes a versioned `.viafold` file for another process.
-`Engine::load` opens it without rebuilding from OSM and GTFS. The
-[CLI](docs/protocol.md) separates building and loading. A stream or
-[HTTP server](docs/http.md) keeps the loaded engine across requests.
-Each independent process needs its own copy.
+Follow the [two-bus example](docs/first-journey.md) through the
+Rust methods below. Arrows mark selected steps for scheduled transit.
+The CLI stream and [HTTP server](docs/http.md) call the cancellable
+forms of these methods through the same [dispatcher](src/bin/viafold/wire.rs).
+Each worker owns the temporary arrays shown below the method names.
 
-**Choose a search.** The same timetable supports different guarantees.
+1. [`matrix`](src/matrix.rs) prepares a [TransitBatch](crates/kernel/src/transit/matrix/batch.rs).
+   [RAPTOR](crates/kernel/src/transit/raptor.rs) scans three minutes
+   **backwards** from 07:57. Slot `s * n_iter + k` stores seconds from
+   departure `k` to alighting at stop `s`. A dash at A means
+   there is no vehicle arrival. The passenger walked to that stop.
+   Read across B to see how leaving earlier adds waiting time
+   for the same bus. The
+   [reducer](crates/kernel/src/transit/matrix.rs) adds egress and
+   ranks each destination separately. The median for B is 34 minutes.
+   The callback borrows the row of optional whole minutes.
+2. [`journey_matrix`](src/journey_matrix.rs) calls
+   [`journey_times`](crates/kernel/src/itinerary/options/clocks.rs).
+   At 07:55 the [search](crates/kernel/src/options/search.rs) starts
+   from service second 28,500. Each entry in `arena` records a partial
+   path. Index 0 is an access label at A with no predecessor.
+   The winning chain reaches platform B at 30,600. One more
+   second on foot gives 30,601 − 28,500 = 2,101 seconds.
+   `JourneyCell::Found` retains both clocks, walking time, boardings
+   and estimate status. The result requires no leg geometry.
+3. [`route`](src/search.rs) enters the same label algorithm through
+   [`trip_options`](crates/kernel/src/options/mod.rs). The
+   [`path_of` function](crates/kernel/src/itinerary/options.rs) follows
+   the selected label's `back` links from B to X to A. These indices
+   (2, 1 and 0 here) must remain valid even after another label wins
+   at the same stop.
+   A separate `next` link threads competing live labels **at one stop**.
+   The [journey builder](src/journey.rs) returns the four legs in
+   travel order with their timing and geometry evidence.
 
-| Request | Work on the graph | Result |
-| --- | --- | --- |
-| [Journey](src/search.rs) | Search by second and replay the selected legs | Stops, geometry and timing evidence |
-| [Journey matrix](src/journey_matrix.rs) | Check departures or deadlines without drawing each route | Clocks, boardings, walking and status per pair |
-| [Sampled matrix](docs/protocol.md#matrix) | Scan several departure times and rank observations | Percentiles in whole minutes |
-| [Access to places](docs/computations.md#map-reachable-areas) | Score destinations or trace a surface | Weighted counts or GeoJSON contours |
-| [Operations](docs/service.md) | Count runs, assign vehicles or [load passengers](docs/assignment.md) | Headways, vehicle needs and loads |
+For an arrival deadline, the [deadline search](crates/kernel/src/options/deadline.rs)
+checks departures with the forward algorithm. See the [accuracy contract](#accuracy-contract)
+and the [independent timetable enumeration](tests/support/timetable.rs).
+A sampled percentile cannot certify that a connection is feasible.
 
-Read the [accuracy contract](#accuracy-contract) before substituting a
-sampled result for a deadline. An [independent timetable enumeration](tests/support/timetable.rs)
-checks the small example. For large inputs, [stream or export rows](docs/export.md)
-instead of collecting an entire matrix in memory.
+## Graph lifetime
+
+`Engine::build` returns a usable engine. `save_new` writes a versioned
+`.viafold` file. `Engine::load` opens it without rebuilding from OSM
+and GTFS. Keep a stream or server open to reuse one loaded engine.
+Separate processes each need memory for a graph. To bound result
+storage, [stream or export rows](docs/export.md).
 
 ## Timetable rows
 
@@ -135,6 +159,20 @@ permissions and turn restrictions. A loop places both IDs in the same
 row. Keep those IDs in ascending order to preserve tie breaking.
 Vertex splits can change endpoints before the next rebuild. The reverse
 iterator therefore checks membership in the row it is actually reading.
+
+<picture>
+  <source media="(max-width: 780px)" srcset="docs/assets/adjacency-narrow.svg">
+  <img src="docs/assets/adjacency.svg" width="100%" alt="Vertex v1 selects outgoing IDs 1, 2, 4, 6, 7 between offsets 1 and 6. The incoming iterator yields 0, 3, 5, 6, 7 from that same slice. Both directions of the self-loop retain their order.">
+</picture>
+
+In this example, the [builder](crates/kernel/src/street/build.rs) places
+the five outgoing edges of `v1` at `out_edges[1..6]`. The
+[reverse iterator](crates/kernel/src/street/mod.rs) applies `e ^ 1`
+to IDs 1, 2 and 4. Both loop IDs already occur in the slice.
+Swapping them would visit 7 before 6. The bottom row is the iterator
+output. Only the two upper arrays occupy space in the index.
+[Adjacency tests](crates/kernel/src/street/build/tests.rs) compare
+both orders with a full edge scan.
 
 Counting down from the end of each row builds sorted rows in place.
 For `V` vertices and `E` directed edges, one 32-bit adjacency index

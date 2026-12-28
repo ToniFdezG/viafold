@@ -40,6 +40,28 @@ class Diagrams(unittest.TestCase):
                 used.update((page.parent / name).resolve() for name in (source, image))
         self.assertEqual(used, set(ASSETS.glob("*.svg")))
 
+    def test_reverse_iterator_from_directed_pairs(self) -> None:
+        segments = [(0, 1), (1, 2), (1, 3), (1, 1)]
+        edges = [edge for u, v in segments for edge in ((u, v), (v, u))]
+        offsets = [0]
+        outgoing: list[int] = []
+        for vertex in range(4):
+            outgoing.extend(e for e, (start, _) in enumerate(edges) if start == vertex)
+            offsets.append(len(outgoing))
+        incoming = [e for e, (_, end) in enumerate(edges) if end == 1]
+        stored = 4 * (len(offsets) + len(outgoing))
+        for name in ("adjacency", "adjacency-narrow"):
+            svg = ET.parse(ASSETS / f"{name}.svg")
+            for group, values in (
+                ("offsets", offsets),
+                ("outgoing", outgoing),
+                ("incoming", incoming),
+            ):
+                cells = svg.findall(f".//*[@id='{group}']/{SVG}text")
+                cells.sort(key=lambda c: float(c.attrib["x"]))
+                self.assertEqual([cell.text for cell in cells], list(map(str, values)))
+            self.assertIn(f"{stored} bytes", " ".join(svg.getroot().itertext()))
+
     def test_station_paths(self) -> None:
         paths = rows("pathways", "pathways")
         for name in ("station", "station-narrow"):
