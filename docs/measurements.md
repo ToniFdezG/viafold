@@ -624,3 +624,57 @@ Every assessment, line and network total matched. Removing `occupancy`
 and `crowding` reproduced all 14,806 original rows. This checks how a
 known load is interpreted. It cannot validate real demand or passenger
 behavior under capacity constraints.
+
+## Compare timetable storage
+
+Use release builds without default features from `d96c966` and the
+candidate on the same host, here Rust 1.97.1 on macOS ARM64. For an
+initial measurement, open `viafold stream GRAPH` and read one `info`
+reply. Sample the resident set with `ps -o rss= -p PID` before closing
+stdin. Repeat five times per version in alternating order. This reading
+includes the process and memory retained by the allocator. It is
+distinct from the lifetime maximum or a sum of Rust allocation sizes.
+
+| Graph MiB | Trips | Trips sharing both clocks | Calls with a redundant copy removed | Loaded MiB before | Loaded MiB after |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 50 | 31,510 | 20,725 | 520,886 | 82.0 | 79.3 |
+| 168 | 199,578 | 169,581 | 4,190,031 | 306.0 | 283.3 |
+| 216 | 125,811 | 125,735 | 3,276,880 | 337.3 | 321.7 |
+
+For a query comparison, send eight sampled matrix requests through
+each process. First use one square grid of 200, 40 or 32 points at
+seconds 50,400 twice, then 50,700, 51,000 and 50,917. Use two workers.
+Next take up to 28 origins and 35 destinations at 29,835, 29,948 and
+30,334, allowing two boardings and 13 walking minutes at 4.4 km/h.
+End with two one-worker queries of 5 × 7 and 3 × 11 cells at 52,101 and
+52,102 with 4 and 30 walking minutes respectively. The last query
+uses 5.1 km/h. Hash every response byte, including terminal counts.
+These are private synthetic point sets. Choose positions appropriate
+to your own graph. The exact counts below need the original inputs.
+
+| Graph MiB | Cells | Reachable | Peak MiB before → after | Process CPU s before → after | Elapsed s before → after |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 50 | 203,008 | 168,254 | 94.9 → 90.1 | 0.668 → 0.637 | 0.392 → 0.373 |
+| 168 | 11,008 | 10,162 | 327.9 → 299.4 | 1.019 → 1.026 | 0.619 → 0.613 |
+| 216 | 7,876 | 7,342 | 372.8 → 355.0 | 2.810 → 2.801 | 2.766 → 2.759 |
+
+Four alternating pairs per graph matched across 221,892 cells including
+repeated samples. Process medians cover loading, search and output. CPU
+on the second graph increased by 0.7%. Treat small differences as
+inconclusive. For the [assignment workload](#compare-search-workspace)
+all 14,806 ordered rows matched at one and four workers. With one worker
+the median peak fell by 3.0, 23.6 and 17.7 MiB respectively. The separate
+216-response itinerary panel also matched. Its median CPU was 1.617 s
+before and 1.483 s after, elapsed 1.641 s and 1.531 s and peak RSS
+95.5 and 92.4 MiB.
+
+A separate [build comparison](#compare-graph-builds) produced identical
+format 7 bytes for each pair of fresh builds. For the middle input, four
+additional alternating pairs gave a median 758.9 → 723.3 MiB peak,
+7.276 → 7.395 CPU seconds and 7.345 → 7.452 seconds elapsed.
+
+For the three original files, both readers reproduced every byte on
+reserialization. The older 216 MiB file predates the [OSM stairs](stations.md#allow-more-time-for-stairs)
+classification. Fresh builds with either binary include that marker and
+retain the fixed-step class on 5,542 more street segments. Only the
+street class array and the metadata section differ from the old copy.

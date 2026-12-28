@@ -146,8 +146,7 @@ fn a_zero_duration_ride_can_arrive_just_inside_the_time_limit() {
         .find(|t| t.is_frequency())
         .unwrap()
         .clone();
-    trip.arrivals.fill(0);
-    trip.departures.fill(0);
+    trip.times.stored_mut().fill(0);
     trip.frequencies.truncate(1);
     let entry = &mut trip.frequencies[0];
     entry.start = 100;
@@ -185,6 +184,6 @@ fn a_zero_duration_ride_can_arrive_just_inside_the_time_limit() {
     // Revert to the ordinary scan if a slot or the clock range cannot be represented.
     #[cfg(target_pointer_width = "64")]
     assert!(group(&pattern, [0].into_iter(), &[1 + u32::MAX as usize]).is_empty());
-    pattern.trips[0].arrivals[0] = -1;
+    pattern.trips[0].times.set(0, -1, 0);
     assert!(group(&pattern, [0].into_iter(), &[0]).is_empty());
 }

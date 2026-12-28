@@ -10,18 +10,18 @@ impl McRaptor<'_> {
         for ti in links.starts(pi as u32) {
             let t = &pat.trips[ti as usize];
             let end = pat.stops.len() - 1;
-            if t.arrivals[end] > limit {
+            if t.arrivals()[end] > limit {
                 continue;
             }
             for pos in 0..end {
                 if !pat.pickups[pos] {
                     continue;
                 }
-                let board_time = t.departures[pos];
+                let board_time = t.departures()[pos];
                 let (from, to) = self.before_range[pat.stops[pos] as usize];
                 for &(s, time) in &before[from as usize..to as usize] {
                     if board_time <= time.saturating_add(BOARD_SLACK)
-                        || board_time > t.arrivals[end]
+                        || board_time > t.arrivals()[end]
                     {
                         continue;
                     }
@@ -34,7 +34,7 @@ impl McRaptor<'_> {
                         Dominance::Suboptimal { .. } => None,
                     };
                     let start = McState {
-                        time: t.arrivals[end],
+                        time: t.arrivals()[end],
                         stop: pat.stops[end] as i32,
                         board_time,
                         back: s,
@@ -53,13 +53,13 @@ impl McRaptor<'_> {
                     links.try_walk((pi as u32, ti), back, |(p, u), id| {
                         let target = &layer.patterns[p as usize];
                         let trip = &target.trips[u as usize];
-                        let departure = trip.departures[0];
+                        let departure = trip.departures()[0];
                         if departure > limit {
                             return Ok::<_, String>(None);
                         }
                         let mut next = None;
                         for (j, &stop) in target.stops.iter().enumerate().skip(1) {
-                            let arrival = trip.arrivals[j];
+                            let arrival = trip.arrivals()[j];
                             if arrival < departure || arrival > limit {
                                 continue;
                             }

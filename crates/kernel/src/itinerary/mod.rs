@@ -489,7 +489,8 @@ fn trip_of_ride(
         if !active.get(t.service as usize).copied().unwrap_or(false) {
             return false;
         }
-        let (Some(&dep), Some(&arr)) = (t.departures.get(board_pos), t.arrivals.get(alight_pos))
+        let (Some(&dep), Some(&arr)) =
+            (t.departures().get(board_pos), t.arrivals().get(alight_pos))
         else {
             return false;
         };

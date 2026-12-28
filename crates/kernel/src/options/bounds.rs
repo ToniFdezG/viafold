@@ -496,8 +496,7 @@ mod tests {
         // Two adjacent platforms at the same clock, served by multiple
         // frequency templates. The expected half-headway rounds down.
         for trip in pat.trips.iter_mut() {
-            trip.arrivals.fill(0);
-            trip.departures.fill(0);
+            trip.times.stored_mut().fill(0);
             trip.frequencies = vec![crate::transit::layer::FrequencyEntry {
                 start: 0,
                 end: 3600,
@@ -581,8 +580,7 @@ mod tests {
                 f.exact = i % 4 == 0;
             }
             if i == 0 {
-                t.arrivals[2] += 90;
-                t.departures[2] += 90;
+                t.times.set(2, t.arrivals()[2] + 90, t.departures()[2] + 90);
             }
         }
         let stops = pat.stops.clone();
