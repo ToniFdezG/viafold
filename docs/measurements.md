@@ -946,3 +946,42 @@ The median headway request took longer even as its p95 fell.
 Peak RSS on the station input rose by 0.7 MiB. Both measurements
 include separate street searches. Neither establishes improvement
 for every request or host.
+
+## Follow through services backwards
+
+Compare the [dated continuation scan](../crates/kernel/src/options/search/reverse/through.rs)
+with `e3ff081` on the [same five requests](#share-deadline-predictions)
+and [grid sizes](#discard-connections-that-miss-a-deadline).
+Six pairs of release processes alternated order on the same macOS
+arm64 host with Rust 1.97.1 and only HTTP among optional features.
+Each pair used the same saved graph, clocks and worker counts.
+All 17,080 cells matched, including missing trips and boarding counts.
+
+| Input MiB | Workers | Trips / cells | CPU s | Elapsed s | Peak MiB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Scheduled 50.0 | 1 | 5,915 / 7,168 | 0.186 → 0.184 | 0.188 → 0.187 | 79.6 → 79.5 |
+| Scheduled 50.0 | 4 | 5,915 / 7,168 | 0.205 → 0.203 | 0.086 → 0.086 | 82.9 → 82.4 |
+| Headways 168.3 | 2 | 1,237 / 1,372 | 0.612 → 0.603 | 0.366 → 0.361 | 269.4 → 269.2 |
+| Station paths 216.0 | 2 | 1,195 / 1,372 | 2.495 → 0.613 | 1.341 → 0.383 | 308.0 → 308.7 |
+
+The station input has 6,974 declared through links before date
+filtering. Its first request took 196.0 → 51.3 ms and the second
+196.8 → 48.9 ms. Skipping two zero-filled arrays avoids allocating
+24 bytes per stop per worker on eligible batches. The process still
+used 0.7 MiB more at peak on this graph. The active service can keep
+one incoming edge index and the workers retain deadline rows.
+
+For [single journeys](#compare-native-journeys), ran four fresh pairs
+per graph, three passes per pair. All 288 replies matched, including
+21 misses. CPU, elapsed time and peak RSS are process medians.
+Elapsed time includes load and communication with the client.
+
+| Input | CPU s | Elapsed s | Peak MiB | Warm p50 ms | Warm p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Scheduled | 0.497 → 0.510 | 0.518 → 0.534 | 85.0 → 85.3 | 0.99 → 0.98 | 3.24 → 3.28 |
+| Headways | 2.507 → 2.556 | 2.566 → 2.615 | 269.6 → 269.5 | 8.25 → 8.05 | 13.26 → 12.65 |
+| Station paths | 0.658 → 0.555 | 0.680 → 0.577 | 308.9 → 308.9 | 1.63 → 0.95 | 3.70 → 3.22 |
+
+Single-journey CPU rose by 2.6% and 2.0% on the two inputs without
+through links. The strongest improvement here is specific to a
+workload where a continuation previously disabled the reverse scan.
