@@ -11,7 +11,7 @@ pub use traces::{journey_traces, JourneyRide, JourneyTrace};
 
 use super::{dispatch, JourneyScan, Point, Shared, Split, StopPaths, ViaOrders, Worker};
 use crate::options::bounds::Bounds;
-use crate::options::search::{Arrival, Correction, Search, Step, StopLeg, NONE};
+use crate::options::search::{Arrival, Correction, DepartureTable, Search, Step, StopLeg, NONE};
 use crate::street::link::find_split;
 use crate::{Criterion, Mode, Network, RouteError, TransitLayer, TripOptionsParams};
 use area::WalkArea;
@@ -378,20 +378,44 @@ impl JourneyScan<'_> {
         Ok(out)
     }
 
+    /// The arrival labels refer to the current search arena. Reuse
+    /// them only when the last probe was the winning departure.
     pub(super) fn latest(
         &mut self,
         search: &mut Search,
         start_s: i32,
         deadline_s: i32,
-    ) -> Result<Option<JourneyTime>, RouteError> {
+        ceiling: Option<&DepartureTable>,
+    ) -> Result<Option<(i32, Vec<Arrival>)>, RouteError> {
         let w = JourneyWindow {
             start_s,
             deadline_s,
             arrive_by: true,
         };
-        Ok(self
-            .query::<JourneyOutcome>(search, &w, None)?
-            .map(|(time, _)| time))
+        let hint = self.prediction(&w, ceiling);
+        let mut last = None;
+        let result = crate::options::deadline::latest(
+            start_s,
+            deadline_s,
+            hint,
+            |dep| {
+                let found = self.arrivals(search, dep, Some(deadline_s), ceiling)?;
+                let best = found.iter().map(|a| a.total).min();
+                last = Some((dep, found));
+                Ok(best
+                    .filter(|&t| t <= deadline_s - dep)
+                    .map(|t| (dep, dep + t)))
+            },
+            |a| a.1,
+        )?;
+        let Some((departure, _)) = result else {
+            return Ok(None);
+        };
+        if let Some((_, arrivals)) = last.filter(|(d, _)| *d == departure) {
+            return Ok(Some((departure, arrivals)));
+        }
+        let arrivals = self.arrivals(search, departure, Some(deadline_s), ceiling)?;
+        Ok(Some((departure, arrivals)))
     }
 
     fn query<T: Capture>(
@@ -416,12 +440,24 @@ impl JourneyScan<'_> {
         )
     }
 
+    fn prediction(&self, w: &JourneyWindow, table: Option<&DepartureTable>) -> Option<i32> {
+        table.and_then(|row| {
+            row.hint(
+                self.access,
+                self.direct.map(|d| d.0),
+                w.start_s,
+                w.deadline_s,
+                self.sn.cfg.timing.board_slack_s,
+            )
+        })
+    }
+
     fn fastest<T: Capture>(
         &mut self,
         search: &mut Search,
         dep: i32,
         deadline: i32,
-        ceiling: Option<&crate::options::search::DepartureTable>,
+        ceiling: Option<&DepartureTable>,
     ) -> Result<Option<(JourneyTime, T)>, RouteError> {
         let found = self
             .arrivals(search, dep, Some(deadline), ceiling)?

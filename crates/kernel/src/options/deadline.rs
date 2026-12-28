@@ -16,14 +16,14 @@ pub(crate) fn latest<T>(
     arrival: impl Fn(&T) -> i32,
 ) -> Result<Option<T>, crate::RouteError> {
     let (low, high, first) = if let Some(d) = hint.filter(|d| (start..=deadline).contains(d)) {
-        if let Some(trip) = probe(d)? {
-            if d == deadline {
-                return Ok(Some(trip));
-            }
-            let Some(later) = probe(d + 1)? else {
-                return Ok(Some(trip));
-            };
-            (d + 1, deadline, Some(later))
+        // Check the successor first. When the prediction is exact the
+        // final search arena then holds the winning path, including every
+        // transfer whose street cost the forward solver had to verify.
+        let later = if d < deadline { probe(d + 1)? } else { None };
+        if let Some(trip) = later {
+            (d + 1, deadline, Some(trip))
+        } else if let Some(trip) = probe(d)? {
+            return Ok(Some(trip));
         } else if d == start {
             return Ok(None);
         } else {
@@ -89,7 +89,7 @@ mod tests {
                 .unwrap();
                 assert_eq!(result, (last >= 100).then_some((last, 150)));
                 if hint == Some(last) && (100..150).contains(&last) {
-                    assert_eq!(probes, [last, last + 1]);
+                    assert_eq!(probes, [last + 1, last]);
                 }
             }
         }

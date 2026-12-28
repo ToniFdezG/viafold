@@ -738,13 +738,21 @@ See the [flow example](docs/assignment.md).
   It can skip an exit whose latest feasible alighting precedes
   departure, even before inspecting the candidate vehicles.
 
-  [Refinement](crates/kernel/src/options/deadline.rs) checks the
-  proposed departure and the next second with the full forward search.
+  An individual deadline journey can use a complete row for its
+  destination too. Keep this row only for the current pair.
+  [Refinement](crates/kernel/src/options/deadline.rs) tests the next
+  second first, if it lies within the interval. When that fails,
+  test the proposed departure with the same full forward search.
   If either check contradicts the prediction, only forward evidence
   narrows the interval. Without a prediction the first feasible
   arrival suggests a cutoff. Bisection resolves the remaining seconds.
-  Detailed results replay the latest feasible second with full
-  geometry. See the [clock example](docs/accuracy.md#verify-the-last-departure).
+
+  [Path extraction](crates/kernel/src/itinerary/options/clocks.rs)
+  reuses arrival labels only when the last probe was the winning
+  departure. Every probe rewrites the arena. After an unsuccessful
+  final probe, run the winning second again before following any
+  back pointers. This keeps transfer corrections and geometry tied
+  to one search. See the [clock example](docs/accuracy.md#verify-the-last-departure).
   Each probe bounds elapsed time by the remaining seconds to the
   deadline. Its exclusive intermediate cutoff is at most the deadline
   plus one second, so zero-length egress is valid exactly at the limit.
