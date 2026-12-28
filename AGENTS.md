@@ -106,8 +106,15 @@ equivalent. Preserve the approved logo.
   Store local evidence under `research-evidence/YYYY-MM-DD-description/`
   outside Git. Keep reproducible synthetic inputs and tests in Git.
 - Push only on request. Check the target repository and branch first.
-  Verify the remote revision and CI after pushing. A private push does
-  not authorize a public release, visibility change or package upload.
+  Push the local topic branch, verify its remote revision and open a
+  pull request. Check the proposed merge in CI. Keep the repository
+  private. Visibility changes and package uploads need separate approval.
+- When a merge is requested, check that the reviewed head is unchanged
+  and preserve the original commits. Fast-forward the local main branch
+  and verify the integrated revision in CI. After a successful merge,
+  remove the merged topic branch locally and on the remote. First check
+  that the branch tip is the merged commit's ancestor and has not moved.
+  Leave unrelated branches and local work untouched.
 - Before handoff, report verified behavior, regressions, assumptions,
   measurements, untested cases and any pending checks. Keep policy
   experiments opt-in until their scope and tradeoffs are documented.
