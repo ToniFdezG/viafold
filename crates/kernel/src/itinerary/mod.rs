@@ -25,6 +25,7 @@ pub use source::{Call, EventSource, RideSource, Vehicle};
 mod links;
 mod mc;
 mod options;
+mod transfer_paths;
 mod transit;
 mod via;
 mod wkt;
@@ -566,13 +567,17 @@ struct Trip {
 /// traversed, the first edge's start included (`StreetSegment`), and the
 /// path's seconds and millimetres.
 fn street_path_line(router: &Router, last: u32) -> Line {
+    let edges = router
+        .path(last)
+        .into_iter()
+        .filter_map(|id| u32::try_from(router.states[id as usize].back_edge).ok());
+    street_edge_line(router.net, edges)
+}
+
+fn street_edge_line(net: &crate::StreetNetwork, edges: impl Iterator<Item = u32>) -> Line {
     let mut line: Line = Vec::new();
-    for id in router.path(last) {
-        let e = router.states[id as usize].back_edge;
-        if e < 0 {
-            continue;
-        }
-        let g = edge_line(router.net, e as usize);
+    for e in edges {
+        let g = edge_line(net, e as usize);
         if line.is_empty() {
             line.extend_from_slice(&g);
         } else {

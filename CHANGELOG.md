@@ -2,6 +2,18 @@
 
 ## 2026-12-28
 
+### Reuse short transfer paths within one itinerary search
+
+Saved up to eight directed traces of at most 256 edges while validating
+transfers. Geometry, indoor steps and the timetable duration are
+unchanged. Longer paths and detailed OSM link requests use replay.
+Verified the bounds and direction in a new unit test, all 154 tests and
+the demo. Against 8a10945, full responses matched on 216 queries, two
+mixed street and transit workloads and 7,680 warm HTTP calls. On the
+last workload the combined changes to street labels and transfer
+replay reduced four-client median p95 from 20.51 to 18.25 ms across
+five paired runs. These are local results on one network.
+
 ### Allocate alternatives only where needed
 
 A street edge now stores the one surviving label inline. Competing
