@@ -14,6 +14,11 @@ pub use stop_access::{
 };
 pub use stop_board::{BoardEntry, StopBoard, StopBoardRequest, StopEvent};
 mod accessibility;
+mod facilities;
+pub use facilities::{
+    Catchment, CatchmentRequest, CostEvidence, CostQuery, FacilityModel, FacilityPlan,
+    FacilityRequest,
+};
 mod calendar;
 mod clock;
 pub use clock::{ClockInput, ClockReading, ClockRequest, ServiceClock};

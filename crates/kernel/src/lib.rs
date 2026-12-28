@@ -57,7 +57,7 @@ pub use location::{
     allocate_budget, allocate_budget_with, distance_pairs, floating_catchment, locate_facilities,
     BudgetAllocation, BudgetCriterion, BudgetGroup, BudgetRules, CostTable, DistancePairs,
     FloatingCatchment, FloatingCatchmentParams, LocationModel, LocationParams, LocationSolution,
-    MinuteRows,
+    MinuteRows, SecondRows,
 };
 pub use network::{
     apply_transit_scenario, arrival_travel_time_matrix, build_from_bytes,

@@ -53,7 +53,7 @@ pub use budget::{
 };
 pub use catchment::{floating_catchment, FloatingCatchment, FloatingCatchmentParams};
 pub use distance::{distance_pairs, DistancePairs};
-pub use table::{CostTable, MinuteRows};
+pub use table::{CostTable, MinuteRows, SecondRows};
 
 use crate::{sys, CancelToken, RouteError};
 

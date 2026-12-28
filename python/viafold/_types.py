@@ -386,3 +386,69 @@ class Score(TypedDict):
     percentile: int
     cutoffs: list[int]
     values: list[float] | None
+
+
+class MaxCover(TypedDict):
+    """Cover as much demand as possible with up to count new units."""
+
+    kind: Literal["max_cover"]
+    count: int
+    cutoff_s: int
+    capacity: NotRequired[Sequence[float]]
+    exact_node_limit: NotRequired[int]
+
+
+class SetCover(TypedDict):
+    """Meet a share of total demand, defaulting to full coverage."""
+
+    kind: Literal["set_cover"]
+    cutoff_s: int
+    share: NotRequired[float]
+
+
+class TravelObjective(TypedDict):
+    """Reduce weighted total travel minutes or worst travel minutes."""
+
+    kind: Literal["p_median", "p_center"]
+    count: int
+
+
+FacilityModel = MaxCover | SetCover | TravelObjective
+
+
+class CostEvidence(TypedDict):
+    resolution_s: Literal[1, 60]
+    reachable: int
+    missing: int
+    estimated: int | None
+    network_has_frequencies: bool | None
+
+
+class FacilityPlan(TypedDict):
+    """Site indices and allocations refer to the order in the cost query."""
+
+    costs: CostEvidence
+    model: Literal["max_cover", "set_cover", "p_median", "p_center"]
+    sites: list[int]
+    marginal: list[float]
+    objective: float
+    greedy: float
+    exact_nodes: int | None
+    covered_before: float | None
+    covered: float | None
+    upper_bound: float | None
+    total_demand: float
+    unservable: list[int]
+    unservable_demand: float
+    nearest: list[int | None]
+    nearest_s: list[int | None]
+    served: list[float]
+    flows: list[list[int | float]]
+
+
+class Catchment(TypedDict):
+    costs: CostEvidence
+    index: list[float]
+    ratio: list[float]
+    catchment_demand: list[float]
+    unreached_supply: float

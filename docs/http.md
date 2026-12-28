@@ -87,8 +87,8 @@ bypass the query slots.
 Use `--query-timeout-s` to bound routing work per request. Supply 1 to
 86,400 seconds. By default searches have no server time limit. The timer
 starts after the body is decoded and the graph is selected. It covers
-`route`, `plan`, `via`, `matrix`, `journey_matrix`, `accessibility` and
-`reach`. This is separate from the passenger's travel time budget.
+`route`, `plan`, `via`, `matrix`, `journey_matrix`, `accessibility`,
+`facilities`, `catchment` and `reach`. This is separate from the passenger's travel time budget.
 A cancelled query returns an error record if the connection still
 accepts data. Discard all rows from that query.
 

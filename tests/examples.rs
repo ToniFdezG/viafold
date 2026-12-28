@@ -103,6 +103,16 @@ fn protocol_examples_work_against_one_loaded_graph() {
             "alerts" => assert_eq!(first["alerts"], json!([])),
             "timetable" => assert!(first["schedule"].is_object()),
             "via" => assert_eq!(first["trip"]["visits"][0]["start_s"], 29420),
+            "facilities" => {
+                assert_eq!(first["costs"]["resolution_s"], 1);
+                assert_eq!(first["nearest_s"], json!([2101]));
+                assert_eq!(first["covered"], 100.);
+                assert_eq!(first["exact_nodes"], 1);
+            }
+            "catchment" => {
+                assert_eq!(first["index"], json!([0.3]));
+                assert_eq!(first["unreached_supply"], 60.);
+            }
             "accessibility" => assert_eq!(first["values"], json!([0.0, 3.0, 3.0, 8.0])),
             "reach" => assert_eq!(first["collection"]["features"].as_array().unwrap().len(), 3),
             "journey_matrix" => {
@@ -172,6 +182,8 @@ fn protocol_examples_work_against_one_loaded_graph() {
         "matrix",
         "journey_matrix",
         "accessibility",
+        "facilities",
+        "catchment",
         "reach",
     ] {
         assert!(visited.contains(operation), "{operation} needs an example");

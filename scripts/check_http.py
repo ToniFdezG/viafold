@@ -55,6 +55,35 @@ def verify(binary: Path, graph: Path, port: int, updates: Path | None) -> None:
     assert arrivals["type"] == "stop_board" and arrivals["matched"] == 1
     assert arrivals["entries"][0]["time_s"] == 29400
     assert (stops["stops"][0]["id"], stops["stops"][0]["seconds"]) == ("A", 1)
+    study = {
+        "query": {
+            "op": "matrix",
+            "mode": "walk",
+            "date": 20260715,
+            "departures_s": [28500],
+            "origins": [[-77.05, 38.9]],
+            "destinations": [[-77.05, 38.9]],
+        },
+        "demand": [5],
+    }
+    for op, opts in [
+        (
+            "facilities",
+            {
+                "model": {
+                    "kind": "max_cover",
+                    "cutoff_s": 900,
+                    "count": 1,
+                    "exact_node_limit": 5,
+                }
+            },
+        ),
+        ("catchment", {"cutoff_s": 900, "supply": [15]}),
+    ]:
+        body = json.dumps({"op": op, **study, **opts}).encode()
+        result = json.loads(request("POST", url, body, **content))
+        assert result["type"] == op and result["costs"]["resolution_s"] == 60
+        assert result["sites"] == [0] if op == "facilities" else result["index"] == [3]
     request("GET", "/healthz", status=403, Host="example.org")
     request("GET", "/healthz", status=403, Origin="null")
     request("POST", url, b"{}", 415)

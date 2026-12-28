@@ -134,6 +134,35 @@ Pass `allow_estimates=True` to include predictions and headway periods.
 Read `entry["period"]` if `time_s` is `None`. No individual departure
 is known for that interval.
 
+## Select sites using a journey clock
+
+The Python methods take a matrix query as a dictionary without `op`.
+Use `departures_s` for a sampled matrix or `at_s` for a detailed one.
+
+```python
+import viafold
+
+query: viafold.JourneyMatrixQuery = {
+    "date": 20260715,
+    "at_s": [28500],
+    "origins": [(-77.05, 38.9)],
+    "destinations": [(-77.04, 38.905), (-77.03, 38.91)],
+    "limits": {"walk_minutes": 5, "trip_minutes": 60, "rides": 2},
+}
+with viafold.Network("demo.viafold") as network:
+    result = network.facilities(
+        query=query, demand=[5],
+        model={"kind": "max_cover", "count": 1, "cutoff_s": 2100, "exact_node_limit": 100},
+    )
+    ratios = network.catchment(query=query, demand=[5], supply=[10, 20], cutoff_s=2100)
+    print(result["sites"], ratios["index"], ratios["unreached_supply"])
+```
+
+The first site is reachable in 901 seconds. The second takes 2,101
+seconds, so its 20 units are unused. The printed values are
+`[0] [2.0] 20.0`. Read [facility planning](facilities.md) for the
+distinction between a coverage decision and a supply ratio.
+
 ## Checking several arrival deadlines
 
 The transfer fixture needs one second to reach the destination from the
@@ -212,6 +241,8 @@ as keyword arguments. Use `arrive_by=True` for an arrival deadline.
 | `network.export_matrix(file, **matrix)` | [File summary](export.md) for all OD cells |
 | `network.export_accessibility(file, **fields)` | [File summary](export.md) for scores by cutoff |
 | `network.matrix(**matrix)` | Iterator of rows with `minutes` and percentile |
+| `network.facilities(query=…, demand=…, model=…)` | [Selected sites](protocol.md#facilities-and-catchments), assignments and objective |
+| `network.catchment(query=…, demand=…, supply=…, cutoff_s=…)` | Supply per resident and unused supply |
 | `network.accessibility(opportunities=columns, cutoffs=minutes, **matrix)` | Iterator of weighted scores |
 | `network.reach(date=…, at_s=…, origin=…, cutoffs=…)` | Grid metadata, projection and GeoJSON `collection` |
 | `network.records(request)` | Raw dictionaries from a complete protocol request, including `op` in the input |

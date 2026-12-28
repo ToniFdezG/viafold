@@ -30,6 +30,15 @@ the table. Columns are numbered from zero, so `[1, 2]` means West and
 East. With 30 appointments at West and 60 at East, neighborhoods 0, 1
 and 4 have 0.1 appointments per person and the other three have 0.2.
 
+## Use a network
+
+Viafold accepts a [cost query over the stream or HTTP](protocol.md#facilities-and-catchments)
+and a [typed Python query](python.md#select-sites-using-a-journey-clock).
+Use a minute matrix to study a percentile or a journey matrix for a
+door-to-door threshold in seconds. Report coverage together with the
+cost resolution and the number of missing pairs. Both interfaces
+construct the site columns while routing, with no intermediate file.
+
 ## Choose a question
 
 | Objective | Model | Decision |
@@ -99,6 +108,7 @@ of travel even on one-way streets.
 
 | Input | Constructor | Missing pair |
 | --- | --- | --- |
+| Detailed journey seconds | `SecondRows::new`, `push`, `finish` | `None` |
 | Borrowed integer matrix rows | `MinuteRows::new`, `push`, `finish` | `None` |
 | A row-major integer matrix | `CostTable::from_minutes` | `None` |
 | Fractional costs in row order | `CostTable::from_dense` | NaN or positive infinity |

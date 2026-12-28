@@ -12,6 +12,9 @@ from typing import Literal, Self, Unpack, cast
 
 from ._types import (
     Candidate,
+    Catchment,
+    FacilityModel,
+    FacilityPlan,
     Chain,
     ClockQuery,
     ServiceClock,
@@ -40,6 +43,8 @@ from ._types import (
 PathLike = str | os.PathLike[str]
 _SINGLE = {
     "alerts",
+    "facilities",
+    "catchment",
     "clock",
     "refresh",
     "export",
@@ -164,6 +169,10 @@ def _score_request(
     if decay is not None:
         request["decay"] = decay
     return request
+
+
+def _cost_query(query: MatrixQuery | JourneyMatrixQuery) -> Record:
+    return {**query, "op": "journey_matrix" if "at_s" in query else "matrix"}
 
 
 class Network:
@@ -422,6 +431,51 @@ class Network:
             list[Projection | None],
             self._one({"op": "snap", "points": points, "mode": mode})["projections"],
         )
+
+    def facilities(
+        self,
+        *,
+        query: MatrixQuery | JourneyMatrixQuery,
+        demand: Sequence[float],
+        model: FacilityModel,
+        existing: Sequence[int] = (),
+        improve: bool = True,
+    ) -> FacilityPlan:
+        """Select sites using one departure window or one detailed clock."""
+        return cast(
+            FacilityPlan,
+            self._one(
+                {
+                    "op": "facilities",
+                    "query": _cost_query(query),
+                    "demand": demand,
+                    "model": model,
+                    "existing": existing,
+                    "improve": improve,
+                }
+            ),
+        )
+
+    def catchment(
+        self,
+        *,
+        query: MatrixQuery | JourneyMatrixQuery,
+        demand: Sequence[float],
+        supply: Sequence[float],
+        cutoff_s: int,
+        decay: Decay | None = None,
+    ) -> Catchment:
+        """Return two-step supply ratios with an inclusive step cutoff."""
+        request: Record = {
+            "op": "catchment",
+            "query": _cost_query(query),
+            "demand": demand,
+            "supply": supply,
+            "cutoff_s": cutoff_s,
+        }
+        if decay is not None:
+            request["decay"] = decay
+        return cast(Catchment, self._one(request))
 
     def stop_access(self, **query: Unpack[StopAccessQuery]) -> StopAccess:
         """Find platforms in walking time order, without checking service."""
