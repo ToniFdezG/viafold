@@ -141,6 +141,12 @@ pass `stairs_time_factor=2.0` to `network.stop_access` and
 `policy={"stairs_time_factor": 2.0}` to `network.route`. Use the same
 multiplier in both calls when comparing platform access.
 
+To keep a two-minute margin after the walk and the timetable's
+minimum transfer interval, pass
+`policy={"transfer_slack_s": 120, "transfer_slack_mode": "after_minimum"}`
+to `network.route` or `network.journey_matrix`. The default allows
+that margin to overlap the [published minimum](protocol.md#calendars-and-transfer-rules).
+
 For a line without fixed departures, allow estimates and pass
 `policy={"frequency_wait": "full_headway"}` to reserve a whole interval.
 The [default](protocol.md#frequency-waits) uses half a headway. Inspect

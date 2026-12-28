@@ -104,6 +104,9 @@ pub struct TimingPolicy {
     pub board_slack_s: u16,
     /// Minimum scheduled wait on each subsequent ride, in seconds.
     pub transfer_slack_s: u16,
+    /// Apply transfer slack after both the walk and a published minimum.
+    /// By default the margin starts when the passenger finishes walking.
+    pub slack_after_minimum: bool,
     /// Extra seconds on each street connection to a dedicated metro stop.
     pub subway_access_s: u16,
     /// Include turn delays in detailed walks and replay street transfers.
@@ -131,6 +134,7 @@ impl Default for TimingPolicy {
             full_headway: false,
             board_slack_s: 61,
             transfer_slack_s: 61,
+            slack_after_minimum: false,
             subway_access_s: 0,
             walk_intersections: false,
             stairs_time_factor: 1.0,

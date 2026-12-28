@@ -237,6 +237,29 @@ call order, permissions and endpoint clocks. See the [walk replay and
 horizon check](accuracy.md#check-the-request-horizon) for the residual
 differences. This panel has no projected service dates.
 
+### Separate the passenger margin from a published minimum
+
+A second replay changed only the [placement of transfer slack](accuracy.md#when-does-the-transfer-margin-start).
+Use the adjusted policy on A and C and the full interval on B.
+Each comparison keeps its original 30-minute reference window.
+Each Viafold request returned the same complete reply when the
+default mode was omitted or set explicitly to `after_walk`.
+
+| Network | Requests | Found in Viafold, both modes | Shared with OTP | Median gap, both modes | Over five minutes, after walk → after minimum |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A | 72 | 62 | 61 | 32 s | 8 → 8 |
+| B | 72 | 68 | 64 | 69 s | 15 → 15 |
+| C | 96 | 89 | 86 | 30 s | 12 → 8 |
+
+Changing the mode left all responses on A and B intact. Among
+86 common successes on C, nine endpoint gaps narrowed and none
+widened. All 109 selected deadline starts across the three panels
+met their deadlines on forward replay and missed one second later.
+The [source audit](accuracy.md#audit-the-vehicles-in-a-reply)
+reported no mismatches in 389 rides. These results concern static
+queries with a 120-second passenger margin. A closer result does
+not establish which margin a passenger needs.
+
 ### Vehicle evidence across three networks
 
 For a separate [source audit](accuracy.md#audit-the-vehicles-in-a-reply)

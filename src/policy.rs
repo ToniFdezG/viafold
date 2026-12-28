@@ -26,6 +26,17 @@ pub enum FrequencyWait {
     FullHeadway,
 }
 
+/// When to begin the passenger's transfer margin on a GTFS type 2 transfer.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TransferSlackMode {
+    /// Walk and margin may overlap the published minimum interval.
+    #[default]
+    AfterWalk,
+    /// Wait for both the walk and the published minimum before adding the margin.
+    AfterMinimum,
+}
+
 /// Timing assumptions used in detailed routing. All limits are inclusive.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -38,6 +49,8 @@ pub struct RoutePolicy {
     pub board_slack_s: u16,
     /// Minimum scheduled wait before boarding each following vehicle.
     pub transfer_slack_s: u16,
+    /// How minimum transfer intervals interact with the margin.
+    pub transfer_slack_mode: TransferSlackMode,
     /// Street connection time per dedicated metro stop.
     pub subway_access_s: u16,
     /// Route walks with angle and traffic-signal delays. Verify selected
@@ -62,6 +75,7 @@ impl Default for RoutePolicy {
             frequency_wait: FrequencyWait::default(),
             board_slack_s: p.board_slack_s,
             transfer_slack_s: p.transfer_slack_s,
+            transfer_slack_mode: TransferSlackMode::default(),
             subway_access_s: p.subway_access_s,
             walk_intersections: false,
             stairs_time_factor: p.stairs_time_factor,
@@ -95,6 +109,7 @@ impl RoutePolicy {
             full_headway: self.frequency_wait == FrequencyWait::FullHeadway,
             board_slack_s: self.board_slack_s,
             transfer_slack_s: self.transfer_slack_s,
+            slack_after_minimum: self.transfer_slack_mode == TransferSlackMode::AfterMinimum,
             subway_access_s: self.subway_access_s,
             walk_intersections: self.walk_intersections,
             stairs_time_factor: self.stairs_time_factor,
