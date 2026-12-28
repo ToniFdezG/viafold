@@ -106,6 +106,49 @@ class Wheel(unittest.TestCase):
             self.assertEqual(result["times"][1]["utc"], "2026-11-01T06:30:00Z")
             self.assertEqual(result["times"][3]["local"], "2026-11-01T01:30:00-05:00")
 
+    def test_weighted_passenger_assignment(self) -> None:
+        q: viafold.AssignmentQuery = json.loads(
+            (ROOT / "examples/assignment.json").read_text()
+        )
+        with viafold.Network(self.graph) as net:
+            loads: list[viafold.AssignmentRow] = list(net.assign(**q))
+            summary = loads[-1]
+            assert summary["kind"] == "summary"
+            self.assertEqual(summary["requested"], 30.25)
+            self.assertEqual(summary["boardings"], 31.25)
+            self.assertEqual(summary["transfers"], 13.0)
+            self.assertEqual(
+                [
+                    (r["from"], r["to"], r["load"])
+                    for r in loads
+                    if r["kind"] == "segment"
+                ],
+                [("A", "X", 14.25), ("X", "B", 17.0)],
+            )
+            self.assertEqual(
+                [(r["trip"], r["start_s"]) for r in loads if r["kind"] == "trip"],
+                [("T1", 28800), ("T2", 29700)],
+            )
+            self.assertEqual(
+                [r["peak"]["load"] for r in loads if r["kind"] == "route"],
+                [14.25, 17.0],
+            )
+            self.assertEqual(
+                [r["waiting_s"] for r in loads if r["kind"] == "pair"],
+                [599, 299, 599, 1199, 0, None, None],
+            )
+            with self.assertRaises(viafold.QueryError):
+                list(
+                    net.assign(
+                        query=q["query"],
+                        demand=[{"origin": 0, "destination": 1, "passengers": -1.0}],
+                    )
+                )
+            pooled = list(net.assign(query=q["query"], demand=q["demand"]))
+            self.assertEqual(
+                pooled, [r for r in loads if r["kind"] not in ("pair", "trip")]
+            )
+
     def test_site_selection_and_local_supply(self) -> None:
         matrix = {**MATRIX, "departures_s": [28500]}
         clock = {**matrix, "at_s": [28500]}

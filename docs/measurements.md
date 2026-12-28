@@ -444,3 +444,52 @@ missing journeys, all door clocks and walking seconds, and all 377 ride
 identities, positions, expected waits and stay-seated flags. Only the
 full reader constructs street steps and geometry. Both readers share
 the search code. This comparison checks extraction and cost.
+
+## Compare passenger assignment
+
+Two native release drivers used the same projected schedules, streets
+and 60 weighted pairs per region. The [source implementation](../THIRD_PARTY.md)
+used its shortest-path method and one departure minute. Viafold used
+[assignment](assignment.md) with one clock at 14:00, expected waits,
+a 90-minute trip budget, 20 minutes per walk, at most three boardings
+and one worker. Both generated segment, stop, route, pair and trip
+breakdowns. Viafold streamed its rows. The comparison reader retained
+its tables. We also queried each pair with `route` on the same Viafold
+graph and compared the unrounded journey components.
+
+Four pairs of fresh processes alternated execution order on macOS arm64
+with Rust 1.97.1. The graphs had been built in separate processes.
+The first-call column times the analysis and reading its output, with
+the graph loaded. Process CPU, elapsed time and peak resident memory
+include loading and the first call. Values are medians. Viafold numbers
+refer to the initial implementation using pairwise searches.
+
+| Region | Reader | Graph MiB | First call ms | CPU s | Wall s | Peak MiB |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| A | Source | 320 | 69 | 0.224 | 0.231 | 983 |
+| A | Viafold | 50 | 144 | 0.167 | 0.170 | 84 |
+| B | Source | 837 | 306 | 0.721 | 0.789 | 2,333 |
+| B | Viafold | 168 | 398 | 0.476 | 0.478 | 317 |
+
+Departure, travel and event policies matter. The assignment and the
+detailed Viafold reader agreed on all 120 classifications and on trip
+duration, boardings, walking, waiting and riding for all 104 transit
+journeys. The source reader found 103 transit journeys. It chose a
+walk for one Viafold miss and one Viafold transit trip. For the 103
+common transit journeys the median absolute duration gaps were 10 and
+8 seconds by region. For 90 journeys the wait, boarding count and ride
+duration matched and the entire difference was in the walking component.
+The two implementations use different street propagation. Aggregate
+loads differed too. The lower process CPU partly reflects graph loading.
+The source took less time once the graphs were in memory.
+
+A second control used the detailed reader of the source kernel. On the
+same cases, 118 of 120 outcomes and their transit time breakdowns matched
+Viafold. For the other two, that reader returned direct walks of 1,876
+and 1,278 seconds. Both exceeded the configured 1,200-second limit.
+The first pair used identical coordinates with a 939 m projection gap
+at each end. In the initial implementation, setting the direct limit
+one second below either duration rejected the walk. Setting it to the
+full duration admitted it. Increasing the limit to 90 minutes also
+changed four other results. The walking limit affects real choices.
+The initial reader counted both connectors even for an identical pair.

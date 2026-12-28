@@ -276,3 +276,27 @@ pub(crate) fn transit_patterns(
     }
     Ok(t)
 }
+
+/// Read distances on demand for the patterns used in a study. The reader
+/// owns one bounded trigonometric cache and never retains a pattern table.
+#[derive(Default)]
+pub struct PatternDistances {
+    meter: crate::fastmath_trig::Length,
+}
+
+impl PatternDistances {
+    /// Cumulative metres at each zero-based position, following the same
+    /// cut lines as `transit_patterns`. An unknown pattern, unusable shape
+    /// or missing street link on an unshaped pattern returns `None`.
+    pub fn metres(&mut self, network: &crate::Network, pattern: u32) -> Option<Vec<f64>> {
+        let layer = network.transit()?;
+        layer.patterns.get(pattern as usize)?;
+        let d = crate::itinerary::stop_distances(
+            network.street(),
+            layer,
+            pattern as usize,
+            &mut self.meter,
+        )?;
+        d.iter().all(|v| v.is_finite()).then_some(d)
+    }
+}

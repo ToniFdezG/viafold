@@ -14,6 +14,11 @@ pub use stop_access::{
 };
 pub use stop_board::{BoardEntry, StopBoard, StopBoardRequest, StopEvent};
 mod accessibility;
+mod assignment;
+pub use assignment::{
+    AssignmentRequest, AssignmentRow, AssignmentSummary, Demand, PairLoad, RouteLoad, SegmentLoad,
+    StopLoad, TripLoad,
+};
 mod service;
 pub use service::{FleetGrid, FleetRequest, SupplyGroup, SupplyRequest};
 mod facilities;

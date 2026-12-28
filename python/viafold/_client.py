@@ -10,6 +10,7 @@ from threading import Lock
 from types import TracebackType
 from typing import Literal, Self, Unpack, cast
 
+from ._assignment import AssignmentQuery, AssignmentRow
 from ._types import (
     Candidate,
     Catchment,
@@ -64,6 +65,7 @@ _SINGLE = {
     "reach",
 }
 _STREAMED = {
+    "assign": "assignment_row",
     "supply": "supply_row",
     "fleet": "fleet_row",
     "journey_matrix": "journey_row",
@@ -374,6 +376,15 @@ class Network:
                     "endpoint_walk_s": endpoint_walk_s,
                 }
             )["trip"],
+        )
+
+    def assign(
+        self, **query: Unpack[AssignmentQuery]
+    ) -> Generator[AssignmentRow, None, None]:
+        """Stream demand, loads and outcome totals. Read through the terminal count."""
+        return cast(
+            Generator[AssignmentRow, None, None],
+            self.records({**query, "op": "assign"}),
         )
 
     def supply(self, **query: Unpack[SupplyQuery]) -> Generator[SupplyRow, None, None]:
