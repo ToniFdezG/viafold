@@ -49,6 +49,7 @@
 //! resolution the values are reported at).
 
 mod linked;
+mod reverse;
 use super::bounds::{Bounds, INF};
 use super::Criteria;
 use crate::fares::incremental::{FareModel, FareState};

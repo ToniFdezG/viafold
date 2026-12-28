@@ -5,9 +5,44 @@
 //! can take the same vehicles without exceeding the budget. A separate cap
 //! on waiting or a non-FIFO source would invalidate this proof.
 
+/// A reverse scan predicts the last departure. A forward witness and
+/// a failed probe one second later prove the boundary. An incorrect
+/// prediction only narrows the interval where refinement must continue.
+pub(crate) fn latest<T>(
+    start: i32,
+    deadline: i32,
+    hint: Option<i32>,
+    mut probe: impl FnMut(i32) -> Result<Option<T>, crate::RouteError>,
+    arrival: impl Fn(&T) -> i32,
+) -> Result<Option<T>, crate::RouteError> {
+    let (low, high, first) = if let Some(d) = hint.filter(|d| (start..=deadline).contains(d)) {
+        if let Some(trip) = probe(d)? {
+            if d == deadline {
+                return Ok(Some(trip));
+            }
+            let Some(later) = probe(d + 1)? else {
+                return Ok(Some(trip));
+            };
+            (d + 1, deadline, Some(later))
+        } else if d == start {
+            return Ok(None);
+        } else {
+            (start, d - 1, probe(start)?)
+        }
+    } else {
+        (start, deadline, probe(start)?)
+    };
+    let Some(first) = first else {
+        return Ok(None);
+    };
+    let offset = deadline - arrival(&first);
+    let (_, best) = refine(low, high, first, offset, probe)?;
+    Ok(Some(best))
+}
+
 /// Retain the best actual itinerary. Check the predicted cutoff and its
 /// successor, then bisect any unresolved interval. Never shift leg times.
-pub(crate) fn refine<T>(
+fn refine<T>(
     mut low: i32,
     deadline: i32,
     mut best: T,
@@ -34,6 +69,32 @@ pub(crate) fn refine<T>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn forward_witness_recovers_every_early_and_late_prediction() {
+        for last in 99..=150 {
+            for hint in (99..=151).map(Some).chain([None]) {
+                let mut probes = Vec::new();
+                let result = latest(
+                    100,
+                    150,
+                    hint,
+                    |d| {
+                        assert!((100..=150).contains(&d));
+                        assert!(!probes.contains(&d));
+                        probes.push(d);
+                        Ok((d <= last).then_some((d, d + 150 - last)))
+                    },
+                    |trip| trip.1,
+                )
+                .unwrap();
+                assert_eq!(result, (last >= 100).then_some((last, 150)));
+                if hint == Some(last) && (100..150).contains(&last) {
+                    assert_eq!(probes, [last, last + 1]);
+                }
+            }
+        }
+    }
+
     #[test]
     fn direct_walk_checks_arrival_slack_and_its_successor() {
         let deadline = 1_123;

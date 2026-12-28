@@ -141,6 +141,14 @@ Peabiru RAPTOR searches. [Tests](tests/route_filter.rs) compare
 through services, frequency draws, duplicate IDs across feeds,
 cancellations and service dates.
 
+VIGO's [reverse connection scan](https://github.com/hytangs/vigo/blob/7fb74ef7fe55d4d34043577ba42434611452d43a/crates/vigo-route/src/timetable/many.rs)
+propagates deadlines from the destination. Viafold's [reverse
+rounds](crates/kernel/src/options/search/reverse.rs) instead use the
+existing pattern lists, boarding evidence and incoming transfer edges.
+The forward solver verifies the cutoff. [Tests](crates/kernel/src/options/search/reverse/tests.rs)
+check the prediction on scheduled feeds and the fallback for linked
+and frequency service.
+
 The [stop board](src/stop_board.rs) visits the kernel's existing
 per-stop pattern lists and shares [call evidence](crates/kernel/src/itinerary/source.rs)
 with timetable inspection. [Board tests](tests/stop_board.rs) exercise

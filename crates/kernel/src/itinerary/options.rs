@@ -693,18 +693,21 @@ impl JourneyScan<'_> {
         start: i32,
         deadline: i32,
     ) -> Result<Option<JourneyTime>, RouteError> {
-        let mut probe = |dep: i32| self.fastest(search, dep, deadline);
-        let Some(first) = probe(start)? else {
-            return Ok(None);
-        };
-        let (_, best) = crate::options::deadline::refine(
+        let hint = self.sn.departure_hint(
+            self.access,
+            self.egress,
+            self.direct.map(|d| d.0),
             start,
             deadline,
-            first,
-            deadline - first.arrival_s,
-            &mut probe,
+            &self.planner.p.cancel,
         )?;
-        Ok(Some(best))
+        crate::options::deadline::latest(
+            start,
+            deadline,
+            hint,
+            |dep| self.fastest(search, dep, deadline),
+            |trip| trip.arrival_s,
+        )
     }
 }
 

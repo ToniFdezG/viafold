@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- [Arrival deadlines](docs/accuracy.md#verify-the-last-departure)
+  can use a reverse scan to locate the last departure. The full
+  search still checks the exact boarding and transfer rules.
+
 - [Detailed routing](ARCHITECTURE.md#where-resources-go) can reuse
   exact lower bounds when a destination walk recurs on the same
   service index. The index may retain up to 2 MiB of additional data.
