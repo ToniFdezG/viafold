@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+[Timetable storage](ARCHITECTURE.md#arrival-and-departure-storage)
+shares identical departure and arrival columns. Existing graphs load
+without a rebuild. A new prediction can still change either event
+independently.
+
 [Vehicle occupancy](docs/assignment.md#check-vehicle-occupancy) is
 optional on `assign` in Rust, Python, the CLI and HTTP. Supply capacity
 rules to see crowding by departure, line and network. Passenger routes

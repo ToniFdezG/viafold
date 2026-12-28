@@ -262,7 +262,7 @@ impl<'a> Network<'a> {
                 let mut sched = Vec::new();
                 let mut freq = Vec::new();
                 for (ti, t) in p.trips.iter().enumerate() {
-                    if !active[t.service as usize] || t.departures.len() != p.stops.len() {
+                    if !active[t.service as usize] || t.departures().len() != p.stops.len() {
                         continue;
                     }
                     if t.is_frequency() {
@@ -280,16 +280,22 @@ impl<'a> Network<'a> {
                 let fifo = if freq.is_empty() {
                     sched.windows(2).all(|w| {
                         let (a, b) = (&p.trips[w[0] as usize], &p.trips[w[1] as usize]);
+                        let shared = a.times.shared() && b.times.shared();
                         if cfg.timing.equal_stops
                             && (!a.evidence.is_empty() || !b.evidence.is_empty())
                         {
                             (0..p.stops.len()).all(|i| {
                                 a.clock(i, true, true) <= b.clock(i, true, true)
-                                    && a.clock(i, false, true) <= b.clock(i, false, true)
+                                    && (shared
+                                        || a.clock(i, false, true) <= b.clock(i, false, true))
                             })
                         } else {
-                            a.departures.iter().zip(&b.departures).all(|(x, y)| x <= y)
-                                && a.arrivals.iter().zip(&b.arrivals).all(|(x, y)| x <= y)
+                            a.departures()
+                                .iter()
+                                .zip(b.departures())
+                                .all(|(x, y)| x <= y)
+                                && (shared
+                                    || a.arrivals().iter().zip(b.arrivals()).all(|(x, y)| x <= y))
                         }
                     })
                 } else {

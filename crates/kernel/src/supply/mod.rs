@@ -102,7 +102,8 @@ fn visit(
                 excluded += 1;
                 continue;
             }
-            let (Some(&dep), Some(&arr)) = (trip.departures.first(), trip.arrivals.last()) else {
+            let (Some(&dep), Some(&arr)) = (trip.departures().first(), trip.arrivals().last())
+            else {
                 return Err(invalid("vehicle run without endpoint times"));
             };
             if pat.stops.is_empty() {
@@ -121,7 +122,7 @@ fn visit(
                 running,
                 headway_only: false,
                 estimated: !trip.published(0, true)
-                    || !trip.published(trip.arrivals.len() - 1, false),
+                    || !trip.published(trip.arrivals().len() - 1, false),
             };
             if !trip.is_frequency() {
                 emit(base)?;

@@ -64,8 +64,7 @@ pub struct TripSchedule {
     // an interned sequence, shared by trips with identical numbering.
     pub(crate) sequence: u32,
     pub service: u32,
-    pub arrivals: Vec<i32>,
-    pub departures: Vec<i32>,
+    pub(crate) times: super::events::EventTimes,
     /// Empty for a scheduled trip.
     pub frequencies: Vec<FrequencyEntry>,
 }
@@ -121,20 +120,16 @@ impl TripSchedule {
             while left > 0 && gap(left) {
                 left -= 1;
             }
-            while right + 1 < self.arrivals.len() && gap(right) {
+            while right + 1 < self.arrivals().len() && gap(right) {
                 right += 1;
             }
             if left < pos && pos < right {
-                let start = i64::from(self.departures[left]);
-                let step = (i64::from(self.arrivals[right]) - start) / ((right - left) as i64);
+                let start = i64::from(self.departures()[left]);
+                let step = (i64::from(self.arrivals()[right]) - start) / ((right - left) as i64);
                 return (start + step * ((pos - left) as i64)) as i32;
             }
         }
-        if departure {
-            self.departures[pos]
-        } else {
-            self.arrivals[pos]
-        }
+        self.times.at(pos, departure)
     }
 
     pub fn is_frequency(&self) -> bool {
@@ -1232,8 +1227,7 @@ impl TransitLayer {
                     }
                 },
                 service,
-                arrivals,
-                departures,
+                times: super::events::EventTimes::new(arrivals, departures),
                 frequencies,
             });
         }
@@ -1241,7 +1235,7 @@ impl TransitLayer {
             // TripSchedule.compareTo is departures[0] - other.departures[0]
             // in int arithmetic: an order only while they differ by less
             // than 2^31
-            let first = p.trips.iter().map(|t| i64::from(t.departures[0]));
+            let first = p.trips.iter().map(|t| i64::from(t.departures()[0]));
             if let (Some(lo), Some(hi)) = (first.clone().min(), first.max()) {
                 if hi - lo >= 1 << 31 {
                     return Err(GtfsError::R5Fails(format!(
@@ -1252,7 +1246,7 @@ impl TransitLayer {
                     )));
                 }
             }
-            p.trips.sort_by_key(|t| t.departures[0]); // stable
+            p.trips.sort_by_key(|t| t.departures()[0]); // stable
         }
         Ok(dropped)
     }

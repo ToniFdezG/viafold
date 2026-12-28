@@ -182,9 +182,9 @@ pub(crate) fn save_patterns(layer: &TransitLayer, to: &mut Sink) {
     to.offsets(n, trips().map(|t| t.evidence.len()));
     let evidence = trips().flat_map(|t| t.evidence.iter().copied());
     to.column(evidence.clone().count(), evidence);
-    let arr = trips().flat_map(|t| t.arrivals.iter().copied());
+    let arr = trips().flat_map(|t| t.arrivals().iter().copied());
     to.column(arr.clone().count(), arr);
-    let dep = trips().flat_map(|t| t.departures.iter().copied());
+    let dep = trips().flat_map(|t| t.departures().iter().copied());
     to.column(dep.clone().count(), dep);
     to.offsets(n, trips().map(|t| t.frequencies.len()));
     let freqs = || trips().flat_map(|t| &t.frequencies);
@@ -475,7 +475,7 @@ pub(crate) fn load_patterns(
     let evidence_off = from.offsets(n_trips, "event evidence")?;
     let flags = from.column::<u8>(evidence_off.total(), "event evidence")?;
     // The section is already resident. Decode each pair of slices directly
-    // into the final trip vectors instead of allocating two city-size copies.
+    // into final storage. Identical columns share the same slice.
     let n_times = (0..n)
         .try_fold(0usize, |sum, p| {
             sum.checked_add(
@@ -539,8 +539,7 @@ pub(crate) fn load_patterns(
                     }
                     data
                 },
-                arrivals: arrivals.slice(at.clone()).collect(),
-                departures: departures.slice(at).collect(),
+                times: super::events::EventTimes::decode(&arrivals, &departures, at),
                 frequencies: freq_off
                     .range(t)
                     .map(|k| FrequencyEntry {
@@ -553,11 +552,12 @@ pub(crate) fn load_patterns(
             };
             // Earlier format-7 writers used the first arrival as zero.
             // Retain every service and pattern index during normalization.
-            if trip.is_frequency() && trip.departures[0] != 0 {
-                if trip.arrivals[0] != 0 || trip.departures[0] < 0 {
+            if trip.is_frequency() && trip.departures()[0] != 0 {
+                if trip.arrivals()[0] != 0 || trip.departures()[0] < 0 {
                     return Err("invalid frequency template anchor".into());
                 }
-                TripSchedule::frequency_offsets(&mut trip.arrivals, &mut trip.departures)?;
+                let (arr, dep) = trip.times.separate();
+                TripSchedule::frequency_offsets(arr, dep)?;
             }
             trips.push(trip);
         }
@@ -864,10 +864,8 @@ mod tests {
         let as_saved = |arrival, departure, last| {
             let mut layer = graph.layer().clone();
             let trip = &mut layer.patterns[0].trips[0];
-            trip.arrivals[0] = arrival;
-            trip.departures[0] = departure;
-            trip.arrivals[1] = last;
-            trip.departures[1] = last;
+            trip.times.set(0, arrival, departure);
+            trip.times.set(1, last, last);
             graph.derived(layer, graph.scenario().clone()).to_bytes()
         };
         let original = graph.to_bytes();

@@ -39,7 +39,7 @@ pub(super) fn group(
     for ti in trips {
         let template = ti as usize;
         let trip = &pattern.trips[template];
-        let key = (trip.arrivals.as_slice(), trip.departures.as_slice());
+        let key = (trip.arrivals(), trip.departures());
         let index = *keys.entry(key).or_insert_with(|| {
             groups.push(Group {
                 template,
@@ -170,7 +170,7 @@ impl Scan {
             let mut aboard = i32::MAX;
             let mut begin = n;
             for &(i, threshold) in &self.pickups {
-                let ready = threshold - trip.departures[i];
+                let ready = threshold - trip.departures()[i];
                 // An unchanged or higher threshold cannot improve any
                 // period. The first departure may board one second early.
                 if ready >= earliest || ready > aboard {
@@ -184,7 +184,7 @@ impl Scan {
                     if begin <= i {
                         merge(
                             &mut self.arrivals[begin..=i],
-                            &trip.arrivals[begin..=i],
+                            &trip.arrivals()[begin..=i],
                             aboard,
                         );
                     }
@@ -193,7 +193,11 @@ impl Scan {
                 }
             }
             if begin < n {
-                merge(&mut self.arrivals[begin..], &trip.arrivals[begin..], aboard);
+                merge(
+                    &mut self.arrivals[begin..],
+                    &trip.arrivals()[begin..],
+                    aboard,
+                );
             }
         }
         for i in first + 1..n {
