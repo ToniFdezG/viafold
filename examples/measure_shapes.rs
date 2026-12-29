@@ -1,5 +1,7 @@
 //! Time projection, route extraction and the first service study.
 //! Compare the digest and row counts before interpreting the timings.
+#[path = "../src/fingerprint.rs"]
+mod fingerprint;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::time::Instant;
@@ -51,7 +53,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!(
         "{}",
         json!({
-            "digest":format!("{:x}",digest.finalize()),
+            "digest":fingerprint::hex(digest.finalize().into()),
             "groups":service.rows.len(), "patterns":routes.len(),
             "calls":patterns.pattern_stops.shape_dist.len(), "points":points,
             "patterns_ms":patterns_ms, "lines_ms":lines_ms, "first_ms":first_ms

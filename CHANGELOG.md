@@ -2,6 +2,17 @@
 
 ## 2026-12-29
 
+### Spend less CPU verifying unchanged sources
+
+Update the [SHA-2 dependency and notices](THIRD_PARTY.md) and share
+lowercase digest formatting with realtime revisions. Check the digest
+of a known [realtime fixture](tests/realtime.rs) independently.
+The [alternating hit comparison](docs/measurements.md#check-unchanged-sources)
+used 64–68% less CPU on one arm64 machine. Existing managed graphs
+remained valid. A separate refresh trial still peaked 65.5 MiB above
+a plain build. Workspace checks, demo, package installation, loopback,
+the cache examples and both build comparisons passed.
+
 ### Use managed imports from the CLI and Python
 
 Expose [`build --reuse`](docs/installation.md#reuse-a-saved-graph-after-checking-its-inputs)

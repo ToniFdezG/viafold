@@ -1,5 +1,7 @@
 //! Time one assignment with its output sink. Compare all serialized
 //! records, including feed identifiers, vehicle loads and summary.
+#[path = "../src/fingerprint.rs"]
+mod fingerprint;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::time::Instant;
@@ -37,7 +39,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "{}",
         json!({
             "records":request.demand.len(), "cell_budget":request.query.cell_budget,
-            "rows":rows, "digest":format!("{:x}",digest.finalize()), "load_ms":load_ms, "assign_ms":assign_ms
+            "rows":rows, "digest":fingerprint::hex(digest.finalize().into()), "load_ms":load_ms, "assign_ms":assign_ms
         })
     );
     Ok(())

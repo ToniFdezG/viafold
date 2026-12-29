@@ -34,7 +34,7 @@ impl Identity {
     }
 
     pub fn finish(self) -> String {
-        format!("v1:{:x}", self.0.finalize())
+        format!("v1:{}", crate::fingerprint::hex(self.0.finalize().into()))
     }
 
     pub fn known(key: &str) -> bool {

@@ -26,6 +26,11 @@ license-files = [
     "licenses/snap/COPYING",
     "licenses/chrono/LICENSE.txt",
     "licenses/chrono-tz/LICENSE",
+    "licenses/block-buffer/LICENSE-MIT",
+    "licenses/cpufeatures/LICENSE-MIT",
+    "licenses/crypto-common/LICENSE-MIT",
+    "licenses/digest/LICENSE-MIT",
+    "licenses/hybrid-array/LICENSE-MIT",
     "licenses/sha2/LICENSE-MIT",
 ]
 

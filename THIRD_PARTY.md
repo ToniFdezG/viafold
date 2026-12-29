@@ -385,7 +385,14 @@ Keep the notices for [Chrono](licenses/chrono/LICENSE.txt),
 [Chrono-TZ](licenses/chrono-tz/LICENSE) and
 [RustCrypto SHA-2](licenses/sha2/LICENSE-MIT). The service clock is
 derived from the time zone database compiled into Chrono-TZ. Snapshot
-identities use SHA-256 over uncompressed bytes.
+identities use SHA-256 over uncompressed bytes. Managed imports use
+the same library for their ordered file identity. The update to
+SHA-2 0.11.3 also includes notices for
+[block-buffer 0.12.3](licenses/block-buffer/LICENSE-MIT),
+[cpufeatures 0.3.2](licenses/cpufeatures/LICENSE-MIT),
+[crypto-common 0.2.2](licenses/crypto-common/LICENSE-MIT),
+[digest 0.11.3](licenses/digest/LICENSE-MIT) and
+[hybrid-array 0.4.16](licenses/hybrid-array/LICENSE-MIT).
 
 ## Table dependencies
 

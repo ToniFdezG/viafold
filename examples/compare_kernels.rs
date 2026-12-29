@@ -1,5 +1,7 @@
 //! Measure independent and batched calls in separate processes.
 //! Driven by scripts/compare_kernels.py.
+#[path = "../src/fingerprint.rs"]
+mod fingerprint;
 use serde::Deserialize;
 use serde_json::json;
 use sha2::{Digest, Sha256};
@@ -142,7 +144,7 @@ fn search(engine: &str, graph: &Path, w: Workload) -> Result<()> {
     }
     let report = json!({
         "load_s":load_s, "calls_s":samples.times, "cells":samples.cells,
-        "reachable":samples.reachable, "digest":format!("{:x}", samples.digest.finalize())
+        "reachable":samples.reachable, "digest":fingerprint::hex(samples.digest.finalize().into())
     });
     writeln!(io::stdout().lock(), "{report}")?;
     Ok(())

@@ -68,7 +68,7 @@ created without the [import key](installation.md#reuse-a-saved-graph-after-check
 
 On 29 December 2026 compare normal builds at `169e8c1` with the
 [managed importer](../src/build_cache.rs) introduced in `d5acd4b`.
-Use the initial CLI adapter and SHA-2 0.10.9, release mode, HTTP
+Use the CLI at `fa89729` and SHA-2 0.10.9, release mode, HTTP
 enabled, Parquet disabled, Rust 1.97.1 and Python 3.13 on macOS arm64.
 These are the three [pedestrian import inputs](#build-with-pedestrian-boundaries)
 with respectively 80,242,980, 193,117,775 and 338,497,370 source bytes.
@@ -106,6 +106,40 @@ then after 18,082,888 bytes of the new file. Both times the complete
 and a subsequent boundary change published a new graph. The original
 partial file remained unused. CI also [injects a failed write](../crates/kernel/src/publication.rs)
 without depending on timing.
+
+#### Check unchanged sources
+
+Repeat the hit check on 29 December 2026 with the same machine, inputs,
+features and access profile. Compare `fa89729` with the switch to
+[SHA-2 0.11.3](../Cargo.lock). Alternate order over six pairs of new
+processes per graph. Reuse the exact same managed file throughout.
+Check the status each time and its inode and digest before and after.
+The input and output files may be in the operating system cache.
+
+| Graph | Previous CPU s / wall s / peak MiB | Updated CPU s / wall s / peak MiB |
+| --- | ---: | ---: |
+| A | 0.165 / 0.167 / 68.6 | 0.053 / 0.055 / 68.5 |
+| B | 0.418 / 0.420 / 243.4 | 0.150 / 0.152 / 243.2 |
+| C | 0.691 / 0.693 / 266.1 | 0.222 / 0.224 / 266.0 |
+
+These medians include source verification and graph loading. The
+64–68% reduction in process CPU applies to this arm64 host. A hit
+still reads every byte. Loading a known immutable graph costs less.
+
+A separate three-round build trial with the updated dependency used
+the same rotation as above. All 360 routes and every comparable graph
+matched, including managed files written by the previous version.
+
+| Operation | A | B | C |
+| --- | ---: | ---: | ---: |
+| Plain build | 2.923 / 2.943 / 257.8 | 7.105 / 7.133 / 714.8 | 14.788 / 14.849 / 1041.8 |
+| Managed creation | 2.969 / 2.986 / 258.1 | 7.339 / 7.397 / 713.8 | 14.974 / 15.051 / 1043.3 |
+| Managed rebuild | 2.992 / 3.009 / 276.0 | 7.451 / 7.509 / 780.3 | 15.090 / 15.155 / 1065.8 |
+| Load | 0.024 / 0.026 / 68.6 | 0.083 / 0.084 / 243.6 | 0.107 / 0.108 / 266.0 |
+| First route | 0.035 / 0.037 / 70.5 | 0.106 / 0.112 / 251.9 | 0.416 / 0.418 / 270.4 |
+
+Rebuilds still reached up to 65.5 MiB above plain builds. Budget for
+both phases of a refresh even though the old graph is dropped first.
 
 ### Build with pedestrian boundaries
 

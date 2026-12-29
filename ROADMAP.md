@@ -251,8 +251,10 @@ still apply to p95, CPU and peak memory.
 - [x] Support verified reuse from the CLI and [Python](docs/python.md#reuse-the-import-between-runs).
   Compare [loading, first publication, reuse and rebuilding](docs/measurements.md#verify-the-import-cache).
   Check the complete file across cache hits and refreshes.
-- [ ] Reduce the extra memory needed when refreshing a managed graph
-  and the cost of checking the full input on a hit.
+- [x] Reduce [source verification CPU](docs/measurements.md#check-unchanged-sources)
+  while reading every byte. Check old and new graph identities.
+- [ ] Reduce peak memory when refreshing a managed graph. Compare
+  against plain imports with the same source files.
 - [ ] Expose [advanced Rust operations](docs/advanced.md) through Python
   and the CLI, including fare limits, time and fare tradeoffs, scenarios,
   [individual samples](docs/advanced.md#inspect-individual-samples) and facility budgets.
