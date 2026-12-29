@@ -77,6 +77,7 @@ impl Transfers {
 /// weak reference to the search buffers used for cold rows.
 #[derive(Debug)]
 pub(super) struct SpeedCache {
+    positions: OnceLock<Arc<Positions>>,
     lower: OnceLock<lower::Lower>,
     state: Mutex<State>,
     vertices: Shared<Vec<i32>>,
@@ -94,32 +95,61 @@ struct State {
 #[derive(Debug)]
 struct Rows {
     speed: Rate,
-    positions: Vec<usize>,
+    positions: Arc<Positions>,
     ready: Vec<OnceLock<Box<Row>>>,
 }
 
-impl Rows {
-    fn new(speed: Rate, timed: &[bool]) -> Self {
-        let mut n = 0;
-        let positions = timed
-            .iter()
-            .map(|&marked| {
-                if !marked {
-                    return usize::MAX;
+/// The marked origins are identical at every alternate speed. Each
+/// block stores its first slot and a mask for the next 32 stop indices.
+/// The graph limits the number of stops to i32::MAX.
+#[derive(Debug)]
+struct Positions {
+    blocks: Box<[(u32, u32)]>,
+    count: usize,
+}
+
+impl Positions {
+    fn new(timed: &[bool]) -> Self {
+        let mut count = 0;
+        let blocks = timed
+            .chunks(32)
+            .map(|chunk| {
+                let first = count;
+                let mut mask = 0u32;
+                for (i, &marked) in chunk.iter().enumerate() {
+                    if marked {
+                        mask |= 1 << i;
+                    }
                 }
-                n += 1;
-                n - 1
+                count += mask.count_ones();
+                (first, mask)
             })
             .collect();
         Self {
+            blocks,
+            count: count as usize,
+        }
+    }
+
+    #[inline]
+    fn get(&self, stop: usize) -> Option<usize> {
+        let &(first, mask) = self.blocks.get(stop / 32)?;
+        let bit = 1u32 << (stop % 32);
+        (mask & bit != 0).then(|| (first + (mask & (bit - 1)).count_ones()) as usize)
+    }
+}
+
+impl Rows {
+    fn new(speed: Rate, positions: Arc<Positions>) -> Self {
+        Self {
             speed,
+            ready: (0..positions.count).map(|_| OnceLock::new()).collect(),
             positions,
-            ready: (0..n).map(|_| OnceLock::new()).collect(),
         }
     }
 
     fn slot(&self, stop: usize) -> Option<&OnceLock<Box<Row>>> {
-        self.ready.get(self.positions[stop])
+        self.ready.get(self.positions.get(stop)?)
     }
 }
 
@@ -133,6 +163,7 @@ impl SpeedCache {
             vertices: layer.stop_vertex.clone(),
             patterns: layer.patterns_for_stop.clone(),
             count: layer.patterns.len(),
+            positions: OnceLock::new(),
             lower: OnceLock::new(),
             state: Mutex::default(),
         }
@@ -156,7 +187,10 @@ impl SpeedCache {
         } else if let Some(pending) = state.pending.upgrade().filter(|r| r.speed == speed) {
             pending
         } else {
-            let rows = Arc::new(Rows::new(speed, timed));
+            let positions = self
+                .positions
+                .get_or_init(|| Arc::new(Positions::new(timed)));
+            let rows = Arc::new(Rows::new(speed, positions.clone()));
             state.pending = Arc::downgrade(&rows);
             rows
         };

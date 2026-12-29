@@ -794,39 +794,19 @@ impl Search {
                         continue;
                     }
                     let from = self.arena[id as usize];
+                    if net
+                        .transfers
+                        .unpriced_bounds(from.stop as usize)
+                        .is_some_and(|bounds| !self.needs_transfer_row(&ctx, id, bounds))
+                    {
+                        continue;
+                    }
                     let Some(row) = net.transfers.row(from.stop as usize) else {
                         return Vec::new();
                     };
                     for &(to, mm) in row {
-                        if mm > net.cfg.max_transfer_mm {
+                        let Some(l) = self.transfer(net, id, to, mm) else {
                             continue;
-                        }
-                        let optimistic = mm / net.cfg.walk_mms;
-                        // Replayed station edges also refine the time when
-                        // street turn penalties are disabled. The table covers
-                        // this origin/destination pair and all its time probes.
-                        let street = if !self.transfer_times.is_empty() {
-                            self.transfer_times
-                                .get(&(from.stop, to))
-                                .copied()
-                                .unwrap_or(optimistic)
-                                .max(optimistic)
-                        } else {
-                            optimistic
-                        };
-                        let secs = net.transfer_seconds(from.stop, to, street);
-                        if secs > net.cfg.max_transfer_mm / net.cfg.walk_mms {
-                            continue;
-                        }
-                        let l = Label {
-                            time: from.time.saturating_add(secs),
-                            walk: from.walk.saturating_add(secs),
-                            fare: from.fare,
-                            rides: from.rides,
-                            stop: to,
-                            back: id,
-                            step: Step::Transfer,
-                            next: NONE,
                         };
                         if let Some(t) = self.insert(&ctx, l, egress) {
                             marked.push(t);
@@ -1139,18 +1119,66 @@ impl Search {
         self.candidates = cands;
     }
 
+    /// A lower row contains every potential target with no more than the
+    /// exact cost. If none can enter the search, omit the entire exact walk.
+    /// Never accept a transfer or choose a platform from this superset.
+    /// Fare dominance may depend on exact arrival equality.
+    fn needs_transfer_row(&self, ctx: &Ctx, id: u32, bounds: &[(u32, i32)]) -> bool {
+        bounds.iter().any(|&(to, mm)| {
+            self.transfer(ctx.net, id, to, mm).is_some_and(|l| {
+                self.within_limits(ctx, &l) && (ctx.net.fare.is_some() || !self.dominated(ctx, &l))
+            })
+        })
+    }
+
+    fn transfer(&self, net: &Network, id: u32, to: u32, mm: i32) -> Option<Label> {
+        let from = self.arena[id as usize];
+        if mm > net.cfg.max_transfer_mm {
+            return None;
+        }
+        let optimistic = mm / net.cfg.walk_mms;
+        // Replayed station edges also refine the time when
+        // street turn penalties are disabled. The table covers
+        // this origin/destination pair and all its time probes.
+        let street = if !self.transfer_times.is_empty() {
+            self.transfer_times
+                .get(&(from.stop, to))
+                .copied()
+                .unwrap_or(optimistic)
+                .max(optimistic)
+        } else {
+            optimistic
+        };
+        let secs = net.transfer_seconds(from.stop, to, street);
+        if secs > net.cfg.max_transfer_mm / net.cfg.walk_mms {
+            return None;
+        }
+        Some(Label {
+            time: from.time.saturating_add(secs),
+            walk: from.walk.saturating_add(secs),
+            fare: from.fare,
+            rides: from.rides,
+            stop: to,
+            back: id,
+            step: Step::Transfer,
+            next: NONE,
+        })
+    }
+
+    fn within_limits(&self, ctx: &Ctx, l: &Label) -> bool {
+        l.time < ctx.horizon
+            && !ctx.out_of_bounds_fare(&l.fare, l.rides)
+            && ctx
+                .ceiling
+                .is_none_or(|table| table.permits(l, ctx.net.cfg.timing))
+            && !ctx.pruned(&self.dest, l)
+    }
+
     /// Put `l` in its stop's bag unless dominated or out of bounds; the
     /// labels it dominates there are dropped. A label off a vehicle at an
     /// egress stop also gives a trip to the destination.
     fn insert(&mut self, ctx: &Ctx, l: Label, egress: &[StopLeg]) -> Option<u32> {
-        if l.time >= ctx.horizon || ctx.out_of_bounds_fare(&l.fare, l.rides) {
-            return None;
-        }
-        if ctx
-            .ceiling
-            .is_some_and(|table| !table.permits(&l, ctx.net.cfg.timing))
-            || ctx.pruned(&self.dest, &l)
-        {
+        if !self.within_limits(ctx, &l) {
             return None;
         }
         let s = l.stop as usize;

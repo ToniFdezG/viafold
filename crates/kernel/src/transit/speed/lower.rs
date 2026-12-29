@@ -1,8 +1,8 @@
-//! Bounds for a reverse search only. Every usable transfer on an
+//! Lower bounds for pruning. Every usable transfer on an
 //! alternate clock is a directed walk within the physical distance cap.
 //! Price each station link at zero, retain all reachable platforms and
-//! charge only outdoor millimetres. The forward scan always reads the
-//! original speed-specific row, including its closest-stop selection.
+//! charge only outdoor millimetres. The forward scan can reject a whole
+//! row, but only the speed-specific row can supply an actual transfer.
 use super::{Row, Transfers, View};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::OnceLock;
@@ -38,12 +38,23 @@ impl Lower {
 }
 
 impl Transfers {
+    /// Return a complete optimistic row only when exact pricing would
+    /// require a new search. Never populate a cache just for this check.
+    #[inline]
+    pub(crate) fn unpriced_bounds(&self, stop: usize) -> Option<&Row> {
+        let view = self.view.as_ref()?;
+        let at = view.rows.positions.get(stop)?;
+        if view.rows.ready.get(at)?.get().is_some() {
+            return None;
+        }
+        view.cache.lower.get()?.slots.get(at)?.get()?.as_deref()
+    }
+
     /// A complete superset is a valid lower bound. If retaining a row
     /// would exceed the graph's budget, use the exact row for this speed.
     pub(crate) fn lower_bound_row(&self, stop: usize) -> Option<&Row> {
         if let Some(view) = &self.view {
-            let at = view.rows.positions[stop];
-            if at != usize::MAX {
+            if let Some(at) = view.rows.positions.get(stop) {
                 let lower = view
                     .cache
                     .lower

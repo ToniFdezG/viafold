@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+Detailed searches can [skip a station transfer walk](ARCHITECTURE.md#station-transfer-rows)
+when even the earliest possible arrival at every platform would be
+rejected. Alternate walking speeds share one compact stop directory.
+The routing policy, saved graph and request format are unchanged.
+
 Transit journeys and `stop_access` can start or end [at an exact
 GTFS entrance](docs/stations.md#start-at-a-known-entrance). Set
 `policy.exact_entrances` on journey requests or `exact_entrances` on

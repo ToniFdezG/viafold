@@ -320,8 +320,23 @@ charges zero for station pathways and counts only outdoor millimetres.
 It preserves pedestrian direction and connector rules. Dropping indoor
 distance from the radius can only add candidates. The nearest platform
 on a pattern can change with the clock, so keep every reached boarding
-candidate. An entrance without service remains traversable. The forward
-search always prices the actual walk and selects platforms as before.
+candidate. An entrance without service remains traversable.
+
+The [forward search](crates/kernel/src/options/search.rs) reads an
+already complete lower row before starting a new transfer walk. It
+tries the optimistic costs against the same time limits, boarding
+deadlines and destination bounds as a real transfer. With no fare
+model it can also test the stop's live labels for dominance. Moving
+the transfer later can only increase walking time and the earliest
+boarding clock. The previous ride and the rules it triggers stay the
+same. Fare dominance can depend on exact clock equality, so that
+test is disabled when tracking fares.
+
+Only if **every** target fails may the search skip the walk. Otherwise
+it uses the exact row with the usual platform selection. An absent
+lower row also requires the exact row. The test never inserts a label,
+chooses a platform or changes a cache. [Boundary tests](tests/stations/timing.rs)
+check the last feasible boarding second.
 
 The graph lazily retains up to 2 MiB of slots and row payloads across
 all alternate clocks. If the directory or a whole row cannot fit, use
@@ -329,6 +344,12 @@ the exact row for that request. This budget excludes the temporary
 walk and the separate reverse search index. Replacing the transfer
 data discards the bounds. Saved files contain neither cache. See the
 [paired measurements](docs/measurements.md#alternate-station-clocks).
+
+All speeds share a stop directory created with the first alternate
+view. Each block of 32 stops stores its first slot number and a 32-bit
+mask of marked stops. Counting set bits below a stop gives its offset
+in the block. The eight bytes per block are separate from the lower
+row budget. See the [concurrent measurements](docs/measurements.md#skip-impossible-transfers).
 
 A graph retains at most one alternate speed after its readers finish.
 On the first completed row of a pending speed, that speed replaces the

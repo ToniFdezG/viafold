@@ -2,6 +2,27 @@
 
 ## 2026-12-29
 
+### Skip station walks that cannot improve a journey
+
+Starting from `d81236b`, a [forward scan](ARCHITECTURE.md#station-transfer-rows)
+can use a complete optimistic row to reject every candidate before
+pricing a new walk. All accepted transfers still require exact rows.
+Share one bitmap and slot directory across walking speeds. Reproduced
+unnecessary pricing on the final platform before the fix. Compared
+eager and cold results, concurrent windows and both sides of the
+[last feasible transfer second](tests/stations/timing.rs).
+
+All 2,592 native pairs, 1,080 additional policy requests and 240
+[reference queries](docs/reference-checks.md#compare-exact-entrances)
+kept identical responses. Verified 389 rides and 109 deadlines.
+[Five process pairs](docs/measurements.md#skip-impossible-transfers)
+used 10% less CPU at a fixed alternate speed and 19% less with changing
+profiles. The slowest subsequent entrance request grew by 6 ms. With
+four HTTP clients changing profiles peak RSS rose by 7.1 MiB. Checked
+the Rust workspace, demo, regenerated fixtures, Python types, installed
+wheel and loopback server. Local evidence is in
+`research-evidence/2026-12-29-transfer-screen/`.
+
 ### Start or finish a transit walk at a mapped entrance
 
 Added [exact entrance access](docs/stations.md#start-at-a-known-entrance)

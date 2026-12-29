@@ -1093,3 +1093,48 @@ The [policies intentionally differ](reference-checks.md#compare-exact-entrances)
 | 1 | On | 0.818 | 310.1 | 96.8 | 627.0 | 0.108 | 6.20 |
 | 4 | Off | 0.847 | 315.2 | 95.0 | 627.6 | 0.042 | 7.05 |
 | 4 | On | 0.850 | 315.1 | 94.9 | 628.3 | 0.042 | 7.16 |
+
+## Skip impossible transfers
+
+Compare `d81236b` with the [forward transfer check](../ARCHITECTURE.md#station-transfer-rows)
+using the same [release build and host](#reuse-the-last-verified-journey).
+Repeat the [12 station requests](#alternate-station-clocks) on the
+216.0 MiB graph with `frequency_wait=full_headway`. The entrance row
+uses 3.6 km/h, `otp` and `exact_entrances=true`. Alternate execution
+order over five process pairs per policy. Read `info` to time loading
+separately. Report process medians, including startup in CPU and
+elapsed time. The p95 of the next eleven requests is their maximum.
+
+| Policy | CPU s | Elapsed s | Peak MiB | Load ms | First ms | Next p50 ms | Next p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Fixed | 0.693 → 0.624 | 0.696 → 0.627 | 309.7 → 309.5 | 91.9 → 92.3 | 320 → 319 | 20.3 → 13.9 | 77.3 → 49.8 |
+| Alternating | 1.145 → 0.932 | 1.149 → 0.935 | 312.0 → 312.0 | 91.4 → 92.5 | 320 → 319 | 83.2 → 49.7 | 138.0 → 124.5 |
+| Stored | 0.148 → 0.147 | 0.150 → 0.150 | 306.9 → 307.0 | 89.8 → 89.0 | 9.0 → 9.2 | 4.50 → 4.56 | 5.86 → 5.90 |
+| Entrances | 0.689 → 0.640 | 0.692 → 0.643 | 309.1 → 309.1 | 89.5 → 88.7 | 318 → 320 | 17.5 → 12.6 | 73.1 → 79.1 |
+
+All 240 response pairs matched. The first request at an alternate
+speed still builds lower bounds. CPU fell by 10% at a fixed speed
+and 19% with alternating profiles. The slowest subsequent entrance
+request grew by 6 ms. On this 10,045-stop graph the stop directory
+payload fell from 80,360 bytes per alternate speed on a 64-bit host
+to 2,512 bytes shared by all speeds. Process peaks changed little.
+
+Repeat the fixed and alternating sequences [over HTTP](#compare-one-client-with-four).
+Use three fresh servers for each build, policy and client count.
+Reverse build order for the middle pair. Each server runs one serial
+pass and four measured passes. CPU and peak RSS include launch and
+the serial pass. The last two columns cover the 48 subsequent calls.
+
+| Policy | Clients | CPU s | Peak MiB | Launch ms | Serial ms | Warm elapsed s | Warm p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Fixed | 1 | 0.811 → 0.738 | 310.7 → 310.7 | 90 → 90 | 604 → 531 | 0.126 → 0.128 | 7.15 → 7.25 |
+| Fixed | 4 | 0.875 → 0.811 | 320.6 → 321.1 | 91 → 91 | 601 → 535 | 0.054 → 0.055 | 10.15 → 9.96 |
+| Alternating | 1 | 3.994 → 2.931 | 313.1 → 313.2 | 91 → 90 | 1,055 → 842 | 2.867 → 2.015 | 137 → 123 |
+| Alternating | 4 | 3.280 → 2.531 | 325.7 → 332.8 | 90 → 90 | 1,054 → 840 | 1.577 → 1.054 | 414 → 246 |
+
+Every server returned the same bytes for the same requests. With
+four clients alternating profiles, CPU fell 23% while peak RSS rose
+7.1 MiB. The smaller directory alone cannot predict concurrent
+memory use. The [standard three-network panel](#measure-entrance-walks)
+also matched all 2,592 replies across three process pairs per graph.
+On that panel CPU changed by less than 1% on each graph.
