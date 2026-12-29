@@ -122,6 +122,79 @@ to avoid reported barriers, or `--profile wheelchair` to require
 positive GTFS declarations as well. Choose the profile before building.
 Check it later with `info`.
 
+### Reuse a saved graph after checking its inputs
+
+Use a **dedicated path** for a network that is rebuilt frequently
+from a stable, trusted directory. One cache path holds one base graph.
+Choose separate paths to keep several profiles or versions. For an
+immutable deployment, keep using a new output path and explicit
+[upgrades](#your-first-network).
+
+Pass `--reuse` from the first import onward. The first call below
+prints `{"status":"created"}`. The second prints `{"status":"reused"}`.
+Changing the profile prints `{"status":"rebuilt"}`.
+
+```sh
+D=$(mktemp -d)
+mkdir "$D/input"
+cp tests/fixtures/grid.osm.pbf tests/fixtures/fixture.zip "$D/input/"
+viafold build "$D/input" "$D/service.viafold" --reuse
+viafold build "$D/input" "$D/service.viafold" --reuse
+viafold build "$D/input" "$D/service.viafold" --reuse --profile step_free
+```
+
+The status is the only JSON object on standard output. Review warnings
+on standard error. Without `--reuse` an existing file still causes an
+error, including one managed by the cache. Use
+[Python](python.md#reuse-the-import-between-runs) or call the Rust
+library directly.
+
+```rust
+use viafold::{BuildStatus, Engine, kernel::BuildOptions};
+
+fn start() -> Result<Engine, String> {
+    let mut options = BuildOptions::default();
+    options.n_threads = 1;
+    let (engine, status) =
+        Engine::build_cached("input", "service.viafold", &options)?;
+    if status == BuildStatus::Reused {
+        println!("Loaded the verified graph");
+    }
+    Ok(engine)
+}
+```
+
+| Status | What happened |
+| --- | --- |
+| `created` | Imported the sources and published a new file without replacing an existing entry. |
+| `reused` | Loaded the graph, checked its format and checksum and matched every selected input. No graph write. |
+| `rebuilt` | Verified the previous managed graph and atomically replaced it after a successful import. Existing readers keep their graph. |
+
+Viafold checks the **contents** of the selected PBF, the active elevation
+raster and every GTFS archive. Input names and order matter. A different
+feed stem can change scoped identifiers and the filesystem listing order
+can affect ties. An unchanged input directory can move. A timestamp change
+alone between calls has no effect. Every import option, including reader
+count, the Viafold version, the import revision and the graph format enter
+the key. The key is a digest. It does not contain the source directory.
+
+Each lookup reads all the selected input bytes. Use `Engine::load` when
+you already know which immutable graph to open. The [checks](../tests/build_cache/reuse.rs)
+cover same-size replacements with preserved timestamps, active settings,
+concurrent builders, damaged files and a failed refresh.
+
+Keep inputs stable throughout a call. Use a private local directory
+with file locking, hard links and atomic rename. Builders for a path
+wait on a zero-byte `.lock` sibling. Leave it in place. Process exit
+releases the lock. A crash can leave a `.part` sibling which lookups
+ignore. Allow space for both the old and new graph during a rebuild.
+
+Viafold refuses an ordinary graph, a derived graph, damaged data and
+links at the target or lock. Move an unusable file aside after stopping
+writers, or choose another path. To evict an entry, stop writers and
+remove only that managed graph. Do not mix independent file replacements
+with this operation. HTTP queries never invoke the importer.
+
 ### Walk around an outdoor pedestrian area
 
 Some [OSM multipolygons](https://wiki.openstreetmap.org/wiki/Relation:multipolygon)

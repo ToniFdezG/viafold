@@ -160,6 +160,10 @@ echo '{"op":"info"}' | viafold stream region.viafold
 viafold export region.viafold times.parquet < matrix.json
 ```
 
+For repeated builds, choose a dedicated file and use
+[`viafold build input service.viafold --reuse`](docs/installation.md#reuse-a-saved-graph-after-checking-its-inputs)
+to check sources and options before reusing the graph.
+
 See [a complete matrix request](docs/protocol.md#matrix). Coordinates
 use longitude first. The clock uses GTFS service seconds measured from local noon minus 12 hours.
 

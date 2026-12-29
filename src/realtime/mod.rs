@@ -73,7 +73,7 @@ impl SnapshotInfo {
 }
 
 fn fingerprint(bytes: &[u8]) -> String {
-    format!("{:x}", Sha256::digest(bytes))
+    crate::fingerprint::hex(Sha256::digest(bytes).into())
 }
 
 /// An alert belongs to a feed snapshot, not automatically to every route.

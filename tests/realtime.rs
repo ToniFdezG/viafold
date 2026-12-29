@@ -186,6 +186,13 @@ fn independent_protobuf_clocks_alert_text_and_snapshot_identity_survive_reload()
         assert_eq!(graph.info().snapshots.len(), 1);
         let snap = &graph.info().snapshots[0];
         assert_eq!(snap.timestamp_s, Some(STAMP));
+        // Independent digest of the complete synthetic protobuf.
+        assert_eq!(
+            snap.sha256,
+            "7db70f8d83595a6545f1cda32dcc87b50ad737089151e12ca65988a082b5d0ac"
+        );
+        assert!(snap.matches(RT));
+        assert!(!snap.matches(include_bytes!("fixtures/cancel.pb")));
         assert_eq!(
             (snap.changed, snap.cancelled, snap.other_dates, snap.alerts),
             (1, 0, 1, 1)

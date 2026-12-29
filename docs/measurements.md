@@ -42,6 +42,105 @@ or hashes. Host activity and filesystem caches can affect the results.
 The tiny fixture checks correctness. Use a representative network for
 resource planning.
 
+### Verify the import cache
+
+Run the same [build comparison](../scripts/compare_builds.py) with
+`--reuse` on two versions that write the same managed format and key.
+For each binary and round it starts with a new directory, creates one
+managed graph, verifies a hit and changes the pedestrian boundary setting.
+It restores the initial settings to force a rebuild. The intermediate
+graph with different settings is excluded from the timing report.
+
+```sh
+uv run --no-project --python 3.13 python -IB scripts/compare_builds.py \
+  "$D/transfer" --baseline "$D/before/viafold" --candidate target/release/viafold \
+  --reuse --repeats 3
+```
+
+A successful run requires all three statuses, identical bytes for
+every comparable graph and no file replacement or modification time
+change on a hit. Validation of the input bytes **inside** the child
+counts towards cost. A separate digest of the resulting graph runs
+after the child exits. Use the plain comparison separately for graphs
+created without the [import key](installation.md#reuse-a-saved-graph-after-checking-its-inputs).
+
+#### Cost of the first implementation
+
+On 29 December 2026 compare normal builds at `169e8c1` with the
+[managed importer](../src/build_cache.rs) introduced in `d5acd4b`.
+Use the CLI at `fa89729` and SHA-2 0.10.9, release mode, HTTP
+enabled, Parquet disabled, Rust 1.97.1 and Python 3.13 on macOS arm64.
+These are the three [pedestrian import inputs](#build-with-pedestrian-boundaries)
+with respectively 80,242,980, 193,117,775 and 338,497,370 source bytes.
+Use the standard access profile with a single PBF reader.
+
+Each cell gives the median of three fresh processes as **CPU seconds /
+wall seconds / peak MiB**. Rotate the first four builds. Prime the
+rebuild with a copy of a managed graph with pedestrian perimeters enabled.
+The last three timings use the same managed graph and alternate the
+order. A hit includes a full source read. Load runs `info` on a fresh
+stream. First route includes startup, load and one ordinary journey.
+
+| Operation | A | B | C |
+| --- | ---: | ---: | ---: |
+| Earlier plain build | 2.877 / 2.898 / 257.7 | 6.975 / 7.039 / 716.2 | 14.521 / 14.584 / 1044.8 |
+| Plain build | 2.876 / 2.896 / 257.8 | 6.962 / 6.994 / 718.0 | 14.520 / 14.565 / 1045.0 |
+| Managed creation | 3.152 / 3.172 / 257.9 | 7.624 / 7.655 / 715.7 | 15.877 / 15.927 / 1045.3 |
+| Managed rebuild | 3.168 / 3.185 / 276.8 | 7.701 / 7.736 / 756.3 | 16.063 / 16.139 / 1070.8 |
+| Hit | 0.161 / 0.162 / 68.6 | 0.416 / 0.426 / 243.5 | 0.688 / 0.697 / 266.2 |
+| Load | 0.023 / 0.025 / 68.7 | 0.081 / 0.083 / 243.6 | 0.102 / 0.104 / 266.2 |
+| First route | 0.035 / 0.036 / 70.8 | 0.104 / 0.115 / 252.1 | 0.410 / 0.419 / 270.7 |
+
+Plain files stayed byte-identical at 52,443,232, 176,481,648 and
+226,560,736 bytes. Each managed file adds 96 bytes and a separate empty
+lock. All 360 routes on the plain and managed graphs agreed with the
+previous binary. A managed rebuild verifies and drops the old graph
+before importing. Peak RSS can still rise, here by up to 38.3 MiB
+over the plain build. Source verification also makes a hit more
+expensive than opening a known immutable graph.
+
+For a process interruption check on A, update a private disposable
+copy and terminate only its builder, first at the 64-byte header and
+then after 18,082,888 bytes of the new file. Both times the complete
+52,443,328-byte target retained its digest. The next caller reused it
+and a subsequent boundary change published a new graph. The original
+partial file remained unused. CI also [injects a failed write](../crates/kernel/src/publication.rs)
+without depending on timing.
+
+#### Check unchanged sources
+
+Repeat the hit check on 29 December 2026 with the same machine, inputs,
+features and access profile. Compare `fa89729` with the switch to
+[SHA-2 0.11.3](../Cargo.lock). Alternate order over six pairs of new
+processes per graph. Reuse the exact same managed file throughout.
+Check the status each time and its inode and digest before and after.
+The input and output files may be in the operating system cache.
+
+| Graph | Previous CPU s / wall s / peak MiB | Updated CPU s / wall s / peak MiB |
+| --- | ---: | ---: |
+| A | 0.165 / 0.167 / 68.6 | 0.053 / 0.055 / 68.5 |
+| B | 0.418 / 0.420 / 243.4 | 0.150 / 0.152 / 243.2 |
+| C | 0.691 / 0.693 / 266.1 | 0.222 / 0.224 / 266.0 |
+
+These medians include source verification and graph loading. The
+64–68% reduction in process CPU applies to this arm64 host. A hit
+still reads every byte. Loading a known immutable graph costs less.
+
+A separate three-round build trial with the updated dependency used
+the same rotation as above. All 360 routes and every comparable graph
+matched, including managed files written by the previous version.
+
+| Operation | A | B | C |
+| --- | ---: | ---: | ---: |
+| Plain build | 2.923 / 2.943 / 257.8 | 7.105 / 7.133 / 714.8 | 14.788 / 14.849 / 1041.8 |
+| Managed creation | 2.969 / 2.986 / 258.1 | 7.339 / 7.397 / 713.8 | 14.974 / 15.051 / 1043.3 |
+| Managed rebuild | 2.992 / 3.009 / 276.0 | 7.451 / 7.509 / 780.3 | 15.090 / 15.155 / 1065.8 |
+| Load | 0.024 / 0.026 / 68.6 | 0.083 / 0.084 / 243.6 | 0.107 / 0.108 / 266.0 |
+| First route | 0.035 / 0.037 / 70.5 | 0.106 / 0.112 / 251.9 | 0.416 / 0.418 / 270.4 |
+
+Rebuilds still reached up to 65.5 MiB above plain builds. Budget for
+both phases of a refresh even though the old graph is dropped first.
+
 ### Build with pedestrian boundaries
 
 On 29 December 2026 compare `0a997f8` with the

@@ -8,7 +8,7 @@ from importlib.metadata import distribution
 from pathlib import Path
 from threading import Lock
 from types import TracebackType
-from typing import Literal, Self, Unpack, cast
+from typing import Literal, NamedTuple, Self, Unpack, cast
 
 from ._assignment import (
     AssignmentQuery,
@@ -155,23 +155,81 @@ def build(
     Enable pedestrian_boundaries to include eligible OSM pedestrian perimeters.
     This adds no crossings through polygon interiors.
     """
+    return _build(
+        source, graph, binary, profile, pedestrian_boundaries, reuse=False
+    ).warnings
+
+
+class CachedBuild(NamedTuple):
+    """Result of a managed import. Warnings can include input file names."""
+
+    status: Literal["created", "reused", "rebuilt"]
+    warnings: tuple[str, ...]
+
+
+def build_cached(
+    source: PathLike,
+    graph: PathLike,
+    *,
+    binary: PathLike | None = None,
+    profile: Literal["standard", "step_free", "wheelchair"] = "standard",
+    pedestrian_boundaries: bool = False,
+) -> CachedBuild:
+    """Open or refresh one graph after verifying all input bytes and settings.
+
+    Choose a dedicated .viafold file in a private directory. Keep the
+    trusted inputs stable throughout the call. Concurrent imports at
+    the same path wait on a sibling .lock file. A changed import replaces
+    only a managed graph. Ordinary or corrupt files raise ViafoldError.
+    """
+    return _build(source, graph, binary, profile, pedestrian_boundaries, reuse=True)
+
+
+def _build(
+    source: PathLike,
+    graph: PathLike,
+    binary: PathLike | None,
+    profile: str,
+    pedestrian_boundaries: bool,
+    *,
+    reuse: bool,
+) -> CachedBuild:
     if not isinstance(pedestrian_boundaries, bool):
         raise ViafoldError("pedestrian_boundaries must be a boolean.")
     flags = [] if profile == "standard" else ["--profile", profile]
     if pedestrian_boundaries:
         flags.append("--pedestrian-boundaries")
+    if reuse:
+        flags.append("--reuse")
     child = subprocess.run(
         [_binary(binary), "build", source, graph, *flags],
         stdin=subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL,
+        stdout=subprocess.PIPE if reuse else subprocess.DEVNULL,
         stderr=subprocess.PIPE,
         check=False,
     )
     if child.returncode:
+        if reuse:
+            raise ViafoldError(
+                "Graph cache failed. Check the trusted inputs and use a dedicated .viafold file."
+            )
         raise ViafoldError(
             "Graph build failed. Check the trusted inputs and use a new .viafold file."
         )
-    return tuple(child.stderr.decode("utf-8", errors="replace").splitlines())
+    warnings = tuple(child.stderr.decode("utf-8", errors="replace").splitlines())
+    if not reuse:
+        return CachedBuild("created", warnings)
+    try:
+        report = json.loads(child.stdout)
+        if not isinstance(report, dict) or report.get("status") not in (
+            "created",
+            "reused",
+            "rebuilt",
+        ):
+            raise ValueError
+        return CachedBuild(report["status"], warnings)
+    except ValueError as exc:
+        raise ViafoldError("Invalid graph cache response.") from exc
 
 
 def _encode(request: Mapping[str, object]) -> bytes:

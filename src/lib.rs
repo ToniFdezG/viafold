@@ -1,6 +1,9 @@
 //! One resident OSM and GTFS network for independent matrices and detailed journeys.
 //!
 //! The service clock is local to the feed. Coordinates are WGS84 [longitude, latitude].
+mod build_cache;
+mod fingerprint;
+pub use build_cache::BuildStatus;
 mod validate;
 pub use validate::{FeedCheck, FeedIssue, validate_gtfs};
 mod catalogue;

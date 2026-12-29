@@ -64,3 +64,27 @@ pub(crate) fn publish<T>(
     }
     status
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    #[test]
+    fn failed_refresh_cannot_publish_half_a_graph() {
+        let dir = std::env::temp_dir().join(format!("vf-part-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        let path = dir.join("network.viafold");
+        let fault = |out: &mut File| -> io::Result<()> {
+            out.write_all(b"partial graph")?;
+            Err(io::Error::other("injected write failure"))
+        };
+        assert!(write_new(&path, fault).is_err());
+        assert!(!path.exists());
+        write_new(&path, |out| out.write_all(b"old graph")).unwrap();
+        assert!(publish(&path, true, fault).is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), b"old graph");
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+}

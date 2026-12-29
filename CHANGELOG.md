@@ -2,6 +2,47 @@
 
 ## 2026-12-29
 
+### Spend less CPU verifying unchanged sources
+
+Update the [SHA-2 dependency and notices](THIRD_PARTY.md) and share
+lowercase digest formatting with realtime revisions. Check the digest
+of a known [realtime fixture](tests/realtime.rs) independently.
+The [alternating hit comparison](docs/measurements.md#check-unchanged-sources)
+used 64–68% less CPU on one arm64 machine. Existing managed graphs
+remained valid. A separate refresh trial still peaked 65.5 MiB above
+a plain build. Workspace checks, demo, package installation, loopback,
+the cache examples and both build comparisons passed.
+
+### Use managed imports from the CLI and Python
+
+Expose [`build --reuse`](docs/installation.md#reuse-a-saved-graph-after-checking-its-inputs)
+and [`build_cached`](docs/python.md#reuse-the-import-between-runs). Keep
+the default create-only mode. Report status separately from warnings.
+[Check the full graph](scripts/compare_builds.py) in CI after creation,
+reuse and rebuilding. A separate process test requires one publisher.
+
+The [release comparison](docs/measurements.md#verify-the-import-cache)
+preserved plain file bytes and all 360 journey replies. Two interrupted
+writes left the old graph available. A hit still has to read all inputs
+and a refresh reached 38.3 MiB more than a plain build in the first
+comparison. Workspace lints, publication and import tests, Python checks,
+the installed client and loopback service passed.
+
+### Verify the full import before reusing a saved graph
+
+Add [explicit graph reuse](docs/installation.md#reuse-a-saved-graph-after-checking-its-inputs)
+in Rust. Bind the input bytes and order, all build options and format
+to a managed graph. A test first reproduced an inherited base identity
+on a changed timetable. Drop only the reserved note on updates,
+calendar projections and scenarios. Keep ordinary saving unchanged.
+
+[Tests](tests/build_cache.rs) match the observed import with independent
+byte builds. [Cache checks](tests/build_cache/reuse.rs) cover same-size
+replacements with identical timestamps, multiple feeds, six callers,
+damaged graphs and failed refreshes. The workspace lints and import,
+scenario, update and stream checks passed. This requires stable trusted
+inputs and cooperating writers on a local filesystem.
+
 ### Reduce initial boarding work and share the service index
 
 [Restrict the final boarding round](docs/measurements.md#limit-the-initial-boarding-choices)

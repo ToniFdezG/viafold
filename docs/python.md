@@ -72,6 +72,29 @@ with viafold.Network("example.viafold") as network:
 Review build warnings before using a graph. They can identify your input
 files. For detailed diagnostics on trusted inputs run the CLI locally.
 
+## Reuse the import between runs
+
+Use the same dedicated graph name and settings from the first call.
+The [import cache](installation.md#reuse-a-saved-graph-after-checking-its-inputs)
+checks every input file. Use `Network` directly for a previously selected
+graph when you do not need to compare it with the original sources.
+
+```python
+import viafold
+
+result = viafold.build_cached("input", "service.viafold")
+print(result.status)
+with viafold.Network("service.viafold") as network:
+    print(network.info()["stops"])
+```
+
+`CachedBuild.status` is `"created"`, `"reused"` or `"rebuilt"`.
+`CachedBuild.warnings` is a tuple of messages, as returned by
+`viafold.build`. The same profile and pedestrian boundary options apply.
+Keep the directory stable during this call. A failed refresh raises
+`ViafoldError`. Readers already open keep serving their earlier graph.
+Reopen the handle to select the new graph.
+
 ## Convert a local time
 
 Use the graph's time zone to get routing seconds. No host time zone

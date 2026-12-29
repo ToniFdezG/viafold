@@ -2,6 +2,8 @@
 /data/
 /research-evidence/
 *.viafold
+*.viafold.lock
+*.viafold.*.part
 .env
 .env.*
 .DS_Store

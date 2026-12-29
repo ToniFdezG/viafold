@@ -705,12 +705,22 @@ the vehicle selection is unchanged.
 ## Where resources go
 
 - [Build and load](src/lib.rs) use a single PBF reader and versioned
-  section storage. Build once on trusted data. The CLI requires
-  a fresh file name. It calls `save_new`, which uses a same-directory
+  section storage. Build once on trusted data. By default the CLI
+  requires a fresh file name. It calls `save_new`, which uses a same-directory
   hard link so only one concurrent writer can publish the name. The
   library's `save` method explicitly replaces its target atomically. Do not assume compatibility between
   format revisions. Rebuild legacy graphs from source. Preserve the feed filenames and loading
   order, which can affect ties, with the input manifest.
+- [Graph reuse](docs/installation.md#reuse-a-saved-graph-after-checking-its-inputs)
+  locks one target before [selecting inputs](crates/kernel/src/transit/input.rs).
+  Feed order follows the importer. [Hash](src/build_cache/identity.rs)
+  the raw basename and complete payload with separate lengths, using
+  a 64 KiB buffer. On a miss, compare the exact bytes seen by the parsers
+  with a separate pass over the files. Release the old graph before the
+  new import. Recheck the selection and file metadata before [publishing](src/build_cache.rs).
+  Derived graphs lose the reserved identity. Ordinary caller notes survive.
+  Bump the import revision when a loader change could alter the graph
+  without changing its storage version.
 - [Graph loading](crates/kernel/src/saved/mod.rs) reads the street
   columns in blocks of up to 256 KiB. It fills paired coordinates and
   geometry ranges in place. The other sections reuse a single buffer,

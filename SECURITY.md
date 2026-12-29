@@ -18,6 +18,12 @@ logs. Keep sensitive details out of issues and pull requests.
   calls when other users on the machine cannot be trusted.
 - Only use trusted OSM, GTFS and saved graph files. Verify input provenance
   independently. A file checksum alone does not authenticate its sender.
+- [Managed graph reuse](docs/installation.md#reuse-a-saved-graph-after-checking-its-inputs)
+  requires stable sources and a private output directory. The file lock
+  coordinates cooperating writers. The digest checks whether input bytes
+  match and provides no proof of origin. Keep the graph and its lock
+  away from untrusted writers.
+
 - In-memory walking rows, the [last matrix layout](crates/kernel/src/itinerary/options/clocks/grid/cache.rs)
   and [endpoint traces](crates/kernel/src/itinerary/options/endpoints/cache.rs)
   can identify projected positions by street, offset and distance from

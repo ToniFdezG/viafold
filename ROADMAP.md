@@ -244,9 +244,17 @@ still apply to p95, CPU and peak memory.
 - [x] [Limit initial boardings](docs/measurements.md#limit-the-initial-boarding-choices)
   to the union of reachable pickups. Preserve onward choices and compare
   every result with the full scan for one and four clients.
-- [ ] Reuse [saved graphs](docs/installation.md#your-first-network)
-  automatically only when input content, feed names and order, build options
-  and format version match. Test same-size replacements and interrupted writes.
+- [x] [Reuse saved graphs](docs/installation.md#reuse-a-saved-graph-after-checking-its-inputs)
+  only for identical input content, file names and order, build options
+  and format. [Check](tests/build_cache/reuse.rs) same-size replacements,
+  incomplete writes and concurrent readers.
+- [x] Support verified reuse from the CLI and [Python](docs/python.md#reuse-the-import-between-runs).
+  Compare [loading, first publication, reuse and rebuilding](docs/measurements.md#verify-the-import-cache).
+  Check the complete file across cache hits and refreshes.
+- [x] Reduce [source verification CPU](docs/measurements.md#check-unchanged-sources)
+  while reading every byte. Check old and new graph identities.
+- [ ] Reduce peak memory when refreshing a managed graph. Compare
+  against plain imports with the same source files.
 - [ ] Expose [advanced Rust operations](docs/advanced.md) through Python
   and the CLI, including fare limits, time and fare tradeoffs, scenarios,
   [individual samples](docs/advanced.md#inspect-individual-samples) and facility budgets.
