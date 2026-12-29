@@ -2,6 +2,23 @@
 
 ## 2026-12-29
 
+### Narrow the boarding window on busy patterns
+
+Store two outward-rounded buckets per [period block](crates/kernel/src/options/search/periods.rs).
+Keep exact boarding and overtaking tests. Subtract the cost of the
+remaining trip from the arrival limit without charging boarding twice.
+A failing prototype dropped a one-second exit walk at the exact
+door-to-door limit. [Test that boundary](crates/kernel/src/options/search/periods/tests.rs),
+clipping, mixed clocks and forward replay around the latest departure.
+
+On the [six-feed comparison](docs/measurements.md#limit-the-last-useful-boarding)
+the index saved 10,172 bytes. The combined change used 18–20% less
+CPU with little change on the two scheduled networks. The p95 rose
+by 0.17 ms on C with new points. Reverse visits did not change.
+All 2,400 index-only and 7,200 combined replies matched, as did
+1,440 policy checks and 810 held-out journeys. Verify 430 latest
+departures and 240 reference cases. Workspace checks and demo passed.
+
 ### Reuse verified street transfers across journey requests
 
 The test graph kept both endpoints but lost the 30-second change

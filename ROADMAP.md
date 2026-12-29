@@ -69,7 +69,10 @@ attributes.
   halved the space occupied by the 24 endpoint walks on two networks
   and cut it by 49% on the third. [Transfer reuse](docs/measurements.md#reuse-directed-transfers)
   eliminated 60–78% of the street searches for changes. End-to-end
-  CPU and p95 on the six-feed panel still increased slightly.
+  CPU and p95 on the six-feed panel rose slightly in that comparison.
+  A subsequent [boarding limit](docs/measurements.md#limit-the-last-useful-boarding)
+  reduced CPU by 18–20% on that network. Gains were concentrated in
+  forward searches.
 
 ### Where to resume
 
@@ -110,6 +113,9 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [ ] Profile individual routes in both directions. Improve pedestrian
   access indexes, reuse transfer calculations and reduce temporary
   allocations. Speed up reverse searches for the latest departure.
+- [x] [Compress period bounds and limit boarding times](docs/measurements.md#limit-the-last-useful-boarding).
+  Check overtaking, clipped clocks, ties and the last usable second
+  with a final walk. Measure index bytes and candidate counts separately.
 - [x] [Reuse verified transfers](docs/measurements.md#reuse-directed-transfers)
   across detailed journeys and single-pair clock queries within the
   existing walk budget. Verify eviction, policy changes and graph identity.

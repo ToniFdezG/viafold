@@ -280,15 +280,7 @@ fn dijkstra(
             if pat.pickups[j - 1] {
                 let s = pat.stops[j - 1] as usize;
                 let wt = match k {
-                    0 => {
-                        i64::from(
-                            net.cfg
-                                .timing
-                                .board_slack_s
-                                .min(net.cfg.timing.transfer_slack_s)
-                                .saturating_sub(1),
-                        ) + h
-                    }
+                    0 => i64::from(net.cfg.boarding_delay_bound()) + h,
                     1 => 1,
                     _ => 0,
                 };
