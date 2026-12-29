@@ -192,9 +192,12 @@ See [where to resume](#where-to-resume) for the first experiments.
   Verify the deadline boundary and account for client saturation,
   missed dispatches, explicit refusals and late responses. Recheck
   [serial answers after the load](scripts/test_http_rate.py).
-- [ ] Test sustained arrivals at fixed rates, caller deadlines and
-  overload recovery. Keep refusals, caller delays and full latencies
-  separate from the [closed-loop tests](docs/measurements/http-admission.md).
+- [x] [Test fixed arrivals, caller deadlines and recovery](docs/measurements/http-rate.md).
+  Vary four waiting policies on three graphs. Keep client delays and
+  verified latencies separate from the [closed-loop tests](docs/measurements/http-admission.md).
+- [ ] Repeat the [sustained schedule](docs/measurements/http-rate.md#sustain-the-load-for-one-minute)
+  with changing input points, a mix of request sizes and independent
+  callers. Check cancellations and retained memory during recovery.
 - [x] [Isolate journey latency](docs/measurements/matrix-clocks.md#isolate-journeys-from-sampled-matrices).
   Repeat departures, deadlines and matrices individually and together.
   Check every response on three graphs with the same thread budget.

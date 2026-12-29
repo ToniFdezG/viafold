@@ -669,6 +669,10 @@ schedule to verification for successful calls, including late ones.
 A missing percentile is null. A low p95 with many refused or
 unsent calls can reflect a different mix of completed requests.
 
+[Compare four waiting policies](measurements/http-rate.md) on three
+graphs and [check recovery](measurements/http-rate.md#sustain-the-load-for-one-minute)
+after offering 30,720 calls to each process.
+
 ### Measure time to admission
 
 To separate the wait for a worker from end-to-end response time,
