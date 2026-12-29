@@ -2,6 +2,21 @@
 
 ## 2026-12-29
 
+### Share repeated matrix inputs without changing output order
+
+[Each matrix batch](src/journey_matrix.rs) searches distinct projected
+pairs and service windows. Check the original dimensions first. Keep
+different coordinates separate even when they project to the same edge.
+An internal test previously saw four windows where only two were needed.
+
+Compared with `b8b792d` on [three graphs](docs/measurements.md#share-identical-journey-inputs).
+With repeats, CPU fell 27–56% for full rows. Without repeats, elapsed
+time rose by less than 1%. A separate control kept the walking grid
+and disabled sharing of timetable scans. All 4,224 comparison cells
+matched independent trips. The gain from existing timetable sharing
+is separate from this change. Passed workspace checks, demo, loopback
+and [duplicate entrance and budget tests](tests/journey_matrix.rs).
+
 ### Return elapsed seconds under the detailed journey policy
 
 Added [duration rows](docs/protocol.md#duration-only) to Rust, Python,

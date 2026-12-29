@@ -584,6 +584,15 @@ See the [flow example](docs/assignment.md).
   distinguishes missing service from estimated-only journeys. It changes
   only which events can be used, sharing all street clocks, transfer
   replays, timetable indices and bounds.
+  The [matrix adapter](src/journey_matrix.rs) checks the original
+  cell count and budgets before sharing results. Inside one dispatch,
+  it keeps the first occurrence of each window and destination. Each
+  origin block also has a distinct list of its linked origins. A pair
+  of exact coordinate bit patterns keys each point after validation.
+  Equal projections alone cannot establish equal connector times or
+  station access. The adapter expands answers by the original indices.
+  No result crosses blocks, requests, service dates or snapshots.
+
   The duration variant retains only a tagged duration per pair and
   clock. Both formats keep the kernel's destination-major search order
   and gather one output row at a time. An unlinked origin clears that

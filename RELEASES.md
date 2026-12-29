@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+[`journey_matrix`](docs/protocol.md#journey-matrix) and `journey_durations`
+reuse identical inputs within each batch. Duplicate rows and columns,
+their order, all validation limits and per-cell status are preserved.
+
 [`journey_durations`](docs/protocol.md#duration-only) returns travel times
 in seconds under the same policy as `journey_matrix`. Use it in Rust,
 the CLI, HTTP or Python. The compact stream separates unreachable
