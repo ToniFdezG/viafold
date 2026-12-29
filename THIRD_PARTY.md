@@ -250,7 +250,10 @@ to the existing eligibility checks. A local distance interval guards
 reuse by the lower bounds and reverse searches when walking speeds
 change. The compiled table and alternate station costs stay separate.
 [Tests](crates/kernel/src/options/search/index_tests.rs) check full
-index replacement, transfer costs and reverse hints.
+index replacement, transfer costs and reverse hints. The local
+[boarding bound](crates/kernel/src/options/bounds/boardings.rs) scans
+each earlier pickup at most once per pattern. The previous Dijkstra
+criterion provides a reference for both stop states.
 
 The [scheduled adapters](crates/kernel/src/itinerary/scheduled.rs)
 extract pair planning and fallback from `itinerary/mod.rs`. For

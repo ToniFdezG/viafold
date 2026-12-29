@@ -2676,16 +2676,18 @@ and one machine word per stop plus a final offset on this host.
 These sizes exclude the destination store, allocator metadata and
 in-flight readers.
 
-| Graph | Directed links | Incoming array and offsets, bytes | Whole index, bytes |
-| --- | ---: | ---: | ---: |
-| A | 44,316 | 377,864 | 936,297 → 742,641 |
-| B | 181,505 | 1,637,880 | 5,809,604 → 4,814,020 |
-| C | 122,883 | 1,065,760 | 2,717,287 → 2,136,423 |
+| Graph | Directed links | Offsets | Link bytes | Offset bytes | Combined bytes | Whole index, bytes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 44,332 | 2,901 | 354,656 | 23,208 | 377,864 | 936,297 → 742,641 |
+| B | 181,521 | 23,214 | 1,452,168 | 185,712 | 1,637,880 | 5,809,604 → 4,814,020 |
+| C | 122,899 | 10,321 | 983,192 | 82,568 | 1,065,760 | 2,717,287 → 2,136,423 |
 
-Count the array and offsets directly. The first calculation by
-subtraction included the 128-byte vehicle header in the transfer
-column, equivalent to 16 extra links. The whole index includes that
-header once and its totals are unchanged.
+Count both arrays directly and check the number of offsets against
+the [stop inventory](reference-checks.md#stop-and-line-inventories)
+plus one. A previous correction to the byte totals also subtracted
+16 links in error. The extra 16 bytes in the [reverse table](#count-remaining-boardings)
+are a slice descriptor. They do not represent 16 more stops. Whole
+index totals are unchanged.
 
 Use four alternating process pairs per graph and client count.
 The two HTTP executables occupy 9,185,216 and 9,185,888 bytes.
@@ -2912,3 +2914,114 @@ before publication, switch timetables or cross a distance cutoff.
 A request can also use its own exact station row when the shared
 lower bound budget runs out. The [budget tests](../crates/kernel/src/transit/speed/tests.rs)
 force that case.
+
+## Count boardings by stop
+
+On 29 December 2026 compare `fb98b22` with the [boarding
+queue](../crates/kernel/src/options/bounds/boardings.rs) on the
+[same host and saved networks](#compare-compact-journey-rows).
+The static minimum counts every boarding as one. A transfer walk
+or a change of trip on the same vehicle costs zero. Unreachable
+stops stay distinct from stops requiring no boarding.
+
+Run the [expanded vehicle graph](../crates/kernel/src/options/bounds.rs)
+with the previous Dijkstra boarding criterion as a control. Compare
+the values off the vehicle and immediately before boarding at every
+stop. The test uses 96 combinations on each of eight two-feed graphs,
+with service and pattern masks, directed walks, missing destinations,
+loops, through vehicles, frequencies and limits of zero to four rides.
+All 768 cases matched. This checks the relaxed boarding lower bound.
+The final journey still has to satisfy passenger and timetable rules.
+
+### Scratch and native journeys
+
+For each of 120 new pairs per graph, count calls that actually need
+static boarding bounds and have egress stops. Each queue entry is a
+32-bit stop, each pattern stores a 32-bit position and the continuation
+stack holds pairs of 32-bit indices. Record the maximum sum of these
+three capacities per call. Free the Dijkstra queue and distance array
+before allocating them. The previous boarding search reused both.
+The result arrays are common to both methods.
+
+| Graph | Calls | Patterns | Stops | Most stops queued | Most pickups examined | Longest continuation stack | Peak scratch bytes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 51 | 386 | 2,900 | 2,616 | 6,020 | 0 | 17,928 |
+| B | 59 | 2,741 | 23,213 | 14,873 | 66,968 | 0 | 76,500 |
+| C | 60 | 1,191 | 10,320 | 7,281 | 19,395 | 9 | 37,660 |
+
+Use uninstrumented [native journeys](#compare-native-journeys)
+with five process pairs, 96 requests per graph and three passes.
+Release executables with HTTP support occupy 9,190,400 and 9,204,960
+bytes. Exclude compilation. Measure CPU, elapsed time and peak RSS
+over a whole process. Separate startup through the first reply from
+the median and p95 of the replays.
+
+| Graph | CPU s | Elapsed s | Peak MiB | First ms | Median ms | p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 0.423 → 0.381 | 0.444 → 0.409 | 75.0 → 75.1 | 33.9 → 34.5 | 0.717 → 0.681 | 1.658 → 1.456 |
+| B | 2.134 → 1.937 | 2.199 → 1.997 | 255.1 → 255.0 | 111.4 → 111.1 | 7.098 → 6.334 | 8.923 → 8.176 |
+| C | 0.516 → 0.494 | 0.540 → 0.518 | 270.5 → 270.4 | 120.7 → 121.4 | 0.729 → 0.740 | 2.524 → 2.265 |
+
+### HTTP and the combined change
+
+Compare at fixed speed with `fb98b22` first. Use four pairs of
+processes per group, alternating order within each client count.
+Report warm statistics over 96 requests after the serial pass of
+24. Each group uses process CPU and peak RSS including startup.
+
+| Graph | Clients | CPU s | Peak MiB | Warm elapsed s | Warm median ms | Warm p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 1 | 0.340 → 0.340 | 76.5 → 76.7 | 0.195 → 0.194 | 1.08 → 1.02 | 6.31 → 6.37 |
+| A | 4 | 0.940 → 0.893 | 93.9 → 93.4 | 0.184 → 0.173 | 5.66 → 5.18 | 27.99 → 26.05 |
+| B | 1 | 1.096 → 1.021 | 255.7 → 255.6 | 0.789 → 0.733 | 8.08 → 7.24 | 13.11 → 13.14 |
+| B | 4 | 1.514 → 1.473 | 267.9 → 265.7 | 0.302 → 0.293 | 11.63 → 11.12 | 18.45 → 19.54 |
+| C | 1 | 1.008 → 0.928 | 273.9 → 273.8 | 0.193 → 0.186 | 1.19 → 1.21 | 4.98 → 4.61 |
+| C | 4 | 1.158 → 1.163 | 280.7 → 282.9 | 0.097 → 0.097 | 3.63 → 3.35 | 8.89 → 9.09 |
+
+Then compare both [distance sharing](#share-distance-arrays) and the
+boarding queue with `f142f44`. Use six pairs per group. With three
+alternating rates the result was as follows.
+
+| Graph | Clients | CPU s | Peak MiB | Warm elapsed s | Warm median ms | Warm p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 1 | 0.415 → 0.400 | 77.3 → 77.4 | 0.256 → 0.242 | 1.29 → 1.13 | 8.16 → 8.07 |
+| A | 4 | 1.039 → 1.012 | 96.2 → 95.7 | 0.212 → 0.203 | 7.27 → 6.94 | 26.92 → 25.59 |
+| B | 1 | 1.237 → 1.094 | 258.1 → 256.4 | 0.893 → 0.788 | 8.74 → 7.51 | 17.61 → 17.11 |
+| B | 4 | 1.730 → 1.605 | 273.4 → 269.8 | 0.352 → 0.322 | 13.41 → 11.77 | 21.61 → 20.67 |
+| C | 1 | 1.268 → 1.186 | 277.0 → 276.7 | 0.312 → 0.254 | 3.00 → 2.29 | 6.36 → 5.60 |
+| C | 4 | 1.514 → 1.445 | 293.0 → 289.2 | 0.140 → 0.121 | 5.04 → 4.07 | 9.93 → 9.22 |
+
+Repeat the combined comparison at one rate.
+
+| Graph | Clients | CPU s | Peak MiB | Warm elapsed s | Warm median ms | Warm p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 1 | 0.401 → 0.400 | 76.7 → 76.7 | 0.228 → 0.229 | 1.24 → 1.21 | 7.55 → 7.55 |
+| A | 4 | 0.851 → 0.874 | 93.1 → 93.5 | 0.167 → 0.171 | 4.87 → 5.06 | 25.56 → 26.12 |
+| B | 1 | 1.099 → 1.029 | 255.6 → 255.6 | 0.792 → 0.739 | 8.00 → 7.23 | 13.27 → 13.03 |
+| B | 4 | 1.489 → 1.438 | 268.8 → 265.4 | 0.298 → 0.287 | 11.49 → 11.06 | 18.46 → 18.51 |
+| C | 1 | 0.978 → 1.025 | 274.1 → 273.9 | 0.191 → 0.204 | 1.18 → 1.29 | 4.63 → 5.17 |
+| C | 4 | 1.162 → 1.206 | 280.7 → 280.3 | 0.097 → 0.097 | 3.46 → 3.51 | 9.05 → 8.99 |
+
+All 23,040 replies matched. The queue alone brought four-client p95
+down on A but raised it on B and C. Comparing the combined change at
+mixed rates, CPU, median and p95 fell in all groups. Four clients used
+0.5–3.8 MiB less at peak. At a fixed rate B used less CPU. The largest
+increase in CPU was on C with one client (4.8%). Four-client p95 at
+a fixed rate rose 0.56 ms on A and 0.05 ms on B.
+
+### New and recurring locations
+
+Run [the 120-pair series](#time-limited-pedestrian-access) with five
+alternating process pairs for each series, comparing with `fb98b22`.
+Report process CPU, elapsed time, peak RSS and median and p95 on
+requests after the first. Separate the time to the first inventory
+reply and the first route. All 7,200 replies matched.
+
+| Group | CPU s | Wall s | Peak MiB | Median ms | p95 ms | Load ms | First route ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A new | 0.531 → 0.499 | 0.540 → 0.507 | 74.4 → 74.8 | 3.64 → 3.41 | 8.12 → 7.74 | 27.6 → 27.0 | 14.0 → 14.3 |
+| B new | 1.129 → 1.054 | 1.151 → 1.075 | 254.1 → 254.2 | 8.12 → 7.21 | 13.05 → 12.65 | 87.8 → 87.1 | 23.2 → 22.4 |
+| C new | 1.268 → 1.307 | 1.280 → 1.318 | 275.9 → 275.2 | 4.37 → 4.11 | 19.61 → 19.68 | 108.2 → 110.6 | 341.9 → 344.4 |
+| A repeated | 0.228 → 0.229 | 0.237 → 0.237 | 73.8 → 74.0 | 0.82 → 0.82 | 4.80 → 4.54 | 26.4 → 26.8 | 13.0 → 14.2 |
+| B repeated | 0.996 → 0.954 | 1.013 → 0.970 | 254.0 → 253.9 | 6.91 → 6.27 | 11.51 → 10.92 | 86.0 → 87.5 | 23.4 → 22.2 |
+| C repeated | 0.910 → 0.903 | 0.922 → 0.914 | 275.6 → 273.8 | 0.85 → 0.84 | 10.95 → 10.75 | 108.4 → 110.2 | 343.3 → 345.0 |

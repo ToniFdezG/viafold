@@ -2,6 +2,26 @@
 
 ## 2026-12-29
 
+### Count the minimum boardings in stop order
+
+[Scan each newly reachable prefix](crates/kernel/src/options/bounds/boardings.rs)
+once and follow through links within the same boarding. Compare both
+states at every stop in 768 two-feed cases with the original Dijkstra
+criterion. Release the duration scratch before counting rides.
+
+[Compare with `fb98b22`](docs/measurements.md#count-boardings-by-stop).
+Native journey CPU fell 4–10% and p95 fell on three networks. The
+first request can take longer. The combined comparison with `f142f44`
+lowered mixed-speed CPU but fixed-speed p95 still rose in some groups.
+Verify both array lengths directly and correct three link counts
+that previously included the reverse table descriptor in the stop
+count. The payload totals are unchanged.
+
+Run the full suite (475 Rust tests), demo, loopback and native journey
+comparisons. Match 23,040 HTTP and 7,200 CLI responses, 1,440 policy
+checks, 240 passenger requests and 810 held-out cases with 430 latest
+departure checks.
+
 ### Reuse incoming distances within an exact interval
 
 A [three-distance check](crates/kernel/src/options/bounds/transfers.rs)

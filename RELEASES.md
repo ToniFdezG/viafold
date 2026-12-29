@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+Detailed searches can count the minimum remaining boardings with
+a [queue of stops](docs/measurements.md#count-boardings-by-stop).
+Through vehicles keep their zero boarding cost across closed terminals.
+Journey clocks, estimates and the saved format are unchanged.
+
 Changing walking speed can now reuse previously computed station
 transfers. Up to four previous clocks share 512 KiB of extra payload
 per graph. [Retention and eviction](ARCHITECTURE.md#station-transfer-rows)

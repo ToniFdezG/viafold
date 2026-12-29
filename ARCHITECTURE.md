@@ -1015,13 +1015,32 @@ See the [flow example](docs/assignment.md).
   Each probe bounds elapsed time by the remaining seconds to the
   deadline. Its exclusive intermediate cutoff is at most the deadline
   plus one second, so zero-length egress is valid exactly at the limit.
-  The [reverse bounds](crates/kernel/src/options/bounds.rs) use a
-  [monotone integer queue](crates/kernel/src/street/router/radix.rs).
+  The [reverse duration bounds](crates/kernel/src/options/bounds.rs)
+  use a [monotone integer queue](crates/kernel/src/street/router/radix.rs).
   A mask identifies the next occupied bucket. A singleton leaves
   directly. When a bucket splits, equal keys still leave in reverse
-  insertion order. Time and boarding costs are nonnegative,
-  so a path over the entire request budget can be discarded. The
-  queue and distances are reused across criteria and freed per pair.
+  insertion order. All costs are nonnegative, so a path over the
+  entire time budget can be discarded. Reuse the queue and distances
+  for the walking objective if requested. Free both before counting
+  boardings.
+
+  The [static boarding bound](crates/kernel/src/options/bounds/boardings.rs)
+  ignores the clock. Start from the egress stops with zero boardings.
+  Process stops in order of increasing count. Alighting at position
+  `j` permits boarding at any earlier pickup on the pattern. Charge
+  one boarding there. A preceding transfer walk adds none. When a
+  pattern first reaches its start, also visit the last position on
+  each preceding through service at the same count. Process those
+  links before taking the next stop from the queue, even at closed
+  terminals.
+
+  Each pattern remembers the furthest reachable alighting position.
+  Its earlier pickups have already received an equal or smaller
+  count. Only a later position can expose new pickups. Every stop
+  enters the queue at most once and every pickup is checked at most
+  once per pattern position. A [comparison with Dijkstra](docs/measurements.md#count-boardings-by-stop)
+  checks both stop states. This remains a lower bound. Transfer
+  rules or a missed departure can make the journey infeasible.
 
   The [service index](crates/kernel/src/options/search/index.rs)
   belongs to one immutable timetable. Its vehicle lists, continuation
