@@ -113,6 +113,9 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [ ] Profile individual routes in both directions. Improve pedestrian
   access indexes, reuse transfer calculations and reduce temporary
   allocations. Speed up reverse searches for the latest departure.
+- [x] [Prepare one timetable per fare query](docs/measurements.md#prepare-a-fare-matrix).
+  Verify seeded draws, reordered windows, limits and unreachable
+  cells against independent calls. Measure the peak with four workers.
 - [x] [Use the first reverse round](docs/measurements.md#count-remaining-boardings)
   to reject exits beyond the boarding budget. Include the extra byte
   per stop in the reverse table limit. Verify clock and journey ties.

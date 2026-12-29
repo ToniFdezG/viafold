@@ -33,7 +33,7 @@
 mod through;
 use super::events::{EventTimes, Order};
 use super::layer::TransitLayer;
-use super::raptor::{Offsets, UNREACHED};
+use super::raptor::{DrawPlan, Offsets, UNREACHED};
 use crate::fares::{FareBounds, FareCalculator, FareProgress};
 use crate::jcompat::{double_hash, objects_hash, MersenneTwister};
 use crate::CancelToken;
@@ -410,6 +410,8 @@ struct Timetable {
 /// by side (R5, and the search without a timetable, follow a pointer per
 /// trip). Made once per request and shared by its searches.
 pub(crate) struct Schedules {
+    /// Every worker draws its own offsets in this shared order.
+    draw_plan: std::sync::Arc<DrawPlan>,
     tables: Vec<Option<Timetable>>,
     links: super::links::Runs,
 }
@@ -418,6 +420,7 @@ impl Schedules {
     /// `allowed` and `active` as [`McRaptor::new`] takes them.
     pub(crate) fn new(layer: &TransitLayer, allowed: &[bool], active: &[bool]) -> Self {
         Schedules {
+            draw_plan: std::sync::Arc::new(DrawPlan::new(layer)),
             links: super::links::Runs::new(layer, allowed, active),
             tables: layer
                 .patterns
@@ -538,7 +541,7 @@ impl<'a> McRaptor<'a> {
             egress,
             egress_time,
             near_destination,
-            offsets: Offsets::new(layer, offsets_mt),
+            offsets: Offsets::with_plan(schedules.draw_plan.clone(), offsets_mt),
             mt: MersenneTwister::from_long(departure_seed),
             arena: Vec::new(),
             progress: Vec::new(),

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+[Fare matrices](docs/advanced.md#compare-time-and-fare) now prepare
+only the timetable they read. Workers share the draw order and
+sample independently. Public inputs, graph files and seeded results
+are unchanged.
+
 The [HTTP comparison](docs/measurements.md#detect-performance-regressions)
 now alternates binaries within each client count. New reports include
 an `order` field. Rerun older comparisons that mixed client counts

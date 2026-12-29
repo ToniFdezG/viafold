@@ -2,6 +2,22 @@
 
 ## 2026-12-29
 
+### Prepare only the timetable used by a matrix
+
+A two-origin test with three fare caps used to construct an unused
+trip-major table and seven draw plans. Build [one timetable](crates/kernel/src/transit/matrix/timetable.rs)
+and one shared plan. Keep generator state and offsets private.
+Preserve whole-feed headway and active schedule validation. A
+scheduled graph needs no frequency slots but still needs all fare
+draws in its stop buffer.
+
+[Compare three networks](docs/measurements.md#prepare-a-fare-matrix)
+with separate calls. All 972 fare entries matched, including 469
+nulls. With one or four workers the peak fell by 2.0–14.1 MiB.
+Warm times rose in four groups. Check all 449 Rust tests, demo,
+seeded chunk and calendar replay, cancellation, reference matrices
+and the native comparison on scheduled and frequency fixtures.
+
 ### Separate server concurrency from binary order
 
 An identical executable on both sides of the [HTTP comparison](scripts/compare_http.py)

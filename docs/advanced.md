@@ -145,6 +145,15 @@ cutoffs. Even a one-minute window can differ from a fixed-second query.
 The fixture checks the 2.49 and 2.50 boundaries, enables and removes a
 transfer discount, and tests serialization.
 
+A fare matrix builds one [timetable](../ARCHITECTURE.md#arrival-and-departure-storage) for all
+origins. Use `TransitBatch` with the same graph, date, endpoints and
+fare policy to change the departure window or process a range of
+origins. Start a new batch for a different fare cap, or use
+`pareto_frontier` for several caps in one query. A fixed seed keeps
+the same draws across worker counts and repeated windows. The
+percentiles are sorted with duplicates preserved. A missing result
+stays missing even if a different fare cap reaches the destination.
+
 ## Inspect individual samples
 
 Use `expanded_travel_time_matrix` to examine access, wait, ride, transfer

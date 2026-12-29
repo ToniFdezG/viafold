@@ -111,6 +111,22 @@ search use the same layout for their temporary trip-major and stop-major
 tables. One active trip with separate clocks requires both columns in
 the table. Pattern and service order remain unchanged.
 
+A [matrix query](crates/kernel/src/transit/matrix/timetable.rs)
+builds exactly one layout. Without fares, range RAPTOR reads
+departures and arrivals along a trip. A new time window can change
+which frequency templates it visits. With fares, McRAPTOR reads the
+active scheduled trips side by side at a stop and takes mixed
+patterns directly from the graph. Every origin and fare cap reuses
+the selected timetable. The whole feed still needs positive headways,
+even outside the window.
+
+Each search shares its [draw order](crates/kernel/src/transit/raptor.rs)
+across workers, including entries excluded by route or calendar.
+A worker owns the random generators and offsets for its origin.
+A scheduled graph needs no offset slots. With fares it still samples
+departure times within the window, so the stop buffer must include
+every requested draw even on a scheduled graph.
+
 The file always carries both columns. The [reader](crates/kernel/src/transit/saved.rs)
 compares validated byte spans before decoding. See the [storage tests](crates/kernel/src/transit/events/tests.rs)
 and [process measurements](docs/measurements.md#compare-timetable-storage).
