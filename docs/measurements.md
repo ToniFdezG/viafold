@@ -2463,3 +2463,38 @@ by 2.0–14.1 MiB across these six runs. Total CPU rose by 1 ms on
 A with one worker. Warm latency increased on four of the six panels.
 Without fares, peak RSS stayed within 0.2 MiB. On B, most CPU time
 still goes into routing after preparation.
+
+## Prepare scheduled itineraries
+
+On 29 December 2026 run the [Rust adapter audit](accuracy.md#replay-each-change)
+with release builds on the [matrix host and graphs](#compare-compact-journey-rows).
+Link a kernel driver to each revision. Load once, then run the same
+120 pairs five times with four workers. Alternate binaries in successive
+process pairs. Report medians. CPU, elapsed time and peak RSS cover
+the entire process. Measure loading and individual batches separately.
+Warm time is the median of the final four batches. The drivers occupy
+2,023,680 bytes on `cc90061` and 2,027,760 bytes on `fd45307` and
+the single-table revision.
+
+On A compare `fd45307` with the removal of the unused range table.
+The scheduled fare search still validates active runs before the first
+pair. Six pairs of processes agreed on departure, duration and a digest
+of vehicle and stop identities, waits, leg times and geometry. A separate
+run on A, B and C with and without fares matched all 720 results,
+including missing journeys.
+
+On C compare `cc90061` with the single-table revision in four process
+pairs. This comparison includes the **correction to transfer feasibility**
+and a different departure sampler. Two connections below the required
+minimum disappear. Never take the faster earlier result as a valid
+substitute for a passenger search.
+
+| Network and fare | CPU s | Elapsed s | Peak MiB | Load ms | First batch ms | Warm batch ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A priced | 1.862 → 1.717 | 0.528 → 0.509 | 80.9 → 80.6 | 41 → 40 | 93.8 → 87.2 | 93.0 → 87.5 |
+| C unpriced | 2.059 → 2.355 | 0.714 → 0.766 | 272.1 → 271.6 | 166 → 162 | 106.3 → 113.2 | 103.6 → 119.1 |
+| C priced | 1.269 → 2.319 | 0.516 → 0.753 | 276.3 → 271.4 | 168 → 158 | 80.2 → 111.8 | 62.8 → 116.5 |
+
+The largest cost increase occurs with fares on C. The passenger
+adapter currently creates a fresh search index on every call.
+The high-level journey API already reuses one per immutable graph.

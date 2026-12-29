@@ -140,3 +140,73 @@ fn scheduled_graphs_need_no_frequency_slots() {
     assert!(table.draw_plan.headways.is_empty());
     assert!(table.groups.is_empty());
 }
+
+#[test]
+fn build_the_range_table_only_for_fast_scheduled_itineraries() {
+    let net = graph(include_bytes!("../../../../../tests/fixtures/fixture.zip"));
+    let policy = params(&net);
+    let mut p = crate::ItineraryParams {
+        date: policy.date,
+        departure_time: policy.departure_time,
+        time_window: 2,
+        transit_modes: TransitMode::ALL.to_vec(),
+        max_walk_time: 5,
+        max_trip_duration: 60,
+        n_threads: 1,
+        ..crate::ItineraryParams::default()
+    };
+    for (shortest, priced) in [(true, false), (true, true), (false, false), (false, true)] {
+        p.shortest_path = shortest;
+        p.fare_structure = if priced {
+            policy.fare_structure.clone()
+        } else {
+            None
+        };
+        FAST.set(0);
+        let rows =
+            crate::detailed_itineraries(&net, &[(38.9, -77.05)], &[(38.91, -77.03)], &p).unwrap();
+        assert!(!rows[0].is_empty());
+        assert_eq!(
+            FAST.get(),
+            usize::from(shortest && !priced),
+            "shortest={shortest}, priced={priced}"
+        );
+    }
+}
+
+#[test]
+fn validate_selected_schedules_before_any_pair_reaches_a_stop() {
+    let net = graph(include_bytes!("../../../../../tests/fixtures/fixture.zip"));
+    let (layer, data) = net.transit_parts().unwrap();
+    let mut broken = layer.clone();
+    broken.patterns[0].trips[0].times = EventTimes::default();
+    let policy = params(&net);
+    let mut p = crate::ItineraryParams {
+        date: policy.date,
+        departure_time: policy.departure_time,
+        ..crate::ItineraryParams::default()
+    };
+    let run = |p: &crate::ItineraryParams| {
+        crate::itinerary::detailed_itineraries_noted(
+            net.street(),
+            Some((&broken, data)),
+            &[],
+            &[],
+            p,
+        )
+    };
+    let mut errors = Vec::new();
+    for (shortest, fares) in [(true, None), (false, None), (true, policy.fare_structure)] {
+        p.shortest_path = shortest;
+        p.fare_structure = fares;
+        p.transit_modes = TransitMode::ALL.to_vec();
+        let RouteError::Invalid(message) = run(&p).unwrap_err() else {
+            panic!("expected invalid timetable")
+        };
+        assert!(message.contains("has 0 times for"));
+        errors.push(message);
+        p.transit_modes = vec![TransitMode::Ferry];
+        assert!(run(&p).is_ok());
+    }
+    assert!(errors.windows(2).all(|pair| pair[0] == pair[1]));
+}

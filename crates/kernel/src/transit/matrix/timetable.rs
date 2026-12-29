@@ -48,7 +48,7 @@ impl Timetable {
             .allowed_patterns(&active, &p.transit_modes, p.routes.as_ref())
             .map_err(RouteError::Invalid)?;
         let mut timetable = if let Some(fs) = &p.fare_structure {
-            raptor::check_fare_timetable(layer, &active, &allowed).map_err(RouteError::Invalid)?;
+            raptor::check_mc_timetable(layer, &active, &allowed).map_err(RouteError::Invalid)?;
             Timetable::Fares(FareSetup::new(fs, layer, active, allowed)?)
         } else {
             Timetable::Fast(Filtered::new(layer, &active, &allowed).map_err(RouteError::Invalid)?)

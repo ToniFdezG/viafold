@@ -175,6 +175,9 @@ still apply to p95, CPU and peak memory.
   [Test prohibitions, minima and feed identity](tests/service/itineraries.rs)
   with and without fares. [Replay the transfer gaps](docs/accuracy.md#replay-each-change)
   on three networks. Keep the sampled matrix contract independent.
+- [x] [Avoid a second timetable](docs/measurements.md#prepare-scheduled-itineraries)
+  when sampling scheduled alternatives. Track the cost of the new
+  passenger policy separately on graphs with mandatory transfers.
 - [x] Compare [ordinary addresses](docs/reference-checks.md#compare-ordinary-addresses-near-stations)
   and [known entrances](docs/reference-checks.md#compare-exact-entrances)
   with OpenTripPlanner. Separate reachability from shared clock gaps.

@@ -1079,6 +1079,9 @@ Use the [passenger search](crates/kernel/src/itinerary/options.rs)
 on such graphs and on frequency service. Preserve the trip and stop
 identity until the next boarding decision. Plain scheduled graphs
 can use the [scheduled adapters](crates/kernel/src/itinerary/scheduled.rs).
+Only the fastest unpriced search prepares the range table. Scheduled
+alternatives and fare queries validate selected trips up front and
+build the shared McRAPTOR schedules when a pair reaches transit.
 [Departure sampling and alternative grouping](docs/advanced.md#choose-the-rust-itinerary-search)
 depend on this choice. The matrix code has separate transfer semantics.
 

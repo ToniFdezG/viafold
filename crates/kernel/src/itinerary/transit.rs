@@ -26,6 +26,12 @@ use crate::transit::raptor::{
 };
 use crate::{RouteError, TransitLayer};
 
+/// The two public itinerary entry points share access and geometry.
+pub(super) enum Adapter {
+    Scheduled,
+    Passenger,
+}
+
 /// What every pair of a call shares.
 pub(crate) struct Planner<'a> {
     pub(super) net: &'a StreetNetwork,
@@ -56,26 +62,31 @@ pub(super) fn stop_index(layer: &TransitLayer) -> StopIndex {
 }
 
 impl<'a> Planner<'a> {
-    pub(crate) fn new(
+    pub(super) fn new(
         net: &'a StreetNetwork,
         layer: &'a TransitLayer,
         data: &'a TransitData,
         p: &'a ItineraryParams,
         calc: Option<&'a crate::fares::FareCalculator>,
-        use_fast_raptor: bool,
+        adapter: Adapter,
     ) -> Result<Self, RouteError> {
-        // Passenger searches use street access and reconstruction here.
-        // Only the scheduled adapter needs a range RAPTOR timetable.
         let active = layer.active_services(p.date, weekday(p.date));
-        // The options search has its own indices. Copying all arrivals
-        // and departures into a second RAPTOR table here only adds work.
         let mc_allowed = layer
             .allowed_patterns(&active, &p.transit_modes, p.routes.as_ref())
             .map_err(RouteError::Invalid)?;
-        let filtered = use_fast_raptor
-            .then(|| Filtered::new(layer, &active, &mc_allowed))
-            .transpose()
-            .map_err(RouteError::Invalid)?;
+        let filtered = match adapter {
+            Adapter::Passenger => None,
+            Adapter::Scheduled if p.shortest_path && calc.is_none() => {
+                Some(Filtered::new(layer, &active, &mc_allowed).map_err(RouteError::Invalid)?)
+            }
+            Adapter::Scheduled => {
+                // McRAPTOR builds its own schedules lazily. Preserve validation
+                // even if the request has no pairs or reaches no stops.
+                raptor::check_mc_timetable(layer, &active, &mc_allowed)
+                    .map_err(RouteError::Invalid)?;
+                None
+            }
+        };
         let vertex_stop = stop_index(layer);
         let fares = calc.map(|calc| McFares {
             calc,
@@ -93,6 +104,10 @@ impl<'a> Planner<'a> {
             mc_schedules: std::sync::OnceLock::new(),
             fares,
         })
+    }
+
+    pub(super) fn uses_range_raptor(&self) -> bool {
+        self.filtered.is_some()
     }
 
     /// The fastest public transport trip from `o` to `d`, already

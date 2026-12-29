@@ -45,7 +45,7 @@ pub(super) fn plan_pairs(
             data,
             p,
             calc.as_ref(),
-            true,
+            transit::Adapter::Scheduled,
         )?)
     };
     let n = origins.len();
@@ -126,7 +126,7 @@ fn plan(
     let mut trips = Vec::new();
     let direct = direct_trip(net, p, o, d, scratch, via, p.direct_limit_s(None));
     if let Some(planner) = planner {
-        if !p.shortest_path || planner.fares.is_some() {
+        if !planner.uses_range_raptor() {
             return planner.mc_plan(o, d, direct, planner.fares.as_ref(), scratch, via);
         }
         match planner.fastest_trip(o, d, scratch, via) {

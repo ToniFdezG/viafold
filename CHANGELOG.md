@@ -2,6 +2,18 @@
 
 ## 2026-12-29
 
+### Avoid unused range tables for scheduled alternatives
+
+Check the selected timetable once. Allocate a range table only for
+fastest unpriced itineraries on plain schedules. Test an invalid
+timetable even with no origin pairs. All 720 results in the
+[adapter comparison](docs/measurements.md#prepare-scheduled-itineraries)
+matched `fd45307`. On A the priced batch used 8% less CPU.
+Compared with the earlier `cc90061` the passenger correction on C
+cost 14% more CPU without prices and 83% more with prices. Retest
+index reuse before recommending it for repeat queries.
+Run the full checks (460 Rust tests), demo and three native comparisons.
+
 ### Enforce passenger transfer rules in the Rust itinerary API
 
 - Reproduced prohibited boardings, a missed minimum, a later legal

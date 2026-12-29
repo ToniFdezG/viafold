@@ -11,7 +11,7 @@ mod endpoints;
 use super::geom::minutes_1dp;
 use super::mc::{RawLeg, RawTrip};
 use super::transfer_paths::TransferPaths;
-use super::transit::Planner;
+use super::transit::{Adapter, Planner};
 use super::via::ViaOrders;
 use super::{direct_trip, ItineraryParams, Trip};
 use crate::fares::incremental::FareModel;
@@ -334,7 +334,7 @@ fn dispatch<R: Send>(
                 "public transport options need the network's transit layer".into(),
             ));
         };
-        let planner = Planner::new(net, layer, data, &ip, calc.as_ref(), false)?;
+        let planner = Planner::new(net, layer, data, &ip, calc.as_ref(), Adapter::Passenger)?;
         let track_fare = criteria.fare || p.max_fare.is_finite();
         let fare = match (&calc, track_fare) {
             (Some(c), true) => Some(FareModel::new(c)),
