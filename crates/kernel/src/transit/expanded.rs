@@ -339,7 +339,7 @@ pub(crate) struct Context<'a> {
     scen: Option<StreetNetwork>,
     layer: &'a TransitLayer,
     data: &'a TransitData,
-    filtered: Filtered,
+    filtered: Filtered<'a>,
     p: &'a TransitParams,
     dest_splits: Vec<Option<Split>>,
     /// Per destination, `(stop, egress seconds)` in the iteration order of

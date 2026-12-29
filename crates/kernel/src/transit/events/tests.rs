@@ -102,8 +102,9 @@ fn a_prediction_can_separate_one_call_without_changing_the_base_date() {
     assert_eq!(times(&base, 20260715), [(28800, 28800), (29400, 29400)]);
     assert_eq!(base.to_bytes(), original);
 }
+
 #[test]
-fn tables_keep_selection_and_orientation_when_a_single_run_has_dwell() {
+fn a_stop_table_keeps_selection_and_dwell() {
     let base = network(include_bytes!("../../../../../tests/fixtures/fixture.zip"));
     let mut p = base.layer().patterns[0].clone();
     let other = p.trips[0].clone();
@@ -117,19 +118,15 @@ fn tables_keep_selection_and_orientation_when_a_single_run_has_dwell() {
     let a = p.trips[1].arrivals()[1];
     p.trips[1].times.set(1, a, a + 1);
     for selection in [&[][..], &[2, 0], &[1], &[2, 0, 1]] {
-        let by_trip = EventTimes::table(&p, selection, Order::Trip);
-        let by_stop = EventTimes::table(&p, selection, Order::Stop);
-        assert_eq!(by_trip.shared(), !selection.contains(&1));
-        assert_eq!(by_stop.shared(), by_trip.shared());
+        let by_stop = EventTimes::by_stop(&p, selection);
+        assert_eq!(by_stop.shared(), !selection.contains(&1));
         assert_eq!(by_stop.arrivals().len(), selection.len() * p.stops.len());
-        assert_eq!(by_trip.departures().len(), by_stop.arrivals().len());
+        assert_eq!(by_stop.departures().len(), by_stop.arrivals().len());
         for (ti, &t) in selection.iter().enumerate() {
             for pos in 0..p.stops.len() {
                 let trip = &p.trips[t as usize];
                 let expected = (trip.arrivals()[pos], trip.departures()[pos]);
-                let i = ti * p.stops.len() + pos;
                 let j = pos * selection.len() + ti;
-                assert_eq!((by_trip.arrivals()[i], by_trip.departures()[i]), expected);
                 assert_eq!((by_stop.arrivals()[j], by_stop.departures()[j]), expected);
             }
         }

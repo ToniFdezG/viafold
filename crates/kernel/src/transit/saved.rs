@@ -709,6 +709,7 @@ pub(crate) fn load_layer(
     // Every field by name: a field added to the layer and not saved does
     // not compile here.
     Ok(TransitLayer {
+        departure_orders: Default::default(),
         zone: feeds.zone,
         changes: stops.changes.into(),
         paths: stops.paths.into(),

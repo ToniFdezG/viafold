@@ -616,6 +616,10 @@ with abandoned iterators, rejected queries, closed sockets and idle workers.
 Separate live allocations from process RSS, then compare local walks,
 long walks and departure windows.
 
+[Measure the shared departure index](measurements/matrix-clocks.md)
+using the same mixed workload. Check memory after idle and compare
+matrix latencies separately from both journey directions.
+
 ### Detect performance regressions
 
 Run [the paired HTTP check](../scripts/compare_http.py) on Linux or

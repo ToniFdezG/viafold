@@ -1,4 +1,5 @@
 use super::*;
+use crate::transit::events::EventTimes;
 use crate::transit::matrix::{Query, Scratch, TransitParams};
 use crate::{build_from_bytes, setup_fare_structure, BuildOptions, Network, RouteError};
 use std::cell::Cell;

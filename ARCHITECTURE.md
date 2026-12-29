@@ -106,19 +106,46 @@ storage decision never depends on the network, city or clock range.
 An adjacent calendar shifts each stored value once. A prediction can
 introduce dwell at a single stop. Before writing distinct clocks, expand
 the private trip's single column into two. An update leaves unchanged
-dates and the base snapshot intact. Sampled RAPTOR and multi-criteria
-search use the same layout for their temporary trip-major and stop-major
-tables. One active trip with separate clocks requires both columns in
-the table. Pattern and service order remain unchanged.
+dates and the base snapshot intact.
 
 A [matrix query](crates/kernel/src/transit/matrix/timetable.rs)
-builds exactly one layout. Without fares, range RAPTOR reads
-departures and arrivals along a trip. A new time window can change
-which frequency templates it visits. With fares, McRAPTOR reads the
-active scheduled trips side by side at a stop and takes mixed
-patterns directly from the graph. Every origin and fare cap reuses
-the selected timetable. The whole feed still needs positive headways,
-even outside the window.
+chooses one timetable for every origin and fare cap.
+
+- Without fares, [range RAPTOR](crates/kernel/src/transit/raptor/scheduled.rs)
+  borrows one block of clocks per active trip. It verifies the stop
+  count before reading the first and last `n` clocks. Ordered departures
+  allow a binary search at the first boarding. Once aboard, only earlier
+  trips in that order can improve the choice. If two trips can overtake,
+  look up the departure at the boarding stop and use the original
+  rank to break ties and identify the vehicle at subsequent stops.
+- With fares, [McRAPTOR](crates/kernel/src/transit/mcraptor.rs) reads
+  active scheduled trips side by side at a stop. Its stop table uses
+  both columns if even one active trip has separate clocks. Mixed
+  patterns still read directly from the graph.
+
+The [departure index](crates/kernel/src/transit/raptor/order.rs)
+retains one set of active services per transit layer. A route filter
+selects whole patterns. It never changes the active ranks within one.
+A different service mask replaces the entry. A derived timetable
+or a graph reload starts empty. A query already in progress can finish
+reading the old columns.
+
+Only the active mask and the current entry change under the layer
+lock. Each pattern determines its order once. Only patterns with
+overtaking reserve columns. On the first boarding search at a stop,
+one reader sorts pairs of departure second and original rank.
+Other readers at that stop wait for the same column. A reader at a
+different stop can proceed independently. The 16 MiB payload limit
+includes the service mask, pattern slots and space for every possible
+column of admitted patterns. Allocation overhead, reference counts
+and old entries pinned by readers are additional. If the directory
+or a pattern does not fit, search every eligible run in order.
+[Tests](crates/kernel/src/transit/raptor/order/tests.rs) compare both
+methods against enumeration.
+
+A new window can change which frequency templates the range search
+visits. The whole feed still needs positive headways, even outside
+the window.
 
 Each search shares its [draw order](crates/kernel/src/transit/raptor.rs)
 across workers, including entries excluded by route or calendar.

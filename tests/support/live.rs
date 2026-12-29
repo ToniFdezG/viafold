@@ -116,3 +116,79 @@ fn readers_keep_one_revision_and_failed_sources_never_publish() {
     assert!(stale.fresh(&no_time).is_err());
     fs::remove_dir_all(&path).unwrap();
 }
+
+#[test]
+fn active_matrix_readers_keep_the_same_timetable_between_chunks() {
+    use std::{sync::mpsc, time::Duration};
+
+    let dir = std::env::temp_dir().join(format!("viafold-matrix-updates-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let file = dir.join("updates.pb");
+    fs::write(&file, include_bytes!("../fixtures/delayed.pb")).unwrap();
+    let sources = options(&["--updates", "line", "20260715", file.to_str().unwrap()])
+        .unwrap()
+        .0;
+    let base = Engine::new(
+        build_from_bytes(
+            include_bytes!("../fixtures/grid.osm.pbf"),
+            &[("line.zip", include_bytes!("../fixtures/fixture.zip"))],
+            &Default::default(),
+        )
+        .unwrap(),
+    )
+    .unwrap()
+    .with_routing_threads(8, 10)
+    .unwrap();
+    let graph = Graph::with_sources(base, sources).unwrap();
+    let query: viafold::MatrixRequest = serde_json::from_value(serde_json::json!({
+        "date": 20260715, "departures_s": [28500, 28500],
+        "origins": [[-77.05,38.9],[-77.05,38.9],[-77.05,38.9]],
+        "destinations": [[-77.04,38.905],[-77.03,38.91]],
+        "cell_budget": 2, "limits": {"walk_minutes":5,"trip_minutes":60,"rides":2,"threads":8}
+    }))
+    .unwrap();
+
+    // Pause four readers after their first row. Each sends its own
+    // release handle. A failed reader cannot strand the other workers.
+    const LIMIT: Duration = Duration::from_secs(30);
+    type Pause = mpsc::Sender<mpsc::Sender<()>>;
+    let read = |expected: [Option<u32>; 2], paused: Option<Pause>| {
+        let mut rows = 0;
+        graph
+            .read()
+            .unwrap()
+            .matrix(&query, |row| {
+                assert_eq!(row.minutes, expected);
+                if let (0, Some(ready)) = (rows, &paused) {
+                    let (release, resume) = mpsc::channel();
+                    ready.send(release).unwrap();
+                    resume.recv_timeout(LIMIT).unwrap();
+                }
+                rows += 1;
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(rows, 6);
+    };
+    std::thread::scope(|scope| {
+        let (ready, paused) = mpsc::channel();
+        for _ in 0..4 {
+            let tx = ready.clone();
+            scope.spawn(move || read([Some(15), Some(37)], Some(tx)));
+        }
+        drop(ready);
+        let releases = [(); 4].map(|_| paused.recv_timeout(LIMIT).unwrap());
+        fs::write(&file, include_bytes!("../fixtures/cancel.pb")).unwrap();
+        graph.refresh().unwrap();
+        std::thread::scope(|fresh| {
+            for _ in 0..4 {
+                fresh.spawn(|| read([None, None], None));
+            }
+        });
+        for release in releases {
+            release.send(()).unwrap();
+        }
+    });
+    read([None, None], None);
+    fs::remove_dir_all(dir).unwrap();
+}

@@ -172,6 +172,22 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [ ] Investigate [wide walks and mixed p95](docs/measurements/matrix-walks.md#compare-the-ordinary-binaries).
   Compare large and local walks separately. Check the cost of recording
   every reached vertex for point access. Recheck CPU, peak RSS and p95.
+- [ ] Check [retry costs at 32 clients](docs/measurements/matrix-clocks.md#send-more-requests-than-workers).
+  Test a larger bounded queue without changing the worker count.
+  Report waiting time, refusals, p50, p95 and p99 by operation.
+- [ ] Investigate [concurrent journey latency](docs/measurements/matrix-clocks.md#repeat-the-tail-measurements).
+  Isolate both journey directions, then add sampled matrices back.
+  Repeat on several graphs with the same worker and thread budgets.
+- [x] [Compare the departure index under load](docs/measurements/matrix-clocks.md).
+  Match responses with one to 32 clients. Separate matrix latency
+  from departure and arrival searches. Check active calendar changes,
+  pressure on the admission queue and retained allocations.
+- [x] [Share departure order when vehicles overtake](ARCHITECTURE.md#arrival-and-departure-storage).
+  Check simultaneous initialization, equal departures, a change in
+  service, graph replacement and fallback at the memory limit.
+- [x] [Read scheduled trips without copying their clocks](crates/kernel/src/transit/raptor/scheduled.rs)
+  in an unpriced matrix. Check ties and dwell, inactive and overtaking
+  trips, the last boarding second, reboarding and fare preparation.
 - [x] [Measure matrix allocations and RSS](docs/measurements/matrix-walks.md)
   before and after the change. Verify the three graphs across thread
   counts, wide walks, repeated clocks and the installed Python client.

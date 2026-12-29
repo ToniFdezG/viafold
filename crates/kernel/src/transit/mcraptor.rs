@@ -25,7 +25,7 @@
 #[cfg(test)]
 mod tests;
 mod through;
-use super::events::{EventTimes, Order};
+use super::events::EventTimes;
 use super::layer::TransitLayer;
 use super::raptor::{DrawPlan, Offsets, UNREACHED};
 use crate::fares::{FareBounds, FareCalculator, FareProgress};
@@ -384,7 +384,7 @@ impl Schedules {
                     let trips: Vec<u32> = (0..p.trips.len() as u32)
                         .filter(|&t| active[p.trips[t as usize].service as usize])
                         .collect();
-                    let times = EventTimes::table(p, &trips, Order::Stop);
+                    let times = EventTimes::by_stop(p, &trips);
                     let settled = trips
                         .iter()
                         .map(|&t| {

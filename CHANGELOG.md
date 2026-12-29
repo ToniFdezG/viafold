@@ -2,6 +2,50 @@
 
 ## 2026-12-29
 
+### Compare the memory and latency of the shared departure index
+
+[Measured `47627fb` against `7af61c2`](docs/measurements/matrix-clocks.md)
+across three graphs. The initial eight-client comparison reduced
+peak RSS by 3.1–10.1%. With longer runs, p95 for matrices fell on
+all three networks. The combined workload on C still cost 1.5%
+more CPU and 3.4% more time at p95. Live bytes at idle rose by
+0.07–2.37 MiB in a separate allocation profile.
+
+Checked 89,400 HTTP responses across workloads from one to 32
+clients. Every reply matched. Larger window and wider walk results
+also agreed. At 32 clients on C, mixed p95 rose by 19.6% with retries.
+Repeated the 256-round installed-client workload with
+disconnections and invalid inputs. After idle, each service had
+one thread and one listener. No process memory ceiling is implied.
+
+### Index scheduled departures only where the vehicle order changes
+
+Added a [shared index](crates/kernel/src/transit/raptor/order.rs)
+for unpriced searches. Readers on the same service mask share each
+sorted column. Keep natural order otherwise, with a full scan for
+overtaking runs beyond the 16 MiB budget. A reader can pin columns
+from an evicted calendar until its search finishes.
+
+Checked 625 four-trip columns against enumeration, including ties,
+negative clocks and the unreachable sentinel. Eight simultaneous
+readers built the requested column once. Alternating service masks
+and route filters kept the original reader's results. Checked both
+search layouts, workspace tests, demo and the loopback server.
+
+### Read scheduled clocks directly from the selected graph
+
+The [scheduled round](crates/kernel/src/transit/raptor/scheduled.rs)
+keeps a reference to the boarded trip. Only the fare search still
+transposes clocks by stop. The original departure order, inactive
+services, ties, overtaking and reboarding rules remain in force.
+
+Compared scheduled and frequency matrices with and without fares,
+including 46,872 positions in larger unpriced batches. Workspace
+checks, demo and loopback passed. In 32 runs of the [refresh test](tests/support/live.rs),
+each matrix kept its initial timetable across all six rows while new
+readers saw the cancellation. Calendar and prediction changes still
+require their own dated selection.
+
 ### Check matrix memory from the allocator through the installed client
 
 [Compared the same three graphs](docs/measurements/matrix-walks.md)

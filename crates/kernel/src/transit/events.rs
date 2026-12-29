@@ -6,11 +6,6 @@ use super::layer::{Pattern, TripSchedule};
 use crate::saved::io::Column;
 use std::ops::Range;
 
-pub(super) enum Order {
-    Trip,
-    Stop,
-}
-
 #[derive(Clone, Debug, Default)]
 pub(crate) struct EventTimes {
     values: Box<[i32]>,
@@ -18,7 +13,27 @@ pub(crate) struct EventTimes {
     departure_at: usize,
 }
 
+/// One borrowed block in the scheduled selection. With a validated
+/// pattern length, arrivals are always the first n values and departures
+/// the last n, even when both sets coincide.
+#[derive(Clone, Copy)]
+pub(super) struct TripClocks<'a>(&'a [i32]);
+
+impl<'a> TripClocks<'a> {
+    pub(super) fn arrival(self, pos: usize) -> i32 {
+        self.0[pos]
+    }
+
+    pub(super) fn departures(self, stops: usize) -> &'a [i32] {
+        &self.0[self.0.len() - stops..]
+    }
+}
+
 impl EventTimes {
+    pub(super) fn clocks(&self) -> TripClocks<'_> {
+        TripClocks(&self.values)
+    }
+
     pub(crate) fn new(mut arrivals: Vec<i32>, departures: Vec<i32>) -> Self {
         assert_eq!(arrivals.len(), departures.len());
         let departure_at = if arrivals == departures {
@@ -86,10 +101,9 @@ impl EventTimes {
         self.departure_at == 0
     }
 
-    /// Materialize active trips once, in the order required by each
-    /// search. A single vehicle with dwell requires two full columns so
-    /// that every scan can keep its original indexing and tie order.
-    pub(super) fn table(p: &Pattern, trips: &[u32], order: Order) -> Self {
+    /// The fare search scans trips at a single stop. Store active
+    /// trips together by stop, retaining their original selection order.
+    pub(super) fn by_stop(p: &Pattern, trips: &[u32]) -> Self {
         let n = p.stops.len();
         let calls = n * trips.len();
         let separate = trips.iter().any(|&t| !p.trips[t as usize].times.shared());
@@ -99,26 +113,12 @@ impl EventTimes {
             if departure && !separate {
                 break;
             }
-            match order {
-                Order::Trip => {
-                    for &t in trips {
-                        let trip = &p.trips[t as usize];
-                        values.extend_from_slice(if departure {
-                            trip.departures()
-                        } else {
-                            trip.arrivals()
-                        });
-                    }
-                }
-                Order::Stop => {
-                    for pos in 0..n {
-                        values.extend(
-                            trips
-                                .iter()
-                                .map(|&t| p.trips[t as usize].times.at(pos, departure)),
-                        );
-                    }
-                }
+            for pos in 0..n {
+                values.extend(
+                    trips
+                        .iter()
+                        .map(|&t| p.trips[t as usize].times.at(pos, departure)),
+                );
             }
         }
         Self {

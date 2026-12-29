@@ -6,14 +6,18 @@
 //! in R5's order so results are reproducible with a seed.
 
 mod grouped;
+mod order;
 #[cfg(test)]
 mod preparation;
+mod scheduled;
 mod through;
+use order::Order;
+pub(super) use order::OrderCache;
 use std::{collections::HashMap, sync::Arc};
 use through::Trail;
 
 use super::bitset::BitSet;
-use super::events::{EventTimes, Order};
+
 use super::layer::{Pattern, TransitLayer};
 use crate::jcompat::{objects_hash_int_double_double, MersenneTwister, TroveIntKeys};
 use crate::CancelToken;
@@ -338,27 +342,11 @@ fn stop_was_updated<const P: bool>(
     }
 }
 
-/// First index in `0..n` where `pred` is false, for a `pred` that is true
-/// on a prefix (`slice::partition_point` over indices).
-#[inline]
-fn partition_point_by(n: usize, pred: impl Fn(usize) -> bool) -> usize {
-    let (mut lo, mut hi) = (0, n);
-    while lo < hi {
-        let mid = lo + (hi - lo) / 2;
-        if pred(mid) {
-            lo = mid + 1;
-        } else {
-            hi = mid;
-        }
-    }
-    lo
-}
-
 /// One pattern on a service date. A window only changes the range
-/// into the flat selection buffer. Keep the dated source in trip order.
-struct RunningTrips {
-    scheduled: Vec<u32>,
-    no_overtaking: bool,
+/// of frequency templates. Scheduled trips always keep selection order.
+struct RunningTrips<'a> {
+    scheduled: Vec<super::events::TripClocks<'a>>,
+    order: Order,
     templates: Vec<Template>,
     selected: std::ops::Range<usize>,
 }
@@ -387,15 +375,13 @@ impl Template {
 }
 
 /// Patterns running on the request date (R5 `FilteredPatterns`).
-pub struct Filtered {
+pub struct Filtered<'a> {
     draw_plan: std::sync::Arc<DrawPlan>,
-    /// Per pattern, indices into `pattern.trips` of running scheduled and
-    /// frequency trips, and whether scheduled trips never overtake.
-    patterns: Vec<Option<RunningTrips>>,
-    /// Per pattern, the running scheduled trips' times (empty if none).
-    tables: Vec<EventTimes>,
+    /// Only allowed patterns contribute. Service dates select the
+    /// active trips inside each pattern, independently of the route filter.
+    patterns: Vec<Option<RunningTrips<'a>>>,
     /// Local template indices, grouped by pattern. Refilled for each
-    /// independent window without rebuilding scheduled arrival tables.
+    /// independent window without rebuilding the scheduled selection.
     selected: Vec<u32>,
     groups: Vec<Vec<grouped::Group>>,
     links: super::links::Runs,
@@ -438,20 +424,18 @@ pub(crate) fn check_mc_timetable(
     Ok(())
 }
 
-impl Filtered {
-    /// Build tables only for patterns selected by TransitLayer::allowed_patterns.
-    pub fn new(
-        layer: &TransitLayer,
-        active: &[bool],
-        allowed: &[bool],
-    ) -> Result<Filtered, String> {
+impl<'a> Filtered<'a> {
+    /// Select running trips only on patterns allowed for this request.
+    pub fn new(layer: &'a TransitLayer, active: &[bool], allowed: &[bool]) -> Result<Self, String> {
         check_headways(layer)?;
         #[cfg(test)]
         preparation::FAST.set(preparation::FAST.get() + 1);
+        let calendar = layer
+            .departure_orders
+            .calendar(active, layer.patterns.len());
         let mut f = Filtered {
             draw_plan: std::sync::Arc::new(DrawPlan::new(layer)),
             patterns: Vec::with_capacity(layer.patterns.len()),
-            tables: Vec::with_capacity(layer.patterns.len()),
             selected: Vec::new(),
             groups: Vec::new(),
             links: Default::default(),
@@ -461,7 +445,6 @@ impl Filtered {
         for (pi, p) in layer.patterns.iter().enumerate() {
             if !allowed[pi] {
                 f.patterns.push(None);
-                f.tables.push(EventTimes::default());
                 continue;
             }
             let mut sched = Vec::new();
@@ -472,23 +455,25 @@ impl Filtered {
                     if t.is_frequency() {
                         freq.push(Template::new(ti, t));
                     } else {
-                        sched.push(ti as u32);
+                        sched.push(t.times.clocks());
                     }
                 }
             }
-            let overtakes = sched.windows(2).any(|w| {
-                let (a, b) = (&p.trips[w[0] as usize], &p.trips[w[1] as usize]);
-                a.departures()
-                    .iter()
-                    .zip(b.departures())
-                    .any(|(x, y)| x > y)
+            let stops = p.stops.len();
+            let order = calendar.order(pi, stops, sched.len(), || {
+                sched.windows(2).any(|pair| {
+                    pair[0]
+                        .departures(stops)
+                        .iter()
+                        .zip(pair[1].departures(stops))
+                        .any(|(a, b)| a > b)
+                })
             });
-            f.tables.push(EventTimes::table(p, &sched, Order::Trip));
             let start = f.selected.len();
             f.selected.extend(0..freq.len() as u32);
             f.patterns.push(Some(RunningTrips {
                 scheduled: sched,
-                no_overtaking: !overtakes,
+                order,
                 templates: freq,
                 selected: start..f.selected.len(),
             }));
@@ -716,7 +701,7 @@ impl RaptorRequest {
 struct Worker<'a> {
     layer: &'a TransitLayer,
     transfers: &'a crate::transit::speed::Transfers,
-    filtered: &'a Filtered,
+    filtered: &'a Filtered<'a>,
     req: &'a RaptorRequest,
     n_stops: usize,
 }
@@ -728,7 +713,7 @@ impl Worker<'_> {
         r: usize,
         running: &[bool],
         within_minute: bool,
-    ) -> Vec<usize> {
+    ) -> BitSet {
         let mut set = BitSet::new(self.layer.patterns.len());
         let mut add = |stop: usize| {
             for &p in &self.layer.patterns_for_stop[stop] {
@@ -747,103 +732,7 @@ impl Worker<'_> {
                 }
             }
         }
-        set.ones().collect()
-    }
-
-    fn scheduled_round<const P: bool>(&self, states: &mut [State<P>], r: usize) {
-        let patterns =
-            self.patterns_to_explore(states, r - 1, &self.filtered.running_scheduled, true);
-        for pi in patterns {
-            let Some(RunningTrips {
-                scheduled: sched,
-                no_overtaking,
-                ..
-            }) = &self.filtered.patterns[pi]
-            else {
-                continue;
-            };
-            self.through_round(states, r, pi);
-            let table = &self.filtered.tables[pi];
-            let pattern: &Pattern = &self.layer.patterns[pi];
-            let ns = pattern.stops.len();
-            let arrivals = table.arrivals();
-            let departures = table.departures();
-            let mut on_trip: Option<usize> = None; // index into `sched`
-            let mut board_time = -1;
-            let mut board_stop = -1;
-            for (i, &stop) in pattern.stops.iter().enumerate() {
-                let stop = stop as usize;
-                if let Some(t) = on_trip {
-                    if pattern.dropoffs[i] {
-                        states[r].set_time_at_stop(
-                            stop,
-                            arrivals[t * ns + i],
-                            pi as i32,
-                            board_stop,
-                            board_time,
-                            false,
-                        );
-                    }
-                }
-                if stop_was_updated(states, r - 1, stop, true) && pattern.pickups[i] {
-                    let earliest = states[r - 1].best[stop] + MINIMUM_BOARD_WAIT_SEC;
-                    if let Some(t) = on_trip {
-                        if earliest >= departures[t * ns + i] {
-                            continue;
-                        }
-                    }
-                    let dep = |t: usize| departures[t * ns + i];
-                    let new_trip = match on_trip {
-                        Some(cur) if *no_overtaking => {
-                            let mut best = cur;
-                            let mut cand = cur;
-                            while cand > 0 {
-                                cand -= 1;
-                                if dep(cand) > earliest {
-                                    best = cand;
-                                } else {
-                                    break;
-                                }
-                            }
-                            Some(best)
-                        }
-                        _ if *no_overtaking => {
-                            // Departures never decrease from one trip to the
-                            // next, so R5's scan for the first trip leaving
-                            // after `earliest` stops where this search lands.
-                            let t = partition_point_by(sched.len(), |t| dep(t) <= earliest);
-                            // (the scan also skips a departure of
-                            // i32::MAX, and so every later one)
-                            (t < sched.len() && dep(t) < i32::MAX).then_some(t)
-                        }
-                        _ => {
-                            let mut best = None;
-                            let mut best_dep = i32::MAX;
-                            for t in 0..sched.len() {
-                                let d = dep(t);
-                                if d > earliest && d < best_dep {
-                                    best = Some(t);
-                                    best_dep = d;
-                                }
-                            }
-                            best
-                        }
-                    };
-                    // With paths, re-board the same trip here when that
-                    // shortens the access/transfer walk: times are unchanged,
-                    // only the walk/wait breakdown moves
-                    // (`FastRaptorWorker.java:602-617`).
-                    let reboard_for_paths = P
-                        && on_trip.is_some()
-                        && shorter_access_or_transfer_leg(states, r - 1, stop, board_stop as usize);
-                    if (new_trip != on_trip || reboard_for_paths) && new_trip.is_some() {
-                        on_trip = new_trip;
-                        board_time = dep(new_trip.unwrap_or_default());
-                        board_stop = stop as i32;
-                    }
-                }
-            }
-        }
+        set
     }
 
     fn frequency_round<const P: bool>(
@@ -861,7 +750,7 @@ impl Worker<'_> {
             &self.filtered.running_frequency,
             within_minute,
         );
-        for pi in patterns {
+        for pi in patterns.ones() {
             let Some(running) = &self.filtered.patterns[pi] else {
                 continue;
             };
@@ -1254,7 +1143,7 @@ impl StopTimes {
 pub(crate) fn route_stop_major(
     layer: &TransitLayer,
     transfers: &crate::transit::speed::Transfers,
-    filtered: &Filtered,
+    filtered: &Filtered<'_>,
     access: &[(u32, i32)],
     req: &RaptorRequest,
     cancel: &CancelToken,
@@ -1298,7 +1187,7 @@ pub(crate) fn route_stop_major(
 pub(crate) fn route_paths_into(
     layer: &TransitLayer,
     transfers: &crate::transit::speed::Transfers,
-    filtered: &Filtered,
+    filtered: &Filtered<'_>,
     access: &[(u32, i32)],
     req: &RaptorRequest,
     retain: &[bool],
@@ -1332,7 +1221,7 @@ pub(crate) fn route_paths_into(
 pub(crate) fn route_expected_paths_into(
     layer: &TransitLayer,
     transfers: &crate::transit::speed::Transfers,
-    filtered: &Filtered,
+    filtered: &Filtered<'_>,
     access: &[(u32, i32)],
     req: &RaptorRequest,
     retain: &[bool],
@@ -1363,7 +1252,7 @@ pub(crate) fn route_expected_paths_into(
 fn route_impl<const P: bool>(
     layer: &TransitLayer,
     transfers: &crate::transit::speed::Transfers,
-    filtered: &Filtered,
+    filtered: &Filtered<'_>,
     access: &[(u32, i32)],
     req: &RaptorRequest,
     cancel: &CancelToken,
