@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+**Route alternatives.** Rust callers can [group trips by route](docs/advanced.md#group-trips-by-route)
+and compare direct street travel independently of transit. The default
+grouping still distinguishes boarding and alighting stops. Inspect
+published transfer constraints on the transit layer.
+
 **Rust departure samples.** `kernel::trip_options` accepts
 [origin-seeded departure clocks](docs/advanced.md#choose-departure-samples).
 The minute grid remains the default. Estimated headways and sampled

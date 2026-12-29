@@ -89,6 +89,21 @@ impl Criteria {
     }
 }
 
+/// How [`trip_options`] groups candidates from different departure clocks.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum OptionGrouping {
+    /// Match the ordered routes, boarding and alighting stops, fare,
+    /// transfer count and walking duration. Sort by duration first.
+    #[default]
+    Stops,
+    /// Keep one representative per ordered sequence of feed-scoped
+    /// routes on the selected frontiers. Always include a feasible direct
+    /// street trip at the start of the window, followed by transit options
+    /// ordered by leg count and duration.
+    Routes,
+}
+
 /// Departure clocks used by [`trip_options`]. Frequency wait estimates
 /// are independent of this choice.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -198,6 +213,12 @@ pub struct TripOptionsParams {
     pub departure_time: i32,
     /// Choose the departure clocks independently of the transit wait policy.
     pub sampling: DepartureSampling,
+    /// Which paths represent the same option and how to order the result.
+    pub grouping: OptionGrouping,
+    /// Compare transit candidates independently of the direct street trip.
+    /// Include that trip once at the window start, before applying the
+    /// requested ordering and option limit. Off by default.
+    pub separate_street: bool,
     /// Length of the departure window in minutes (default 10).
     pub time_window: i32,
     /// Optional inclusive deadline. With one time sample, find the last
@@ -275,6 +296,8 @@ impl Default for TripOptionsParams {
             departure_time: 0,
             time_window: 10,
             sampling: DepartureSampling::Minutes,
+            grouping: OptionGrouping::Stops,
+            separate_street: false,
             arrive_by_s: None,
             criteria: Vec::new(),
             max_walk_time: 120,
@@ -301,6 +324,11 @@ impl Default for TripOptionsParams {
 
 impl TripOptionsParams {
     pub(crate) fn require_fixed_clocks(&self) -> Result<(), RouteError> {
+        if self.separate_street || self.grouping != OptionGrouping::Stops {
+            return Err(RouteError::Invalid(
+                "explicit clocks do not support route grouping or a separate street trip".into(),
+            ));
+        }
         if self.sampling != DepartureSampling::Minutes {
             return Err(RouteError::Invalid(
                 "explicit clocks do not support departure sampling".into(),
@@ -360,13 +388,15 @@ impl TripOptionsParams {
 /// One option of a pair: a way of making the trip that is not dominated
 /// on the chosen criteria at one or more departure minutes of the window.
 ///
-/// Two trips found at the same or different minutes are the same option
+/// By default, two trips found at the same or different clocks are the same option
 /// when they take the same street modes, ride the same routes between the
 /// same stops in the same order (whichever vehicles of those routes), and
 /// have the same fare, transfers and time on foot. Their total time,
 /// which counts the wait from the departure minute, changes from minute to
 /// minute; the option reports the trip of its *representative* minute, the
 /// one with the least total time (the earliest of equal ones).
+/// Route grouping also accepts different stops or walk times and
+/// resolves duration ties by fare, transfers, walking and departure.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct TripOption {
@@ -374,7 +404,7 @@ pub struct TripOption {
     pub pair: usize,
     /// Index within the pair, from 1, in the order of total time, then
     /// fare, transfers, time on foot, representative minute and
-    /// description.
+    /// description. Route grouping compares leg count first.
     pub option: u32,
     /// Door to door from the representative minute, seconds, and minutes
     /// with one decimal place.
@@ -395,7 +425,7 @@ pub struct TripOption {
     pub departure_s: i32,
     #[allow(missing_docs)]
     pub arrival_s: i32,
-    /// Every departure minute at which the option is on the frontier,
+    /// Every departure clock at which this option is retained,
     /// ascending (seconds after midnight).
     pub departures: Vec<i32>,
     /// The total time at each of [`TripOption::departures`], seconds, and
@@ -424,7 +454,7 @@ impl TripOption {
 /// dominated on the chosen criteria at each departure minute of the
 /// window, merged over the window into options.
 ///
-/// At each minute the result is the exact Pareto set of the trips the
+/// By default the result at each clock is the exact Pareto set of the trips the
 /// network allows (the direct trip by the street mode, and public
 /// transport trips from the stops of the access search to those of the
 /// egress search, subject to the selected boarding rules), one trip

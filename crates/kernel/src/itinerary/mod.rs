@@ -888,35 +888,38 @@ fn history_warning(pairs: &[usize], n: usize) -> String {
     )
 }
 
-/// The output of a pair's trips.
 fn finish(pair: usize, trips: Vec<Trip>) -> Vec<Itinerary> {
     trips
         .into_iter()
         .enumerate()
-        .map(|(k, t)| {
-            let total_distance = t.legs.iter().map(|l| l.distance).sum();
-            let (total_fare, leg_fares) = match t.fares {
-                Some((total, legs)) => (Some(f64::from(total) / 100.0), Some(legs)),
-                None => (None, None),
-            };
-            Itinerary {
-                pair,
-                option: k as u32 + 1,
-                departure_s: t.departure,
-                departure_time: clock(t.departure),
-                total_duration_s: t.duration,
-                total_duration: minutes_1dp(t.duration),
-                total_distance,
-                total_fare,
-                legs: t
-                    .legs
-                    .into_iter()
-                    .enumerate()
-                    .map(|(k, l)| l.finish(leg_fares.as_ref().map(|f| f[k])))
-                    .collect(),
-            }
-        })
+        .map(|(i, t)| t.finish(pair, i as u32 + 1))
         .collect()
+}
+
+impl Trip {
+    fn finish(self, pair: usize, option: u32) -> Itinerary {
+        let total_distance = self.legs.iter().map(|l| l.distance).sum();
+        let (total_fare, leg_fares) = match self.fares {
+            Some((total, legs)) => (Some(f64::from(total) / 100.0), Some(legs)),
+            None => (None, None),
+        };
+        Itinerary {
+            pair,
+            option,
+            departure_s: self.departure,
+            departure_time: clock(self.departure),
+            total_duration_s: self.duration,
+            total_duration: minutes_1dp(self.duration),
+            total_distance,
+            total_fare,
+            legs: self
+                .legs
+                .into_iter()
+                .enumerate()
+                .map(|(k, l)| l.finish(leg_fares.as_ref().map(|f| f[k])))
+                .collect(),
+        }
+    }
 }
 
 /// The optional columns of the legs in the files of

@@ -286,3 +286,114 @@ fn the_scheduled_fare_sample_preserves_the_departure_second() {
     assert_eq!(after[0][0].departure_s, before[0][0].departure_s);
     assert_eq!(after[0][0].itinerary.as_ref().unwrap(), &before[0][0]);
 }
+#[test]
+fn keep_the_direct_street_alternative_when_transit_is_faster() {
+    let source = build(&[("connections.zip", MINIMUM)]).unwrap();
+    let net = source.network();
+    let mut previous = params();
+    previous.shortest_path = false;
+    previous.max_walk_time = 40;
+    previous.time_window = 2;
+    let before = k::detailed_itineraries(net, &[A], &[X], &previous).unwrap();
+    assert_eq!(before[0].len(), 2);
+    assert!(trips(&before[0][0]).is_empty());
+    assert!(before[0][0].total_duration_s > before[0][1].total_duration_s);
+    let mut p = k::TripOptionsParams::default();
+    p.date = previous.date;
+    p.departure_time = previous.departure_time;
+    p.time_window = previous.time_window;
+    p.max_walk_time = previous.max_walk_time;
+    p.max_trip_duration = previous.max_trip_duration;
+    p.max_rides = previous.max_rides;
+    p.transit_modes = previous.transit_modes;
+    p.criteria = vec![k::Criterion::Time];
+    p.grouping = k::OptionGrouping::Routes;
+    let after = k::trip_options(net, &[A], &[X], &p).unwrap();
+    assert_eq!(after[0].len(), before[0].len());
+    for (i, option) in after[0].iter().enumerate() {
+        assert_eq!(option.itinerary.as_ref().unwrap(), &before[0][i]);
+        assert_eq!(option.option, i as u32 + 1);
+    }
+}
+#[test]
+fn separate_street_keeps_a_transit_choice_and_the_original_clock() {
+    let source = build(&[("daily.zip", super::WEEK)]).unwrap();
+    let net = source.network();
+    let mut p = k::TripOptionsParams::default();
+    p.date = 20260715;
+    p.departure_time = 28500;
+    p.time_window = 1;
+    p.transit_modes = TransitMode::ALL.to_vec();
+    p.walk_speed = 8.0;
+    p.sampling = k::DepartureSampling::Origin { seed: None };
+    p.criteria = vec![k::Criterion::Time, k::Criterion::Fare];
+    p.fare_structure = Some(fares(net));
+    p.grouping = k::OptionGrouping::Routes;
+    let run = |p: &k::TripOptionsParams| k::trip_options(net, &[A], &[X], p).unwrap().remove(0);
+    let competed = run(&p);
+    assert_eq!(competed.len(), 1);
+    assert_eq!(competed[0].fare, Some(0.));
+    p.separate_street = true;
+    let separated = run(&p);
+    assert_eq!(separated.len(), 2);
+    assert_eq!(separated[0].departure_s, 28500);
+    assert_eq!(separated[1].departure_s, 28539);
+    assert_eq!(separated[1].fare, Some(2.5));
+    assert_eq!(trips(separated[1].itinerary.as_ref().unwrap()), ["A:1"]);
+    assert!(separated[1].total_time_s > separated[0].total_time_s);
+    p.grouping = k::OptionGrouping::Stops;
+    p.max_options = 1;
+    assert_eq!(run(&p), competed);
+}
+#[test]
+fn route_groups_preserve_feed_identity_estimates_and_export_order() {
+    for feed in [super::WEEK, MINIMUM] {
+        let engine = build(&[
+            ("early.zip", feed),
+            (
+                "late.zip",
+                include_bytes!("../fixtures/exact_frequency.zip"),
+            ),
+        ])
+        .unwrap();
+        let mut p = k::TripOptionsParams::default();
+        p.transit_modes = TransitMode::ALL.to_vec();
+        p.date = 20260715;
+        p.departure_time = 28790;
+        p.time_window = 4;
+        p.max_walk_time = 5;
+        p.grouping = k::OptionGrouping::Routes;
+        p.criteria = vec![k::Criterion::Time];
+        for graph in [&engine, &loaded(&engine)] {
+            let net = graph.network();
+            let layer = net.transit().unwrap();
+            assert_eq!(layer.has_transfer_constraints(), feed == MINIMUM);
+            let options = k::trip_options(net, &[A], &[X], &p).unwrap();
+            assert_eq!(options[0].len(), 2);
+            let mut ids = Vec::new();
+            for (i, option) in options[0].iter().enumerate() {
+                let it = option.itinerary.as_ref().unwrap();
+                assert_eq!(it.option, i as u32 + 1);
+                assert_eq!(it.option, option.option);
+                let leg = it.legs.iter().find(|l| l.pattern.is_some()).unwrap();
+                ids.push(leg.board_stop_id.as_str());
+                assert_eq!(leg.route, "L:1");
+                assert!(!leg.expected_wait);
+                assert!(option.departures.windows(2).all(|pair| pair[0] < pair[1]));
+                assert_eq!(option.departures.len(), option.totals_s.len());
+                assert_eq!(option.totals_s.iter().min(), Some(&it.total_duration_s));
+            }
+            ids.sort_unstable();
+            assert_eq!(ids, ["early:A", "late:A"]);
+            let mut compact = p.clone();
+            compact.itineraries = false;
+            compact.max_options = 1;
+            let mut first = options[0][0].clone();
+            first.itinerary = None;
+            assert_eq!(
+                k::trip_options(net, &[A], &[X], &compact).unwrap(),
+                [vec![first]]
+            );
+        }
+    }
+}

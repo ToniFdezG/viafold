@@ -171,6 +171,35 @@ can reach the destination via the earlier change in both cases.
 Run `cargo test --locked --test service itineraries::` to check
 the two contracts.
 
+## Group trips by route
+
+`kernel::trip_options` returns one list per input pair, in input order.
+The default `OptionGrouping::Stops` separates changes in boarding
+or alighting stops, fare, number of transfers or time on foot.
+`OptionGrouping::Routes` groups transit choices by their ordered,
+feed-scoped route IDs. Two feeds can use the same local ID without
+merging. Different vehicles, stops and walking times can share a group.
+
+For a route group, each departure appears once with its shortest
+duration. The representative minimizes duration, fare, transfers,
+walking and departure in that order. A feasible direct street trip
+appears once at the window start, followed by transit choices ordered
+by leg count and representative rank. Apply `max_options` after this
+ordering. Use the default grouping and `max_options = 1` for the fastest
+choice. Select `Criterion::Time` for a time-only search.
+
+By default the street trip competes with transit at every clock. Set
+`separate_street = true` to compute transit choices independently
+even when the direct trip beats them. This also fixes the street
+departure at the window start when using sampled transit departures.
+Both controls apply to departure windows. Arrival deadlines, explicit
+journey clocks and frequency assignment reject them.
+
+Check the graph's `TransitLayer::has_transfer_constraints()` to learn
+whether a positive minimum or prohibition exists, independently of
+`has_frequencies()`. Only `ItineraryLeg::expected_wait` on an actual
+ride indicates use of an estimated wait. See the [paired tests](../tests/service/itineraries.rs).
+
 ## Choose departure samples
 
 `kernel::trip_options` starts at `departure_time` and advances in

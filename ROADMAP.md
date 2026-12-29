@@ -193,6 +193,9 @@ still apply to p95, CPU and peak memory.
 
 ### 2. Explain differences in reachability and journey times
 
+- [x] [Group alternatives by feed-scoped routes](docs/advanced.md#group-trips-by-route)
+  before drawing the legs. Retain the direct trip in the same search.
+  Verify readable group order and separate street comparisons.
 - [x] Share [origin-seeded departures](docs/advanced.md#choose-departure-samples)
   with paired passenger searches. [Check independent draws](tests/service/sampling.rs),
   fare limits, parallel requests and cancellation against the former sampler.

@@ -629,6 +629,12 @@ impl TransitLayer {
     pub fn n_transfer_rules(&self) -> usize {
         self.changes.len()
     }
+    /// Whether this graph declares a positive change minimum or a
+    /// prohibited transfer, before route and calendar filtering.
+    pub fn has_transfer_constraints(&self) -> bool {
+        self.changes.constrains_changes()
+    }
+
     /// Number of scheduled (stay aboard, must reboard) pairs before day filtering.
     pub fn trip_links(&self) -> (usize, usize) {
         self.changes.links.counts()
@@ -680,9 +686,9 @@ impl TransitLayer {
             .count())
     }
 
-    /// Whether any trip runs by frequency (`frequencies.txt`) rather than
-    /// by timetable; their departures are drawn at random (see
-    /// [`TransitParams::seed`](crate::TransitParams::seed)).
+    /// Whether the graph has frequency periods, including scheduled
+    /// frequencies. Check [`crate::ItineraryLeg::expected_wait`] on
+    /// each ride to distinguish estimated waits from published clocks.
     pub fn has_frequencies(&self) -> bool {
         self.has_frequencies
     }

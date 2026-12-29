@@ -299,6 +299,13 @@ keeps the previous display-key order and separates structurally
 different routes within a key. [Adapter tests](tests/service/itineraries.rs)
 cover timing, fares, restrictions and reused feed-local names.
 
+[Option groups](crates/kernel/src/itinerary/options/groups.rs) move
+path signatures and window aggregation out of `itinerary/options.rs`.
+Viafold uses typed keys for stop and route groups, records one duration
+per departure and draws the retained paths after ranking. [Paired
+tests](tests/service/itineraries.rs) compare the direct choice and
+feed-scoped alternatives with detailed legs and compact output.
+
 The [platform walks](crates/kernel/src/itinerary/options/endpoints.rs)
 extract the searches in `itinerary/options.rs` for direct use by
 [stop access](src/stop_access.rs). [Directional tests](tests/stop_access.rs)

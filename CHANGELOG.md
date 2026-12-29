@@ -2,6 +2,21 @@
 
 ## 2026-12-29
 
+### Rank route alternatives before reconstructing legs
+
+Two [small cases](tests/service/itineraries.rs) exposed opposite
+losses. Transit could hide the direct choice and a faster walk could
+hide every transit choice. [Group by route](docs/advanced.md#group-trips-by-route)
+and allow an independent street comparison in the same pair search.
+Keep detailed stop grouping by default. Share output conversion and
+avoid a temporary vector per itinerary.
+
+Service tests, exports, journey windows and Clippy passed. Over 1,440
+paired calls with one and four workers, all fare results agreed with
+the previous API. Ten unpriced comparisons still lack tied alternatives.
+On two fastest-only ties, the optional walking preference saved 32 and
+55 seconds of walking with unchanged arrivals and boardings.
+
 ### Share departure samples with paired trip options
 
 An ordinary scheduled fare search selected 28,539 seconds on the

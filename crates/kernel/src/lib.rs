@@ -77,7 +77,7 @@ pub use network::{
 };
 pub use options::{
     trip_options, write_trip_options_csv, write_trip_options_csv_with, Criterion,
-    DepartureSampling, TimingPolicy, TripOption, TripOptionsParams,
+    DepartureSampling, OptionGrouping, TimingPolicy, TripOption, TripOptionsParams,
 };
 pub use output::CsvOutput;
 pub use patterns::{
