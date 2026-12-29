@@ -175,13 +175,16 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [ ] Check [retry costs at 32 clients](docs/measurements/matrix-clocks.md#send-more-requests-than-workers).
   Test a larger bounded queue without changing the worker count.
   Report waiting time, refusals, p50, p95 and p99 by operation.
-- [ ] Investigate [concurrent journey latency](docs/measurements/matrix-clocks.md#repeat-the-tail-measurements).
-  Isolate both journey directions, then add sampled matrices back.
-  Repeat on several graphs with the same worker and thread budgets.
+- [x] [Isolate journey latency](docs/measurements/matrix-clocks.md#isolate-journeys-from-sampled-matrices).
+  Repeat departures, deadlines and matrices individually and together.
+  Check every response on three graphs with the same thread budget.
 - [x] [Compare the departure index under load](docs/measurements/matrix-clocks.md).
   Match responses with one to 32 clients. Separate matrix latency
   from departure and arrival searches. Check active calendar changes,
   pressure on the admission queue and retained allocations.
+- [x] [Compare p95 by operation and clock](docs/measurements.md#compare-operations-within-a-workload).
+  Verify retry counts under load and flag a regression confined to a
+  minority of requests. Check responses before comparing timings.
 - [x] [Share departure order when vehicles overtake](ARCHITECTURE.md#arrival-and-departure-storage).
   Check simultaneous initialization, equal departures, a change in
   service, graph replacement and fallback at the memory limit.

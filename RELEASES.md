@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+**HTTP measurements.** Pass `--by-operation` to [the HTTP drivers](docs/measurements.md#compare-operations-within-a-workload)
+to compare latency, completed requests and retries by operation and
+journey direction. A regression budget also checks each group's
+p50 and p95. Omit the option for the original overall report.
+
 **Matrix timetables.** Searches without fares now read scheduled
 vehicle times directly from the graph. Readers on the same calendar
 share a [bounded departure index](ARCHITECTURE.md#arrival-and-departure-storage)

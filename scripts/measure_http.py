@@ -19,6 +19,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from threading import Barrier
+from typing import Any
 
 STREAMS = {
     "matrix": "row",
@@ -144,6 +145,34 @@ def listening(child: subprocess.Popen[bytes], timeout: float) -> int:
     return int(address[1])
 
 
+def operation(data: bytes, op: str) -> str:
+    """Group by a known operation and, where supported, its direction."""
+    if op not in SINGLE and op not in STREAMS:
+        raise ValueError("Unsupported operation")
+    if op in {"plan", "via", "journey_window"}:
+        query = json.loads(data)["query"]
+    elif op in {"route", "journey_matrix", "journey_durations"}:
+        query = json.loads(data)
+    else:
+        return op
+    clock = "arrive_by" if query.get("arrive_by") is True else "depart_at"
+    return f"{op}.{clock}"
+
+
+def summarize(times: list[float], busy: int) -> dict[str, int | float]:
+    """Nearest-rank latencies for verified requests, including any retries."""
+    times.sort()
+    return {
+        "warm_requests_verified": len(times),
+        "warm_busy_responses": busy,
+        "warm_attempts": len(times) + busy,
+        **{
+            f"warm_p{p}_ms": round(times[math.ceil(p * len(times) / 100) - 1] * 1000, 3)
+            for p in (50, 95, 99)
+        },
+    }
+
+
 def measure(
     port: int,
     workload: list[tuple[bytes, str]],
@@ -153,7 +182,9 @@ def measure(
     reference: Path | None,
     retries: int = 0,
     synchronize_clients: bool = False,
-) -> dict[str, int | float | str]:
+    *,
+    by_operation: bool = False,
+) -> dict[str, Any]:
     def connection() -> http.client.HTTPConnection:
         return http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
 
@@ -177,10 +208,13 @@ def measure(
     ready = Barrier(clients + 1, timeout=timeout)
     group = Barrier(clients, timeout=timeout) if synchronize_clients else None
 
-    def worker(offset: int) -> tuple[list[float], int]:
+    labels = [operation(data, op) if by_operation else "" for data, op in workload]
+    names = sorted(set(labels))
+
+    def worker(offset: int) -> tuple[dict[str, list[float]], dict[str, int]]:
         conn = connection()
-        latencies = []
-        busy = 0
+        latencies: dict[str, list[float]] = {name: [] for name in names}
+        busy = dict.fromkeys(names, 0)
         try:
             ready.wait()
             for step in range(len(workload) * (passes // clients)):
@@ -192,8 +226,10 @@ def measure(
                 data, op = workload[i]
                 start = time.perf_counter()
                 actual, refused = request_with_retry(conn, data, op, retries, offset)
-                busy += refused
-                latencies.append(time.perf_counter() - start)
+                duration = time.perf_counter() - start
+                name = labels[i]
+                busy[name] += refused
+                latencies[name].append(duration)
                 if actual != expected[i]:
                     raise RuntimeError(f"Response changed for workload line {i + 1}")
         except BaseException:
@@ -210,28 +246,30 @@ def measure(
         warm = time.perf_counter()
         ready.wait()
         results = [task.result() for task in tasks]
-        times = [duration for values, _ in results for duration in values]
-        busy = sum(refused for _, refused in results)
         elapsed = time.perf_counter() - warm
-    times.sort()
+    times = [t for values, _ in results for samples in values.values() for t in samples]
     if len(times) != passes * len(workload):
         raise RuntimeError("Incomplete workload")
-    return {
+    refusals = {name: sum(busy[name] for _, busy in results) for name in names}
+    report: dict[str, Any] = {
         "clients": clients,
         "synchronize_clients": synchronize_clients,
         "requests_per_pass": len(workload),
         "serial_reference_ms": round(first * 1000, 3),
         "reference_sha256": response_id,
         "workload_sha256": request_id,
-        "warm_requests_verified": len(times),
-        "warm_busy_responses": busy,
-        "warm_attempts": len(times) + busy,
         "warm_elapsed_s": round(elapsed, 6),
         "warm_requests_per_s": round(len(times) / elapsed, 3),
-        "warm_p50_ms": round(times[math.ceil(0.50 * len(times)) - 1] * 1000, 3),
-        "warm_p95_ms": round(times[math.ceil(0.95 * len(times)) - 1] * 1000, 3),
-        "warm_p99_ms": round(times[math.ceil(0.99 * len(times)) - 1] * 1000, 3),
+        **summarize(times, sum(refusals.values())),
     }
+    if by_operation:
+        report["by_operation"] = {
+            name: summarize(
+                [t for values, _ in results for t in values[name]], refusals[name]
+            )
+            for name in names
+        }
+    return report
 
 
 def main() -> None:
@@ -244,6 +282,11 @@ def main() -> None:
         "--synchronize-clients",
         action="store_true",
         help="Send the same request together and wait for every client before advancing",
+    )
+    parser.add_argument(
+        "--by-operation",
+        action="store_true",
+        help="Also report warm latencies and attempts by operation and journey direction",
     )
     parser.add_argument("--workers", type=int, choices=range(1, 9))
     parser.add_argument("--routing-threads", type=int)
@@ -318,6 +361,7 @@ def main() -> None:
                 args.reference,
                 args.retry_busy,
                 args.synchronize_clients,
+                by_operation=args.by_operation,
             )
         finally:
             child.terminate()
