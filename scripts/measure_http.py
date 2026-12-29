@@ -26,7 +26,9 @@ from typing import Any
 # script itself, independent of the working directory.
 if sys.flags.isolated:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "python"))
 import http_limits
+from viafold._admission import BUSY_RESPONSE as BUSY_RESPONSE, admitted, refused, upload
 
 STREAMS = {
     "matrix": "row",
@@ -59,9 +61,6 @@ SINGLE = {
 }
 
 
-BUSY_RESPONSE = b'{"error":"all query slots busy"}'
-
-
 class Busy(RuntimeError):
     """The local server explicitly rejected admission."""
 
@@ -77,29 +76,12 @@ class AdmissionConnection(http.client.HTTPConnection):
 
     def upload(self, data: bytes) -> None:
         self.admitted_at = None
-        self.putrequest("POST", "/v1/query")
-        self.putheader("Content-Type", "application/json")
-        self.putheader("Content-Length", str(len(data)))
-        self.putheader("Expect", "100-continue")
-        self.endheaders()
-        if self.sock is None:
-            raise RuntimeError("Missing connection")
-        # No final response can precede the upload on success. A refusal
-        # closes the connection and cannot leave data for another request.
-        with self.sock.makefile("rb") as stream:
-            status = stream.readline(256)
-            if status == b"HTTP/1.1 503 Service Unavailable\r\n":
-                headers = http.client.parse_headers(stream)
-                if (
-                    headers.get_all("Content-Length") == [str(len(BUSY_RESPONSE))]
-                    and headers.get_all("Connection") == ["close"]
-                    and "Transfer-Encoding" not in headers
-                    and stream.read(len(BUSY_RESPONSE) + 1) == BUSY_RESPONSE
-                ):
-                    raise Busy("All query slots are busy")
-            if status != b"HTTP/1.1 100 Continue\r\n" or stream.readline(3) != b"\r\n":
-                raise RuntimeError("Unexpected admission response")
-            self.admitted_at = time.perf_counter()
+        try:
+            if not admitted(self, len(data)):
+                raise Busy("All query slots are busy")
+        except http.client.HTTPException:
+            raise RuntimeError("Unexpected admission response") from None
+        self.admitted_at = time.perf_counter()
         self.send(data)
 
 
@@ -107,19 +89,14 @@ def answer(conn: http.client.HTTPConnection, request: bytes, op: str) -> bytes:
     """Return one digest. Fail on missing, extra or out-of-order frames."""
     if isinstance(conn, AdmissionConnection):
         conn.upload(request)
-    else:
-        conn.request("POST", "/v1/query", request, {"Content-Type": "application/json"})
+    elif not upload(conn, request):
+        raise Busy("All query slots are busy")
     digest = hashlib.sha256()
     rows = 0
     complete = False
     summary = False
     with conn.getresponse() as response:
-        if (
-            not isinstance(conn, AdmissionConnection)
-            and response.status == 503
-            and response.read(len(BUSY_RESPONSE) + 1) == BUSY_RESPONSE
-            and not response.length
-        ):
+        if not isinstance(conn, AdmissionConnection) and refused(response):
             raise Busy("All query slots are busy")
         if (
             response.status != 200

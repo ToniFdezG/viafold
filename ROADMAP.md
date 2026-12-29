@@ -181,9 +181,10 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [x] [Compare waiting capacity](docs/measurements/http-admission.md) with
   eight routing threads and 16, 32 and 64 clients. Check retry costs,
   wait before upload, memory, CPU and p50, p95 and p99 by operation.
-- [ ] Verify admission with large request bodies. Check that callers
-  can distinguish an explicit refusal from an interrupted upload and
-  recover without repeating a request after it was admitted.
+- [x] [Confirm admission for large uploads](docs/python.md#wait-before-uploading-a-large-request).
+  Recognize an explicit refusal on a broken write and reject
+  [ambiguous responses](scripts/test_python_upload.py). Exercise
+  both clients against the installed loopback service.
 - [ ] Test sustained arrivals at fixed rates, caller deadlines and
   overload recovery. Keep refusals, caller delays and full latencies
   separate from the [closed-loop tests](docs/measurements/http-admission.md).

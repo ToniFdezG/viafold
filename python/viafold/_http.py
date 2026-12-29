@@ -10,6 +10,7 @@ from threading import Lock
 from types import TracebackType
 from typing import Literal, Self
 
+from ._admission import BUSY_RESPONSE, admitted, refusal_headers, upload
 from ._queries import Queries
 from ._types import Record
 from ._wire import QueryError, Reply, ViafoldError, encode
@@ -45,7 +46,13 @@ def _record_bytes(value: int) -> int:
     return value
 
 
-def _check(response: http.client.HTTPResponse) -> None:
+def _admission_option(value: bool) -> bool:
+    if type(value) is not bool:
+        raise ValueError("wait_for_admission must be a boolean")
+    return value
+
+
+def _check(response: http.client.HTTPResponse, *, confirmed: bool) -> None:
     if response.status == 200:
         if response.getheader("Content-Type") != "application/x-ndjson":
             raise ViafoldError("Invalid response type from Viafold")
@@ -54,7 +61,12 @@ def _check(response: http.client.HTTPResponse) -> None:
         body = response.read(128)
         if response.length:
             raise ViafoldError("Incomplete Viafold refusal")
-        if body == b'{"error":"all query slots busy"}':
+        if (
+            not confirmed
+            and body == BUSY_RESPONSE
+            and refusal_headers(response.headers)
+            and response.length == 0
+        ):
             raise BusyError("server")
         if body == b'{"error":"snapshot unavailable"}':
             raise SnapshotUnavailableError("Realtime snapshot unavailable")
@@ -84,6 +96,8 @@ class HttpNetwork(Queries):
     Construct a new handle after forking. Use a context manager and finish
     or close each iterator. Opening a handle starts no child process. The
     first request opens the first socket. The client never retries a call.
+    Set wait_for_admission to wait for permission before uploading a body.
+    This costs a round trip but avoids sending large rejected requests.
     """
 
     def __init__(
@@ -91,6 +105,7 @@ class HttpNetwork(Queries):
         port: int = 8787,
         *,
         max_connections: int = 8,
+        wait_for_admission: bool = False,
         timeout_s: float = 120,
         max_record_bytes: int = 64 << 20,
     ) -> None:
@@ -98,6 +113,7 @@ class HttpNetwork(Queries):
         if self._port > 65_535:
             raise ValueError("port must be at most 65535")
         self._capacity = _positive(max_connections, "max_connections")
+        self._wait = _admission_option(wait_for_admission)
         self._timeout = _seconds(timeout_s, "timeout_s")
         self._limit = _record_bytes(max_record_bytes)
         self._owner = os.getpid()
@@ -170,12 +186,15 @@ class HttpNetwork(Queries):
                     "127.0.0.1", self._port, timeout=self._timeout
                 )
             reusable = False
-            connection.request(
-                "POST", "/v1/query", body, {"Content-Type": "application/json"}
-            )
+            if self._wait:
+                if not admitted(connection, len(body)):
+                    raise BusyError("server")
+                connection.send(body)
+            elif not upload(connection, body):
+                raise BusyError("server")
             del body
             with connection.getresponse() as response:
-                _check(response)
+                _check(response, confirmed=self._wait)
                 yield op, response
             reusable = connection.sock is not None
         except (OSError, http.client.HTTPException):

@@ -134,6 +134,10 @@ the search found no journey under the supplied limits.
   `Connection: close` for busy, unsupported, oversized and timed-out
   uploads. Start a fresh connection for the next request. If the upload
   itself fails, do not assume the server rejected it before execution.
+  For large requests [wait for permission](python.md#wait-before-uploading-a-large-request)
+  with `Expect: 100-continue`. Viafold sends permission only when
+  it starts reading the admitted request body. An error after that
+  point cannot be used as evidence of refusal.
 - After decoding, the response can already have started. The HTTP status
   is 200 even if validation or routing produces an error record. Inspect
   the records before accepting the result. A connection failure can

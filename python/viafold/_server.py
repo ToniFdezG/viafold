@@ -9,7 +9,7 @@ from queue import Empty, Queue
 from threading import Thread
 
 from ._client import PathLike, _binary
-from ._http import HttpNetwork, _positive, _record_bytes, _seconds
+from ._http import HttpNetwork, _admission_option, _positive, _record_bytes, _seconds
 from ._wire import ViafoldError
 
 
@@ -73,6 +73,7 @@ def serve(
     routing_threads: int | None = None,
     queue_timeout_ms: int | None = None,
     max_queued: int | None = None,
+    wait_for_admission: bool = False,
     query_timeout_s: int | None = None,
     max_connections: int | None = None,
     connection_timeout_s: int | None = None,
@@ -97,6 +98,8 @@ def serve(
 
     queue_timeout_ms enables one waiting request per worker. Use
     max_queued to change that total without adding routing threads.
+    Set wait_for_admission to withhold each body until the server
+    admits its request. It affects only this client.
     max_connections limits accepted sockets and can reduce the client
     pool below the worker and queue capacity. connection_timeout_s
     bounds a complete header or a stalled write, including idle waits
@@ -110,6 +113,7 @@ def serve(
         raise ValueError("Use one to eight routing threads per worker in total")
     if max_queued is not None and queue_timeout_ms is None:
         raise ValueError("max_queued requires queue_timeout_ms")
+    _admission_option(wait_for_admission)
     _seconds(startup_timeout_s, "startup_timeout_s")
     _seconds(timeout_s, "timeout_s")
     _record_bytes(max_record_bytes)
@@ -147,6 +151,7 @@ def serve(
         with HttpNetwork(
             port,
             max_connections=capacity,
+            wait_for_admission=wait_for_admission,
             timeout_s=timeout_s,
             max_record_bytes=max_record_bytes,
         ) as client:
