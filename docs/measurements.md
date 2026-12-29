@@ -888,6 +888,92 @@ per build, five passes each, used 1.015 s of warm CPU on `737cdb3`,
 increase between the first two builds did not repeat. The index used
 less CPU than both in this run.
 
+## Share identical journey inputs
+
+A matrix can reuse the same timetable search for several answers.
+First check the [full and compact formats](#compare-compact-journey-rows)
+against individual trips. Then keep the graph, walking policy, clock,
+service date and snapshot fixed and vary what is shared. These tests
+use the same host, graphs A–C and release profile as the compact rows.
+All reported times are milliseconds. Peak RSS is in MiB. CPU and
+elapsed time cover a fresh child and four passes. First includes
+loading. Warm is the median of three further passes. The client
+reads and hashes the replies, parsing the terminal record.
+
+### One origin or one destination
+
+Take the first ten distinct origins and destinations of each native
+panel in input order. Use service seconds 28,800 and 29,100 with
+estimates allowed, one worker, three rides, a two-hour trip limit and
+20 minutes per walk. Each direction returns 200 cells per network.
+All 1,200 cells matched independent calls, including 179 unreachable
+results.
+
+For the comparison build only, retain the shared street grid but
+disable [departure grouping](../crates/kernel/src/itinerary/options/clocks/batch.rs)
+and [reverse prediction reuse](../crates/kernel/src/itinerary/options/clocks/hints.rs).
+Use each pair's bounds and its own reverse prediction. Compare with
+the normal search on the same revision. The latter can scan once
+per origin and departure or share a reverse bound per destination
+and deadline. It still checks selected walks and proves the latest
+departure for each pair. A correction can require a separate probe.
+The table reports medians of four alternating pairs of processes.
+
+| Pair → shared | CPU | Elapsed | Peak RSS | First | Warm |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A departures | 148 → 119 | 150 → 121 | 71.0 → 71.6 | 66.9 → 60.1 | 26.8 → 19.3 |
+| A deadlines | 171 → 69 | 173 → 71 | 71.0 → 70.6 | 72.7 → 47.6 | 32.3 → 6.9 |
+| B departures | 1,048 → 810 | 1,054 → 816 | 253.2 → 253.6 | 342.9 → 274.2 | 233.1 → 173.9 |
+| B deadlines | 2,385 → 416 | 2,389 → 418 | 252.7 → 251.3 | 667.8 → 177.1 | 568.5 → 76.5 |
+| C departures | 625 → 579 | 627 → 581 | 269.7 → 269.6 | 236.3 → 228.0 | 126.7 → 114.8 |
+| C deadlines | 530 → 285 | 532 → 287 | 269.9 → 269.4 | 213.6 → 153.7 | 103.5 → 41.6 |
+
+The shared searches were already available before the change below.
+Warm time fell in all six groups. Departure searches on A and B used
+up to 0.6 MiB more at peak. This control isolates the effect of sharing
+on a fixed grid. It does not predict the benefit for individual trips.
+
+### Repeated points and service clocks
+
+Compare `b8b792d` with the change that shares [identical matrix
+inputs](../src/journey_matrix.rs). Use five alternating pairs of
+processes per format. Start with the [504-cell workloads](#compare-compact-journey-rows).
+In each request take the first three linked origins and destinations.
+For origins use input indices 0, 1, 2, 2, 1, 0. For destinations use
+0, 1, 2, the unlinked point, 1, 2, 0. The repeated service seconds
+stay in place. The budget of 42 in the second request of each
+direction holds two original origins including duplicate cells.
+Both formats retained every row, column, estimate flag and missing
+reason. The 1,512 cells also matched independent route calls, with
+888 times, 408 strict rejections and 216 unreachable results.
+
+| Previous → shared inputs | CPU | Elapsed | Peak RSS | First | Warm |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A full | 322 → 236 | 202 → 167 | 78.1 → 74.3 | 71.7 → 62.0 | 41.9 → 33.8 |
+| A duration | 320 → 237 | 199 → 167 | 78.9 → 74.5 | 68.2 → 62.9 | 42.1 → 33.8 |
+| B full | 3,246 → 1,425 | 2,240 → 993 | 261.3 → 257.3 | 624.5 → 314.2 | 532.4 → 222.3 |
+| B duration | 3,203 → 1,438 | 2,203 → 1,001 | 260.8 → 257.4 | 615.3 → 323.0 | 527.1 → 225.6 |
+| C full | 614 → 412 | 417 → 315 | 271.4 → 270.5 | 178.9 → 156.4 | 73.0 → 48.9 |
+| C duration | 592 → 409 | 403 → 312 | 271.1 → 270.6 | 177.6 → 157.6 | 71.1 → 48.4 |
+
+For a control without duplicate inputs take the first six distinct
+points on each axis from the ten-point comparison. Keep the unlinked
+column and use three consecutive seconds starting at 28,799 or 30,059.
+Repeat the same five pairs with full rows. Every reply remained
+byte-identical and all 1,512 cells matched individual trips.
+
+| Distinct inputs | CPU | Elapsed | Peak RSS | First | Warm |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A | 334 → 336 | 227 → 229 | 74.5 → 74.7 | 76.7 → 76.8 | 49.2 → 49.2 |
+| B | 3,991 → 3,990 | 2,626 → 2,636 | 264.6 → 264.4 | 710.7 → 736.5 | 646.0 → 629.2 |
+| C | 985 → 987 | 722 → 724 | 271.9 → 271.8 | 257.4 → 258.3 | 151.7 → 152.0 |
+
+With repeats, full matrix CPU fell by 27–56%. Without them, the extra
+indexing still runs and all three elapsed medians rose by less than 1%.
+First use on B rose by 26 ms. Check the actual repetition rate and
+batch size when planning capacity. This optimization has no effect on
+an independent `route` call.
+
 ## Share deadline predictions
 
 An arrival matrix can reuse the latest possible boarding at each stop

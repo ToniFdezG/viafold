@@ -218,6 +218,53 @@ impl JourneyMatrixRequest {
 
 type Point = (f64, f64);
 
+/// Deduplicate exact projected inputs within one dispatch. A common street
+/// split does not imply equal connectors or the same station entrance.
+struct Axis {
+    points: Vec<Point>,
+    slots: Vec<Option<usize>>,
+}
+
+impl Axis {
+    fn new(input: &[Option<Point>]) -> Self {
+        let mut points = Vec::with_capacity(input.len());
+        let mut seen = std::collections::HashMap::new();
+        let slots = input
+            .iter()
+            .map(|point| {
+                point.map(|p| {
+                    let key = (p.0.to_bits(), p.1.to_bits());
+                    *seen.entry(key).or_insert_with(|| {
+                        points.push(p);
+                        points.len() - 1
+                    })
+                })
+            })
+            .collect();
+        Self { points, slots }
+    }
+}
+
+/// Keep first occurrence order. At most 64 service windows can be present.
+fn unique_windows(windows: &mut Vec<JourneyWindow>) -> Vec<usize> {
+    let mut slots = Vec::with_capacity(windows.len());
+    let mut kept = 0;
+    for i in 0..windows.len() {
+        let w = windows[i];
+        let index = windows[..kept]
+            .iter()
+            .position(|&old| old == w)
+            .unwrap_or_else(|| {
+                windows[kept] = w;
+                kept += 1;
+                kept - 1
+            });
+        slots.push(index);
+    }
+    windows.truncate(kept);
+    slots
+}
+
 /// Both dense clocks and sparse assignment use exactly the same network
 /// snapshot, time budget, event eligibility and projection checks.
 pub(crate) struct Prepared<'a> {
@@ -365,20 +412,17 @@ impl Engine {
     ) -> Result<(), String> {
         crate::checkpoint(cancel)?;
         let width = q.dimensions()?;
-        let prepared = q.prepare(self, cancel)?;
-        let targets: Vec<_> = prepared
-            .destinations
-            .iter()
-            .enumerate()
-            .filter_map(|(j, &point)| point.map(|p| (j, p)))
-            .collect();
+        // Validate and budget the original axes before sharing any work.
+        let mut prepared = q.prepare(self, cancel)?;
+        let samples = unique_windows(&mut prepared.windows);
+        let targets = Axis::new(&prepared.destinations);
         // Keep only one output row. Unprojectable columns stay missing.
         let mut cells = vec![missing; prepared.destinations.len()];
         let chunk_size = q.cell_budget / width;
         for (block, chunk) in prepared.origins.chunks(chunk_size).enumerate() {
             crate::checkpoint(cancel)?;
-            let sources: Vec<_> = chunk.iter().copied().flatten().collect();
-            let pairs = sources.len() * targets.len();
+            let sources = Axis::new(chunk);
+            let pairs = sources.points.len() * targets.points.len();
             let answers = if pairs == 0 {
                 Vec::new()
             } else {
@@ -386,31 +430,95 @@ impl Engine {
                 // Drop both coordinate buffers before emitting any rows.
                 let mut from = Vec::with_capacity(pairs);
                 let mut to = Vec::with_capacity(pairs);
-                for &(_, point) in &targets {
-                    from.extend_from_slice(&sources);
+                for &point in &targets.points {
+                    from.extend_from_slice(&sources.points);
                     to.resize(from.len(), point);
                 }
                 query(&prepared, &from, &to).map_err(|e| e.to_string())?
             };
-            let mut source = 0;
-            for (i, point) in chunk.iter().enumerate() {
+            for (i, &source) in sources.slots.iter().enumerate() {
                 let origin = block * chunk_size + i;
-                if point.is_none() {
+                if source.is_none() {
                     cells.fill(missing);
                 }
-                for (sample, _) in q.at_s.iter().enumerate() {
+                for (sample, &window) in samples.iter().enumerate() {
                     crate::checkpoint(cancel)?;
-                    if point.is_some() {
-                        for (column, &(j, _)) in targets.iter().enumerate() {
-                            let pair = column * sources.len() + source;
-                            cells[j] = answers[pair][sample].into();
+                    if let Some(row) = source {
+                        for (cell, &slot) in cells.iter_mut().zip(&targets.slots) {
+                            if let Some(column) = slot {
+                                let pair = column * sources.points.len() + row;
+                                *cell = answers[pair][window].into();
+                            }
                         }
                     }
                     emit(origin, sample, &cells)?;
                 }
-                source += usize::from(point.is_some());
             }
         }
         crate::checkpoint(cancel)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use viafold_kernel::{BuildOptions, build_from_bytes};
+
+    #[test]
+    fn search_each_projected_pair_once_per_distinct_window_in_a_block() {
+        let engine = Engine::new(
+            build_from_bytes(
+                include_bytes!("../tests/fixtures/grid.osm.pbf"),
+                &[(
+                    "fixture.zip",
+                    include_bytes!("../tests/fixtures/fixture.zip"),
+                )],
+                &BuildOptions::default(),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        let mut q: JourneyMatrixRequest = serde_json::from_str(
+            r#"{
+            "date":20260715, "at_s":[30601,30600,30601,30600],
+            "origins":[[-77.05,38.9],[0,0],[-77.05,38.9],[-77.04,38.905]],
+            "destinations":[[-77.03,38.91],[-77.03,38.91],[0,0],[-77.04,38.905]],
+            "cell_budget":64
+        }"#,
+        )
+        .unwrap();
+        for arrive_by in [false, true] {
+            q.arrive_by = arrive_by;
+            let mut rows = Vec::new();
+            engine
+                .visit_journey_rows(
+                    &q,
+                    &CancelToken::new(),
+                    usize::MAX,
+                    |p, from, to| {
+                        assert_eq!(p.windows.len(), 2);
+                        assert_eq!(from.len(), 4);
+                        assert_eq!(to.len(), 4);
+                        assert_eq!(from[0], from[2]);
+                        assert_eq!(to[0], to[1]);
+                        Ok((0usize..4)
+                            .map(|pair| vec![pair * 2, pair * 2 + 1])
+                            .collect())
+                    },
+                    |i, k, cells| {
+                        assert_eq!((i, k), (rows.len() / 4, rows.len() % 4));
+                        rows.push(cells.to_vec());
+                        Ok(())
+                    },
+                )
+                .unwrap();
+            let missing = usize::MAX;
+            assert_eq!(rows.len(), 16);
+            assert_eq!(rows[0], [0, 0, missing, 4]);
+            assert_eq!(rows[3], [1, 1, missing, 5]);
+            assert_eq!(rows[4], [missing; 4]);
+            assert_eq!(rows[8], rows[0]);
+            assert_eq!(rows[15], [3, 3, missing, 7]);
+        }
     }
 }

@@ -888,3 +888,51 @@ fn reusable_rows_clear_misses_inside_and_between_chunks() {
     q.destinations.fill(off);
     verify(&net, &q);
 }
+
+#[test]
+fn repeated_entrances_never_merge_with_nearby_points_or_bypass_raw_limits() {
+    use viafold::Coordinate;
+    let net = network(include_bytes!("fixtures/station_entrances.zip"));
+    let from = Coordinate::new(-77.04960031, 38.90012073);
+    let to = Coordinate::new(-77.03050031, 38.90987133);
+    let neighbour = |p: Coordinate| Coordinate::new(p.longitude().next_up(), p.latitude());
+    let mut q = query();
+    q.policy.exact_entrances = true;
+    q.origins = vec![from, neighbour(from), from];
+    q.destinations = vec![to, neighbour(to), to];
+    for arrive_by in [false, true] {
+        q.arrive_by = arrive_by;
+        q.at_s = if arrive_by {
+            vec![30607, 30606, 30607]
+        } else {
+            vec![28724, 28725, 28724]
+        };
+        q.cell_budget = 27;
+        verify(&net, &q);
+        let rows = run(&net, &q);
+        assert!(matches!(
+            rows[0][0],
+            JourneyCell::Found { walking_s: 52, .. }
+        ));
+        assert_eq!(rows[0], rows[2]);
+        assert_eq!(rows[0], rows[6]);
+        assert_eq!(rows[0][0], rows[0][2]);
+        assert_ne!(rows[0][0], rows[3][0]);
+        assert_ne!(rows[0][0], rows[0][1]);
+        q.cell_budget = 9;
+        assert_eq!(run(&net, &q), rows);
+        q.cell_budget = 8;
+        assert!(
+            net.journey_durations(&q, |_| panic!("invalid budget"))
+                .is_err()
+        );
+    }
+    q.at_s = vec![30607; 64];
+    q.origins = vec![from; 33];
+    q.destinations = vec![to; 32];
+    q.cell_budget = 65536;
+    assert!(
+        net.journey_matrix(&q, |_| panic!("too many raw cells"))
+            .is_err()
+    );
+}

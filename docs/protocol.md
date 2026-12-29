@@ -321,8 +321,13 @@ to include predicted and other qualified events in the search. Check
 `estimated` on each result. A stay-seated change keeps the same boarding.
 The [table exporter](export.md#journey-times) preserves every status.
 
-When comparing several times, keep the same points and input order
-to benefit from [shared walks](measurements.md#reuse-walks-across-matrix-cells).
+Repeating a clock, origin or destination repeats its output position.
+The original counts apply to every limit. Within a batch both journey
+formats [share identical pairs and clocks](measurements.md#share-identical-journey-inputs).
+A nearby point can have a different entrance or connector even if
+it projects to the same street. When comparing several times, keep
+the same points and input order to benefit from
+[shared walks](measurements.md#reuse-walks-across-matrix-cells).
 The network can retain one set of directed street projections and
 walking times in memory. A new layout replaces it. See [process
 isolation](../SECURITY.md) for sensitive locations.

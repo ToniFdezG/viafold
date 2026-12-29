@@ -117,6 +117,10 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [x] Offer [duration-only journey matrices](docs/protocol.md#duration-only).
   [Compare elapsed seconds and missing results](docs/measurements.md#compare-compact-journey-rows)
   against independent detailed trips on three networks.
+- [x] [Compare shared timetable scans](docs/measurements.md#share-identical-journey-inputs)
+  by direction with pair searches. Reuse repeated coordinates and
+  clocks inside a matrix block. Keep individual checks on transfer
+  walks and latest departures.
 
 For [individual journeys](docs/measurements.md#compare-native-journeys),
 compare warm median latency on equivalent requests and outputs. Where
