@@ -665,6 +665,56 @@ connectors while moving the departure, transfer margin and deadline
 across these kinds of boundaries. It checks the integer clocks
 independently of either planner's choice of street.
 
+#### Separate the projection from the transfer
+
+On the 164-second change above, the [permanent linker](../crates/kernel/src/street/parkride.rs)
+projected the exit onto fixed stairs 1.22 m away. Because the projection
+was 2.155 m along the edge, the linker reused the near end. The charged
+connector was 2.887 m. The two projections were 2.16 m apart. The actual
+street vertices used to start the walks were 3.40 m apart.
+
+Rebuild C from the inputs used for `1504245`. For a sensitivity check
+use a **diagnostic copy** of Viafold. First change the threshold for
+reusing a permanent vertex from 5,000 mm to 1 mm. Then restore the
+original threshold and allow linking to `tunnel=yes` ways. Keep
+`covered=yes` and motorway exclusions. Check both changes together.
+The unmodified build reproduced the original graph bytes and all 192
+journeys or missing results.
+
+| Build | Four indoor steps | Both links | Streets including turns and signal | Total | Reported walk |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Viafold | 47,740 ms | 4,445 ms | 111,218 ms | 163,403 ms | 164 s |
+| 1 mm | 47,740 ms | 2,772 ms | 113,473 ms | 163,985 ms | 164 s |
+| Allow tunnel links, either threshold | 47,740 ms | 2,661 ms | 149,460 ms | 199,861 ms | 200 s |
+| Official OTP, standalone walk | 47,740 ms | 0 ms | 184,456 ms | 232,196 ms | 233 s |
+
+For each interval between vehicles, hold the original trips fixed.
+Allowing tunnel links reduced the last usable margin from 136 to 100 s
+for the 300-second change and from 196 to 160 s for the 360-second
+change. In all eight cases the original pair worked at the margin and
+one second below. It disappeared one second above. At the requested
+120-second margin the first journey switched from two to three
+boardings. Its absolute gap fell from 339 to 11 seconds. The second
+still had a 317-second gap.
+
+The OTP walk traversed six area edges and a 13.068 m escalator tagged
+`conveying=forward`. Its endpoints follow the OSM node order. With no
+duration tag, [OTP applies its escalator speed](https://github.com/opentripplanner/OpenTripPlanner/blob/v2.10.0/street/src/main/java/org/opentripplanner/street/model/edge/EscalatorEdge.java#L26-L42)
+of [0.45 m/s](https://github.com/opentripplanner/OpenTripPlanner/blob/v2.10.0/application/src/main/java/org/opentripplanner/routing/api/request/preference/EscalatorPreferences.java#L17-L25)
+and counts 29 whole seconds. In a separate OTP build changing only
+that speed to 1 m/s reduced the walk to 217 seconds. Only the escalator
+clock changed across the 26 edges. The Viafold tunnel control took fixed
+stairs. The original walk used neither flight. These are different paths.
+
+Neither option changed reachability in the 192 requests. Tunnel links
+changed five requested clocks at addresses and three at entrances.
+The smaller threshold alone changed 45 and nine. It added five seconds
+to a final walk and cut one departure gap from 612 to 12 seconds.
+Another gap rose from 605 to 608. The measurements do not establish
+a level match between any door and a nearby tunnel. Keep both controls
+outside the default build. The [synthetic transfer](stations.md#cross-a-street-between-platforms)
+checks the same distinction with known topology.
+
 #### Account for all six one-sided journeys
 
 Keep the two-hour horizon and 20-minute walk limit. Change one input

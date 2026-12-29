@@ -112,6 +112,32 @@ The flag is omitted when false. Transfers, direct street walks and the
 sampled matrix keep their usual rules. See the [boundary tests](../tests/stations/entrances.rs)
 and [comparison with OTP](reference-checks.md#compare-exact-entrances).
 
+## Cross a street between platforms
+
+A walk between two stations can include two directed pathways and a
+street search in between. Viafold [filters streets](../crates/kernel/src/street/labels.rs)
+when projecting a door. A walk can follow a connected footway through
+a tunnel or a covered section. The linker will not place a new street
+connection on a way tagged `tunnel=yes` or `covered=yes`. A nearby
+street at another level may still be selected. Check the source map
+before treating a straight connector as a usable passage.
+
+The [fixture](../tests/stations/streets.rs) places a one-way exit at a
+bend, 4.45 m from a parallel street. Change only the tags on the bent
+path. With a surface footway the rider doubles back along the bend.
+With a tunnel or covered footway the exit links to the parallel street.
+All three maps still allow walking along the full path in both directions.
+
+| Way at the exit | Walk between platforms at 1 m/s | Largest margin in a 300 s connection |
+| --- | ---: | ---: |
+| Surface footway | 232 s | 68 s |
+| Tunnel or covered footway | 158 s | 142 s |
+
+These times include a six-second exit, turns and a nine-second entry.
+Raising either margin by one second adds ten minutes to the trip.
+See [the transfer comparison](accuracy.md#separate-the-projection-from-the-transfer)
+for a case where moving the projection changes the selected vehicle.
+
 ## Choose how station walks are timed
 
 A train departs five minutes after the passenger arrives. With a
