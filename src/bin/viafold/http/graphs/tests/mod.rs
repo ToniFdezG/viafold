@@ -56,9 +56,18 @@ impl Folder {
     }
 
     fn config(&self, available: u64, ids: &[&str]) -> Value {
-        let specs:Vec<_>=ids.iter().map(|name| json!({
-            "id":name,"file":name,"resident_bytes":RESIDENT,"load_bytes":LOAD,"query_bytes":QUERY
-        })).collect();
+        let specs: Vec<_> = ids
+            .iter()
+            .map(|name| {
+                json!({
+                    "id": name,
+                    "file": name,
+                    "resident_bytes": RESIDENT,
+                    "load_bytes": LOAD,
+                    "query_bytes": QUERY,
+                })
+            })
+            .collect();
         json!({"memory_bytes":available,"graphs":specs})
     }
 
@@ -206,6 +215,97 @@ fn evict_by_last_request_only_and_read_the_current_file_on_reload() {
     assert!(graphs.ready(B));
     assert!(graphs.ready(C));
     assert_eq!(free(&graphs), EXTRA);
+}
+
+#[test]
+fn keep_spare_bytes_available_while_an_idle_graph_is_being_destroyed() {
+    // Pause just after the directory unlocks, before dropping a large
+    // graph. B must still be able to run a query in the spare space.
+    for replacement in [RESIDENT + EXTRA, RESIDENT / 2] {
+        let dir = Folder::new();
+        let graphs = dir.graphs(2 * RESIDENT + EXTRA + QUERY);
+        drop(read(&graphs, A));
+        drop(read(&graphs, B));
+        let mut retired = Vec::new();
+        let mut grant = graphs
+            .state
+            .lock()
+            .unwrap()
+            .reserve(C, replacement, &mut retired)
+            .unwrap();
+        assert_eq!(retired.len(), 1);
+        assert!(!graphs.ready(A));
+        let before_drop = EXTRA + QUERY - replacement.saturating_sub(RESIDENT);
+        assert_eq!(free(&graphs), before_drop);
+        let other = read(&graphs, B);
+        assert_eq!(free(&graphs), before_drop - QUERY);
+        // No credit from the retired graph is reusable until it is gone.
+        drop(retired);
+        grant.retain(replacement);
+        assert_eq!(free(&graphs), RESIDENT + EXTRA - replacement);
+        drop(other);
+        drop(grant);
+        assert_eq!(free(&graphs), RESIDENT + EXTRA + QUERY);
+    }
+}
+
+#[test]
+fn transfer_charges_from_several_idle_graphs_without_losing_spare_bytes() {
+    let dir = Folder::new();
+    let graphs = dir.graphs(2 * RESIDENT + EXTRA);
+    drop(read(&graphs, A));
+    drop(read(&graphs, B));
+    let mut retired = Vec::new();
+    let grant = graphs
+        .state
+        .lock()
+        .unwrap()
+        .reserve(C, 2 * RESIDENT + LOAD, &mut retired)
+        .unwrap();
+    assert_eq!(retired.len(), 2);
+    assert_eq!(free(&graphs), QUERY);
+    drop(retired);
+    drop(grant);
+    assert_eq!(free(&graphs), 2 * RESIDENT + EXTRA);
+}
+
+#[test]
+fn parallel_readers_return_all_temporary_capacity_after_eviction() {
+    let dir = Folder::new();
+    let bytes = 2 * RESIDENT + LOAD + 4 * QUERY;
+    let graphs = dir.graphs(bytes);
+    let start = std::sync::Barrier::new(8);
+    let keys = [(A, "one"), (B, "two"), (C, "three")];
+    std::thread::scope(|scope| {
+        for worker in 0..8 {
+            let start = &start;
+            let graphs = &graphs;
+            scope.spawn(move || {
+                start.wait();
+                for turn in 0..32 {
+                    let (key, expected) = keys[(worker + turn) % keys.len()];
+                    match graphs.read(key, || false) {
+                        Ok(view) => {
+                            std::thread::yield_now();
+                            assert_eq!(tag(&view), expected);
+                        }
+                        Err(Failure::Capacity) => {}
+                        Err(other) => panic!("unexpected admission failure {other:?}"),
+                    }
+                    assert!(free(graphs) <= bytes);
+                }
+            });
+        }
+    });
+    let state = graphs.state.lock().unwrap();
+    assert!(state.slots.iter().all(|slot| slot.loading.is_none()));
+    let resident = state
+        .slots
+        .iter()
+        .filter(|slot| slot.current.is_some())
+        .count();
+    assert!((1..=2).contains(&resident));
+    assert_eq!(state.memory.available() + resident as u64 * RESIDENT, bytes);
 }
 
 #[test]

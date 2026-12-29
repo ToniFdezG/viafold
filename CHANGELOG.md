@@ -2,6 +2,20 @@
 
 ## 2026-12-29
 
+### Preserve spare capacity during graph eviction
+
+A constrained three-graph replay exposed a refusal during concurrent
+cold loads. While releasing an idle graph, a new reader temporarily
+held every available byte. Two [controlled interleavings](src/bin/viafold/http/graphs/tests/mod.rs)
+reproduced the loss of free capacity before the fix. Spend only the
+shortfall after transferring the evicted reservations. Keep their
+full cost until the last allocation is released.
+
+Repeat 18 directory tests 32 times, including eight simultaneous readers
+rotating among three files. Check real loopback selection, cancellation,
+previous readers across replacement and subsequent reload. Insufficient
+space still refuses work. Graph memory remains an operator reservation.
+
 ### Serve independent graphs on a shared listener
 
 [Select a configured graph by ID](docs/graphs.md) before admission.

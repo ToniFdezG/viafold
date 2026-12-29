@@ -179,6 +179,8 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [x] [Account for live readers and temporary space](docs/graphs.md#size-the-shared-budget).
   Test [idle eviction and refusal](src/bin/viafold/http/graphs/tests/mod.rs)
   and [replace files during reads](src/bin/viafold/http/graphs/tests/refresh.rs).
+  Keep free capacity available during destruction and
+  [verify concurrent credit returns](src/bin/viafold/http/graphs/tests/mod.rs).
   Enforce configured reservations and measure process RSS separately.
 - [ ] Compare independent services and a shared listener under the
   same concurrent load. Measure cold and warm queries, peak combined

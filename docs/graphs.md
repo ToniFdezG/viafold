@@ -130,8 +130,10 @@ still finish and warm the cache.
 If the request cannot fit, release idle graphs in order of least recent
 admitted use. Skip active readers and pending loads. If even all eligible
 graphs together cannot cover the request, refuse it before evicting any.
-The next access to an evicted ID reads the current files. A bad input
-can fail that cold load.
+During eviction, other requests can still use any free bytes the
+incoming request does not need. The retiring graphs stay charged until
+their memory is released. The next access to an evicted ID reads the
+current files. A bad input can fail that cold load.
 
 **This accounting bounds reservations.** It does not measure allocator
 usage or cap process RSS. Understating decoded data, temporary storage,

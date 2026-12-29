@@ -80,24 +80,27 @@ impl Memory {
                 ))
             })
             .collect();
-        let needed = bytes - available;
-        if idle.iter().map(|(_, _, size)| *size).sum::<u64>() < needed {
-            return Err(Failure::Capacity);
-        }
         idle.sort_unstable();
+        let needed = bytes - available;
+        let mut reclaimed = 0;
+        let last = idle
+            .iter()
+            .position(|(_, _, size)| {
+                reclaimed += size;
+                reclaimed >= needed
+            })
+            .ok_or(Failure::Capacity)?;
 
-        // Transfer the existing reservations to the new owner. Even
-        // surplus credit stays unavailable until destruction outside the lock.
-        let mut grant = self.take(available);
-        for (_, i, _) in idle {
+        // Charge only the part not covered by the retiring graphs.
+        // Their full reservations stay held until destruction outside
+        // the lock. Other callers can still use uncommitted free bytes.
+        let mut grant = self.take(bytes.saturating_sub(reclaimed));
+        for &(_, i, _) in &idle[..=last] {
             let idle = slots[i].current.take().expect("selected an idle graph");
             let Revision { layers, charge } =
                 Arc::into_inner(idle).expect("idle graph is exclusive");
             retired.push(layers);
             grant.absorb(charge);
-            if grant.bytes >= bytes {
-                break;
-            }
         }
         Ok(grant)
     }

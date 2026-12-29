@@ -86,8 +86,10 @@ space. Under the directory mutex it takes one of three paths.
 The [memory ledger](src/bin/viafold/http/graphs/memory.rs) reclaims
 only idle revisions. Under pressure it first checks whether the sum
 of their reservations covers the shortfall. In order of least recent
-use it moves whole reservations to the new caller. After releasing the
-lock the caller drops the retired graphs, returns surplus credit and
+use it moves whole reservations to the new caller. Only the remaining
+shortfall comes from the free pool. Concurrent readers can still spend
+the other free bytes. After releasing the lock the caller drops the
+retired graphs, returns any surplus from those reservations and
 only then starts work. The last reader of a replaced revision releases
 its reservation after dropping the engine. A search never holds the
 directory lock.
