@@ -2,6 +2,22 @@
 
 ## 2026-12-29
 
+### Compare the memory and latency of the shared departure index
+
+[Measured `47627fb` against `7af61c2`](docs/measurements/matrix-clocks.md)
+across three graphs. The initial eight-client comparison reduced
+peak RSS by 3.1–10.1%. With longer runs, p95 for matrices fell on
+all three networks. The combined workload on C still cost 1.5%
+more CPU and 3.4% more time at p95. Live bytes at idle rose by
+0.07–2.37 MiB in a separate allocation profile.
+
+Checked 89,400 HTTP responses across workloads from one to 32
+clients. Every reply matched. Larger window and wider walk results
+also agreed. At 32 clients on C, mixed p95 rose by 19.6% with retries.
+Repeated the 256-round installed-client workload with
+disconnections and invalid inputs. After idle, each service had
+one thread and one listener. No process memory ceiling is implied.
+
 ### Index scheduled departures only where the vehicle order changes
 
 Added a [shared index](crates/kernel/src/transit/raptor/order.rs)
