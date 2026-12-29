@@ -104,3 +104,47 @@ fn platform_inspection_and_plan_share_only_the_raw_walk() {
     );
     assert_eq!(result(&net, &q), result(&load(&bytes), &q));
 }
+
+#[test]
+fn off_path_walks_keep_the_last_second_and_the_original_drawing() {
+    let bytes = fixture();
+    let shared = load(&bytes);
+    let mut q = query(0);
+    q.limits.transit_modes = Some(vec!["FERRY".into()]);
+    q.limits.walk_minutes = 5;
+    q.origin = viafold::Coordinate::new(-77.04965, 38.9);
+    for turns in [false, true] {
+        q.policy.walk_intersections = turns;
+        for reverse in [false, true] {
+            q.arrive_by = reverse;
+            let mut found = 0;
+            for (lon, lat) in [
+                (-77.04955, 38.9),
+                (-77.05, 38.901),
+                (-77.048, 38.901),
+                (-77.05, 38.909),
+            ] {
+                q.destination = viafold::Coordinate::new(lon, lat);
+                q.policy.direct_walk_s = None;
+                let first = load(&bytes).route(&q).unwrap();
+                let Some(trip) = first else {
+                    assert!(shared.route(&q).unwrap().is_none());
+                    continue;
+                };
+                found += 1;
+                let secs = trip.arrival_s - trip.departure_s;
+                assert!(secs > 0);
+                for bound in [secs - 1, secs, secs + 1, 1800] {
+                    q.policy.direct_walk_s = Some(bound);
+                    let oracle = load(&bytes).route(&q).unwrap();
+                    assert_eq!(oracle.is_some(), bound >= secs);
+                    assert_eq!(
+                        serde_json::to_value(shared.route(&q).unwrap()).unwrap(),
+                        serde_json::to_value(&oracle).unwrap()
+                    );
+                }
+            }
+            assert!((2..4).contains(&found));
+        }
+    }
+}

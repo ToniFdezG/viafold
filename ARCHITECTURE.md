@@ -642,7 +642,7 @@ See the [flow example](docs/assignment.md).
   plus hash keys and one destination's egress legs and reverse bounds.
   A walking origin can also keep its starting edge ID and the four
   coordinate extrema of reached vertices (20 bytes before alignment).
-  The [direct walk test](crates/kernel/src/itinerary/options/clocks/area.rs)
+  The [direct walk test](crates/kernel/src/street/p2p/area.rs)
   applies when the direct budget fits the completed access search.
   If both ends of a different street segment lie outside the extent,
   that walk cannot succeed. Otherwise the normal search computes
@@ -803,13 +803,15 @@ See the [flow example](docs/assignment.md).
   network. A key combines the complete street projection in integer
   units, direction, time limit, speed, intersection rules and stair
   factor. Each [trace](crates/kernel/src/street/p2p/trace.rs) keeps
-  shared prefixes once. Forward traces also hold the reached vertex
-  IDs for the direct-walk test. Station allowances and timetables are
-  evaluated after lookup. New graphs and scenarios that change streets
-  start with empty caches. A batch with one pair and multiple clocks
-  can reuse these paths. Other batches keep their own endpoint data.
-  Restored stop paths omit branches of the original walk. Their
-  bounding box cannot exclude a direct trip.
+  shared prefixes once. A forward trace also keeps the initial edge
+  and four coordinate bounds of the **complete** search. Include
+  seeds and all reached branches before retaining the exact paths
+  to platforms. Recomputing the bounds from those paths alone could
+  exclude a valid direct walk. The 20-byte extent also serves batches
+  with one pair and multiple clocks. Other batches keep their own
+  endpoint data. Station allowances and timetables are evaluated
+  after lookup. New graphs and scenarios that change streets start
+  with empty caches.
 
   The FIFO holds up to 256 traces or 2 MiB of payload. A trace above
   128 KiB or a search above 65,536 states bypasses storage. After the

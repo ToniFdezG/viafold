@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+Repeated journeys now store a constant-size [street extent](docs/measurements.md#replay-a-walking-extent)
+alongside exact walking paths to platforms. A possible direct walk
+still runs the street search with the current time limit.
+
 [Pedestrian access](docs/measurements.md#time-limited-pedestrian-access)
 with intersection delays or fractional station times now shares
 work at each visited junction. No graph rebuild or policy change
