@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+At a different walking speed, [station transfers](docs/measurements.md#price-each-transfer-once)
+can finish as soon as every possible stop has a price. A larger
+cache entry can reduce the number of retained bounds. The distance
+limit, order of tied stops and saved graphs are unchanged.
+
 Deadline searches can [skip stops that need too many boardings](docs/measurements.md#count-remaining-boardings).
 The reverse table now uses nine bytes per stop. Fewer windows may
 fit in a worker's cache. The full search remains available.

@@ -2,6 +2,24 @@
 
 ## 2026-12-29
 
+### Finish transfer searches after all possible stops settle
+
+Collect [stop costs](crates/kernel/src/transit/walk/transfers.rs)
+while settling station walks. Count distinct vertices in the cheaper
+search, including duplicates only once and retaining stations that
+affect ties. Charge the larger directory to the same budget. Test
+ties, cycles, an overestimate, a missing count and the integer queue
+against a binary heap.
+
+[Check 546,495 ordered rows](docs/measurements.md#price-each-transfer-once)
+and the combined change against the previous release build. All 7,200
+mixed-policy and 4,320 HTTP replies matched. CPU fell by 3–17% across
+the six serial panels. New points on C still cost 0.42 ms more at p95.
+An [HTTP self-comparison](docs/measurements.md#control-for-http-run-order)
+also reported a slowdown on B. Repeat with independent run orders.
+Run all 445 Rust tests, the demo, loopback, 1,440 additional policy
+checks, 240 reference cases and 810 held-out journeys.
+
 ### Reject exits beyond the boarding budget
 
 Keep the first [reverse round](crates/kernel/src/options/search/reverse.rs)

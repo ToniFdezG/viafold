@@ -2248,3 +2248,96 @@ query prepared 512 → 266 rows but the 45th prepared 22 → 64,
 including 3.1 → 13.6 ms of transfer searches in that instrumented
 pass. Compare cold and warm queries separately when changing the
 transfer search.
+
+### Price each transfer once
+
+On a timed transfer at another walking speed, collect stops during
+the search. Count vertices in the [optimistic search](../crates/kernel/src/transit/speed/lower.rs)
+and stop the [priced search](../crates/kernel/src/transit/walk/transfers.rs)
+only after every one has settled. The count adds eight bytes to
+each slot on this host (24 → 32) within the existing 2 MiB limit.
+A full cache or an unreachable last vertex requires searching the
+entire radius. The shared [integer queue](../crates/kernel/src/street/router/radix.rs)
+indexes nonempty buckets and returns single entries directly.
+
+To isolate the changes, compare the [boarding budget](#count-remaining-boardings)
+alone with the new queue on new and repeated points. Follow the
+same five-pair procedure, always alternating process order. All
+7,200 replies matched. CPU time on C fell from 1.377 to 1.263 s
+and from 0.955 to 0.900 s. On A and B changes were within 2%. On
+B, p95 rose from 11.07 to 11.37 ms on repeated points.
+
+Next, hold the new queue fixed and use a stop count only for rows
+with a cached bound. On C the p95 changed from 19.78 to 19.25 ms
+for new points, 11.06 to 10.70 ms on repeats and 10.91 to 10.69 ms
+with shifted clocks. CPU fell by 0.6–2.8%. All 3,600 replies matched.
+The final version also collects stops directly on a cache miss.
+
+To check the stopping condition on three saved graphs, request a
+lower row at every stop, then read the exact rows in reverse order.
+Use walking speeds 2.7, 3.6, 4.4, 5.1 and 7.2 km/h with each of
+the three station clocks. Compare every element in order. All
+546,495 rows matched. Compare the 70,380 rows with time-dependent
+costs to a separate walk of the full physical radius. Of these,
+59,906 had a stop count available. The remaining rows used either
+the unrestricted walk or the original table. The other 476,115 rows
+are speed-independent controls checked against the saved transfers.
+
+For the combined change, compare `56111f6` with the boarding count,
+queue and transfer search together. Use the same three graphs and
+[paired queries](#count-remaining-boardings). CPU and wall include
+load, the first route and the following 119 routes. Latency omits
+the first route. All times are medians over five process pairs.
+
+| Input | CPU s | Elapsed s | Peak MiB | Median ms | p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A new | 0.427 → 0.415 | 0.435 → 0.423 | 74.8 → 74.6 | 2.86 → 2.85 | 8.18 → 6.46 |
+| B new | 1.191 → 1.057 | 1.213 → 1.079 | 255.3 → 254.9 | 7.78 → 7.35 | 17.71 → 12.55 |
+| C new | 1.374 → 1.242 | 1.386 → 1.253 | 275.7 → 275.8 | 3.94 → 4.16 | 18.75 → 19.17 |
+| A repeated | 0.245 → 0.225 | 0.253 → 0.233 | 74.1 → 73.8 | 0.79 → 0.79 | 5.16 → 4.43 |
+| B repeated | 1.051 → 0.983 | 1.069 → 1.000 | 254.9 → 254.6 | 6.65 → 6.61 | 15.86 → 11.17 |
+| C repeated | 1.077 → 0.892 | 1.089 → 0.904 | 275.2 → 274.8 | 0.83 → 0.85 | 11.28 → 10.71 |
+
+All 7,200 replies matched. The binaries occupied 9,188,352 and
+9,187,200 bytes. With new points the first information reply took
+22.8 → 22.7, 85.3 → 84.5 and 108.0 → 106.6 ms. First routes took
+11.2 → 11.5, 23.3 → 23.1 and 373.5 → 338.6 ms. CPU fell by 3–17%
+across these panels. On C the first route improved, but subsequent
+new points still showed a 0.42 ms increase at p95. Peak memory
+stayed within 0.4 MiB in these measurements.
+
+[Native replay](#compare-native-journeys) with the default policy
+used four pairs of processes and three passes of 96 queries each.
+The p95 changed from 1.55 to 1.54, 8.87 to 8.38 and 2.44 to 2.42 ms.
+
+Use the [fixed-speed HTTP panel](#concurrent-requests-across-networks)
+with three alternating pairs, 24 serial references and four warm
+passes. All 4,320 replies matched. CPU and peak RSS cover the full
+server lifetime. Wall time and latency below cover warm requests.
+
+| Input | Clients | CPU s | Peak MiB | Warm s | Median ms | p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 1 | 0.347 → 0.339 | 76.9 → 76.8 | 0.201 → 0.192 | 1.03 → 1.03 | 7.49 → 6.26 |
+| A | 4 | 0.623 → 0.610 | 93.3 → 93.5 | 0.124 → 0.120 | 3.72 → 3.79 | 19.74 → 18.07 |
+| B | 1 | 1.023 → 1.080 | 257.0 → 256.9 | 0.741 → 0.751 | 7.36 → 7.64 | 14.70 → 13.24 |
+| B | 4 | 1.476 → 1.643 | 266.4 → 270.5 | 0.293 → 0.326 | 10.84 → 12.32 | 19.83 → 22.05 |
+| C | 1 | 1.043 → 0.932 | 274.1 → 274.1 | 0.206 → 0.187 | 1.12 → 1.16 | 6.67 → 4.60 |
+| C | 4 | 1.190 → 1.153 | 281.7 → 281.1 | 0.100 → 0.098 | 3.24 → 3.42 | 10.87 → 8.84 |
+
+### Control for HTTP run order
+
+The B regression above also appeared with seven pairs (four-client
+CPU 1.359 → 1.580 s, p95 18.96 → 21.19 ms). Reversing the binaries
+for six pairs gave 1.421 → 1.594 s and 18.42 → 22.68 ms. Even
+comparing the same candidate executable to itself over six pairs
+gave 1.419 → 1.571 s and 18.28 → 21.38 ms. With one client the same
+self-comparison gave 1.009 → 1.113 s and 12.62 → 13.82 ms. The
+first driver reversed both loops together. One binary always ran
+first at a change of concurrency. These results cannot establish
+the CPU or latency cost of this change.
+
+Run the same 24 requests through the CLI as a control. Five process
+pairs, each with five passes, gave 1.077 → 1.067 s total CPU. All
+1,200 replies matched. The first pass of 24 requests took 47 probes
+on both versions. Forward template visits fell from 1,186,838 to
+1,063,476 and reverse visits held at 460,145.

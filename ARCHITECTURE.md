@@ -396,6 +396,16 @@ distance from the radius can only add candidates. The nearest platform
 on a pattern can change with the clock, so keep every reached boarding
 candidate. An entrance without service remains traversable.
 
+The same pass also counts distinct vertices with attached stops,
+including stops without service and any path back to the source.
+These can affect the order of tied platforms even if the final
+transfer row omits them. The count fits within the existing lower
+bound cache budget. In the [timed search](crates/kernel/src/transit/walk/transfers.rs),
+the first settled cost at each vertex gives its cheapest arrival.
+Keep shorter paths available for onward travel until all counted
+vertices have a price. The real distance limit can exclude some of
+them. In that case, or without a count, finish the entire search.
+
 The [forward search](crates/kernel/src/options/search.rs) reads an
 already complete lower row before starting a new transfer walk. It
 tries the optimistic costs against the same time limits, boarding
@@ -962,7 +972,10 @@ See the [flow example](docs/assignment.md).
   deadline. Its exclusive intermediate cutoff is at most the deadline
   plus one second, so zero-length egress is valid exactly at the limit.
   The [reverse bounds](crates/kernel/src/options/bounds.rs) use a
-  monotone integer queue. Time and boarding costs are nonnegative,
+  [monotone integer queue](crates/kernel/src/street/router/radix.rs).
+  A mask identifies the next occupied bucket. A singleton leaves
+  directly. When a bucket splits, equal keys still leave in reverse
+  insertion order. Time and boarding costs are nonnegative,
   so a path over the entire request budget can be discarded. The
   queue and distances are reused across criteria and freed per pair.
 

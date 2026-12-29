@@ -116,8 +116,9 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [x] [Use the first reverse round](docs/measurements.md#count-remaining-boardings)
   to reject exits beyond the boarding budget. Include the extra byte
   per stop in the reverse table limit. Verify clock and journey ties.
-- [ ] Reduce the [cost of new transfer rows](docs/measurements.md#when-transfer-costs-are-paid)
-  without changing which platforms are reachable or how ties are ordered.
+- [x] Reduce the [cost of new transfer rows](docs/measurements.md#price-each-transfer-once)
+  by collecting stop costs as the search progresses. Check the full
+  ordered rows against unrestricted searches at different speeds.
 - [x] [Compress period bounds and limit boarding times](docs/measurements.md#limit-the-last-useful-boarding).
   Check overtaking, clipped clocks, ties and the last usable second
   with a final walk. Measure index bytes and candidate counts separately.

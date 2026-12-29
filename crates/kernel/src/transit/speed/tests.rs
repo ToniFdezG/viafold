@@ -447,10 +447,7 @@ fn exhausted_directory_or_row_budget_uses_exact_rows_without_truncation() {
         let n = view.rows.ready.len();
         view.cache
             .lower
-            .set(lower::Lower::new(
-                n,
-                budget * n * size_of::<OnceLock<Option<Box<Row>>>>(),
-            ))
+            .set(lower::Lower::new(n, budget * n * size_of::<lower::Slot>()))
             .unwrap();
         let reference = fresh(&graph, 1222);
         for (i, row) in reference.iter().enumerate() {
