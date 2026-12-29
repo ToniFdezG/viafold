@@ -29,27 +29,63 @@ const WALK: usize = 2;
 /// Unreachable.
 pub(crate) const INF: i32 = i32::MAX;
 
-/// Per stop: `[time, rides, walk]` bounds off a vehicle and about to board.
-pub(crate) struct Bounds {
-    pub(crate) off: Vec<[i32; 3]>,
-    pub(crate) on: Vec<[i32; 3]>,
+/// Lower bounds on remaining time, boardings and walking time.
+/// Shared entries decode only the row read by the search.
+pub(crate) struct Bounds(Storage);
+
+enum Storage {
+    /// A timetable ceiling replaces static rows for a reverse probe.
+    Ceiling,
+    /// Unpruned search, including timetables without a usable graph.
+    Zero(usize),
+    Computed(StopRows),
+    Shared(Arc<destinations::Entry>),
+}
+
+struct StopRows {
+    off: Vec<[i32; 3]>,
+    on: Vec<[i32; 3]>,
 }
 
 impl Bounds {
-    /// When a whole batch has reverse timetable rows, a probe needs
-    /// no static per-stop arrays. An absent row means a zero bound.
     pub(crate) fn without_rows() -> Self {
-        Self {
-            off: Vec::new(),
-            on: Vec::new(),
+        Self(Storage::Ceiling)
+    }
+
+    pub(crate) fn uses_ceiling(&self) -> bool {
+        matches!(self.0, Storage::Ceiling)
+    }
+
+    pub(crate) fn none(n_stops: usize) -> Self {
+        Self(Storage::Zero(n_stops))
+    }
+
+    /// The off-vehicle row bounds the rest of the trip after alighting.
+    /// The other row applies when the next action must be boarding.
+    #[inline]
+    pub(crate) fn row(&self, stop: usize, after_ride: bool) -> Option<[i32; 3]> {
+        match &self.0 {
+            Storage::Ceiling => None,
+            Storage::Zero(count) => (stop < *count).then_some([0; 3]),
+            Storage::Computed(rows) => {
+                let state = if after_ride { &rows.off } else { &rows.on };
+                state.get(stop).copied()
+            }
+            Storage::Shared(entry) => entry.row(stop, after_ride),
         }
     }
 
-    /// No bounds: everything reachable at no cost.
-    pub(crate) fn none(n_stops: usize) -> Self {
-        Bounds {
-            off: vec![[0; 3]; n_stops],
-            on: vec![[0; 3]; n_stops],
+    #[cfg(test)]
+    #[track_caller]
+    pub(crate) fn assert_same_rows(&self, other: &Self, stops: usize) {
+        for stop in 0..stops {
+            for after_ride in [true, false] {
+                assert_eq!(
+                    self.row(stop, after_ride).unwrap(),
+                    other.row(stop, after_ride).unwrap(),
+                    "stop {stop}, after ride {after_ride}"
+                );
+            }
         }
     }
 
@@ -77,11 +113,11 @@ impl Bounds {
                     on[s][WALK] = dist[n + s];
                 }
             }
-            Bounds { off, on }
+            StopRows { off, on }
         };
         // Release the vehicle-position scratch before the stop queue.
         boardings::fill(net, g, egress, &mut result);
-        result
+        Self(Storage::Computed(result))
     }
 }
 
@@ -411,8 +447,8 @@ mod tests {
                 let mut reference = vec![INF; g.vehicles.n_nodes];
                 dijkstra::<RIDES>(&net, g, &exits, &mut reference, &mut RadixHeap::default());
                 for i in 0..n {
-                    assert_eq!(b.off[i][RIDES], reference[i]);
-                    assert_eq!(b.on[i][RIDES], reference[n + i]);
+                    assert_eq!(b.row(i, true).unwrap()[RIDES], reference[i]);
+                    assert_eq!(b.row(i, false).unwrap()[RIDES], reference[n + i]);
                     exercised[match reference[i] {
                         0 => 0,
                         1 => 1,
@@ -480,8 +516,7 @@ mod tests {
                         let first = Bounds::for_pair(&sn, &[leg(d)], true);
                         let b = Bounds::for_pair(&sn, &[leg(d)], true);
                         for result in [&first, &b] {
-                            assert_eq!(result.off, direct.off);
-                            assert_eq!(result.on, direct.on);
+                            result.assert_same_rows(&direct, n);
                         }
                         for o in 0..n {
                             for departure in [28499, 28500, 28738, 28739, 28858, 28859] {

@@ -1,9 +1,9 @@
 //! Minimum number of boardings in the relaxed timetable. Time, walk
 //! duration and dwell do not affect this dimension. Each new platform
 //! enters the queue once, in nondecreasing boarding order.
-use super::{Bounds, Graph, Network, StopLeg, INF, RIDES};
+use super::{Graph, Network, StopLeg, StopRows, INF, RIDES};
 
-pub(super) fn fill(net: &Network, graph: &Graph, egress: &[StopLeg], bounds: &mut Bounds) {
+pub(super) fn fill(net: &Network, graph: &Graph, egress: &[StopLeg], bounds: &mut StopRows) {
     if egress.is_empty() {
         return;
     }
@@ -64,7 +64,7 @@ pub(super) fn fill(net: &Network, graph: &Graph, egress: &[StopLeg], bounds: &mu
 }
 
 #[inline]
-fn discover(bounds: &mut Bounds, queue: &mut Vec<u32>, stop: u32, rides: i32) {
+fn discover(bounds: &mut StopRows, queue: &mut Vec<u32>, stop: u32, rides: i32) {
     let off = &mut bounds.off[stop as usize][RIDES];
     if *off == INF {
         *off = rides;
