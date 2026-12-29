@@ -157,8 +157,17 @@ impl Engine {
         cancel: &crate::CancelToken,
     ) -> Result<Reach, String> {
         crate::checkpoint(cancel)?;
-        let mut params = self.analysis(q.mode, q.date, &[q.at_s], &q.limits, &q.sampling, 1)?;
-        params.use_cancel(cancel);
+        let params = self.analysis(
+            q.mode,
+            &q.limits,
+            crate::matrix::Samples {
+                date: q.date,
+                departures: &[q.at_s],
+                sampling: &q.sampling,
+            },
+            1,
+            cancel,
+        )?;
         let mut cutoffs = q.cutoffs.clone();
         cutoffs.sort_unstable();
         let limit = if q.mode == TravelMode::Walk {

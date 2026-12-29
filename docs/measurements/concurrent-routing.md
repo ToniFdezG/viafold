@@ -226,3 +226,68 @@ work or has a short deadline. Consider a queue for bounded bursts
 when reducing retries and slow completions matters more than the
 median. Do not expect this setting to absorb a sustained excess
 arrival rate.
+
+## Read calendars during a replacement
+
+Compare `68d4d70` (9,519,232 bytes) with `9fd588a` (9,541,280
+bytes). Use the same host, graphs and HTTP release settings as the
+[concurrency panel](#workload). Select the first four routes of the
+[fixed-speed panel](../measurements.md#concurrent-requests-across-networks).
+Keep both departures and arrival deadlines. Enable `adjacent_days` and
+`extended_hours`. Repeat the four calls with 86,400 additional elapsed
+seconds. That exercises both ordinary and extended horizons.
+
+- **One anchor** uses the original date for all eight calls.
+- **Alternating** moves calls 2, 4, 6 and 8 to the following date.
+- **One different date** inserts the second call of the alternating
+  workload between the two groups of four on the original date.
+
+Run four alternating process pairs per graph, group and client count.
+Use [the comparison driver](../../scripts/compare_http.py) with
+`--clients 1 4 --passes 4 --repeats 4`. Start each process with one
+serial pass. Each warm client rotates its starting request. The
+6,000 responses including 1,200 serial replies matched. CPU and peak
+RSS cover the process. Time and latency cover the warm passes.
+Each value is the median of four processes.
+
+### Alternating anchors
+
+| Graph | Clients | CPU s | Peak MiB | Warm s | p50 ms | p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 1 | 0.607 → 0.612 | 82.6 → 82.5 | 0.468 → 0.468 | 12.71 → 12.67 | 19.84 → 19.79 |
+| A | 4 | 0.909 → 0.947 | 97.0 → 99.0 | 0.193 → 0.192 | 21.67 → 21.42 | 32.26 → 31.73 |
+| B | 1 | 1.890 → 1.890 | 310.1 → 310.4 | 1.452 → 1.455 | 45.14 → 45.27 | 52.52 → 52.47 |
+| B | 4 | 2.432 → 2.494 | 310.3 → 310.6 | 0.557 → 0.555 | 64.99 → 65.69 | 83.86 → 80.41 |
+| C | 1 | 1.355 → 1.353 | 282.8 → 283.0 | 0.627 → 0.629 | 16.54 → 16.57 | 37.03 → 36.93 |
+| C | 4 | 1.612 → 1.621 | 306.5 → 304.4 | 0.211 → 0.211 | 21.83 → 24.30 | 48.42 → 48.66 |
+
+### One anchor
+
+| Graph | Clients | CPU s | Peak MiB | Warm s | p50 ms | p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 1 | 0.138 → 0.140 | 79.7 → 79.6 | 0.046 → 0.045 | 1.23 → 1.23 | 2.27 → 2.28 |
+| A | 4 | 0.143 → 0.143 | 80.5 → 80.4 | 0.013 → 0.013 | 1.31 → 1.29 | 2.47 → 2.37 |
+| B | 1 | 0.608 → 0.606 | 306.9 → 307.0 | 0.359 → 0.358 | 9.78 → 9.76 | 15.62 → 15.52 |
+| B | 4 | 0.751 → 0.752 | 310.8 → 310.7 | 0.115 → 0.117 | 12.95 → 13.16 | 20.36 → 21.00 |
+| C | 1 | 0.809 → 0.775 | 283.0 → 282.6 | 0.118 → 0.113 | 3.58 → 3.58 | 7.07 → 6.74 |
+| C | 4 | 0.822 → 0.826 | 284.5 → 284.3 | 0.035 → 0.034 | 3.79 → 3.88 | 9.36 → 9.34 |
+
+### One different date
+
+| Graph | Clients | CPU s | Peak MiB | Warm s | p50 ms | p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 1 | 0.339 → 0.341 | 79.9 → 79.8 | 0.235 → 0.237 | 4.34 → 4.33 | 23.25 → 23.56 |
+| A | 4 | 0.672 → 0.689 | 96.0 → 97.0 | 0.137 → 0.143 | 8.18 → 8.29 | 36.07 → 35.91 |
+| B | 1 | 1.103 → 1.020 | 303.0 → 303.0 | 0.788 → 0.733 | 14.32 → 13.28 | 55.62 → 50.61 |
+| B | 4 | 1.810 → 1.666 | 335.2 → 333.4 | 0.390 → 0.337 | 26.63 → 22.20 | 88.89 → 84.41 |
+| C | 1 | 1.174 → 1.179 | 282.8 → 282.9 | 0.462 → 0.462 | 6.56 → 6.79 | 36.63 → 36.01 |
+| C | 4 | 1.335 → 1.395 | 304.2 → 310.5 | 0.143 → 0.158 | 10.04 → 10.49 | 45.62 → 47.49 |
+
+The [controlled interleavings](../../tests/support/calendar.rs) verify
+that a reader of the current date and a cancelled waiter can both leave
+before a different date is ready. This comparison does not establish a
+general speedup. At four clients with one different date the warm time
+fell on B and rose on A and C. Peak RSS increased by 6.3 MiB on C.
+Alternating anchors can still force frequent replacements. Check the
+date mix and concurrent service index preparation before increasing
+cache capacity.

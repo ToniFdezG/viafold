@@ -2,6 +2,35 @@
 
 ## 2026-12-29
 
+### Compare calendar cache hits and replacements under load
+
+At `9fd588a` [6,000 HTTP responses](docs/measurements/concurrent-routing.md#read-calendars-during-a-replacement)
+matched `68d4d70` at one and four clients across three graphs. Keep
+one cached window per revision. With one different date and four clients,
+warm elapsed time fell on B and rose on A and C. Peak RSS rose on C by
+6.3 MiB. Alternating dates can still rebuild a timetable on every request.
+
+Verified 31 installed package tests, loopback and documentation checks.
+Compared 810 held-out journeys, 1,440 walking-policy requests and 240
+saved reference cases. No answer changed. One latest departure still
+differs from the reference by one second.
+
+### Let readers use a published calendar during a replacement
+
+Two [interleaving tests](tests/support/calendar.rs) failed against
+the original cache. A lookup of the published date waited on another
+date's projection. A cancelled replacement could evict the previous
+entry. Prepare one replacement outside the lock and check cancellation
+while waiting and between trip batches. Pass the original request token
+into analytical preparation as well as detailed searches. See
+[overnight trips](docs/protocol.md#overnight-trips).
+
+All 571 workspace tests, Clippy, documentation checks and demo passed.
+Sixteen simultaneous misses shared one result. Eight readers checked
+96 searches across daylight saving and year boundaries. The replacement
+can still take time to copy a schedule or validate individual trips.
+A pinned reader can keep an evicted timetable alive.
+
 ### Compare HTTP waiting and immediate refusal
 
 At `68d4d70`, [four paired trials per setting](docs/measurements/concurrent-routing.md#hold-one-waiting-request-per-worker)

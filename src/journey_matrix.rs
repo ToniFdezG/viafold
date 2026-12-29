@@ -306,6 +306,7 @@ impl JourneyMatrixRequest {
             q.date,
             &q.limits,
             (through as u32).max(minimum_horizon),
+            cancel,
         )?;
         let (mut params, _) = search::parameters(&q.reference(), q.allow_estimates, 1)?;
         params.routes = network.routes.clone();

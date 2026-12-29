@@ -392,6 +392,41 @@ fn spring_and_fall_shift_the_calendar_not_the_duration_of_any_vehicle() {
     assert_eq!(days(&autumn)[1], ("2026-11-01", 25 * 3600));
 }
 
+#[test]
+fn concurrent_dates_keep_clock_changes_and_arrival_deadlines_separate() {
+    let net = crossing();
+    let base = net.network().to_bytes();
+    let barrier = std::sync::Barrier::new(8);
+    let dates = [
+        (20260307, "2026-03-08", 23, 87601),
+        (20260717, "2026-07-18", 24, 87601),
+        (20261031, "2026-11-01", 25, 91201),
+        (20261231, "2027-01-01", 24, 87601),
+    ];
+    std::thread::scope(|scope| {
+        for worker in 0..8 {
+            let (net, barrier) = (&net, &barrier);
+            scope.spawn(move || {
+                barrier.wait();
+                for round in 0..12 {
+                    let (date, next, hours, arrival) = dates[(round + worker) % dates.len()];
+                    let mut request = night_request(date);
+                    request.limits.adjacent_days = true;
+                    request.limits.trip_minutes = 100;
+                    if worker >= dates.len() {
+                        request.arrive_by = true;
+                        request.at_s = arrival;
+                    }
+                    let trip = net.route(&request).unwrap().unwrap();
+                    assert_eq!(trip.arrival_s, arrival);
+                    assert_eq!(days(&trip)[1], (next, hours * 3600));
+                }
+            });
+        }
+    });
+    assert_eq!(net.network().to_bytes(), base);
+}
+
 fn window_matrix(date: u32, at_s: u32) -> viafold::MatrixRequest {
     serde_json::from_value(serde_json::json!({
         "date":date,"departures_s":[at_s],

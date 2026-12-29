@@ -26,7 +26,7 @@ impl crate::Engine {
     ) -> Result<Option<Pair<'a>>, String> {
         q.mode.check(&q.limits)?;
         q.policy.check_walk(&self.network, q.mode)?;
-        let view = self.view(q.mode, q.date, &q.limits, through)?;
+        let view = self.view(q.mode, q.date, &q.limits, through, cancel)?;
         let origin = crate::location(&q.origin)?;
         let destination = crate::location(&q.destination)?;
         let projections = self.timed_projections(

@@ -4,15 +4,98 @@ use crate::clock::ServiceDay;
 use crate::{Engine, Limits, TravelMode};
 use chrono::{Datelike, Days};
 use std::ops::Deref;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::Duration;
 use viafold_kernel::{CalendarWindow, Network};
 
 #[derive(Default)]
-pub(super) struct Cache(Mutex<Option<Entry>>);
+pub(super) struct Cache {
+    state: Mutex<State>,
+    ready: Condvar,
+}
+
+#[derive(Default)]
+struct State {
+    current: Option<Entry>,
+    building: bool,
+}
+
 struct Entry {
     anchor: u32,
     through: u32,
     window: Arc<CalendarWindow>,
+}
+
+#[cfg(test)]
+#[path = "../tests/support/calendar.rs"]
+mod tests;
+
+impl Cache {
+    /// At most one replacement is being built for this revision.
+    /// Existing readers can use the current window throughout the build.
+    fn get_or_build(
+        &self,
+        anchor: u32,
+        through: u32,
+        cancel: &crate::CancelToken,
+        build: impl FnOnce() -> Result<CalendarWindow, String>,
+    ) -> Result<Arc<CalendarWindow>, String> {
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| "calendar cache unavailable")?;
+        loop {
+            crate::checkpoint(cancel)?;
+            if let Some(hit) = state
+                .current
+                .as_ref()
+                .filter(|v| v.anchor == anchor && v.through >= through)
+            {
+                return Ok(hit.window.clone());
+            }
+            if !state.building {
+                state.building = true;
+                break;
+            }
+            // Token cancellation does not notify this condition variable.
+            (state, _) = self
+                .ready
+                .wait_timeout(state, Duration::from_millis(5))
+                .map_err(|_| "calendar cache unavailable")?;
+        }
+        drop(state);
+        let reservation = Builder(self);
+        let window = Arc::new(build()?);
+        crate::checkpoint(cancel)?;
+        let old = self
+            .state
+            .lock()
+            .map_err(|_| "calendar cache unavailable")?
+            .current
+            .replace(Entry {
+                anchor,
+                through,
+                window: window.clone(),
+            });
+        drop(reservation);
+        // Releasing the last reference can free an entire timetable.
+        drop(old);
+        Ok(window)
+    }
+}
+
+/// A failed, cancelled or unwinding builder also releases the next miss.
+struct Builder<'a>(&'a Cache);
+
+impl Drop for Builder<'_> {
+    fn drop(&mut self) {
+        self.0
+            .state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .building = false;
+        self.0.ready.notify_all();
+    }
 }
 
 pub(crate) struct View<'a> {
@@ -70,6 +153,7 @@ impl Engine {
         date: u32,
         limits: &Limits,
         through: u32,
+        cancel: &crate::CancelToken,
     ) -> Result<View<'_>, String> {
         viafold_kernel::validate_date(date).map_err(|e| e.to_string())?;
         let mut view = View {
@@ -85,31 +169,20 @@ impl Engine {
             // Longer extended requests grow it in four-hour increments.
             let step = 4 * 3600;
             let through = through.max(28 * 3600).div_ceil(step) * step;
-            let mut slot = self
-                .calendar
-                .0
-                .lock()
-                .map_err(|_| "calendar cache unavailable")?;
-            if let Some(hit) = slot
-                .as_ref()
-                .filter(|v| v.anchor == date && v.through >= through)
-            {
-                view.selected = Some(hit.window.clone());
-            } else {
+            view.selected = Some(self.calendar.get_or_build(date, through, cancel, || {
                 let layer = self.network.transit().ok_or("missing transit layer")?;
                 let shifts = origins(layer.agency_timezone(), date)?;
-                let window = Arc::new(
-                    viafold_kernel::calendar_window(&self.network, date, &shifts, through as i32)
-                        .map_err(|e| e.to_string())?,
-                );
-                view.selected = Some(window.clone());
-                *slot = Some(Entry {
-                    anchor: date,
-                    through,
-                    window,
-                });
-            }
+                viafold_kernel::calendar_window_with_cancel(
+                    &self.network,
+                    date,
+                    &shifts,
+                    through as i32,
+                    cancel,
+                )
+                .map_err(|e| e.to_string())
+            })?);
         }
+
         let layer = view.transit().ok_or("missing transit layer")?;
         if layer
             .n_services_active_on(date)

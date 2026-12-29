@@ -1,7 +1,7 @@
 //! Bring selected neighbouring service dates onto the anchor clock.
 //! This is an ephemeral search view. No GTFS IDs or static calendars change.
 use super::layer::{Service, TransitLayer, TripSchedule};
-use crate::{Network, RouteError};
+use crate::{CancelToken, Network, RouteError};
 use std::collections::{HashMap, HashSet};
 
 /// Reuse the static RNG slot for a template that is inactive on the
@@ -52,6 +52,20 @@ pub fn calendar_window(
     days: &[(u32, i32)],
     through_s: i32,
 ) -> Result<CalendarWindow, RouteError> {
+    calendar_window_with_cancel(network, anchor, days, through_s, &CancelToken::new())
+}
+
+/// As [calendar_window], with cooperative cancellation during timetable
+/// validation and projection of adjacent services. A cancelled operation
+/// returns [RouteError::Cancelled] and discards all projected trips.
+pub fn calendar_window_with_cancel(
+    network: &Network,
+    anchor: u32,
+    days: &[(u32, i32)],
+    through_s: i32,
+    cancel: &CancelToken,
+) -> Result<CalendarWindow, RouteError> {
+    cancel.check()?;
     let (base, _) = network.transit_parts()?;
     crate::validate_date(anchor)?;
     if !base.window_days.is_empty() {
@@ -75,7 +89,15 @@ pub fn calendar_window(
         previous = Some((d, offset));
     }
     let mut latest = 0;
-    for trip in base.patterns.iter().flat_map(|p| p.trips.iter()) {
+    for (index, trip) in base
+        .patterns
+        .iter()
+        .flat_map(|p| p.trips.iter())
+        .enumerate()
+    {
+        if index % 64 == 0 {
+            cancel.check()?;
+        }
         let last = trip.departures().last().copied().unwrap_or_default();
         let end = trip
             .frequencies
@@ -97,6 +119,7 @@ pub fn calendar_window(
         }
         latest = latest.max(end);
     }
+    cancel.check()?;
     let mut layer = base.clone();
     let mut origins = vec![(0, anchor, 0)];
     let mut services = HashMap::new();
@@ -109,10 +132,10 @@ pub fn calendar_window(
             &mut layer,
             base,
             anchor,
-            date,
-            offset,
+            (date, offset),
             through_s,
             &mut services,
+            cancel,
         )?;
         if first < layer.patterns.len() {
             use super::matrix::days_from_civil;
@@ -122,6 +145,7 @@ pub fn calendar_window(
             origins.push((first, date, offset));
         }
     }
+    cancel.check()?;
     Ok(CalendarWindow {
         network: network.derived(layer, network.scenario().clone()),
         origins,
@@ -132,11 +156,12 @@ fn append_day(
     layer: &mut TransitLayer,
     base: &TransitLayer,
     anchor: u32,
-    date: u32,
-    offset: i32,
+    (date, offset): (u32, i32),
     through_s: i32,
     services: &mut HashMap<u32, u32>,
+    cancel: &CancelToken,
 ) -> Result<(), RouteError> {
+    cancel.check()?;
     let weekday = super::matrix::weekday(date);
     let anchor_weekday = super::matrix::weekday(anchor);
     let active: Vec<_> = base
@@ -148,12 +173,18 @@ fn append_day(
         return Ok(());
     }
     for (pi, p) in base.patterns.iter().enumerate() {
+        if pi % 64 == 0 {
+            cancel.check()?;
+        }
         if !p.services.iter().any(|&s| active[s as usize]) {
             continue;
         }
         let mut trips = Vec::new();
         let mut inactive = Vec::new();
         for (ti, t) in p.trips.iter().enumerate() {
+            if ti % 64 == 0 {
+                cancel.check()?;
+            }
             if !active[t.service as usize] || !overlaps(t, offset, through_s) {
                 continue;
             }
