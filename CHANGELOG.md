@@ -2,6 +2,23 @@
 
 ## 2026-12-29
 
+### Compare bounded and independent routing workers
+
+The [concurrent matrix panel](docs/measurements/concurrent-routing.md)
+compares `9dc0d02` with `abc8c6d`. All 21,384 replies matched at one,
+four and eight clients. With eight, the median paired CPU reduction
+ranged from 5.4 to 27.5% and the peak RSS reduction from 18.2 to 35.3%.
+The warm p95 rose on A. The six serial calls on the eight-worker
+server took nearly twice as long on B. In a separate 16-client run
+the p95 rose on B and p99 rose on A. Keep these costs open.
+
+All 563 workspace tests, Clippy, documentation checks and demo passed.
+Verified 38 Python script tests, 31 installed wheel tests and loopback service.
+Compared 810 held-out journeys, 1,440 walking-policy requests and 240 reference
+cases. No output changed, including the previous one-second difference
+in a latest departure. The routing limit excludes refresh and transport.
+The server continues to admit only local trusted clients.
+
 ### Leave a share of the routing budget for later arrivals
 
 The first parallel matrix used seven of ten threads, leaving one

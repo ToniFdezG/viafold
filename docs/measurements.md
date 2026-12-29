@@ -503,6 +503,11 @@ city-scale throughput.
 
 ### Exercise excess demand
 
+For six matrices per pass on three transit graphs, see
+[sharing routing threads](measurements/concurrent-routing.md).
+The comparison varies the number of callers independently of
+the routing threads available to all clients.
+
 Use `--clients` for 1 to 64 simultaneous callers and `--workers` for
 1 to 8 admitted requests. To hold the number of routing threads
 constant, specify [a total including workers](http.md#capacity-and-privacy).

@@ -168,6 +168,9 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [x] [Count static boarding bounds by stop](docs/measurements.md#count-boardings-by-stop).
   Compare both stop states with an expanded shortest path search.
   Verify transfers, through vehicles, loops and resource use.
+- [x] [Compare the split under load](docs/measurements/concurrent-routing.md).
+  Keep the cost of serving a single request separate from saturated
+  throughput. Report p95 and p99 alongside CPU and memory.
 - [x] Divide available workers between [overlapping matrices](tests/support/parallelism.rs).
   Preserve the caller's requested memory checks when granting fewer threads.
   Verify simultaneous views and out-of-order completion.
