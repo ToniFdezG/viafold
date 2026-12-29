@@ -566,6 +566,9 @@ can coincide with a higher median.
 [Compare 16 and 32 clients](measurements/concurrent-routing.md#hold-one-waiting-request-per-worker)
 on three networks with and without a one-second wait.
 
+[Measure concurrent calendar replacements](measurements/concurrent-routing.md#read-calendars-during-a-replacement)
+with one anchor, a single change of date and alternating anchors.
+
 ### Detect performance regressions
 
 Run [the paired HTTP check](../scripts/compare_http.py) on Linux or

@@ -168,6 +168,9 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [x] [Count static boarding bounds by stop](docs/measurements.md#count-boardings-by-stop).
   Compare both stop states with an expanded shortest path search.
   Verify transfers, through vehicles, loops and resource use.
+- [x] [Verify overnight calendars under concurrent load](docs/measurements/concurrent-routing.md#read-calendars-during-a-replacement).
+  All 6,000 responses matched. Timing and memory varied across graphs.
+  Measure repeated service index construction before retaining more dates.
 - [x] [Prepare a replacement calendar outside the lock](src/calendar.rs).
   Check [concurrent reads, failure and cancellation](tests/support/calendar.rs)
   and [vehicle dates across clock changes](tests/service.rs).

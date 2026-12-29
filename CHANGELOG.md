@@ -2,6 +2,19 @@
 
 ## 2026-12-29
 
+### Compare calendar cache hits and replacements under load
+
+At `9fd588a` [6,000 HTTP responses](docs/measurements/concurrent-routing.md#read-calendars-during-a-replacement)
+matched `68d4d70` at one and four clients across three graphs. Keep
+one cached window per revision. With one different date and four clients,
+warm elapsed time fell on B and rose on A and C. Peak RSS rose on C by
+6.3 MiB. Alternating dates can still rebuild a timetable on every request.
+
+Verified 31 installed package tests, loopback and documentation checks.
+Compared 810 held-out journeys, 1,440 walking-policy requests and 240
+saved reference cases. No answer changed. One latest departure still
+differs from the reference by one second.
+
 ### Let readers use a published calendar during a replacement
 
 Two [interleaving tests](tests/support/calendar.rs) failed against
