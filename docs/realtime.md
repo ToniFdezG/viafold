@@ -73,6 +73,8 @@ viafold serve "$GRAPH" --updates "$FEED" "$SERVICE_DATE" "$SNAPSHOT" \
    inclusive. The header must have a timestamp. The header and supplied
    trip timestamps for this date must be current and cannot be in the
    future. Without this option, archived snapshots remain usable.
+   [Check readiness](http.md#check-readiness) against the same age
+   limit without taking a worker or disclosing the feed identity.
 4. The HTTP timer accepts 1 to 86,400 seconds. The command-line stream
    exposes `{"op":"refresh"}` to a local operator only. A successful reload
    reports the snapshot list. HTTP callers can request `{"op":"alerts"}`
@@ -90,6 +92,25 @@ and 503 on HTTP until a fresh batch replaces it. An empty full dataset
 restores scheduled service for its scope. A failed initial load stops
 startup. When multiple files must describe a common instant, coordinate
 publication upstream. Atomic activation alone cannot align provider clocks.
+
+### Exercise expiry on a disposable service
+
+With the [synthetic feed](../scripts/make_updates.py), give both
+the header and the cancelled trip in `cancel.pb` a current Unix
+timestamp. Keep the fixture service date. Use
+`--max-age-s 4 --refresh-s 1`. Run on a disposable graph with four
+workers. Replace the update with invalid bytes and wait for a failed
+refresh. While the last good batch is current, both probes should
+succeed. After expiry only `/healthz` should return 200. Check that
+`/readyz` and `/v1/info` both return 503. Replace the file atomically
+with a new timestamp and verify readiness and the cancellation again.
+
+Before replacement, after failure, after expiry and after recovery,
+distribute 256 calls to each probe over
+32 clients, then read one inventory. Check the bodies, status codes,
+`no-store` and the absence of input details in server messages.
+Poll for changes between stages. The age limit is inclusive and a
+replacement only takes effect after a successful refresh.
 
 ## Meaning of a prediction
 

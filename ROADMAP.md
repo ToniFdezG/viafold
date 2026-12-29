@@ -198,6 +198,9 @@ See [where to resume](#where-to-resume) for the first experiments.
   Cover both connector states, forward and reverse walks, a partial
   last block, reuse and the full street graph. Check mixed workloads
   with one and eight workers.
+- [x] [Separate graph readiness from process liveness](docs/http.md#check-readiness).
+  Check expiration and publication without waiting for a query worker.
+  Keep [probes available with active queries](scripts/check_http.py).
 - [x] [Check connection limits under load](docs/measurements/concurrent-routing.md#limit-accepted-connections).
   Verify recovery after partial headers and compare all operations
   through 64 simultaneous clients. Measure latency on three networks.

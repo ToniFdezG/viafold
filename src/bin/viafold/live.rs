@@ -188,6 +188,15 @@ impl Graph {
         !self.sources.files.is_empty()
     }
 
+    /// A probe runs on the event loop. Never wait for publication,
+    /// read update files or take ownership of a large outgoing graph.
+    #[cfg(feature = "http")]
+    pub(super) fn ready(&self) -> bool {
+        self.active
+            .try_read()
+            .is_ok_and(|engine| self.sources.fresh(&engine).is_ok())
+    }
+
     pub(super) fn read(&self) -> Result<Arc<Engine>, String> {
         let active = self
             .active

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+**HTTP readiness.** The new [`GET /readyz` probe](docs/http.md#check-readiness)
+checks the active graph without waiting for a worker. It returns 503
+during publication or when the snapshot age policy fails. Continue
+using `GET /healthz` for liveness.
+
 **HTTP measurements.** Pass `--by-operation` to [the HTTP drivers](docs/measurements.md#compare-operations-within-a-workload)
 to compare latency, completed requests and retries by operation and
 journey direction. A regression budget also checks each group's

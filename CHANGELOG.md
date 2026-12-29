@@ -2,6 +2,21 @@
 
 ## 2026-12-29
 
+### Check graph readiness without taking a worker
+
+Added a [readiness probe](docs/http.md#check-readiness) that tries a
+read lock once and checks the same timestamps as a query. An expired
+view produces a fixed 503 response. The health endpoint remains
+available. Neither probe holds a graph reference after returning.
+
+Reproduced the missing endpoint on an expired fixture. Checked
+publication, ordinary and queued saturation, local-only headers,
+snapshot replacement and cache directives on loopback. Three runs
+with 32 clients verified 6,144 probes and 12 inventories through a
+[failed refresh, expiry and recovery](docs/realtime.md#exercise-expiry-on-a-disposable-service).
+The workspace, demo, Python and installed-client checks passed. Probes still require
+an accepted TCP connection.
+
 ### Report latency and admission by operation
 
 Compare warm response times for each operation and journey direction

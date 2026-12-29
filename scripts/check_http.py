@@ -65,6 +65,7 @@ def check_admission(
                 "error": "all query slots busy"
             }
         assert json.loads(probe("/healthz", 200)) == {"status": "ok"}
+        assert json.loads(probe("/readyz", 200)) == {"status": "ready"}
         finish(first)
         if queued:
             admitted(extra)
@@ -182,6 +183,9 @@ def verify(binary: Path, graph: Path, port: int, updates: Path | None) -> None:
         assert result["sites"] == [0] if op == "facilities" else result["index"] == [3]
     request("GET", "/healthz", status=403, Host="example.org")
     request("GET", "/healthz", status=403, Origin="null")
+    request("GET", "/readyz", status=403, Origin="null")
+    request("GET", "/readyz", status=403, Host="example.org")
+    request("GET", "/readyz?x=1", status=403)
     request("POST", url, b"{}", 415)
     bad = request("POST", url, b'{"op":"info","untrusted":1234}', 400, **content)
     assert b"untrusted" not in bad and b"1234" not in bad
@@ -210,6 +214,7 @@ def verify(binary: Path, graph: Path, port: int, updates: Path | None) -> None:
             if time.monotonic() > deadline:
                 raise TimeoutError("Timed out waiting for a replacement snapshot")
             time.sleep(0.1)
+        assert json.loads(request("GET", "/readyz")) == {"status": "ready"}
         route = (ROOT / "examples/transfer.ndjson").read_bytes().splitlines()[1]
         assert json.loads(request("POST", url, route, **content))["candidate"] is None
         missing = json.loads(request("POST", url, window, **content))
@@ -297,6 +302,7 @@ def verify(binary: Path, graph: Path, port: int, updates: Path | None) -> None:
     many = json.dumps({"op": "snap", "points": [[-77.05, 38.9]] * 4096}).encode()
     assert len(json.loads(request("POST", url, many, **content))["projections"]) == 4096
     assert request("GET", "/healthz") == health
+    assert json.loads(request("GET", "/readyz")) == {"status": "ready"}
 
 
 def check_socket_limit(port: int) -> None:

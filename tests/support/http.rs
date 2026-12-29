@@ -171,6 +171,10 @@ fn single_and_streamed_output_agree_with_the_cli() {
                 serde_json::from_slice::<Value>(&health).unwrap(),
                 json!({"status":"ok"})
             );
+            assert_eq!(
+                read(&app, get("/readyz"), StatusCode::OK).await,
+                br#"{"status":"ready"}"#
+            );
             let info = read(&app, get("/v1/info"), StatusCode::OK).await;
             assert_eq!(
                 info,
@@ -266,6 +270,7 @@ fn reject_browser_hosts_oversize_malformed_and_slow_bodies() {
                 .insert(header::ORIGIN, "null".parse().unwrap());
             read(&app, req, StatusCode::FORBIDDEN).await;
             read(&app, get("/healthz?x=1"), StatusCode::FORBIDDEN).await;
+            read(&app, get("/readyz?x=1"), StatusCode::FORBIDDEN).await;
             let mut req = post_body("{}");
             req.headers_mut().remove(header::CONTENT_TYPE);
             read(&app, req, StatusCode::UNSUPPORTED_MEDIA_TYPE).await;
@@ -359,6 +364,7 @@ fn slow_readers_cannot_starve_health_or_keep_all_slots_past_their_deadlines() {
                 stalled.push(response);
             }
             read(&app, get("/healthz"), StatusCode::OK).await;
+            read(&app, get("/readyz"), StatusCode::OK).await;
             // Keep the response handles alive. A request deadline must
             // free capacity even if no receiver ever reads or disconnects.
             let permits =
@@ -402,6 +408,7 @@ fn queued_uploads_leave_the_body_unread_until_a_worker_is_available() {
             assert!(pending.as_mut().poll(&mut cx).is_pending());
             assert_eq!(sender.capacity(), 0);
             read(&app, get("/healthz"), StatusCode::OK).await;
+            read(&app, get("/readyz"), StatusCode::OK).await;
             let busy = read(&app, get("/v1/info"), StatusCode::SERVICE_UNAVAILABLE).await;
             assert_eq!(busy, br#"{"error":"all query slots busy"}"#);
             assert_eq!(sender.capacity(), 0);
@@ -412,5 +419,32 @@ fn queued_uploads_leave_the_body_unread_until_a_worker_is_available() {
             assert!(sender.is_closed());
             drop(held);
             read(&app, get("/v1/info"), StatusCode::OK).await;
+        });
+}
+
+#[test]
+fn readiness_follows_the_snapshot_policy_without_disclosing_feed_details() {
+    Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap()
+        .block_on(async {
+            let engine = graph()
+                .with_realtime(
+                    "fixture",
+                    20260715,
+                    include_bytes!("../fixtures/delayed.pb"),
+                    None,
+                )
+                .unwrap();
+            let mut expired = Graph::from(engine);
+            expired.require_current_snapshot();
+            let app = router(Arc::new(expired), Admission::new(1, None), 8080, None);
+            read(&app, get("/healthz"), StatusCode::OK).await;
+            assert_eq!(
+                read(&app, get("/readyz"), StatusCode::SERVICE_UNAVAILABLE).await,
+                br#"{"status":"unavailable"}"#
+            );
+            read(&app, get("/v1/info"), StatusCode::SERVICE_UNAVAILABLE).await;
         });
 }
