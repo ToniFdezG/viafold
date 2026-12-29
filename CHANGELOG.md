@@ -2,6 +2,17 @@
 
 ## 2026-12-29
 
+### Compare socket capacity and response integrity
+
+With [four accepted connections](docs/measurements/concurrent-routing.md#limit-accepted-connections)
+each of 16 bursts used five TCP descriptors including the listener.
+After release all 1,024 requests completed. Matched 12,870 responses
+across 25 operations with up to 64 clients and explicit busy retries.
+All 64,800 responses in six paired runs per group agreed. Paired p95
+changed by −1.2% to +2.3%. Repeated the [installed reader workload](docs/measurements/python-readers.md#repeat-after-limiting-accepted-connections).
+On C, RSS remained 151.50 MiB above startup. Check live allocations
+separately before attributing the difference to the pool.
+
 ### Bound connections before reading the HTTP request
 
 Reserve socket capacity before accept. Enforce one deadline per full

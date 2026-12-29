@@ -606,6 +606,9 @@ with independent calls, synchronized clients and a changing service.
 [Measure simultaneous misses](measurements/destination-builds.md)
 when the first search is still preparing its destination.
 
+[Limit connections before admission](measurements/concurrent-routing.md#limit-accepted-connections)
+and compare idle sockets with bursts of active requests.
+
 [Measure a sustained Python workload](measurements/python-readers.md)
 with abandoned iterators, rejected queries, closed sockets and idle workers.
 

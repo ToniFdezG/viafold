@@ -291,3 +291,88 @@ fell on B and rose on A and C. Peak RSS increased by 6.3 MiB on C.
 Alternating anchors can still force frequent replacements. Check the
 date mix and concurrent service index preparation before increasing
 cache capacity.
+
+## Limit accepted connections
+
+Use [the socket settings](../http.md#limit-connections) to bound
+transport resources separately from queries. On 29 December 2026,
+compare `cf7bba1` with `4799015` on the [same host](#workload).
+The HTTP release executables were 9,567,008 and 9,562,688 bytes.
+
+### Occupy connections without occupying workers
+
+Build the [demo graph](../../scripts/demo). Start each server with
+four workers. Set `--max-connections 4 --connection-timeout-s 5`
+on the new server. Complete a health request on four persistent
+connections and begin another header on each. Send only the request
+line from another 64 clients. Wait 100 ms and count the server's TCP
+descriptors with `lsof`. Finish the 64 headers, requesting connection
+closure. Check for responses over the next 100 ms. Close the first four
+sockets, read all 64 replies and test one fresh connection.
+
+Over 16 rounds the earlier server held 69 descriptors at each sample,
+including the listener. Every round returned at least one early reply.
+With the limit it held five. No early reply arrived. All 1,024 requests
+completed on each server and one listener remained after the last round.
+This measures accepted sockets. The operating system still holds a
+finite listen queue. See the [single-connection check](../../scripts/check_http.py)
+for recovery after a header timeout.
+
+### Run all query types
+
+Use the [HTTP driver](../measurements.md#compare-one-client-with-four)
+on the same demo with the 32 [protocol examples](../protocol.md)
+and one empty service band. Send 64 passes per process with 1, 4, 8,
+16, 32 and 64 clients. Set workers to the smaller of the client count
+and eight. Use a one-second queue and up to 100 retries of explicit
+busy responses on the multi-client runs. Leave the connection limits
+at their defaults. Compare all replies with the single-client run.
+
+All 12,870 responses agreed, including the first 33 per process.
+The 32- and 64-client groups needed 15 and 501 additional attempts
+respectively. Smaller groups saw no busy responses. This single run
+checks response integrity. The number of refusals depends on scheduling.
+
+### Compare transport costs
+
+Use the 24 [fixed-speed journeys](../measurements.md#concurrent-requests-across-networks).
+Alternate server order for six pairs with each client count. Use one
+worker per client and one routing thread per request. Disable
+queueing and retries. Run one serial pass and 24 warm passes on each
+fresh process. Use the default connection limits. All 64,800 responses
+matched. The table shows medians. CPU and peak RSS include startup
+and the serial pass. The last three columns use warm requests only.
+
+| Graph | Clients | Server CPU s | Peak MiB | Wall s | p50 ms | p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 1 | 0.948 → 0.962 | 76.8 → 76.8 | 0.846 → 0.853 | 0.90 → 0.91 | 5.10 → 5.19 |
+| A | 4 | 1.955 → 1.975 | 95.3 → 96.0 | 0.461 → 0.465 | 1.74 → 1.73 | 9.18 → 9.36 |
+| A | 8 | 2.663 → 2.664 | 111.8 → 110.8 | 0.354 → 0.354 | 2.75 → 2.74 | 15.18 → 15.24 |
+| B | 1 | 3.386 → 3.395 | 256.6 → 256.4 | 3.218 → 3.214 | 5.10 → 5.33 | 11.80 → 11.75 |
+| B | 4 | 5.706 → 5.645 | 269.9 → 270.3 | 1.464 → 1.442 | 10.35 → 10.15 | 21.12 → 21.15 |
+| B | 8 | 6.774 → 6.782 | 277.0 → 275.6 | 0.948 → 0.951 | 12.30 → 12.19 | 26.60 → 26.98 |
+| C | 1 | 1.543 → 1.528 | 274.2 → 274.2 | 0.830 → 0.824 | 1.11 → 1.09 | 4.43 → 4.40 |
+| C | 4 | 2.039 → 2.032 | 279.7 → 280.9 | 0.335 → 0.332 | 1.62 → 1.62 | 6.49 → 6.40 |
+| C | 8 | 2.333 → 2.305 | 291.1 → 292.2 | 0.236 → 0.234 | 2.38 → 2.37 | 7.90 → 7.84 |
+
+Median changes within pairs ranged from −2.2% to +3.0% for CPU,
+−0.7% to +1.6% for peak RSS and −1.2% to +2.3% for p95. The largest
+paired p95 increase was on A with four clients. On B with eight,
+p95 rose by 1.6% and CPU changed by less than 0.1%. These requests
+fit below the new connection limit. They measure its cost on ordinary
+connections and cannot establish throughput at saturation.
+
+Launch includes graph loading. The serial column covers all 24 initial
+calls. The warm p99 includes client transport and validation.
+
+| Graph | Clients | Launch ms | Serial ms | Warm p99 ms |
+| --- | ---: | ---: | ---: | ---: |
+| A | 1 | 24.3 → 24.5 | 149.7 → 152.1 | 7.07 → 7.20 |
+| A | 4 | 39.2 → 39.7 | 232.4 → 234.8 | 28.53 → 28.50 |
+| A | 8 | 44.6 → 45.6 | 248.0 → 250.4 | 43.97 → 42.97 |
+| B | 1 | 94.0 → 89.4 | 264.9 → 270.9 | 14.27 → 14.96 |
+| B | 4 | 147.5 → 148.7 | 338.7 → 341.1 | 26.87 → 25.88 |
+| B | 8 | 163.8 → 164.2 | 340.1 → 341.6 | 32.81 → 33.21 |
+| C | 1 | 114.9 → 109.1 | 688.1 → 661.8 | 4.77 → 4.85 |
+| C | 4 | 149.8 → 153.9 | 742.4 → 740.7 | 8.97 → 8.98 |
+| C | 8 | 164.2 → 159.8 | 750.2 → 735.2 | 13.54 → 13.66 |
