@@ -29,7 +29,21 @@ Use [local GTFS Realtime files](realtime.md) with `--updates` and an
 optional `--refresh-s` period. HTTP can inspect `snapshots` in the
 inventory and query `alerts`. Only the operator can load replacements.
 When an enforced maximum age expires, queries and inventory return 503
-until a current batch succeeds. Health checks still report process liveness.
+until a current batch succeeds.
+
+### Check readiness
+
+Use `GET /healthz` to check the event loop. Use `GET /readyz` to check
+whether the graph is available under the configured snapshot age policy.
+A successful probe returns 200. If a batch is being published or the
+current view fails that policy, readiness returns 503 with
+`{"status":"unavailable"}`. The process can still be healthy. A failed
+refresh leaves the previous view ready while that view is current.
+
+Both probes skip the query queue and respect [connection limits](#limit-connections).
+Neither reserves a worker. A ready server can still be busy when the
+next query arrives. Check the [inventory](realtime.md) separately for
+details of the active batch.
 
 ## Send one query
 
@@ -38,6 +52,7 @@ terminal in the repository root, try
 
 ```sh
 curl -fsS http://127.0.0.1:8787/healthz
+curl -fsS http://127.0.0.1:8787/readyz
 curl -fsS http://127.0.0.1:8787/v1/info
 head -n 1 examples/transfer.ndjson | curl -fsS -N \
   -H 'Content-Type: application/json' --data-binary @- \
@@ -47,6 +62,7 @@ head -n 1 examples/transfer.ndjson | curl -fsS -N \
 | Method and path | Success body | Media type |
 | --- | --- | --- |
 | `GET /healthz` | `{"status":"ok"}` on an accepted connection, even when workers are busy | `application/json` |
+| `GET /readyz` | `{"status":"ready"}` when the graph passes the current age policy | `application/json` |
 | `GET /v1/info` | The inventory record, equivalent to `{"op":"info"}` | `application/json` |
 | `POST /v1/query` | One or more newline-delimited records for one JSON request | `application/x-ndjson` |
 
@@ -74,7 +90,7 @@ the search found no journey under the supplied limits.
 
 ## Handle failures
 
-- A non-2xx response indicates a transport or decoding error. The client
+- For a failed HTTP request, check the status code first. The client
   may inspect the `error` field when present. A malformed message or
   unknown field returns 400. A disallowed host, origin or query string
   returns 403. The body read deadline is 10 seconds (408). A request

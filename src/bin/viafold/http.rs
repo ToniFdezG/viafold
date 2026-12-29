@@ -97,6 +97,7 @@ fn routes(state: Shared, port: u16) -> Router {
             "/healthz",
             get(|| async { json(StatusCode::OK, r#"{"status":"ok"}"#) }),
         )
+        .route("/readyz", get(ready))
         .route("/v1/info", get(info))
         .route("/v1/query", post(query))
         .layer(middleware::from_fn_with_state(port, local_only))
@@ -151,6 +152,17 @@ fn busy() -> Response {
         StatusCode::SERVICE_UNAVAILABLE,
         r#"{"error":"all query slots busy"}"#,
     )
+}
+
+async fn ready(State(service): State<Shared>) -> Response {
+    if service.engine.ready() {
+        json(StatusCode::OK, r#"{"status":"ready"}"#)
+    } else {
+        json(
+            StatusCode::SERVICE_UNAVAILABLE,
+            r#"{"status":"unavailable"}"#,
+        )
+    }
 }
 
 async fn info(State(service): State<Shared>) -> Response {

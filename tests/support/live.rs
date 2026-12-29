@@ -192,3 +192,28 @@ fn active_matrix_readers_keep_the_same_timetable_between_chunks() {
     read([None, None], None);
     fs::remove_dir_all(dir).unwrap();
 }
+
+// Apply the age policy after loading the historical test snapshot.
+#[cfg(feature = "http")]
+impl Graph {
+    pub(crate) fn require_current_snapshot(&mut self) {
+        self.sources.max_age_s = Some(0);
+    }
+}
+
+#[cfg(feature = "http")]
+#[test]
+fn readiness_never_waits_for_publication() {
+    let net = build_from_bytes(
+        include_bytes!("../fixtures/grid.osm.pbf"),
+        &[],
+        &Default::default(),
+    )
+    .unwrap();
+    let graph = Graph::from(Engine::new(net).unwrap());
+    assert!(graph.ready());
+    let publishing = graph.active.write().unwrap();
+    assert!(!graph.ready());
+    drop(publishing);
+    assert!(graph.ready());
+}

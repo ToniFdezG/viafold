@@ -1352,7 +1352,10 @@ the vehicle selection is unchanged.
   An active slot covers body reads, decoding, graph selection and production.
   A worker sends the status separately before streaming records through
   the [bounded queue](src/bin/viafold/http/output.rs). The worker releases
-  the slot before a normal end of stream. Health checks bypass query slots.
+  the slot before a normal end of stream. [Both probes](docs/http.md#check-readiness)
+  bypass query slots. Readiness tries the graph read lock once, checks
+  the active timestamps and releases the lock. The event loop never
+  waits for publication, opens an update or owns the outgoing graph.
   See [HTTP and backpressure](docs/http.md) for admission limits.
 
 - [Python query methods](python/viafold/_queries.py) share one
