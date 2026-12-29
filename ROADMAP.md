@@ -188,6 +188,10 @@ See [where to resume](#where-to-resume) for the first experiments.
   Recognize an explicit refusal on a broken write and reject
   [ambiguous responses](scripts/test_python_upload.py). Exercise
   both clients against the installed loopback service.
+- [x] [Schedule independent HTTP arrivals](docs/measurements.md#schedule-arrivals-at-a-fixed-rate).
+  Verify the deadline boundary and account for client saturation,
+  missed dispatches, explicit refusals and late responses. Recheck
+  [serial answers after the load](scripts/test_http_rate.py).
 - [ ] Test sustained arrivals at fixed rates, caller deadlines and
   overload recovery. Keep refusals, caller delays and full latencies
   separate from the [closed-loop tests](docs/measurements/http-admission.md).

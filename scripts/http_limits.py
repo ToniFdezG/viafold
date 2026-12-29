@@ -20,6 +20,8 @@ def server_flags(
     parser: argparse.ArgumentParser,
     args: argparse.Namespace,
     groups: Sequence[int],
+    *,
+    fixed_rate: bool = False,
 ) -> list[str]:
     """Validate every group before the first process starts.
 
@@ -38,7 +40,7 @@ def server_flags(
     for clients in groups:
         workers = workers_for(clients, args.workers)
         waiting = (args.max_queued or workers) if wait is not None else 0
-        if clients > workers + waiting and not args.retry_busy:
+        if clients > workers + waiting and not args.retry_busy and not fixed_rate:
             parser.error(
                 "Use --retry-busy for more clients than active and waiting slots"
             )

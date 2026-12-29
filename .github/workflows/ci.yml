@@ -91,6 +91,7 @@ jobs:
           python3 -IB scripts/measure_http.py "$RUNNER_TEMP/demo.viafold" "$RUNNER_TEMP/mixed.ndjson" --binary target/debug/viafold --clients 8 --workers 4 --routing-threads 4 --queue-timeout-ms 10000 --passes 16 --reference "$RUNNER_TEMP/serial.json"
           python3 -IB scripts/measure_http.py "$RUNNER_TEMP/demo.viafold" "$RUNNER_TEMP/mixed.ndjson" --binary target/debug/viafold --clients 32 --workers 8 --routing-threads 8 --queue-timeout-ms 10000 --max-queued 24 --passes 32 --reference "$RUNNER_TEMP/serial.json" --by-operation
           python3 -IB scripts/measure_http.py "$RUNNER_TEMP/demo.viafold" "$RUNNER_TEMP/mixed.ndjson" --binary target/debug/viafold --clients 32 --workers 8 --routing-threads 8 --queue-timeout-ms 1000 --max-queued 8 --retry-busy 100 --passes 32 --reference "$RUNNER_TEMP/serial.json" --by-operation --measure-admission
+          python3 -IB scripts/measure_http.py "$RUNNER_TEMP/demo.viafold" "$RUNNER_TEMP/mixed.ndjson" --binary target/debug/viafold --clients 32 --workers 2 --routing-threads 2 --queue-timeout-ms 100 --max-queued 1 --passes 48 --rate-hz 500 --budget-ms 1000 --reference "$RUNNER_TEMP/serial.json" --by-operation
           python3 -IB scripts/measure_http.py "$RUNNER_TEMP/demo.viafold" "$RUNNER_TEMP/mixed.ndjson" --binary target/debug/viafold --clients 4 --synchronize-clients --reference "$RUNNER_TEMP/serial.json"
           python3 -B scripts/make_spaced_grid.py "$RUNNER_TEMP/spaced" --side 12
           target/debug/viafold build "$RUNNER_TEMP/spaced" "$RUNNER_TEMP/spaced.viafold"

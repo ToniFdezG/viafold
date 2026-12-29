@@ -9,13 +9,13 @@ import argparse
 import hashlib
 import http.client
 import json
-import math
 import re
 import resource
 import selectors
 import subprocess
 import sys
 import time
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -28,6 +28,8 @@ if sys.flags.isolated:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "python"))
 import http_limits
+import http_rate
+from http_rate import percentiles
 from viafold._admission import BUSY_RESPONSE as BUSY_RESPONSE, admitted, refused, upload
 
 STREAMS = {
@@ -184,15 +186,6 @@ def operation(data: bytes, op: str) -> str:
     return f"{op}.{clock}"
 
 
-def percentiles(times: list[float], prefix: str) -> dict[str, float]:
-    """Nearest-rank percentiles in milliseconds."""
-    times.sort()
-    return {
-        f"{prefix}_p{p}_ms": round(times[math.ceil(p * len(times) / 100) - 1] * 1000, 3)
-        for p in (50, 95, 99)
-    }
-
-
 @dataclass
 class Samples:
     latencies: list[float] = field(default_factory=list)
@@ -219,9 +212,64 @@ class Samples:
         return result
 
 
+Connection = Callable[[], http.client.HTTPConnection]
+Workload = list[tuple[bytes, str]]
+
+
+def serial_pass(
+    connection: Connection, workload: Workload
+) -> tuple[list[bytes], float]:
+    conn = connection()
+    start = time.perf_counter()
+    try:
+        replies = [answer(conn, data, op) for data, op in workload]
+    finally:
+        conn.close()
+    return replies, round((time.perf_counter() - start) * 1000, 3)
+
+
+def fixed_arrivals(
+    rate: http_rate.Schedule,
+    connection: Connection,
+    workload: Workload,
+    expected: list[bytes],
+    labels: list[str],
+    clients: int,
+    passes: int,
+) -> dict[str, Any]:
+    connections = [connection() for _ in range(clients)]
+
+    def send(slot: int, index: int) -> bool:
+        conn = connections[slot]
+        try:
+            actual = answer(conn, *workload[index])
+        except Busy:
+            conn.close()
+            return False
+        if actual != expected[index]:
+            raise RuntimeError(f"Response changed for workload line {index + 1}")
+        return True
+
+    try:
+        counts = http_rate.run(rate, labels, clients, passes, send)
+    finally:
+        for conn in connections:
+            conn.close()
+    recovered, elapsed = serial_pass(connection, workload)
+    if recovered != expected:
+        raise RuntimeError("Response changed during recovery")
+    return {
+        "rate_hz": rate.per_second,
+        "budget_ms": rate.budget_ms,
+        "arrival_counts": counts,
+        "recovery_requests_verified": len(recovered),
+        "recovery_ms": elapsed,
+    }
+
+
 def measure(
     port: int,
-    workload: list[tuple[bytes, str]],
+    workload: Workload,
     clients: int,
     passes: int,
     timeout: float,
@@ -231,19 +279,18 @@ def measure(
     *,
     by_operation: bool = False,
     measure_admission: bool = False,
+    rate: http_rate.Schedule | None = None,
 ) -> dict[str, Any]:
     def connection() -> http.client.HTTPConnection:
         if measure_admission:
             return AdmissionConnection("127.0.0.1", port, timeout=timeout)
         return http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
 
-    conn = connection()
-    start = time.perf_counter()
-    try:
-        expected = [answer(conn, data, op) for data, op in workload]
-    finally:
-        conn.close()
-    first = time.perf_counter() - start
+    if rate is not None and (retries or synchronize_clients or measure_admission):
+        raise ValueError(
+            "Fixed arrivals require independent clients without retries or handshakes"
+        )
+    expected, first_ms = serial_pass(connection, workload)
     response_id = hashlib.sha256(b"".join(expected)).hexdigest()
     request_id = hashlib.sha256(b"\n".join(data for data, _ in workload)).hexdigest()
     if reference is not None:
@@ -252,12 +299,26 @@ def measure(
             raise RuntimeError("The reference used a different workload")
         if baseline["reference_sha256"] != response_id:
             raise RuntimeError("Response changed between server runs")
+    labels = [operation(data, op) if by_operation else "" for data, op in workload]
+    identity = {
+        "clients": clients,
+        "requests_per_pass": len(workload),
+        "serial_reference_ms": first_ms,
+        "reference_sha256": response_id,
+        "workload_sha256": request_id,
+    }
+    if rate is not None:
+        return {
+            **identity,
+            **fixed_arrivals(
+                rate, connection, workload, expected, labels, clients, passes
+            ),
+        }
     # Release the clients together. Rotate the first request so that
     # independent loads do not always hit the same cache entry at once.
     ready = Barrier(clients + 1, timeout=timeout)
     group = Barrier(clients, timeout=timeout) if synchronize_clients else None
 
-    labels = [operation(data, op) if by_operation else "" for data, op in workload]
     names = sorted(set(labels))
 
     def worker(offset: int) -> dict[str, Samples]:
@@ -310,12 +371,8 @@ def measure(
     if count != passes * len(workload):
         raise RuntimeError("Incomplete workload")
     report: dict[str, Any] = {
-        "clients": clients,
+        **identity,
         "synchronize_clients": synchronize_clients,
-        "requests_per_pass": len(workload),
-        "serial_reference_ms": round(first * 1000, 3),
-        "reference_sha256": response_id,
-        "workload_sha256": request_id,
         "warm_elapsed_s": round(elapsed, 6),
         "warm_requests_per_s": round(count / elapsed, 3),
         "measure_admission": measure_admission,
@@ -330,6 +387,23 @@ def measure(
             groups[name] = operation_samples.report()
         report["by_operation"] = groups
     return report
+
+
+def schedule(
+    parser: argparse.ArgumentParser, args: argparse.Namespace
+) -> http_rate.Schedule | None:
+    if args.rate_hz is None and args.budget_ms is None:
+        return None
+    if args.rate_hz is None or args.budget_ms is None:
+        parser.error("Use --rate-hz and --budget-ms together")
+    if args.retry_busy or args.synchronize_clients or args.measure_admission:
+        parser.error(
+            "Use fixed arrivals without retries, synchronization or admission timing"
+        )
+    try:
+        return http_rate.Schedule(args.rate_hz, args.budget_ms)
+    except ValueError as error:
+        parser.error(str(error))
 
 
 def main() -> None:
@@ -353,6 +427,16 @@ def main() -> None:
         action="store_true",
         help="Wait for HTTP 100 before upload and time admission including retries",
     )
+    parser.add_argument(
+        "--rate-hz",
+        type=int,
+        help="Schedule this many calls per second without waiting for replies",
+    )
+    parser.add_argument(
+        "--budget-ms",
+        type=int,
+        help="Measure the deadline from scheduled arrival to verified reply",
+    )
     http_limits.add_limits(parser)
     parser.add_argument("--passes", type=int, default=8)
     parser.add_argument("--timeout-s", type=int, default=120)
@@ -362,15 +446,20 @@ def main() -> None:
     args = parser.parse_args()
     if sys.platform not in {"darwin", "linux"}:
         parser.error("Use Linux or macOS")
-    if args.passes <= 0 or args.passes % args.clients or args.timeout_s <= 0:
-        parser.error(
-            "Use a positive multiple of clients for passes and a positive timeout"
-        )
+    rate = schedule(parser, args)
+    if args.passes <= 0 or args.timeout_s <= 0:
+        parser.error("Use positive passes and timeout")
+    if rate is None and args.passes % args.clients:
+        parser.error("Use a multiple of clients for passes without --rate-hz")
     args.workers = http_limits.workers_for(args.clients, args.workers)
-    flags = http_limits.server_flags(parser, args, [args.clients])
+    flags = http_limits.server_flags(
+        parser, args, [args.clients], fixed_rate=rate is not None
+    )
     workload = []
     with args.workload.open("rb") as source:
-        for i, line in enumerate(source, 1):
+        for i, line in enumerate(iter(lambda: source.readline((1 << 20) + 2), b""), 1):
+            if rate is not None and i * args.passes > http_rate.MAX_SAMPLES:
+                parser.error(f"Schedule at most {http_rate.MAX_SAMPLES} calls")
             data = line.rstrip(b"\r\n")
             if not data or len(data) >= 1 << 20:
                 parser.error(f"Expected a request below 1 MiB on line {i}")
@@ -409,6 +498,7 @@ def main() -> None:
                 args.synchronize_clients,
                 by_operation=args.by_operation,
                 measure_admission=args.measure_admission,
+                rate=rate,
             )
         finally:
             child.terminate()

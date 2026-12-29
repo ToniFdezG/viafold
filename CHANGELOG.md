@@ -2,6 +2,20 @@
 
 ## 2026-12-29
 
+### Count all HTTP arrivals against a caller deadline
+
+[Schedule requests independently of responses](docs/measurements.md#schedule-arrivals-at-a-fixed-rate).
+Limit outstanding calls to the connection count. Separate late
+dispatch, client saturation, busy replies and late completions.
+Check every answer with the original serial pass and run a fresh
+pass after draining. A caller budget does not cancel in-flight work.
+
+The [tests](scripts/test_http_rate.py) exercise the exact deadline,
+a stalled client, failed transport and a change during recovery.
+Checked strict Python, 76 script tests, the workspace, demo and
+synthetic HTTP runs at 500 and 10,000 scheduled calls per second
+with one to 64 clients. CI checks the answers without a timing gate.
+
 ### Package and verify a standalone command
 
 Build a [CLI ZIP](docs/installation.md#build-a-command-archive) from
