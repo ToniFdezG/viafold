@@ -106,19 +106,26 @@ storage decision never depends on the network, city or clock range.
 An adjacent calendar shifts each stored value once. A prediction can
 introduce dwell at a single stop. Before writing distinct clocks, expand
 the private trip's single column into two. An update leaves unchanged
-dates and the base snapshot intact. Sampled RAPTOR and multi-criteria
-search use the same layout for their temporary trip-major and stop-major
-tables. One active trip with separate clocks requires both columns in
-the table. Pattern and service order remain unchanged.
+dates and the base snapshot intact.
 
 A [matrix query](crates/kernel/src/transit/matrix/timetable.rs)
-builds exactly one layout. Without fares, range RAPTOR reads
-departures and arrivals along a trip. A new time window can change
-which frequency templates it visits. With fares, McRAPTOR reads the
-active scheduled trips side by side at a stop and takes mixed
-patterns directly from the graph. Every origin and fare cap reuses
-the selected timetable. The whole feed still needs positive headways,
-even outside the window.
+chooses one timetable for every origin and fare cap.
+
+- Without fares, [range RAPTOR](crates/kernel/src/transit/raptor/scheduled.rs)
+  stores the active trip indices in pattern order. A boarding holds
+  a reference to the original clocks on the pinned graph. Ordered
+  departures allow a binary search at the first boarding. Once aboard,
+  only earlier trips in the selection can improve that choice. With
+  overtaking, check every selected run. Equal departures keep the
+  first eligible run in selection order.
+- With fares, [McRAPTOR](crates/kernel/src/transit/mcraptor.rs) reads
+  active scheduled trips side by side at a stop. Its stop table uses
+  both columns if even one active trip has separate clocks. Mixed
+  patterns still read directly from the graph.
+
+A new window can change which frequency templates the range search
+visits. The whole feed still needs positive headways, even outside
+the window.
 
 Each search shares its [draw order](crates/kernel/src/transit/raptor.rs)
 across workers, including entries excluded by route or calendar.

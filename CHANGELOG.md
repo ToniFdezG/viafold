@@ -2,6 +2,20 @@
 
 ## 2026-12-29
 
+### Read scheduled clocks directly from the selected graph
+
+The [scheduled round](crates/kernel/src/transit/raptor/scheduled.rs)
+keeps a reference to the boarded trip. Only the fare search still
+transposes clocks by stop. The original departure order, inactive
+services, ties, overtaking and reboarding rules remain in force.
+
+Compared scheduled and frequency matrices with and without fares,
+including 46,872 positions in larger unpriced batches. Workspace
+checks, demo and loopback passed. In 32 runs of the [refresh test](tests/support/live.rs),
+each matrix kept its initial timetable across all six rows while new
+readers saw the cancellation. Calendar and prediction changes still
+require their own dated selection.
+
 ### Check matrix memory from the allocator through the installed client
 
 [Compared the same three graphs](docs/measurements/matrix-walks.md)
