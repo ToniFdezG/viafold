@@ -2,6 +2,22 @@
 
 ## 2026-12-29
 
+### Respect pedestrian restrictions and conveyor directions
+
+Reproduce unauthorized reverse walks on a [synthetic grid](tests/streets/directions.rs).
+Intersect OSM moving walkway, escalator and directional foot rules
+with the existing permissions. Test direct searches, hierarchy and
+plain matrices, station access, transfers, adjacent seconds, reload
+and all three profiles. Rebuild to use the new directions.
+
+[Check 24 builds](docs/measurements.md#enforce-pedestrian-direction-at-import)
+and 533 directional ways against independent OSM reads. No reverse
+access remained where forbidden. Three arrivals changed on 360 general
+requests. The permission change alone cost 71 permitted walks at a
+one-metre snap limit. Preserve these cases for the endpoint check.
+Run the full suite, demo, Python checks, station example and fixture
+reproduction. Keep the existing clock for street escalators.
+
 ### Separate tunnel links from walking through an underpass
 
 [Trace a platform change](docs/accuracy.md#separate-the-projection-from-the-transfer)

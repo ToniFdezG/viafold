@@ -255,6 +255,13 @@ For `V` vertices and `E` directed edges, one 32-bit adjacency index
 uses `4 × (V + 1 + E)` bytes of array payload. Both search directions
 share that index. The saved format already omits derived adjacency.
 
+[Pedestrian permissions](crates/kernel/src/street/labels.rs) intersect
+the usual access and one-way rules with directional foot restrictions
+and [conveyor direction](docs/stations.md#check-the-direction-of-a-moving-stairway).
+The builder clears bits on the affected edges before component pruning
+and street linking. The same directed flags serve stop access, street
+matrices, transfers and detailed routes.
+
 A fixed stairway uses a spare code in the existing one-byte class per
 pair. Splits inherit it. The public road classification stays `OTHER`.
 A saved `viafold.osm_stairs` note distinguishes new builds from older

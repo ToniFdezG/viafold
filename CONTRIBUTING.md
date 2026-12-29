@@ -109,7 +109,8 @@ restrictions. The [station map](scripts/make_station_streets.py) adds
 two islands beside offset entrances. Removing a flight of steps takes
 one island below the size limit. The same generator places a station exit
 over an open, covered or underground footway. Only the tags differ.
-Verify the files in a temporary directory.
+Use `--directions` to add escalators and directional restrictions
+across the grid diagonals. Verify the files in a temporary directory.
 
 ```sh
 D=$(mktemp -d)
@@ -119,6 +120,8 @@ uv run --no-project --python 3.13 python -B scripts/make_areas.py "$D/areas.osm.
 cmp "$D/areas.osm.pbf" tests/fixtures/areas.osm.pbf
 uv run --no-project --python 3.13 python -B scripts/make_station_streets.py "$D/station_islands.osm.pbf"
 cmp "$D/station_islands.osm.pbf" tests/fixtures/station_islands.osm.pbf
+uv run --no-project --python 3.13 python -B scripts/make_station_streets.py --directions "$D/station_directions.osm.pbf"
+cmp "$D/station_directions.osm.pbf" tests/fixtures/station_directions.osm.pbf
 for kind in surface tunnel covered; do
     file="station_$kind.osm.pbf"
     uv run --no-project --python 3.13 python -B scripts/make_station_streets.py --approach "$kind" "$D/$file"

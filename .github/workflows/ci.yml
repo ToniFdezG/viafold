@@ -43,6 +43,8 @@ jobs:
           cmp "$RUNNER_TEMP/areas.osm.pbf" tests/fixtures/areas.osm.pbf
           python3 -B scripts/make_station_streets.py "$RUNNER_TEMP/station_islands.osm.pbf"
           cmp "$RUNNER_TEMP/station_islands.osm.pbf" tests/fixtures/station_islands.osm.pbf
+          python3 -B scripts/make_station_streets.py --directions "$RUNNER_TEMP/station_directions.osm.pbf"
+          cmp "$RUNNER_TEMP/station_directions.osm.pbf" tests/fixtures/station_directions.osm.pbf
           for kind in surface tunnel covered; do
             file="station_$kind.osm.pbf"
             python3 -B scripts/make_station_streets.py --approach "$kind" "$RUNNER_TEMP/$file"

@@ -215,8 +215,12 @@ still apply to p95, CPU and peak memory.
 - [x] [Compare permanent links with the street projections](docs/accuracy.md#separate-the-projection-from-the-transfer).
   Check transfers in both directions around the exact margin, door
   access and through walks on [three maps](tests/stations/streets.rs).
-- [ ] Verify explicit escalator direction, clocks and conflicting tags on
-  OSM ways. Compare through walks with direct, transfer and matrix calls.
+- [x] [Check pedestrian and escalator directions](docs/measurements.md#enforce-pedestrian-direction-at-import)
+  against the source map. Verify conflicting rules, transfers, direct
+  walks and both matrix directions. Keep escalator timing separate.
+- [ ] Retain pedestrian access to one-way street endpoints without allowing
+  a partial traversal against the permitted direction. Check both ends of
+  the same segment and the last usable transfer margin.
 - [ ] Trace access, indoor paths, transfers and the final walk in both
   directions. Reproduce each unexplained discrepancy in a small test
   and check the seconds before, at and after the boarding limit.

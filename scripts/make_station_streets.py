@@ -61,10 +61,48 @@ def approach(kind: str) -> bytes:
     return grid() + block(b"OSMData", data)
 
 
+def directions() -> bytes:
+    """Diagonal shortcuts drawn southwest to northeast on the grid."""
+    table = {"": 0}
+    ways = bytearray()
+
+    def string(value: str) -> bytes:
+        return varint(table.setdefault(value, len(table)))
+
+    def diagonal(idx: int, start: int, highway: str, **rules: str) -> None:
+        tags = {"highway": highway, **rules}
+        keys = b"".join(map(string, tags))
+        values = b"".join(map(string, tags.values()))
+        refs = varint(signed(start)) + varint(signed(12))
+        way = field(1, idx) + field(2, keys) + field(3, values) + field(8, refs)
+        ways.extend(field(3, way))
+
+    # The first diagonal is the transfer in walking_transfer.zip.
+    diagonal(401, 61, "steps", conveying="forward", incline="down")
+    diagonal(402, 25, "steps", conveying="backward", incline="up")
+    diagonal(403, 89, "footway", conveying="forward")
+    diagonal(404, 8, "footway", conveying="backward")
+    diagonal(405, 92, "residential", **{"foot:forward": "no"})
+    diagonal(406, 96, "residential", **{"foot:backward": "no"})
+    diagonal(407, 39, "steps", conveying="backward", **{"oneway:foot": "yes"})
+    diagonal(408, 34, "footway", conveying="forward", **{"foot:forward": "no"})
+    diagonal(409, 51, "residential", **{"foot:forward": "no", "foot:backward": "no"})
+    diagonal(410, 78, "footway", conveying="backward", foot="no")
+    diagonal(411, 103, "steps", conveying="reversible", **{"oneway:foot": "-1"})
+    diagonal(412, 107, "footway", conveying="yes", **{"foot:backward": "no"})
+    strings = b"".join(field(1, value.encode("ascii")) for value in table)
+    return grid() + block(b"OSMData", field(1, strings) + field(2, bytes(ways)))
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path, help="New .osm.pbf file")
-    parser.add_argument("--approach", choices=["surface", "tunnel", "covered"])
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--directions", action="store_true")
+    mode.add_argument("--approach", choices=["surface", "tunnel", "covered"])
     args = parser.parse_args()
     with args.output.open("xb") as target:
-        target.write(approach(args.approach) if args.approach else islands())
+        if args.directions:
+            target.write(directions())
+        else:
+            target.write(approach(args.approach) if args.approach else islands())

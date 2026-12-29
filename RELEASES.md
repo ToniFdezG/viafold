@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+**Pedestrian direction correction.** Rebuild to honor [escalator and
+moving walkway directions](docs/stations.md#check-the-direction-of-a-moving-stairway)
+and explicit `foot:forward` and `foot:backward` denials. Earlier imports
+could offer a walk against the indicated direction. A route or matrix
+cell can now take a detour or be unreachable. No file migration is
+required. Previously saved graphs retain their old permissions.
+
 Build with [pedestrian boundaries](docs/installation.md#walk-around-an-outdoor-pedestrian-area)
 to walk along eligible outer ways of OSM pedestrian multipolygons.
 Use `--pedestrian-boundaries`, Python `pedestrian_boundaries=True` or

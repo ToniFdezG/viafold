@@ -350,6 +350,23 @@ loop,08:20:00,08:20:00,B,100
         "stop_times": calls,
         "transfers": header + "H:1,H:2,2,300,,,,\nH:2,H:1,3,,,,,\n",
     })
+    # A and B have service in both directions. Each transfer has five
+    # minutes, including the margin, to cross the grid diagonal.
+    write(folder, "walking_transfer", base | {
+        "stops": shifted,
+        "trips": base["trips"].split("L:1,S,A:2")[0]
+        + """L:2,S,B:1,East
+L:2,S,return-B,West
+L:1,S,return-A,Origin
+""",
+        "stop_times": calls.split("A:2")[0] + """B:1,08:15:00,08:15:00,H:2,1
+B:1,08:30:00,08:30:00,B,2
+return-B,08:00:00,08:00:00,B,1
+return-B,08:10:00,08:10:00,H:2,2
+return-A,08:15:00,08:15:00,H:1,1
+return-A,08:30:00,08:30:00,A,2
+""",
+    })
     # On barriers.osm.pbf the platforms are opposite ends of one fixed
     # stair flight. The early connection leaves only five minutes.
     write(folder, "stair_transfer", base | {

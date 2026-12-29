@@ -235,6 +235,49 @@ This setting affects [OSM stairs](protocol.md#detailed-route).
 A published station traversal time already includes the operator's
 allowance. To exclude stairs entirely, build a step-free graph.
 
+## Check the direction of a moving stairway
+
+Build a new graph to apply [directional access](../crates/kernel/src/street/labels.rs)
+from OSM. A saved graph keeps the permissions it was built with.
+
+- For `highway=steps` and `highway=footway`, [`conveying=forward`](https://wiki.openstreetmap.org/wiki/Key:conveying)
+  allows travel only in node order. `backward` requires the reverse
+  order. The incline alone says nothing about permitted travel.
+- A [pedestrian one-way restriction](https://wiki.openstreetmap.org/wiki/Key:oneway:foot)
+  still applies. [Directional foot restrictions](https://wiki.openstreetmap.org/wiki/Key:foot:backward)
+  such as `foot:forward=no` or `foot:backward=private` remove that
+  direction. These rules never reopen a closed path. Conflicting
+  restrictions can remove both directions.
+- `conveying=yes` gives no direction and `reversible` gives no current
+  operating state. Without another restriction a static graph can
+  still use either direction. A route cannot confirm the live setting.
+  Time-dependent foot restrictions are outside this check.
+- The [profile](#choose-a-profile) still excludes steps on step-free
+  and wheelchair graphs. A street escalator uses walking speed. Its
+  direction does not trigger a fixed-stair time multiplier or apply an
+  operator's GTFS pathway clock.
+
+In the [test network](../tests/streets/directions.rs) a rider has
+300 seconds to change platforms. A 60-second margin leaves four
+minutes of walking. At 1 m/s the escalator diagonal takes about
+206 seconds. The return via two sides of the block takes over 280
+seconds. Only the first direction makes the connection.
+
+```sh
+D=$(mktemp -d)
+cp tests/fixtures/station_directions.osm.pbf tests/fixtures/walking_transfer.zip "$D/"
+viafold build "$D" "$D/example.viafold"
+viafold stream "$D/example.viafold" <<'END'
+{"op":"route","origin":[-77.05,38.9],"destination":[-77.03,38.91],"at_s":28500,"date":20260715,"policy":{"board_slack_s":0,"transfer_slack_s":60},"limits":{"walk_minutes":5,"walk_kmh":3.6,"trip_minutes":60,"rides":2}}
+{"op":"route","origin":[-77.03,38.91],"destination":[-77.05,38.9],"at_s":28500,"date":20260715,"policy":{"board_slack_s":0,"transfer_slack_s":60},"limits":{"walk_minutes":5,"walk_kmh":3.6,"trip_minutes":60,"rides":2}}
+END
+```
+
+The first trip arrives at 08:30:01. The reverse query returns a null
+candidate. Reducing the transfer margin to zero lets both riders
+board. Check the [clock comparison](accuracy.md#separate-the-projection-from-the-transfer)
+before comparing escalator durations across engines.
+
 ## Choose a profile
 
 Choose once at build time. `info.profile` records the choice. The

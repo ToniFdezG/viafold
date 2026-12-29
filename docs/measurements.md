@@ -3081,3 +3081,43 @@ reply and the first route. All 7,200 replies matched.
 | A repeated | 0.228 → 0.229 | 0.237 → 0.237 | 73.8 → 74.0 | 0.82 → 0.82 | 4.80 → 4.54 | 26.4 → 26.8 | 13.0 → 14.2 |
 | B repeated | 0.996 → 0.954 | 1.013 → 0.970 | 254.0 → 253.9 | 6.91 → 6.27 | 11.51 → 10.92 | 86.0 → 87.5 | 23.4 → 22.2 |
 | C repeated | 0.910 → 0.903 | 0.922 → 0.914 | 275.6 → 273.8 | 0.85 → 0.84 | 10.95 → 10.75 | 108.4 → 110.2 | 343.3 → 345.0 |
+### Enforce pedestrian direction at import
+
+Use the [three build inputs](#build-with-pedestrian-boundaries), the
+standard profile and default area policy on 29 December 2026. Compare
+the builder in `1504245` with only the [new direction rules](stations.md#check-the-direction-of-a-moving-stairway).
+Alternate process order in four pairs per extract. Medians include
+parsing, graph preparation and writing the output file. Consecutive
+builds produced the same bytes within each group.
+
+| Graph | CPU s | Wall s | Peak MiB | Graph bytes |
+| --- | ---: | ---: | ---: | ---: |
+| A | 3.26 → 3.11 | 3.27 → 3.26 | 257.88 → 257.58 | 52,443,264 → 52,443,152 |
+| B | 7.87 → 7.90 | 7.90 → 7.93 | 706.82 → 715.84 | 176,481,608 → 176,481,648 |
+| C | 16.60 → 16.42 | 16.64 → 16.45 | 1,044.34 → 1,044.68 | 226,560,736 → 226,560,856 |
+
+Treat the 9 MiB increase on B as a measured build peak. The direction
+rules add no graph columns. Street connectivity and permanent vertex
+splits can change.
+
+Read the raw OSM tags separately and group the compiled street lengths
+by way, direction and mode before and after the change. Of 533 ways
+tagged `conveying=forward` or `backward` on steps and footways, 30
+already lacked walking access in the opposite direction. All 503
+others lost that direction, across 522 segments. No forbidden segment
+remained. No way gained walking length. Changes to component pruning
+also reduced walkable length in 37 other directed groups. Car lengths
+matched. Two directed bicycle lengths changed on A.
+
+Repeat the [120 requests per graph](#time-limited-pedestrian-access)
+with estimates allowed. Reachability matched in all 360. On B three
+arrivals shifted by −27, −19 and +1 seconds. One trip gained a boarding.
+The 192 [entrance and address requests](reference-checks.md#check-the-order-of-entrance-linking)
+on C stayed identical. These samples rarely touch a moving walkway.
+
+To target the change, use each previously walkable segment's endpoints
+in both orders. Limit the connector to one metre and use 1 m/s with
+turns. With only the permission change, 71 of the 522 permitted
+directions lost a result. In every case at least one endpoint had moved
+outside the connector limit. The two-way projection rule excluded
+the one-way segment entirely.

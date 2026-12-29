@@ -6,8 +6,8 @@
 //! These rules follow Conveyal R5 7.6 (`StreetLayer.isWayRoutable`,
 //! `USTraversalPermissionLabeler`, `SpeedLabeler` with the default
 //! `SpeedConfig`, `LevelOfTrafficStressLabeler`, `TypeOfEdgeLabeler`), MIT
-//! licensed, so travel times are R5's. Quirks are kept on purpose and noted
-//! where they occur.
+//! licensed). Viafold also intersects explicit pedestrian restrictions
+//! with the movement direction on escalators and moving walkways.
 
 use super::flags::*;
 
@@ -222,12 +222,32 @@ fn directional_tree(tags: &[(&str, &str)]) -> [OneWay; N_NODES] {
     if sidepath != OneWay::No {
         set_oneway(&mut t, BICYCLE, sidepath);
     }
-    // Pedestrians ignore oneway; only oneway:foot applies.
+    // A vehicle one-way rule alone does not constrain walking.
     set_oneway(&mut t, FOOT, OneWay::No);
     if let Some(v) = tag(tags, "oneway:foot") {
         set_oneway(&mut t, FOOT, OneWay::from_tag(v));
     }
     t
+}
+
+// Restrict the permissions already granted by the access tree. A moving
+// walkway or escalator can point against an explicit pedestrian rule.
+// In that case neither direction is usable. Incline describes geometry.
+fn restrict_walk(tags: &[(&str, &str)], fwd: &mut u32, bwd: &mut u32) {
+    if (*fwd | *bwd) & ALLOWS_PEDESTRIAN == 0 {
+        return;
+    }
+    let denied = |v| matches!(Label::from_tag(v), Label::No | Label::NoThruTraffic);
+    let conveyor = || matches!(tag(tags, "highway"), Some("steps" | "footway"));
+    for pair in tags {
+        match *pair {
+            ("foot:forward", v) if denied(v) => *fwd &= !ALLOWS_PEDESTRIAN,
+            ("foot:backward", v) if denied(v) => *bwd &= !ALLOWS_PEDESTRIAN,
+            ("conveying", "forward") if conveyor() => *bwd &= !ALLOWS_PEDESTRIAN,
+            ("conveying", "backward") if conveyor() => *fwd &= !ALLOWS_PEDESTRIAN,
+            _ => {}
+        }
+    }
 }
 
 /// Forward and backward permission flags of a way (ALLOWS_* and the unused
@@ -309,6 +329,7 @@ pub fn permissions(tags: &[(&str, &str)]) -> (u32, u32) {
             OneWay::No => {}
         }
     }
+    restrict_walk(tags, &mut fwd, &mut bwd);
     // Contraflow cycling. Note R5 picks the edge to fix by the CAR direction.
     let opposite_target = if dir[CAR] == OneWay::Reverse {
         &mut fwd
