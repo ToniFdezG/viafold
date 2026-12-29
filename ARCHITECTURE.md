@@ -878,6 +878,15 @@ See the [flow example](docs/assignment.md).
   It can skip an exit whose latest feasible alighting precedes
   departure, even before inspecting the candidate vehicles.
 
+  On a pattern with overtaking or different published clocks, find
+  the last position with a feasible exit and the latest time across
+  all such exits. These may come from different stops. Skip a vehicle
+  if its first departure is later than that time, or it reaches the
+  last possible exit before the search starts. Nonnegative dwell and
+  travel times justify both checks. Still verify the individual
+  vehicle's exit, pickup and clock evidence. See [the comparison with
+  sorted departures](docs/measurements.md#compare-scheduled-scans-for-a-deadline).
+
   An individual deadline journey can use a complete row for its
   destination too. Keep this row only for the current pair.
   [Refinement](crates/kernel/src/options/deadline.rs) tests the next

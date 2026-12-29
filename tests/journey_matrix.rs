@@ -936,3 +936,56 @@ fn repeated_entrances_never_merge_with_nearby_points_or_bypass_raw_limits() {
             .is_err()
     );
 }
+
+/// A latest feasible suffix proves the starting time, but the passenger
+/// can reach the same interchange early enough for a faster onward trip.
+/// The example uses an actual directed station walk and a published minimum.
+#[test]
+fn latest_departure_keeps_the_earliest_qualifying_onward_vehicle() {
+    use viafold::{PathwayTiming, TransferSlackMode};
+    let net = network(include_bytes!("fixtures/station_change.zip"));
+    let mut q = query();
+    q.origins.truncate(1);
+    q.destinations = vec![q.destinations[1]];
+    q.policy.board_slack_s = 0;
+    q.policy.transfer_slack_mode = TransferSlackMode::AfterMinimum;
+    q.policy.pathway_timing = PathwayTiming::Otp;
+    q.policy.exact_entrances = true;
+    q.limits.walk_kmh = 3.6;
+    let latest = 28_800 - 15;
+    let change_arrival = 29_400;
+    let onward = [(29_700, 30_600), (30_300, 31_200)];
+    for margin in [59, 60, 61] {
+        q.policy.transfer_slack_s = margin;
+        // Walk 30 s. The published 240 s already includes that interval.
+        let ready = change_arrival + 240 + u32::from(margin);
+        let qualifies = |(board, arrive): &(u32, u32)| *board >= ready && *arrive + 7 <= 31_207;
+        let latest_suffix = onward.iter().copied().rfind(qualifies).unwrap().1 + 7;
+        let earliest = onward.iter().copied().find(qualifies).unwrap().1 + 7;
+        assert_eq!(latest_suffix - earliest, if margin <= 60 { 600 } else { 0 });
+        q.arrive_by = true;
+        q.at_s = vec![earliest - 1, earliest, earliest + 1, 31_207];
+        let rows = run(&net, &q);
+        assert_eq!(rows[0][0], JourneyCell::Unreachable);
+        for row in &rows[1..] {
+            assert_eq!(
+                row[0],
+                JourneyCell::Found {
+                    departure_s: latest,
+                    arrival_s: earliest,
+                    duration_s: earliest - latest,
+                    walking_s: 52,
+                    boardings: 2,
+                    estimated: false
+                }
+            );
+        }
+        verify(&net, &q);
+        q.arrive_by = false;
+        q.at_s = vec![latest - 1, latest, latest + 1];
+        let forward = run(&net, &q);
+        assert_eq!(forward[1][0], rows[3][0]);
+        assert_eq!(forward[2][0], JourneyCell::Unreachable);
+        verify(&net, &q);
+    }
+}

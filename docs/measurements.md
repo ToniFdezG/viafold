@@ -974,6 +974,105 @@ First use on B rose by 26 ms. Check the actual repetition rate and
 batch size when planning capacity. This optimization has no effect on
 an independent `route` call.
 
+## Compare scheduled scans for a deadline
+
+A reverse search needs a latest boarding at each stop for the next
+round. It also needs a way to prove which vehicle to take. These are
+different requirements. Try the [two-vehicle connection](../tests/journey_matrix.rs)
+with the directed station walk and a deadline of 08:40:07.
+
+| Clock | What the passenger can do |
+| --- | --- |
+| 07:59:45 | Walk 15 s to the feeder. One second later misses it. |
+| 08:10:00 | Leave the feeder. Walk 30 s inside the 240 s transfer minimum. |
+| 08:15:00 | After a further 60 s margin, catch the first departure. Arrive at 08:30:07. |
+| 08:25:00 | Catch the last departure and arrive at 08:40:07. |
+
+Keeping only the last feasible onward vehicle loses ten minutes with
+the **same** initial departure. With a 61 s margin only the later
+vehicle works. Replay the forward search at the predicted second and
+test the second after it. The fixture checks margins 59, 60 and 61 s,
+both directions and adjacent arrival limits. See the [refinement
+algorithm](../crates/kernel/src/options/deadline.rs).
+
+### Cost of sorting departures
+
+On 29 December 2026 we tested two additional indexes on the same
+[three graphs and host](#compare-compact-journey-rows). The experiment
+used the scheduled scan from `e698c5f`. Process 48 deadline requests
+from each [native panel](#measure-entrance-walks) with one worker, three
+rides, 120 minutes, 20 minutes walking at 3.6 km/h, default margins and
+estimates disabled. The reverse rounds include checks for journeys
+that require estimates. Keep the existing frequency and through
+service logic in both paths.
+
+1. Store the departure, vehicle and boarding position for each
+   scheduled hop in 12 bytes. Sort all hops by that tuple. Use a
+   directory from vehicle to pattern and trip. Scan the time window
+   backwards, skipping unmarked patterns. A vehicle becomes usable
+   at an eligible downstream exit. At equal departure times visit
+   downstream positions of the same vehicle first.
+2. Instead sort each pattern separately. Restrict its time window
+   to the latest possible exit and visit only marked patterns.
+3. Compare each boarding clock in the window with the existing
+   pattern pass before timing. Run the two passes in alternating
+   order four times each per round. Sum mean round times over the
+   48 requests. Report the median of five fresh processes. Keep
+   index construction outside the scan timer.
+
+| Graph | Hops | Index | Extra MiB | Build ms | Existing → trial scan ms |
+| --- | ---: | --- | ---: | ---: | ---: |
+| A | 403,375 | Global | 4.89 | 9.80 | 4.98 → 20.21 |
+| B | 1,076,786 | Global | 13.01 | 28.44 | 23.06 → 43.76 |
+| C | 429,448 | Global | 5.17 | 12.14 | 7.53 → 17.03 |
+| A | 403,375 | Per pattern | 4.62 | 4.40 | 4.88 → 8.80 |
+| B | 1,076,786 | Per pattern | 12.35 | 10.82 | 23.03 → 16.92 |
+| C | 429,448 | Per pattern | 4.93 | 5.66 | 7.38 → 8.78 |
+
+Extra memory counts index capacities only. These are elapsed times
+inside an instrumented process. Only B benefited from a per-pattern
+index. Neither index ships. Bounding the [existing vehicle pass](../crates/kernel/src/options/search/reverse.rs)
+by reachable exits took 4.25, 19.66 and 7.10 ms compared with 4.40,
+23.19 and 7.17 ms in a separate paired run with six passes per round.
+This needs no second copy of the schedules. An [independent enumeration](../crates/kernel/src/options/search/reverse/tests.rs)
+checks legal boarding and exit pairs with overtaking, repeated stops,
+conditional events and signed clocks.
+
+### Cost of the complete journey
+
+Compare `fa303bd` with the exit limits on the [native requests](#compare-native-journeys).
+Split each panel by direction. Each row uses 48 requests, five fresh
+pairs of processes and three passes. Allow estimates and use zero
+boarding and transfer margins. Include graph loading, walking, forward
+proofs, geometry, serialization and shutdown in CPU and elapsed time.
+First includes loading. Pool the two warm passes. The graph files
+are unchanged. All replies matched byte for byte.
+
+| Panel | CPU s | Wall s | Peak MiB | First ms | Warm p50 ms | Warm p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A deadline | 0.285 → 0.288 | 0.297 → 0.304 | 75.1 → 75.2 | 34.6 → 34.3 | 0.974 → 0.983 | 3.401 → 3.310 |
+| A departure | 0.346 → 0.347 | 0.359 → 0.360 | 75.7 → 75.8 | 35.1 → 34.8 | 1.520 → 1.530 | 3.750 → 3.688 |
+| B deadline | 1.143 → 1.139 | 1.180 → 1.175 | 254.9 → 254.9 | 115.6 → 116.4 | 7.522 → 7.309 | 9.589 → 9.199 |
+| B departure | 1.252 → 1.244 | 1.289 → 1.280 | 256.3 → 256.3 | 116.9 → 118.0 | 7.789 → 7.656 | 10.442 → 10.864 |
+| C deadline | 0.344 → 0.348 | 0.361 → 0.362 | 270.9 → 271.0 | 126.8 → 122.7 | 0.878 → 0.993 | 2.631 → 3.137 |
+| C departure | 0.415 → 0.419 | 0.430 → 0.435 | 271.3 → 271.2 | 123.9 → 125.1 | 0.846 → 0.844 | 3.793 → 3.866 |
+
+The forward-only rows are controls. The largest apparent regression
+was the deadline p95 on C. We checked it two more ways.
+
+- Nine more process pairs with five passes gave 0.794 → 0.760 CPU s,
+  0.847 → 0.806 elapsed s, 273.0 → 272.1 MiB peak and 4.64 → 4.36 ms
+  warm p95.
+- Alternating the two resident processes on each request gave
+  5.45 → 5.41 ms for the median of nine warm p95s, five warm passes
+  each. This changes process scheduling and memory pressure.
+
+The reversal and the change in absolute times make a general latency
+claim unsafe. In [one-destination batches](#one-origin-or-one-destination)
+the median warm pass over 200 cells changed from 8.93 → 8.75 ms,
+96.15 → 93.86 ms and 49.97 → 51.62 ms on A, B and C respectively.
+Keep measuring the complete workload alongside the inner loop.
+
 ## Share deadline predictions
 
 An arrival matrix can reuse the latest possible boarding at each stop

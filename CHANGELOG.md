@@ -2,6 +2,22 @@
 
 ## 2026-12-29
 
+### Bound scheduled scans by usable exits
+
+[Compare two departure indexes](docs/measurements.md#compare-scheduled-scans-for-a-deadline)
+with the existing pattern scan. Keep the timetable once. Ignore
+vehicles wholly outside the usable interval on a reverse probe.
+Preserve forward verification. A [connection test](tests/journey_matrix.rs)
+shows why the last onward vehicle can lose ten minutes. The
+[exhaustive test](crates/kernel/src/options/search/reverse/tests.rs)
+previously observed a boarding at second 3 before a window starting
+at 7. That intermediate value had no effect on a returned journey.
+
+Passed workspace checks, demo and loopback. Matched 288 individual
+requests, 240 reference replies and 810 further requests including
+430 latest-departure checks. The measured inner loop improved most
+on B. End-to-end gains were small and p95 on C varied across runs.
+
 ### Share repeated matrix inputs without changing output order
 
 [Each matrix batch](src/journey_matrix.rs) searches distinct projected
