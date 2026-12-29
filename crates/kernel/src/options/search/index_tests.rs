@@ -89,9 +89,12 @@ fn keep_vehicles_but_reprice_walks_and_destination_bounds() {
             let hit_graph = hit.graph.as_ref().unwrap();
             assert!(Arc::ptr_eq(hit_graph, make(&cache).graph.as_ref().unwrap()));
             for i in 0..n {
-                let into = hit_graph.incoming_walks(i);
-                assert_eq!(into, fresh.graph.as_ref().unwrap().incoming_walks(i));
-                distinct |= into != old_graph.incoming_walks(i);
+                assert!(hit_graph.incoming_walks(i).eq(fresh
+                    .graph
+                    .as_ref()
+                    .unwrap()
+                    .incoming_walks(i)));
+                distinct |= !hit_graph.incoming_walks(i).eq(old_graph.incoming_walks(i));
                 let exits = [StopLeg {
                     stop: i as u32,
                     secs: 5,

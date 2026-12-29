@@ -3,8 +3,8 @@
 //! destination of one pair: the least time, rides and time on foot from
 //! being at a stop (off a vehicle, or about to board) to the destination,
 //! each over the trips the search allows, computed backwards from the egress
-//! stops with Dijkstra's algorithm on a graph of stops and vehicle
-//! positions. The search uses them as A* uses its heuristic: to drop a
+//! stops. Use Dijkstra for durations and a queue of stops for boarding
+//! counts. These bounds let the search drop a
 //! label that cannot reach the destination within the limits, or whose
 //! best possible values a trip already found dominates.
 //!
@@ -14,12 +14,17 @@
 //! on a network with a trip whose times do, there are no bounds (every stop
 //! gets 0).
 
+mod boardings;
 mod destinations;
 mod transfers;
 
 use super::search::{Network, StopLeg};
 use crate::street::router::RadixHeap;
 use std::sync::Arc;
+
+const TIME: usize = 0;
+const RIDES: usize = 1;
+const WALK: usize = 2;
 
 /// Unreachable.
 pub(crate) const INF: i32 = i32::MAX;
@@ -54,32 +59,29 @@ impl Bounds {
         let Some(g) = &net.graph else {
             return Bounds::none(n);
         };
-        let mut off = vec![[INF; 3]; n];
-        let mut on = vec![[INF; 3]; n];
-        // Walking has no role in domination or trip limits unless it
-        // is an objective. A zero lower bound then saves a Dijkstra pass.
-        let dimensions = if net.cfg.criteria.walk { 3 } else { 2 };
-        if dimensions == 2 {
-            for pair in off.iter_mut().chain(&mut on) {
-                pair[2] = 0;
-            }
-        }
-        // The same monotonically increasing integer queue serves all
-        // objectives. Retain its buckets only for the life of this pair.
-        let mut heap = RadixHeap::default();
-        let mut dist = vec![INF; g.vehicles.n_nodes];
-        for k in 0..dimensions {
-            if k != 0 {
+        let mut result = {
+            let mut heap = RadixHeap::default();
+            let mut dist = vec![INF; g.vehicles.n_nodes];
+            dijkstra::<TIME>(net, g, egress, &mut dist, &mut heap);
+            let rows = |costs: &[i32]| costs.iter().map(|&time| [time, INF, 0]).collect::<Vec<_>>();
+            let mut off = rows(&dist[..n]);
+            let mut on = rows(&dist[n..2 * n]);
+            // Reuse the queue and distances only when walking is an
+            // objective. Otherwise a zero bound is sufficient.
+            if net.cfg.criteria.walk {
                 heap.clear();
                 dist.fill(INF);
+                dijkstra::<WALK>(net, g, egress, &mut dist, &mut heap);
+                for s in 0..n {
+                    off[s][WALK] = dist[s];
+                    on[s][WALK] = dist[n + s];
+                }
             }
-            dijkstra(net, g, egress, k, &mut dist, &mut heap);
-            for s in 0..n {
-                off[s][k] = dist[s];
-                on[s][k] = dist[n + s];
-            }
-        }
-        Bounds { off, on }
+            Bounds { off, on }
+        };
+        // Release the vehicle-position scratch before the stop queue.
+        boardings::fill(net, g, egress, &mut result);
+        result
     }
 }
 
@@ -100,19 +102,25 @@ struct Vehicles {
     n_nodes: usize,
 }
 
-/// The walks and destinations belong to one walking policy.
-/// A different speed can keep all the vehicle positions.
+/// Vehicle positions depend on the active timetable. A different
+/// walking policy can also keep the incoming distances if it admits
+/// the same set of walks. Each new policy starts with no destinations.
 pub(crate) struct Graph {
     vehicles: Arc<Vehicles>,
-    /// Per stop, the walks into it: `(from stop, seconds)`.
-    rev_transfers: transfers::Incoming,
+    /// Per stop, the walks into it: `(from stop, millimetres)`.
+    rev_transfers: Arc<transfers::Incoming>,
+    walk_mms: i32,
     destinations: destinations::Destinations,
 }
 
 impl Graph {
     /// Directed transfers into a boarding stop and their optimistic seconds.
-    pub(super) fn incoming_walks(&self, stop: usize) -> &[(u32, i32)] {
-        self.rev_transfers.row(stop)
+    #[inline]
+    pub(super) fn incoming_walks(&self, stop: usize) -> impl Iterator<Item = (u32, i32)> + '_ {
+        self.rev_transfers
+            .row(stop)
+            .iter()
+            .map(|&(from, mm)| (from, mm / self.walk_mms))
     }
 
     /// Payload of the service index. Destination entries have their own budget.
@@ -128,11 +136,20 @@ impl Graph {
             + rows(&v.pos_of_stop)
             + rows(&v.hop)
             + rows(&v.dwell)
+            + size_of::<transfers::Incoming>()
             + self.rev_transfers.payload()
             + (v.base.capacity() + v.owner.capacity()) * size_of::<u32>()
     }
 
     pub(super) fn reprice(&self, net: &Network) -> Option<Graph> {
+        if self.rev_transfers.reusable(net) {
+            return Some(Self {
+                vehicles: Arc::clone(&self.vehicles),
+                rev_transfers: Arc::clone(&self.rev_transfers),
+                walk_mms: net.cfg.walk_mms,
+                destinations: destinations::Destinations::default(),
+            });
+        }
         Self::with_walks(net, Arc::clone(&self.vehicles))
     }
 
@@ -199,19 +216,19 @@ impl Graph {
         let rev_transfers = transfers::Incoming::new(net, &vehicles)?;
         Some(Graph {
             vehicles,
-            rev_transfers,
+            rev_transfers: Arc::new(rev_transfers),
+            walk_mms: net.cfg.walk_mms,
             destinations: destinations::Destinations::default(),
         })
     }
 }
 
-/// Backward Dijkstra for criterion `k` (0 time, 1 rides, 2 walk): the
-/// bounds off a vehicle and about to board, per stop.
-fn dijkstra(
+/// Backward Dijkstra on stops and vehicle positions. The ride
+/// criterion is retained as a differential reference in tests.
+fn dijkstra<const COST: usize>(
     net: &Network,
     g: &Graph,
     egress: &[StopLeg],
-    k: usize,
     dist: &mut [i32],
     heap: &mut RadixHeap,
 ) {
@@ -220,9 +237,9 @@ fn dijkstra(
     let n = layer.stop_ids.len();
     // Every edge has nonnegative cost. A bound beyond the entire
     // request budget cannot be part of any feasible continuation.
-    let cap = match k {
-        0 => i64::from(net.cfg.max_t),
-        1 => net.cfg.max_rides as i64,
+    let cap = match COST {
+        TIME => i64::from(net.cfg.max_t),
+        RIDES => net.cfg.max_rides as i64,
         _ => i64::MAX,
     };
     let push = |dist: &mut [i32], heap: &mut RadixHeap, node: usize, d: i64| {
@@ -233,9 +250,9 @@ fn dijkstra(
         }
     };
     for e in egress {
-        let w = match k {
-            0 => e.secs,
-            1 => 0,
+        let w = match COST {
+            TIME => e.secs,
+            RIDES => 0,
             _ => e.walk,
         };
         push(dist, heap, e.stop as usize, i64::from(w));
@@ -259,8 +276,8 @@ fn dijkstra(
             // walking from another stop
             let s = node - n;
             push(dist, heap, s, d);
-            for &(from, secs) in g.incoming_walks(s) {
-                let w = if k == 1 { 0 } else { i64::from(secs) };
+            for (from, secs) in g.incoming_walks(s) {
+                let w = if COST == RIDES { 0 } else { i64::from(secs) };
                 push(dist, heap, from as usize, d + w);
             }
         } else {
@@ -276,7 +293,7 @@ fn dijkstra(
                 i64::from(vehicles.dwell[p][j - 1]),
             );
             let prev = node - 1;
-            if k == 0 {
+            if COST == TIME {
                 push(dist, heap, prev, d + w + h);
             } else {
                 push(dist, heap, prev, d);
@@ -288,14 +305,14 @@ fn dijkstra(
                 for prior in net.links.previous(p as u32) {
                     let i = prior as usize;
                     let v = vehicles.base[i] as usize + layer.patterns[i].stops.len() - 1;
-                    push(dist, heap, v, if k == 0 { d + h } else { d });
+                    push(dist, heap, v, if COST == TIME { d + h } else { d });
                 }
             }
             if pat.pickups[j - 1] {
                 let s = pat.stops[j - 1] as usize;
-                let wt = match k {
-                    0 => i64::from(net.cfg.boarding_delay_bound()) + h,
-                    1 => 1,
+                let wt = match COST {
+                    TIME => i64::from(net.cfg.boarding_delay_bound()) + h,
+                    RIDES => 1,
                     _ => 0,
                 };
                 push(dist, heap, n + s, d + wt);
@@ -312,6 +329,101 @@ mod tests {
         Criteria,
     };
     use crate::{build_from_bytes, BuildOptions, CancelToken, TimingPolicy};
+
+    #[test]
+    fn boarding_bounds_match_the_expanded_vehicle_graph() {
+        let mut exercised = [false; 4];
+        let mut seed = 0x9e3779b9_u32;
+        let mut draw = || {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            seed >> 16
+        };
+        for line in [
+            include_bytes!("../../../../tests/fixtures/through.zip").as_slice(),
+            include_bytes!("../../../../tests/fixtures/through_access.zip"),
+            include_bytes!("../../../../tests/fixtures/loop_frequencies.zip"),
+            include_bytes!("../../../../tests/fixtures/reboard.zip"),
+            include_bytes!("../../../../tests/fixtures/dense.zip"),
+            include_bytes!("../../../../tests/fixtures/station_change.zip"),
+            include_bytes!("../../../../tests/fixtures/single_call.zip"),
+            include_bytes!("../../../../tests/fixtures/split.zip"),
+        ] {
+            let graph = build_from_bytes(
+                include_bytes!("../../../../tests/fixtures/grid.osm.pbf"),
+                &[("west.zip", line), ("east.zip", line)],
+                &BuildOptions::default(),
+            )
+            .unwrap();
+            let (layer, _) = graph.transit_parts().unwrap();
+            let n = layer.n_stops();
+            for run in 0..96 {
+                let allowed = (0..layer.n_patterns())
+                    .map(|_| run % 3 == 0 || !draw().is_multiple_of(3))
+                    .collect::<Vec<_>>();
+                let active = (0..layer.n_services())
+                    .map(|_| run % 3 == 0 || !draw().is_multiple_of(3))
+                    .collect::<Vec<_>>();
+                let mut walks = vec![Vec::new(); n];
+                for row in &mut walks {
+                    if run % 3 != 0 {
+                        for i in 0..n {
+                            if draw().is_multiple_of(7) {
+                                row.push((i as u32, (draw() % 4) as i32 * 1000));
+                            }
+                        }
+                    }
+                }
+                let transfers = walks.into();
+                let cfg = Config {
+                    timing: TimingPolicy::default(),
+                    max_rides: run % 5,
+                    max_t: 7200,
+                    walk_mms: 1000,
+                    max_transfer_mm: 2000,
+                    criteria: Criteria {
+                        time: true,
+                        walk: run % 2 == 1,
+                        transfers: false,
+                        fare: false,
+                    },
+                    max_fare: i32::MAX,
+                };
+                let net = Network::new(
+                    layer,
+                    &transfers,
+                    &allowed,
+                    &active,
+                    None,
+                    cfg,
+                    &Cache::default(),
+                )
+                .unwrap();
+                let g = net.graph.as_ref().unwrap();
+                let exits = (0..n)
+                    .filter(|_| run % 7 != 0 && draw().is_multiple_of(3))
+                    .map(|s| StopLeg {
+                        stop: s as u32,
+                        secs: 5,
+                        walk: 5,
+                    })
+                    .collect::<Vec<_>>();
+                let b = Bounds::new(&net, &exits);
+                let mut reference = vec![INF; g.vehicles.n_nodes];
+                dijkstra::<RIDES>(&net, g, &exits, &mut reference, &mut RadixHeap::default());
+                for i in 0..n {
+                    assert_eq!(b.off[i][RIDES], reference[i]);
+                    assert_eq!(b.on[i][RIDES], reference[n + i]);
+                    exercised[match reference[i] {
+                        0 => 0,
+                        1 => 1,
+                        INF => 3,
+                        _ => 2,
+                    }] = true;
+                }
+            }
+        }
+        assert_eq!(exercised, [true; 4]);
+    }
 
     #[test]
     fn bounded_and_unpruned_search_agree_at_every_stop() {

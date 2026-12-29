@@ -425,6 +425,7 @@ fn lower_rows_keep_every_directed_transfer_at_every_clock() {
                         assert!(table.lower_bound_row(i).is_some());
                     }
                     assert_eq!(cold(&table), count);
+                    assert!(table.common_lower_bounds());
                     for i in 0..table.base.len() {
                         let lower = table.lower_bound_row(i).unwrap();
                         let exact = table.row(i).unwrap();
@@ -459,6 +460,7 @@ fn exhausted_directory_or_row_budget_uses_exact_rows_without_truncation() {
         for (i, row) in reference.iter().enumerate() {
             assert_eq!(table.lower_bound_row(i), Some(row.as_slice()));
         }
+        assert!(!table.common_lower_bounds());
         assert_eq!(cold(&table), 0);
     }
 }

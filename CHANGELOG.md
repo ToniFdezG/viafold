@@ -2,6 +2,43 @@
 
 ## 2026-12-29
 
+### Count the minimum boardings in stop order
+
+[Scan each newly reachable prefix](crates/kernel/src/options/bounds/boardings.rs)
+once and follow through links within the same boarding. Compare both
+states at every stop in 768 two-feed cases with the original Dijkstra
+criterion. Release the duration scratch before counting rides.
+
+[Compare with `fb98b22`](docs/measurements.md#count-boardings-by-stop).
+Native journey CPU fell 4–10% and p95 fell on three networks. The
+first request can take longer. The combined comparison with `f142f44`
+lowered mixed-speed CPU but fixed-speed p95 still rose in some groups.
+Verify both array lengths directly and correct three link counts
+that previously included the reverse table descriptor in the stop
+count. The payload totals are unchanged.
+
+Run the full suite (475 Rust tests), demo, loopback and native journey
+comparisons. Match 23,040 HTTP and 7,200 CLI responses, 1,440 policy
+checks, 240 passenger requests and 810 held-out cases with 430 latest
+departure checks.
+
+### Reuse incoming distances within an exact interval
+
+A [three-distance check](crates/kernel/src/options/bounds/transfers.rs)
+reproduced the duplicate allocation at a new speed. Cache the admitted
+links in millimetres. Reject reuse at the first excluded distance, with
+a different source or after a station row falls back to exact pricing.
+Recheck all incoming costs, lower bounds and latest departures against
+fresh indexes. The graph format and passenger policy are unchanged.
+
+[Compare with `f142f44`](docs/measurements.md#share-distance-arrays).
+At mixed speeds four clients used 0.6–4.1 MiB less at peak. Fixed-speed
+p95 rose by up to 1.88 ms with four clients and native CPU rose by up
+to 2%. Check the full suite (474 Rust tests), demo, loopback and native
+journey comparisons. Match 11,520 HTTP responses, 2,400 paired CLI
+responses, 1,440 policy checks, 240 passenger requests and 810 held-out
+cases including 430 latest departure checks.
+
 ### Keep recent station transfer rows within a shared allowance
 
 The [reproduction](crates/kernel/src/transit/speed/tests.rs) found

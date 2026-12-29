@@ -73,6 +73,12 @@ attributes.
   A subsequent [boarding limit](docs/measurements.md#limit-the-last-useful-boarding)
   reduced CPU by 18–20% on that network. Gains were concentrated in
   forward searches.
+- With [a bounded station history](docs/measurements.md#retain-recent-station-clocks),
+  alternating speeds on C cut four-client p95 from 347 to 10 ms but
+  increased peak RSS by 7.7 MiB. [Sharing distances and counting
+  boardings by stop](docs/measurements.md#http-and-the-combined-change)
+  reduced the mixed-speed peak by 0.5–3.8 MiB with four clients.
+  Fixed-speed p95 still increased in some groups.
 
 ### Where to resume
 
@@ -155,6 +161,12 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [x] [Retain completed station rows across clock changes](docs/measurements.md#retain-recent-station-clocks).
   Bound the previous clocks by both count and payload. Compare mixed
   and fixed speeds with one and four clients, including cold requests.
+- [x] [Share distances across equivalent walk limits](docs/measurements.md#share-distance-arrays).
+  Check the first excluded millimetre, alternate station clocks,
+  budget exhaustion and results against fresh indexes.
+- [x] [Count static boarding bounds by stop](docs/measurements.md#count-boardings-by-stop).
+  Compare both stop states with an expanded shortest path search.
+  Verify transfers, through vehicles, loops and resource use.
 - [x] [Compare simultaneous requests](docs/measurements.md#concurrent-requests-across-networks)
   with one and four clients, different walking speeds and a grid with
   little coordinate reuse. Track changes in throughput and p95.
@@ -252,7 +264,7 @@ still apply to p95, CPU and peak memory.
 | --- | --- | --- |
 | Explain journey differences | Journeys found in both engines and median absolute gaps were [61/72 and 32 s on A](docs/reference-checks.md#journeys-with-opentripplanner), [64/72 and 69 s on B with full waits](docs/reference-checks.md#journeys-on-a-network-with-headways), and [86/96 and 0 s on C at known entrances](docs/reference-checks.md#compare-exact-entrances). | Trace the [remaining differences](docs/accuracy.md#isolate-the-entrance-and-the-street). The [ride audit](docs/reference-checks.md#vehicle-evidence-across-three-networks) found no mismatches in 966 ride checks. It does not validate street access. |
 | Preserve analysis accuracy | Sampled matrices matched on one scheduled and one multi-feed frequency network. | Compare accessibility totals, fares and cutoff boundaries on a third input. |
-| Lower memory and CPU | [Shared walks](docs/measurements.md#reuse-walks-across-matrix-cells) and [transfer checks](docs/measurements.md#skip-impossible-transfers) reduced repeat work. [Street geometry](docs/measurements.md#compact-street-geometry) reduced load peaks by 8–37 MiB across three graphs. | Reduce the [cost of switching walking speeds](docs/measurements.md#concurrent-requests-across-networks). Check both cold and warm responses. |
+| Lower memory and CPU | [Shared walks](docs/measurements.md#reuse-walks-across-matrix-cells) and [transfer checks](docs/measurements.md#skip-impossible-transfers) reduced repeat work. [Street geometry](docs/measurements.md#compact-street-geometry) reduced load peaks by 8–37 MiB across three graphs. | Check [the remaining fixed-speed tail latency](docs/measurements.md#http-and-the-combined-change) and workspace peaks with sustained concurrent requests. |
 | Discover service | [Stop and line search](docs/catalogue.md) matched three [independent inventories](docs/reference-checks.md#stop-and-line-inventories) after import exclusions. | Verify cross-page reads during snapshot replacement and add station hierarchy lookup. |
 | Distribute the engine | The [source installation](docs/installation.md) supports local builds. CI tests Linux wheels. | Check recovery, upgrades and [binary notices](THIRD_PARTY.md#changes-and-distribution) on each target platform. |
 
