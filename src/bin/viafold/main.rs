@@ -17,9 +17,33 @@ fn usage() -> String {
         ""
     };
     format!(
-        "Viafold {}\n\nUsage: viafold validate FEED.zip\n       viafold build INPUT_DIRECTORY NETWORK.viafold [--profile standard|step_free|wheelchair]\n       viafold stream NETWORK.viafold [--output-dir DIRECTORY] < requests.ndjson\n       viafold export NETWORK.viafold TABLE.parquet < request.json\n       viafold export NETWORK.viafold TABLE.csv < request.json{extra}\n\nFor stream, serve and export, add --updates FEED YYYYMMDD FILE.pb (repeatable).\nUse --max-age-s SECONDS for freshness checks and serve --refresh-s SECONDS to reload.\nSee docs/protocol.md for request and response examples.",
+        "Viafold {}\n\nUsage: viafold validate FEED.zip\n       viafold build INPUT_DIRECTORY NETWORK.viafold [--profile standard|step_free|wheelchair] [--pedestrian-boundaries]\n       viafold stream NETWORK.viafold [--output-dir DIRECTORY] < requests.ndjson\n       viafold export NETWORK.viafold TABLE.parquet < request.json\n       viafold export NETWORK.viafold TABLE.csv < request.json{extra}\n\nFor stream, serve and export, add --updates FEED YYYYMMDD FILE.pb (repeatable).\nUse --max-age-s SECONDS for freshness checks and serve --refresh-s SECONDS to reload.\nSee docs/protocol.md for request and response examples.",
         env!("CARGO_PKG_VERSION")
     )
+}
+
+fn build_options(flags: &[std::ffi::OsString]) -> Result<viafold::kernel::BuildOptions, String> {
+    let mut options = viafold::kernel::BuildOptions::default();
+    options.n_threads = 1;
+    let mut profile = None;
+    let mut rest = flags;
+    while !rest.is_empty() {
+        match rest {
+            [key, name, tail @ ..] if key == "--profile" && profile.is_none() => {
+                profile = Some(name.to_str().ok_or_else(usage)?.parse()?);
+                rest = tail;
+            }
+            [key, tail @ ..]
+                if key == "--pedestrian-boundaries" && !options.pedestrian_boundaries =>
+            {
+                options.pedestrian_boundaries = true;
+                rest = tail;
+            }
+            _ => return Err(usage()),
+        }
+    }
+    options.profile = profile.unwrap_or_default();
+    Ok(options)
 }
 
 fn run() -> Result<ExitCode, String> {
@@ -31,17 +55,13 @@ fn run() -> Result<ExitCode, String> {
             Ok(())
         }
         [cmd, dir, file, flags @ ..] if cmd == "build" => {
-            let profile = match flags {
-                [] => viafold::AccessProfile::Standard,
-                [key, name] if key == "--profile" => name.to_str().ok_or_else(usage)?.parse()?,
-                _ => return Err(usage()),
-            };
+            let options = build_options(flags)?;
             if Path::new(file).extension().is_none_or(|x| x != "viafold")
                 || Path::new(file).try_exists().map_err(|e| e.to_string())?
             {
                 return Err("choose a new output file ending in .viafold".into());
             }
-            let engine = Engine::build_with_profile(dir, profile)?;
+            let engine = Engine::build_with_options(dir, &options)?;
             for w in engine.warnings() {
                 eprintln!("network warning: {w}");
             }

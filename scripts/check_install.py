@@ -382,6 +382,38 @@ class Wheel(unittest.TestCase):
             self.assertEqual(net.route(**ROUTE)["arrival_s"], 30601)
             self.assertEqual(list(net.matrix(**MATRIX))[0]["minutes"], [15, 35])
 
+    def test_pedestrian_ring_changes_only_the_requested_graph(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp)
+            shutil.copyfile(ROOT / "tests/fixtures/areas.osm.pbf", src / "grid.osm.pbf")
+            rejected = src / "invalid.viafold"
+            with self.assertRaises(viafold.ViafoldError):
+                viafold.build(src, rejected, pedestrian_boundaries="false")
+            self.assertFalse(rejected.exists())
+            for enabled, edge_count in ((False, 446), (True, 460)):
+                graph = src / f"{enabled}.viafold"
+                viafold.build(
+                    src, graph, profile="step_free", pedestrian_boundaries=enabled
+                )
+                with viafold.Network(graph) as net:
+                    info = net.info()
+                    self.assertEqual(info["profile"], "step_free")
+                    self.assertEqual(info["directed_edges"], edge_count)
+                    route = net.route(
+                        mode="walk",
+                        origin=(-77.030, 38.903),
+                        destination=(-77.018, 38.903),
+                        date=20260715,
+                        at_s=28800,
+                        limits={"max_snap_m": 5, "walk_minutes": 30},
+                    )
+                    if enabled:
+                        self.assertIsNotNone(route)
+                        self.assertEqual(route["arrival_s"], 29929)
+                        self.assertEqual(route["snaps"][1]["connector_ms"], 0)
+                    else:
+                        self.assertIsNone(route)
+
     def test_station_profiles_use_the_same_paths_in_each_interface(self) -> None:
         fixtures = ROOT / "tests/fixtures"
         with tempfile.TemporaryDirectory() as tmp:

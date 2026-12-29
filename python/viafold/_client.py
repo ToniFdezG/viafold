@@ -140,13 +140,20 @@ def build(
     *,
     binary: PathLike | None = None,
     profile: Literal["standard", "step_free", "wheelchair"] = "standard",
+    pedestrian_boundaries: bool = False,
 ) -> tuple[str, ...]:
     """Build a new graph from a trusted directory and return any build warnings.
 
     Existing targets are preserved. The output must end in .viafold.
     The chosen walking and transit access profile applies to every query.
+    Enable pedestrian_boundaries to include eligible OSM pedestrian perimeters.
+    This adds no crossings through polygon interiors.
     """
+    if not isinstance(pedestrian_boundaries, bool):
+        raise ViafoldError("pedestrian_boundaries must be a boolean.")
     flags = [] if profile == "standard" else ["--profile", profile]
+    if pedestrian_boundaries:
+        flags.append("--pedestrian-boundaries")
     child = subprocess.run(
         [_binary(binary), "build", source, graph, *flags],
         stdin=subprocess.DEVNULL,

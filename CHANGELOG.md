@@ -2,6 +2,26 @@
 
 ## 2026-12-29
 
+### Walk along eligible pedestrian multipolygon boundaries
+
+[Opt in](docs/installation.md#walk-around-an-outdoor-pedestrian-area)
+from Rust, Python or the CLI. Keep direction and access checks on
+the relation, ways and nodes. Join complete outer rings before island
+removal. Preserve independent street rules and avoid drawing chords.
+The [fixture](tests/areas.rs) failed without perimeter import. Check
+partial rings, barriers, later records, two feeds, disconnected ways,
+reload, profiles and direct and transit limits at adjacent seconds.
+
+[Compare 27 builds](docs/measurements.md#build-with-pedestrian-boundaries)
+with `0a997f8`. Default graph bytes matched on three extracts. Check
+633 new ways against OSM and follow every stop split. Enabling the
+option cost 8–14% more build CPU. Reachability matched on 360 requests
+with estimates allowed. Five clocks changed, one by 135 seconds.
+[Trace the conflicting lifecycle tag](docs/accuracy.md#test-a-pedestrian-perimeter)
+behind two discrepancies with OpenTripPlanner. Keep it excluded.
+The 96-address panel remained unchanged. Run the full suite, demo,
+fixture comparison, Python checks, installed package and loopback.
+
 ### Count the minimum boardings in stop order
 
 [Scan each newly reachable prefix](crates/kernel/src/options/bounds/boardings.rs)

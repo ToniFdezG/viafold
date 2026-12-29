@@ -628,8 +628,50 @@ candidate window to two hours left both journeys unmatched.
 
 These controls explain how a missed connection or a rejected walk
 changes coverage. They do not establish which crossing is open to
-passengers. Test area permissions, holes and disconnected rings on
-independent maps before changing the street graph.
+passengers.
+
+#### Test a pedestrian perimeter
+
+An outer way in that ten-vertex case belongs to a relation tagged
+both `highway=pedestrian` and [`abandoned=yes`](https://wiki.openstreetmap.org/wiki/Key:abandoned).
+The two tags answer different questions. OTP 2.10.0 checks the
+[value of the highway tag](https://github.com/opentripplanner/OpenTripPlanner/blob/v2.10.0/application/src/main/java/org/opentripplanner/osm/model/OsmEntity.java#L851-L870)
+against [excluded values](https://github.com/opentripplanner/OpenTripPlanner/blob/v2.10.0/application/src/main/java/org/opentripplanner/osm/model/OsmEntity.java#L44-L59)
+including `abandoned`. A separate lifecycle tag did not prevent the
+[multipolygon import](https://github.com/opentripplanner/OpenTripPlanner/blob/v2.10.0/application/src/main/java/org/opentripplanner/graph_builder/module/osm/storage/OsmDatabase.java#L425-L468)
+in this case. Viafold takes a conservative approach to ambiguous access.
+
+Repeat the 96 ordinary address requests on two format 8 builds of
+the same input. Enabling [pedestrian boundaries](installation.md#walk-around-an-outdoor-pedestrian-area)
+left all 96 answers unchanged. The conflicting tag still excluded
+this relation. In a separate diagnostic build, ignore only the
+`abandoned=yes` test on candidate relations. Keep the node, member,
+topology and island checks. The graph gained nine pairs of directed
+edges. The small component then had a walking connection to the network.
+Both affected requests became unreachable within the original limits.
+All 94 other answers were identical. The diagnostic rule stays outside
+the product. A closer projection can make a journey longer if it
+replaces a straight connector with a detour.
+
+The [fixture](../tests/areas.rs) checks the sequence independently.
+Link the small footway before removing islands, then repeat with an
+incomplete ring, a barrier and a lifecycle conflict. Control the
+projection gap and test both directions at the exact direct-walk
+limit and a second to either side. Check permissions again after
+reloading the graph.
+
+In the [three-network check](measurements.md#build-with-pedestrian-boundaries)
+a closer street also changed which vehicle a passenger could catch.
+On A the gap fell from 100.2 to 88.8 metres. Replaying from the old
+projection after its 100-second access cost recovered the original
+two rides in both graphs. With zero boarding slack, the walk to the
+08:53:20 bus took 917 seconds from the original point on the default
+graph and 1,036 seconds with perimeter links. The latest starts for
+this vehicle were 08:38:03 and 08:36:04. Both worked at the boundary
+and one second earlier. One second later both needed a different
+vehicle. A passenger starting at 08:37:46 therefore missed the bus
+on the second graph. With estimates allowed the alternative arrived
+135 seconds later. Requiring published times made the gap 217 seconds.
 
 ## Check scheduled Rust itineraries
 
