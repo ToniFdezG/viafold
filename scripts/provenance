@@ -56,12 +56,12 @@ test "$(direct viafold-kernel)" = "miniz_oxide" || {
     echo 'Review changed kernel dependencies' >&2
     exit 1
 }
-test "$(direct viafold)" = "axum chrono chrono-tz parquet serde serde_json sha2 tokio tokio-stream tower viafold-kernel" || {
+test "$(direct viafold)" = "axum chrono chrono-tz hyper hyper-util parquet serde serde_json sha2 tokio tokio-stream tower viafold-kernel" || {
     echo 'Review changed application dependencies' >&2
     exit 1
 }
 embedded=$(cargo tree --locked -p viafold --edges normal --no-default-features)
-if printf '%s\n' "$embedded" | grep -Eq '(axum|tokio|parquet|arrow-array) v[0-9]'; then
+if printf '%s\n' "$embedded" | grep -Eq '(axum|hyper|hyper-util|tokio|parquet|arrow-array) v[0-9]'; then
     echo "Unexpected transport or file dependency in the embedded build" >&2
     exit 1
 fi

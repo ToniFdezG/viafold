@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+**HTTP connection limits.** The [loopback server](docs/http.md#limit-connections)
+now accepts up to 128 sockets by default. A request header including
+idle time, or a stalled socket write, has 120 seconds. Set
+`--max-connections` and `--connection-timeout-s` to change those
+limits. Python's [`serve`](docs/python.md#capacity-and-failures)
+accepts both settings. A timeout can end the connection without a
+status or terminal record. Use a separate query deadline for routing.
+
 **Concurrent Python queries.** [Share one local graph](docs/python.md#share-one-graph-across-threads)
 with `viafold.serve` or connect to a running service with
 `viafold.HttpNetwork`. Both expose read-only typed queries. Each reader

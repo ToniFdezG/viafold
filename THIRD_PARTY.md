@@ -439,6 +439,15 @@ SHA-2 0.11.3 also includes notices for
 [digest 0.11.3](licenses/digest/LICENSE-MIT) and
 [hybrid-array 0.4.16](licenses/hybrid-array/LICENSE-MIT).
 
+## Loopback transport dependencies
+
+The [HTTP listener](src/bin/viafold/http/transport.rs) uses
+[Hyper 1.13.1](licenses/hyper/LICENSE) for HTTP/1 parsing and header
+deadlines. [hyper-util 0.1.22](licenses/hyper-util/LICENSE) connects
+Tokio sockets and timers to the Axum router. Both crates were already
+part of the optional HTTP feature. Keep their notices with the binary.
+An embedded build without HTTP does not use either crate.
+
 ## Table dependencies
 
 The optional [Apache Parquet crate](https://docs.rs/parquet/60.3.0/parquet/)

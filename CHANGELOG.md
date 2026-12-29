@@ -2,6 +2,20 @@
 
 ## 2026-12-29
 
+### Bound connections before reading the HTTP request
+
+Reserve socket capacity before accept. Enforce one deadline per full
+header and per stalled write. Keep [query admission](docs/http.md#limit-connections)
+and the routing deadline separate. The Python pool drops an idle
+connection with a pending EOF before it sends another query. CLI help
+shows only the available transports and file formats.
+
+Verified the four feature combinations, paused-clock transport tests,
+loopback recovery, workspace checks, demo and installed package on
+Python 3.11, 3.13 and 3.14. A delayed response may outlive the header
+timer. All clients share the connection limit, including health checks.
+A full listen queue can delay or refuse a new connection before HTTP.
+
 ### Measure a complete read, a cancellation and recovery on the same server
 
 [Exercised the installed client](docs/measurements/python-readers.md)

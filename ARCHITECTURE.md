@@ -1304,6 +1304,10 @@ the vehicle selection is unchanged.
 - [The HTTP server](src/bin/viafold/http.rs) shares one graph across
   bounded blocking workers. It uses the same decoder, dispatch functions
   and response writer as standard I/O. It serves only loopback programs.
+  The [listener](src/bin/viafold/http/transport.rs) reserves a connection
+  before accepting a socket. This covers idle clients, header parsing and
+  output delivery through the end of the connection. Each HTTP/1 request
+  has a header deadline. Each blocked write uses its own stall timer.
   [Admission](src/bin/viafold/http/admission.rs) reserves one active
   slot before reading a body. An optional semaphore bounds waiters by
   the worker count. The waiting permit is returned on admission,
@@ -1311,7 +1315,7 @@ the vehicle selection is unchanged.
   An active slot covers body reads, decoding, graph selection and production.
   A worker sends the status separately before streaming records through
   the [bounded queue](src/bin/viafold/http/output.rs). The worker releases
-  the slot before a normal end of stream. Health checks bypass the slots.
+  the slot before a normal end of stream. Health checks bypass query slots.
   See [HTTP and backpressure](docs/http.md) for admission limits.
 
 - [Python query methods](python/viafold/_queries.py) share one

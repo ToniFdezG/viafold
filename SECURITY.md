@@ -13,7 +13,9 @@ logs. Keep sensitive details out of issues and pull requests.
   unauthenticated service. Validate sizes, service calendars and allowed
   locations at the application boundary.
 - The optional [local service](docs/http.md) accepts unauthenticated
-  loopback clients. Other local users can read results and use query slots.
+  loopback clients. Other local users can read results and occupy all
+  [connections and query slots](docs/http.md#limit-connections).
+  Use process limits and bound the combined size of client pools.
   Never expose it via port forwarding. Use standard I/O or direct library
   calls when other users on the machine cannot be trusted.
 - Only use trusted OSM, GTFS and saved graph files. Verify input provenance

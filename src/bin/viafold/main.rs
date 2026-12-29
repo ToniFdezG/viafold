@@ -11,13 +11,40 @@ use std::process::ExitCode;
 use viafold::Engine;
 
 fn usage() -> String {
-    let extra = if cfg!(feature = "http") {
-        "\n       viafold serve NETWORK.viafold [--port PORT] [--workers N] [--routing-threads N] [--queue-timeout-ms MS] [--query-timeout-s SECONDS]\n\nServe listens on 127.0.0.1 only. Port defaults to 8787. Use 0 for an available port.\nSet 1 to 8 simultaneous queries per graph (default 1).\nRouting threads include the workers and default to available CPUs within the worker limits.\nA queue timeout of 1 to 10000 ms allows one waiting request per worker. Default is no queue."
+    let parquet = if cfg!(feature = "parquet") {
+        "\n       viafold export NETWORK.viafold TABLE.parquet < request.json"
+    } else {
+        ""
+    };
+    let server = if cfg!(feature = "http") {
+        "
+       viafold serve NETWORK.viafold [--port PORT] [--workers N]
+           [--routing-threads N] [--queue-timeout-ms MS] [--query-timeout-s SECONDS]
+           [--max-connections N] [--connection-timeout-s SECONDS] [--refresh-s SECONDS]
+
+Serve listens on 127.0.0.1 only. The port defaults to 8787. Use 0 for an available port.
+Set 1 to 8 simultaneous queries per graph (default 1).
+Routing threads include the workers and default to available CPUs within worker limits.
+A queue timeout of 1 to 10000 ms allows one waiting request per worker (default off).
+A query timeout of 1 to 86400 seconds limits routing work (default off).
+Set 1 to 65535 accepted connections (default 128). Each complete request header
+and stalled socket write has 1 to 86400 seconds (default 120).
+Use --refresh-s with --updates to reload every 1 to 86400 seconds."
     } else {
         ""
     };
     format!(
-        "Viafold {}\n\nUsage: viafold validate FEED.zip\n       viafold build INPUT_DIRECTORY NETWORK.viafold [--profile standard|step_free|wheelchair] [--pedestrian-boundaries] [--reuse]\n       viafold stream NETWORK.viafold [--output-dir DIRECTORY] < requests.ndjson\n       viafold export NETWORK.viafold TABLE.parquet < request.json\n       viafold export NETWORK.viafold TABLE.csv < request.json{extra}\n\nFor stream, serve and export, add --updates FEED YYYYMMDD FILE.pb (repeatable).\nUse --max-age-s SECONDS for freshness checks and serve --refresh-s SECONDS to reload.\nSee docs/protocol.md for request and response examples.",
+        "Viafold {}
+
+Usage: viafold validate FEED.zip
+       viafold build INPUT_DIRECTORY NETWORK.viafold
+           [--profile standard|step_free|wheelchair] [--pedestrian-boundaries] [--reuse]
+       viafold stream NETWORK.viafold [--output-dir DIRECTORY] < requests.ndjson{parquet}
+       viafold export NETWORK.viafold TABLE.csv < request.json{server}
+
+When opening a graph, add --updates FEED YYYYMMDD FILE.pb (repeatable).
+Use --max-age-s SECONDS for freshness checks.
+See docs/protocol.md for request and response examples.",
         env!("CARGO_PKG_VERSION")
     )
 }
@@ -152,6 +179,24 @@ fn main() -> ExitCode {
         Err(message) => {
             eprintln!("{message}");
             ExitCode::FAILURE
+        }
+    }
+}
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn help_lists_only_available_features() {
+        let help = super::usage();
+        assert!(help.contains("TABLE.csv"));
+        assert!(help.contains("--max-age-s"));
+        assert_eq!(help.contains("TABLE.parquet"), cfg!(feature = "parquet"));
+        for option in [
+            "viafold serve",
+            "--max-connections",
+            "--connection-timeout-s",
+            "--refresh-s",
+        ] {
+            assert_eq!(help.contains(option), cfg!(feature = "http"), "{option}");
         }
     }
 }

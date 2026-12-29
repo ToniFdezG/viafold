@@ -4,8 +4,11 @@
 mod tests;
 
 mod admission;
+mod config;
 mod output;
+mod transport;
 use admission::Admission;
+pub(super) use config::Config;
 
 use super::live::{Graph, Sources};
 use super::wire;
@@ -18,7 +21,6 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post},
 };
-use std::ffi::OsString;
 use std::io::Write;
 use std::net::Ipv4Addr;
 use std::sync::Arc;
@@ -27,100 +29,6 @@ use tokio::sync::{OwnedSemaphorePermit, oneshot};
 use viafold::{CancelToken, Engine};
 
 const READ_TIMEOUT: Duration = Duration::from_secs(10);
-
-#[derive(Debug, PartialEq)]
-pub(super) struct Config {
-    port: u16,
-    workers: usize,
-    routing_threads: Option<usize>,
-    refresh_s: Option<u64>,
-    queue_timeout: Option<Duration>,
-    query_timeout: Option<Duration>,
-}
-
-impl Config {
-    fn total_threads(&self) -> usize {
-        self.routing_threads.unwrap_or_else(|| {
-            std::thread::available_parallelism()
-                .map_or(1, |n| n.get())
-                .clamp(self.workers, 8 * self.workers)
-        })
-    }
-
-    pub(super) fn parse(flags: &[OsString]) -> Result<Self, String> {
-        let mut port = None;
-        let mut workers = None;
-        let mut routing_threads = None;
-        let mut refresh_s = None;
-        let mut queue_timeout = None;
-        let mut query_timeout = None;
-        for pair in flags.chunks(2) {
-            let Some(value) = pair.get(1).and_then(|s| s.to_str()) else {
-                return Err("missing or invalid option value".into());
-            };
-            match pair[0].to_str() {
-                Some("--port") if port.is_none() => {
-                    port = Some(value.parse().map_err(|_| "use a port from 0 to 65535")?);
-                }
-                Some("--refresh-s") if refresh_s.is_none() => {
-                    refresh_s = Some(
-                        value
-                            .parse()
-                            .ok()
-                            .filter(|v| (1..=86400).contains(v))
-                            .ok_or("use a refresh interval of 1..86400 seconds")?,
-                    );
-                }
-                Some("--queue-timeout-ms") if queue_timeout.is_none() => {
-                    let wait = value
-                        .parse::<u64>()
-                        .ok()
-                        .map(Duration::from_millis)
-                        .filter(|t| !t.is_zero() && *t <= READ_TIMEOUT)
-                        .ok_or("use a queue timeout of 1..10000 milliseconds")?;
-                    queue_timeout = Some(wait);
-                }
-                Some("--query-timeout-s") if query_timeout.is_none() => {
-                    let seconds = value
-                        .parse::<u64>()
-                        .ok()
-                        .filter(|n| (1..=86400).contains(n))
-                        .ok_or("use a query timeout of 1..86400 seconds")?;
-                    query_timeout = Some(Duration::from_secs(seconds));
-                }
-                Some("--routing-threads") if routing_threads.is_none() => {
-                    routing_threads = Some(
-                        value
-                            .parse::<usize>()
-                            .map_err(|_| "invalid routing thread count")?,
-                    );
-                }
-                Some("--workers") if workers.is_none() => {
-                    workers = Some(
-                        value
-                            .parse()
-                            .ok()
-                            .filter(|n| (1..=8).contains(n))
-                            .ok_or("use 1 to 8 workers")?,
-                    );
-                }
-                _ => return Err("unknown or repeated serve option".into()),
-            }
-        }
-        let workers = workers.unwrap_or(1);
-        if routing_threads.is_some_and(|n| !(workers..=8 * workers).contains(&n)) {
-            return Err("routing threads must be between workers and 8 times workers".into());
-        }
-        Ok(Self {
-            port: port.unwrap_or(8787),
-            workers,
-            routing_threads,
-            refresh_s,
-            queue_timeout,
-            query_timeout,
-        })
-    }
-}
 
 struct Service {
     engine: Arc<Graph>,
@@ -165,7 +73,7 @@ pub(super) fn serve(base: Engine, sources: Sources, config: Config) -> Result<()
         let admission = Admission::new(config.workers, config.queue_timeout);
         let app = router(engine, admission, addr.port(), config.query_timeout);
         eprintln!("Listening on http://{addr}");
-        axum::serve(listener, app).await.map_err(|e| e.to_string())
+        transport::serve(listener, app, config.transport).await
     })
 }
 

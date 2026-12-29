@@ -31,6 +31,8 @@ license-files = [
     "licenses/crypto-common/LICENSE-MIT",
     "licenses/digest/LICENSE-MIT",
     "licenses/hybrid-array/LICENSE-MIT",
+    "licenses/hyper/LICENSE",
+    "licenses/hyper-util/LICENSE",
     "licenses/sha2/LICENSE-MIT",
 ]
 

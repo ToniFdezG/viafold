@@ -137,8 +137,14 @@ revision. Successive calls can use different revisions.
   `query_timeout_s` from 1 to 86,400. The client can hold one connection
   per worker. Setting [`queue_timeout_ms`](http.md#absorb-a-short-burst)
   from 1 to 10,000 allows one additional connection per worker.
-  `HttpNetwork` defaults to eight connections. Set `max_connections`
-  to the number of readers that should run together.
+  Set [`max_connections`](http.md#limit-connections) to bound server sockets
+  (default 128). A lower limit also reduces the size of the client pool.
+  Use `connection_timeout_s` to set the server deadline for headers,
+  idle connections and stalled writes (default 120 seconds).
+- On a standalone `HttpNetwork`, `max_connections` limits only that pool
+  (default eight). An idle socket can expire between calls. The client
+  discards sockets that already show a disconnect before it sends the
+  next request. A peer can still disconnect during the call.
 - The socket timeout `timeout_s` and the child startup limit
   `startup_timeout_s` default to 120 seconds. Set a positive number
   up to 86,400. The socket timeout applies to individual blocking

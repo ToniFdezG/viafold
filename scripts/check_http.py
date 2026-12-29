@@ -299,7 +299,53 @@ def verify(binary: Path, graph: Path, port: int, updates: Path | None) -> None:
     assert request("GET", "/healthz") == health
 
 
-def exercise(binary: Path, graph: Path, updates: Path | None = None) -> None:
+def check_socket_limit(port: int) -> None:
+    """A complete request must wait until an idle connection gives up its place."""
+    addr = ("127.0.0.1", port)
+    # This first request proves the single connection was accepted. Its
+    # keep-alive socket then holds an incomplete second header.
+    conn = http.client.HTTPConnection(*addr, timeout=5)
+    try:
+        conn.request("GET", "/healthz")
+        with conn.getresponse() as response:
+            assert response.status == 200
+            assert json.loads(response.read()) == {"status": "ok"}
+        assert conn.sock is not None
+        first = conn.sock
+        first.sendall(b"GET /healthz HTTP/1.1\r\n")
+        with socket.create_connection(addr, timeout=5) as second:
+            second.sendall(
+                f"GET /healthz HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n".encode()
+            )
+            with selectors.DefaultSelector() as selector:
+                selector.register(second, selectors.EVENT_READ)
+                if selector.select(timeout=0.1):
+                    raise AssertionError(
+                        "A second client bypassed the connection limit"
+                    )
+            assert not first.recv(1)
+            with http.client.HTTPResponse(second) as response:
+                response.begin()
+                assert response.status == 200
+                assert json.loads(response.read()) == {"status": "ok"}
+    finally:
+        conn.close()
+    # Cancelling an accepted incomplete header releases the same place.
+    with socket.create_connection(addr, timeout=5) as abandoned:
+        abandoned.sendall(b"GET /healthz HTTP/1.1\r\n")
+    fresh = http.client.HTTPConnection(*addr, timeout=5)
+    try:
+        fresh.request("GET", "/healthz")
+        with fresh.getresponse() as response:
+            assert response.status == 200
+            assert json.loads(response.read()) == {"status": "ok"}
+    finally:
+        fresh.close()
+
+
+def exercise(
+    binary: Path, graph: Path, updates: Path | None = None, *, limited: bool = False
+) -> None:
     flags = (
         [
             "--updates",
@@ -314,6 +360,8 @@ def exercise(binary: Path, graph: Path, updates: Path | None = None) -> None:
         if updates
         else []
     )
+    if limited:
+        flags.extend(["--max-connections", "1", "--connection-timeout-s", "1"])
     with subprocess.Popen(
         [
             binary,
@@ -344,7 +392,10 @@ def exercise(binary: Path, graph: Path, updates: Path | None = None) -> None:
             )
             if not address:
                 raise RuntimeError("Server did not start on IPv4 loopback")
-            verify(binary, graph, int(address[1]), updates)
+            if limited:
+                check_socket_limit(int(address[1]))
+            else:
+                verify(binary, graph, int(address[1]), updates)
         finally:
             child.terminate()
             try:
@@ -372,6 +423,7 @@ def main() -> None:
         source = folder / "test.pb"
         shutil.copyfile(ROOT / "tests/fixtures/delayed.pb", source)
         exercise(binary, graph, source)
+        exercise(binary, graph, limited=True)
     print("Loopback service and CLI responses agree.")
 
 
