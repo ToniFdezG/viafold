@@ -267,10 +267,12 @@ Count refused and unsent calls as missed demand. The
 shows how a longer queue can reduce the number of timely replies.
 
 The same limit covers `GET /v1/info` and `POST /v1/query` together.
-Waiters for a shared worker enter in queue order. With optional
-[per-graph limits](graphs.md#limit-requests-per-graph), callers first
-wait for their ID. This can change the order across IDs. Each waiting
-request occupies one shared pending slot. It holds no routing thread,
+A free worker goes to the oldest waiting caller that can start.
+With [per-graph limits](graphs.md#limit-requests-per-graph), callers
+at their ID's limit keep their place while other IDs can proceed.
+Assignment immediately frees the waiting places, even if the caller
+has yet to resume. Each waiter occupies one shared pending slot
+and, if configured, one slot in its ID's queue. It holds no routing thread,
 body buffer allocated by the application or graph revision. Transport
 buffers can still hold incoming data. The body read deadline starts
 at admission. The routing deadline starts after decoding and graph

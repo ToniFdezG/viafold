@@ -278,7 +278,6 @@ fn reservations_precede_body_reads_and_interrupted_outputs_release_slots() {
             let permit =
                 tokio::time::timeout(Duration::from_secs(5), service.admission.reserve_all(1))
                     .await
-                    .unwrap()
                     .unwrap();
             drop(permit);
             assert_eq!(info(state, get("/v1/info")).await.status(), StatusCode::OK);
@@ -411,7 +410,6 @@ fn slow_readers_cannot_starve_health_or_keep_all_slots_past_their_deadlines() {
             let permits =
                 tokio::time::timeout(Duration::from_secs(5), service.admission.reserve_all(8))
                     .await
-                    .unwrap()
                     .unwrap();
             drop(permits);
             read(&app, get("/v1/info"), StatusCode::OK).await;

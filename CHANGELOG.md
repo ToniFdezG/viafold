@@ -2,6 +2,24 @@
 
 ## 2026-12-29
 
+### Return a waiting place when a worker is assigned
+
+A Linux package check received a busy response with 32 callers for
+eight workers and 24 waiting places. Reproduce a [false refusal](tests/support/http_admission.rs)
+before the next poll, both with and without a graph limit. The earlier
+implementation acquired the worker while keeping a waiting place.
+[Assign both active slots and return both waiting places together](src/bin/viafold/http/admission.rs).
+Keep one ticket per waiter and select the oldest eligible caller.
+The Linux trace does not show the internal queue state.
+
+Compare 50,000 arrivals and cancellations with a [linear scan](tests/support/http_admission_model.rs).
+Check 8,192 calls across four runtimes, the 65,535-place bound and
+32 shutdowns. Verify every response in 128 repetitions of the installed
+32-client, 64-call, 1 MiB upload check per transfer mode on macOS.
+Run the workspace checks, demo, Python checks, wheel rollback, loopback
+and [large queue](docs/measurements/graph-admission.md#exercise-a-full-queue)
+checks. Keep the existing connection, queue and time limits.
+
 ### Reproduce overload and recovery on independent graphs
 
 [Compare the admission policies](docs/measurements/graph-admission.md)

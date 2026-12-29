@@ -2,14 +2,18 @@
 
 ## Unreleased
 
-**Queue recovery.** [Uploads awaiting admission](docs/http.md#absorb-a-short-burst)
+**Queue recovery.** As soon as a queued caller gets a worker, a new
+request can take the vacant waiting place. This prevents a false
+`503` before the newly admitted caller resumes.
+[Uploads awaiting admission](docs/http.md#absorb-a-short-burst)
 release their waiting places when the server observes a disconnect.
 Keep both sides of the socket open for a response. Queued callers
 using `Expect: 100-continue` should wait before sending a body.
 
 **Per-graph admission.** Add [`admission` to a graph](docs/graphs.md#limit-requests-per-graph)
-to cap its workers and waiting requests. Both waits use one queue
-timeout. The existing `503` busy response covers either limit.
+to cap its workers and waiting requests. The oldest eligible waiter
+gets the next worker. One queue timeout and the existing `503` busy
+response cover both limits.
 Omit the field to keep sharing all slots.
 
 **Python project page.** The [preview description](python/PYPI.md)

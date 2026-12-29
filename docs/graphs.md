@@ -191,11 +191,15 @@ Without its own limit, `late` can still use all four workers when
   the server policy. Null, missing fields and excess limits fail
   startup.
 
-Callers wait first for the ID, then for a shared worker. The second
-wait holds a slot on the ID. Both waits share one deadline, **100 ms**
-in the example. Neither reads the body. A refusal at either limit
-returns the same [busy response](http.md#handle-failures). Health and
-readiness probes still need a connection but bypass both limits.
+The server assigns both active slots together. The oldest waiting
+caller whose ID has room gets the next worker. For example, while two
+calls run on `early`, a later call on `late` can start. When one of the
+two finishes, the first waiter on `early` keeps its original priority.
+
+A caller has one deadline, **100 ms** in the example. The application
+reads the body only after admission. A refusal at either limit returns
+the same [busy response](http.md#handle-failures). Health and readiness
+probes still need a connection but bypass both limits.
 
 Limits reserve no capacity for other IDs. They cannot divide the CPU,
 routing threads, memory or socket pool. A busy ID may still delay

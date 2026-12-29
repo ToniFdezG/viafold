@@ -5,6 +5,11 @@ admitting a burst on one network would keep other callers waiting.
 Check the proportion of **all scheduled calls** that meet their
 deadline. Counting only accepted calls hides the cost of refusals.
 
+The following measurements at `ba7275a` and `92b1998` used separate
+worker and queue permits. Both versions could briefly count a caller
+against both limits during handoff. The [current scheduler](../../src/bin/viafold/http/admission.rs)
+returns the waiting place when it assigns a worker.
+
 ## Match the requests and resources
 
 On 29 December 2026 use `ba7275a` on [the same host](concurrent-routing.md#workload)

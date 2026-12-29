@@ -43,7 +43,7 @@ fn validate_names_before_admission_without_disclosing_paths_or_loading() {
         let graphs = Arc::new(folder.graphs(2 * RESIDENT + EXTRA));
         let state = service(graphs.clone());
         let app = routes(state.clone(), 8080);
-        let full = state.admission.reserve_all(2).await.unwrap();
+        let full = state.admission.reserve_all(2).await;
         for path in ["/healthz", "/readyz"] {
             response(&app, get(path), StatusCode::OK).await;
         }
@@ -140,7 +140,6 @@ fn a_reader_holds_one_revision_and_disconnection_returns_memory_and_worker() {
         drop(held);
         let all = tokio::time::timeout(Duration::from_secs(5), state.admission.reserve_all(2))
             .await
-            .unwrap()
             .unwrap();
         assert_eq!(free(&graphs), EXTRA);
         drop(all);
@@ -227,7 +226,6 @@ fn graph_limits_cover_info_and_streams_without_blocking_other_ids() {
         drop(held);
         let workers = tokio::time::timeout(Duration::from_secs(5), state.admission.reserve_all(2))
             .await
-            .unwrap()
             .unwrap();
         drop(workers);
         response(&app, selected(get("/v1/info"), "one"), StatusCode::OK).await;

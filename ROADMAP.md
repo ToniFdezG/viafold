@@ -190,6 +190,9 @@ See [where to resume](#where-to-resume) for the first experiments.
   [Test cancellation and a shared wait deadline](tests/support/http_admission.rs).
   [Serve other IDs](scripts/check_graphs.py) under a stalled upload
   and [skip busy IDs during refresh](src/bin/viafold/http/graphs/tests/refresh.rs).
+- [x] [Return waiting places when assigning a worker](src/bin/viafold/http/admission.rs).
+  [Compare admission with an ordered scan](tests/support/http_admission_model.rs)
+  and reuse capacity before a newly admitted caller resumes.
 - [x] [Compare mixed and single-graph arrivals](docs/measurements/graph-admission.md).
   Count responses on time, late, refused and never sent. Check
   [which calls benefit](docs/measurements/graph-admission.md#check-which-calls-benefit)

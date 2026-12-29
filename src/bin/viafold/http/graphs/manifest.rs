@@ -68,13 +68,13 @@ impl Limits {
         input.deserialize_map(Object).map(Some)
     }
 
-    fn build(self, config: &Config) -> Result<Group, String> {
+    fn build(self, index: usize, config: &Config) -> Result<Group, String> {
         if !(1..=config.workers).contains(&self.workers)
             || self.max_queued > config.queue.map_or(0, |queue| queue.capacity)
         {
             return Err("graph admission limits must fit the server workers and queue".into());
         }
-        Ok(Group::new(self.workers, self.max_queued))
+        Ok(Group::new(index, self.workers, self.max_queued))
     }
 }
 
@@ -155,7 +155,7 @@ impl Plan {
             let sources = Sources::configured(folder, graph.updates, graph.max_age_s, load)?;
             let admission = graph
                 .admission
-                .map(|limits| limits.build(config))
+                .map(|limits| limits.build(specs.len(), config))
                 .transpose()?;
             specs.push(Profile {
                 admission,

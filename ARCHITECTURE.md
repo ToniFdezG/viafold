@@ -103,11 +103,23 @@ only if the slot still points to the original view and the configured
 source clocks did not regress. Keep the last clocks across eviction.
 One [admission pool](src/bin/viafold/http/admission.rs) covers loads,
 searches and refreshes. Optional [limits on each ID](docs/graphs.md#limit-requests-per-graph)
-live in the directory, outside the replaceable view. Acquire the ID
-before the shared worker. A waiter holds both queue places under one
-deadline. Cancellation drops those places and any partially acquired
-permit. A [refresh pass](src/bin/viafold/http/refresh.rs) tries both
-without waiting. An embedded caller sets its own admission policy.
+live in the directory, outside the replaceable view. A [refresh
+pass](src/bin/viafold/http/refresh.rs) tries both limits without
+queuing. An embedded caller sets its own admission policy.
+
+Give each waiting request a ticket in arrival order. Keep one ordered
+queue per limited ID and one for the remaining calls. Index the oldest
+ticket from each queue with spare local capacity. Releasing a worker
+assigns it to the smallest indexed ticket and returns the waiting
+places in the same critical section. A single mutex protects counters
+and queue membership. Wake the selected caller after unlocking. No
+I/O, graph lookup or routing runs under this lock.
+
+A permit belongs to a waiting or active request. Dropping it removes
+the ticket if still queued. If the worker was already assigned, even
+before the caller resumed, dropping the permit passes the worker on.
+The [linear reference](tests/support/http_admission_model.rs) checks
+the order by scanning the entire list of pending calls.
 
 ## Timetable rows
 
