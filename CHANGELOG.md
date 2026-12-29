@@ -2,6 +2,18 @@
 
 ## 2026-12-29
 
+### Report latency and admission by operation
+
+Compare warm response times for each operation and journey direction
+within the same concurrent workload. Verify per-group totals and
+permitted retries before checking an optional regression budget.
+Exercise a hidden slowdown, a missing group, reassigned counts,
+simultaneous calls and a mixed loopback comparison. The Rust suite,
+demo, Python checks, installed client and loopback checks passed.
+Matched 48,888 [isolated and mixed responses](docs/measurements/matrix-clocks.md#isolate-journeys-from-sampled-matrices).
+Small groups can make a percentile depend on a single request.
+CPU and memory are process totals.
+
 ### Compare the memory and latency of the shared departure index
 
 [Measured `47627fb` against `7af61c2`](docs/measurements/matrix-clocks.md)

@@ -635,7 +635,7 @@ uv run --no-project --python 3.13 python -B scripts/make_spaced_grid.py "$D/grid
 target/release/viafold build "$D/grid" "$D/grid.viafold"
 uv run --no-project --python 3.13 python -IB scripts/compare_http.py \
   "$D/grid.viafold" "$D/grid/mixed.ndjson" --baseline "$BASELINE" \
-  --clients 1 4 --passes 4 --repeats 6
+  --clients 1 4 --passes 4 --repeats 6 --by-operation
 ```
 
 Choose `--side` from 8 to 512. Adjacent shape points change the high
@@ -672,6 +672,31 @@ answer, invalid measurement or failed process always fails the run.
 CI exercises the driver against itself on a small grid and tests the
 threshold decisions with known measurements. Shared runners are not
 a suitable source of release thresholds.
+
+#### Compare operations within a workload
+
+A fast, frequent call can hide a regression in a less common query.
+Pass `--by-operation` to either HTTP driver to keep the overall
+measures and add one `by_operation` entry for each operation. For
+`route`, `plan`, `via`, `journey_window`, `journey_matrix` and
+`journey_durations`, read the query clock too. A missing or false
+`arrive_by` gives the suffix `.depart_at`. A true value gives
+`.arrive_by`. Pool other options within the same group. To compare
+travel policies, run a separate workload for each.
+
+Each warm latency includes any retries for that request. Each group
+reports verified requests, busy responses and total attempts. The
+group counts must add up to the process totals. Compute nearest-rank
+p50, p95 and p99 separately within each process, then compare the
+matched pairs. Check sample counts first. With fewer than 100
+observations the p99 is the slowest request. See the [longer
+repeat](measurements/matrix-clocks.md#repeat-the-tail-measurements).
+
+With `--by-operation`, the budget also applies to p50 and p95 in
+each group. For example, `route.arrive_by.warm_p95_ms` in
+`regressions` identifies the deadline group. Use p99 as a diagnostic.
+CPU and peak RSS refer to the whole process. All clients share the
+same workers, caches and graph.
 
 ### Concurrent requests across networks
 

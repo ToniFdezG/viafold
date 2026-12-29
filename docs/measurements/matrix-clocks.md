@@ -356,3 +356,113 @@ and B. On C resident memory fell during the last few rounds.
 RSS ended 19.47 MiB below the initial sample. These single runs
 exercise cancellation, connection reuse and resource release. Use
 the paired runs above to compare performance.
+
+## Isolate journeys from sampled matrices
+
+Repeat the [longer measurement](#repeat-the-tail-measurements) on
+29 December 2026 using `7af61c2` and `47627fb`. Use the same host,
+files, six requests, client rotation and default routing budget.
+Keep eight clients and eight workers throughout. Filter the original
+workload without changing any coordinates, clocks, limits or request
+order. Use six alternating pairs of fresh processes and 96 warm passes
+per process for each graph and workload. Pass
+[`--by-operation`](../measurements.md#compare-operations-within-a-workload)
+to the comparison driver.
+
+| Calls | Requests per pass | What each client repeats |
+| --- | ---: | --- |
+| Depart | 1 | The departure-time journey durations |
+| Arrive | 1 | The arrival-deadline journey durations |
+| Both | 2 | Both sets of durations in the original order |
+| Matrix | 4 | All four sampled matrices |
+| Mixed | 6 | All six original requests |
+
+All 48,888 replies agreed, including the first pass in each process.
+No retries were needed. The first table shows medians per build.
+CPU and peak RSS include startup and the first pass. Warm elapsed
+time and latency exclude both. The second table reports median
+changes within pairs.
+
+| Graph | Calls | CPU s | Peak MiB | Warm s | p95 ms |
+| --- | --- | ---: | ---: | ---: | ---: |
+| A | Depart | 1.953 → 1.935 | 93.0 → 91.2 | 0.227 → 0.219 | 24.51 → 23.62 |
+| A | Arrive | 0.558 → 0.573 | 75.2 → 74.9 | 0.064 → 0.064 | 7.58 → 7.78 |
+| A | Both | 6.809 → 6.787 | 94.6 → 94.6 | 0.808 → 0.783 | 53.65 → 51.67 |
+| A | Matrix | 4.328 → 4.140 | 105.8 → 89.1 | 0.508 → 0.479 | 13.48 → 13.38 |
+| A | Mixed | 11.850 → 11.755 | 110.8 → 99.5 | 1.326 → 1.299 | 54.56 → 54.67 |
+| B | Depart | 12.316 → 12.359 | 305.1 → 305.2 | 1.489 → 1.466 | 146.21 → 143.96 |
+| B | Arrive | 6.985 → 6.979 | 262.6 → 262.4 | 0.836 → 0.829 | 81.02 → 80.43 |
+| B | Both | 24.648 → 24.486 | 300.3 → 299.9 | 2.902 → 2.893 | 178.74 → 178.05 |
+| B | Matrix | 32.522 → 30.975 | 358.9 → 327.8 | 3.955 → 3.706 | 98.89 → 91.02 |
+| B | Mixed | 60.575 → 58.980 | 341.1 → 324.0 | 7.170 → 7.064 | 183.44 → 181.51 |
+| C | Depart | 7.980 → 7.993 | 299.7 → 299.5 | 0.816 → 0.811 | 77.46 → 74.93 |
+| C | Arrive | 12.029 → 11.989 | 287.7 → 286.8 | 1.397 → 1.383 | 130.64 → 130.60 |
+| C | Both | 24.949 → 24.856 | 295.3 → 294.5 | 2.842 → 2.817 | 175.07 → 174.60 |
+| C | Matrix | 5.649 → 5.433 | 297.1 → 282.8 | 0.627 → 0.601 | 16.52 → 16.18 |
+| C | Mixed | 31.876 → 31.837 | 307.9 → 299.2 | 3.665 → 3.578 | 165.76 → 169.59 |
+
+| Graph | Calls | CPU | Peak RSS | Warm time | p50 | p95 | p99 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | Depart | −0.4% | −1.5% | −3.5% | +0.3% | −4.2% | −10.2% |
+| A | Arrive | +1.6% | −0.3% | −0.2% | +3.1% | +3.5% | +2.0% |
+| A | Both | −1.5% | −0.4% | −2.4% | −2.7% | −1.2% | −3.0% |
+| A | Matrix | −4.5% | −16.0% | −3.8% | −4.9% | −0.3% | +5.7% |
+| A | Mixed | −0.9% | −10.1% | −3.1% | −4.4% | −1.5% | −1.4% |
+| B | Depart | +0.3% | +0.4% | −2.0% | +1.5% | −1.0% | −2.2% |
+| B | Arrive | +0.1% | −0.2% | −1.1% | +1.1% | +1.5% | −1.7% |
+| B | Both | −0.4% | −0.6% | −0.2% | +0.7% | −0.1% | +0.3% |
+| B | Matrix | −4.8% | −8.6% | −6.7% | −5.0% | −6.9% | −6.8% |
+| B | Mixed | −3.2% | −4.9% | −1.2% | −4.4% | +0.1% | +0.9% |
+| C | Depart | +0.4% | 0.0% | −1.4% | −0.2% | −2.1% | −3.1% |
+| C | Arrive | −0.3% | −0.4% | 0.0% | 0.0% | −1.0% | +2.9% |
+| C | Both | 0.0% | +0.1% | −1.4% | −1.1% | −0.2% | +0.8% |
+| C | Matrix | −3.8% | −4.9% | −3.0% | −5.0% | −0.5% | −1.6% |
+| C | Mixed | −0.6% | −2.9% | −2.4% | −4.1% | −0.1% | −1.6% |
+
+Compare the p95 of each operation in the two combined workloads.
+A dash indicates an operation excluded by the workload filter.
+
+| Graph | Calls | Depart p95 | Arrive p95 | Matrix p95 |
+| --- | --- | ---: | ---: | ---: |
+| A | Both | −2.9% | −1.3% | — |
+| A | Mixed | −2.5% | +0.6% | −1.6% |
+| B | Both | +1.3% | −1.4% | — |
+| B | Mixed | +1.3% | −1.3% | −3.0% |
+| C | Both | −2.0% | +0.8% | — |
+| C | Mixed | −2.1% | −1.2% | −6.2% |
+
+For matrices alone the paired CPU reduction was 4.5%, 4.8% and
+3.8%. Peak RSS fell by 16.0%, 8.6% and 4.9%. On A, p99 rose by
+5.7%. With both journey directions and no matrices, CPU and p95
+changed by at most 1.5% in either direction. A single direction
+showed more variation. Each of these groups repeats just one
+request per direction. This checks contention at repeated points.
+It cannot predict latency for an unrelated mix of origins.
+
+The [earlier increase](#repeat-the-tail-measurements) on C did
+not recur in this six-pair check. With all six requests combined,
+the change in p95 on C was −0.1%. Keep both observations. This
+check uses eight clients without retries. The longer waits under
+[excess demand](#send-more-requests-than-workers) merit a separate
+experiment.
+
+Startup includes the wait for the listening message. First pass
+includes the serial requests selected in that group.
+
+| Graph | Calls | Start ms | First pass ms |
+| --- | --- | ---: | ---: |
+| A | Depart | 26.5 → 27.4 | 24.3 → 24.0 |
+| A | Arrive | 27.4 → 27.9 | 20.6 → 20.6 |
+| A | Both | 28.1 → 28.7 | 41.6 → 42.4 |
+| A | Matrix | 33.7 → 34.1 | 44.6 → 44.7 |
+| A | Mixed | 34.0 → 33.6 | 89.4 → 88.2 |
+| B | Depart | 85.8 → 83.7 | 65.7 → 64.2 |
+| B | Arrive | 88.0 → 89.2 | 48.3 → 47.7 |
+| B | Both | 86.3 → 86.7 | 100.4 → 99.7 |
+| B | Matrix | 92.8 → 89.6 | 117.2 → 113.8 |
+| B | Mixed | 86.7 → 87.6 | 208.1 → 206.7 |
+| C | Depart | 109.4 → 110.5 | 628.5 → 637.7 |
+| C | Arrive | 110.0 → 109.8 | 594.2 → 585.2 |
+| C | Both | 119.6 → 118.1 | 685.3 → 685.8 |
+| C | Matrix | 131.6 → 135.5 | 414.6 → 414.2 |
+| C | Mixed | 117.8 → 123.5 | 757.8 → 760.5 |

@@ -19,6 +19,8 @@ from typing import Any
 
 Record = dict[str, Any]
 LIMITED = ("child_cpu_total_s", "child_peak_rss_mib", "warm_p50_ms", "warm_p95_ms")
+LATENCY = ("warm_p50_ms", "warm_p95_ms", "warm_p99_ms")
+COUNTS = ("warm_requests_verified", "warm_busy_responses", "warm_attempts")
 METRICS = LIMITED + (
     "warm_p99_ms",
     "launch_to_listening_ms",
@@ -45,27 +47,45 @@ CONCURRENCY = (
 )
 
 
-def compare(pairs: list[tuple[Record, Record]], budget: float | None) -> Record:
-    """Compare like for like. The caller chooses any regression budget."""
-    first = pairs[0][0]
-    for pair in pairs:
-        for report in pair:
-            if any(report[k] != first[k] for k in (*IDENTITY, *CONCURRENCY)):
-                raise RuntimeError(
-                    "workload, concurrency or answers changed between runs"
-                )
-            verified = report["warm_requests_verified"]
-            busy = report["warm_busy_responses"]
-            if (
-                not 0 <= busy <= verified * report["retry_busy"]
-                or report["warm_attempts"] != verified + busy
-            ):
-                raise RuntimeError("inconsistent attempt count")
+def check_counts(report: Record, retries: int) -> None:
+    verified = report["warm_requests_verified"]
+    busy = report["warm_busy_responses"]
+    if (
+        any(type(report[key]) is not int for key in COUNTS)
+        or verified <= 0
+        or not 0 <= busy <= verified * retries
+        or report["warm_attempts"] != verified + busy
+    ):
+        raise RuntimeError("inconsistent attempt count")
+
+
+def check_operations(report: Record, groups: Record) -> None:
+    """Every warm request and retry belongs to exactly one reported group."""
+    check_counts(report, report["retry_busy"])
+    rows = report.get("by_operation", {})
+    if rows.keys() != groups.keys():
+        raise RuntimeError("operation groups changed between runs")
+    for name, row in rows.items():
+        check_counts(row, report["retry_busy"])
+        if row["warm_requests_verified"] != groups[name]["warm_requests_verified"]:
+            raise RuntimeError("operation counts changed between runs")
+    if rows and any(sum(row[k] for row in rows.values()) != report[k] for k in COUNTS):
+        raise RuntimeError("inconsistent operation totals")
+
+
+def comparison(
+    pairs: list[tuple[Record, Record]], keys: tuple[str, ...], budget: float | None
+) -> tuple[Record, list[str]]:
+    """Compute each ratio within its pair before taking the median."""
     metrics = {}
     failures = []
-    for key in METRICS:
+    for key in keys:
         values = [(a[key], b[key]) for a, b in pairs]
-        if any(not math.isfinite(v) or v <= 0 for row in values for v in row):
+        if any(
+            type(v) not in (int, float) or not math.isfinite(v) or v <= 0
+            for row in values
+            for v in row
+        ):
             raise ValueError(
                 f"{key} must be positive and finite. Increase the workload"
             )
@@ -78,21 +98,39 @@ def compare(pairs: list[tuple[Record, Record]], budget: float | None) -> Record:
             "change_pct": round(100 * (ratio - 1), 4),
         }
     return {
-        **{k: first[k] for k in (*IDENTITY, *CONCURRENCY)},
         "warm_totals": {
-            name: {
-                key: sum(pair[i][key] for pair in pairs)
-                for key in (
-                    "warm_requests_verified",
-                    "warm_busy_responses",
-                    "warm_attempts",
-                )
-            }
+            name: {key: sum(pair[i][key] for pair in pairs) for key in COUNTS}
             for i, name in enumerate(("baseline", "candidate"))
         },
         "metrics": metrics,
-        "regressions": failures,
-    }
+    }, failures
+
+
+def compare(pairs: list[tuple[Record, Record]], budget: float | None) -> Record:
+    """Compare like for like. The caller chooses any regression budget."""
+    first = pairs[0][0]
+    groups = first.get("by_operation", {})
+    for pair in pairs:
+        for report in pair:
+            if any(report[k] != first[k] for k in (*IDENTITY, *CONCURRENCY)):
+                raise RuntimeError(
+                    "workload, concurrency or answers changed between runs"
+                )
+            check_operations(report, groups)
+
+    output, failures = comparison(pairs, METRICS, budget)
+    output.update({k: first[k] for k in (*IDENTITY, *CONCURRENCY)})
+    if groups:
+        output["by_operation"] = {}
+        for name in groups:
+            samples = [
+                (a["by_operation"][name], b["by_operation"][name]) for a, b in pairs
+            ]
+            row, problems = comparison(samples, LATENCY, budget)
+            output["by_operation"][name] = row
+            failures.extend(f"{name}.{key}" for key in problems)
+    output["regressions"] = failures
+    return output
 
 
 def run(
@@ -143,6 +181,11 @@ def main() -> None:
         action="store_true",
         help="Send the same request together and wait for every client before advancing",
     )
+    parser.add_argument(
+        "--by-operation",
+        action="store_true",
+        help="Also compare warm latencies and apply the budget to each operation and journey direction",
+    )
     parser.add_argument("--workers", type=int, choices=range(1, 9))
     parser.add_argument("--routing-threads", type=int)
     parser.add_argument("--retry-busy", type=int, default=0)
@@ -166,6 +209,8 @@ def main() -> None:
     if not 0 <= args.retry_busy <= 100:
         parser.error("Use 0..100 retries per request")
     flags = ["--retry-busy", str(args.retry_busy)]
+    if args.by_operation:
+        flags.append("--by-operation")
     if args.synchronize_clients:
         flags.append("--synchronize-clients")
     capacity = args.workers or 8
@@ -206,6 +251,8 @@ def main() -> None:
                 "HTTP measurement failed. Check each binary with measure_http.py"
             )
         data: Record = json.loads(proc.stdout)
+        if args.by_operation and not data.get("by_operation"):
+            raise RuntimeError("missing operation measurements")
         if data["warm_requests_verified"] != args.passes * data["requests_per_pass"]:
             raise RuntimeError("incomplete verification")
         return data
