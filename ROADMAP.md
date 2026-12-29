@@ -172,6 +172,10 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [ ] Investigate [wide walks and mixed p95](docs/measurements/matrix-walks.md#compare-the-ordinary-binaries).
   Compare large and local walks separately. Check the cost of recording
   every reached vertex for point access. Recheck CPU, peak RSS and p95.
+- [x] [Expire queued calls](tests/support/http_admission.rs) even when a
+  worker becomes available on the same wake-up. Check the last millisecond,
+  the deadline and the next millisecond for [uploads](tests/support/http.rs)
+  and [stalled writes](src/bin/viafold/http/transport/tests.rs).
 - [x] [Size the waiting queue independently](docs/http.md#absorb-a-short-burst)
   of workers and routing threads. Check cancellation, overload,
   queue order and the [Python pool](docs/python.md#share-one-graph-across-threads).
@@ -195,9 +199,13 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [x] [Test fixed arrivals, caller deadlines and recovery](docs/measurements/http-rate.md).
   Vary four waiting policies on three graphs. Keep client delays and
   verified latencies separate from the [closed-loop tests](docs/measurements/http-admission.md).
-- [ ] Repeat the [sustained schedule](docs/measurements/http-rate.md#sustain-the-load-for-one-minute)
-  with changing input points, a mix of request sizes and independent
-  callers. Check cancellations and retained memory during recovery.
+- [x] [Repeat sustained arrivals](docs/measurements/http-recovery.md#offer-256-calls-per-second)
+  with changing points and request sizes. Check [disconnections and idle RSS](docs/measurements/http-recovery.md#disconnect-during-a-stream)
+  with 32 independent clients. Verify [cancellation](tests/cancellation.rs)
+  separately from observing a client disconnect.
+- [ ] Compare admission by requested work with one shared queue.
+  Report rejected routes as well as late matrices and check for
+  starvation. Track memory over repeated overload and idle cycles.
 - [x] [Isolate journey latency](docs/measurements/matrix-clocks.md#isolate-journeys-from-sampled-matrices).
   Repeat departures, deadlines and matrices individually and together.
   Check every response on three graphs with the same thread budget.

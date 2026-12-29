@@ -123,9 +123,10 @@ the search found no journey under the supplied limits.
 - For a failed HTTP request, check the status code first. The client
   may inspect the `error` field when present. A malformed message or
   unknown field returns 400. A disallowed host, origin or query string
-  returns 403. The body read deadline is 10 seconds (408). A request
-  above 1 MiB or an unreadable body returns 413. Send uncompressed
-  `application/json` (415 for other formats).
+  returns 403. The server must finish reading the body before 10 seconds
+  elapse, including the wait to resume a delayed read. A timeout returns
+  408. A body above 1 MiB or an unreadable body returns 413. Send
+  uncompressed `application/json` (415 for other formats).
 - When no worker or [waiting slot](#absorb-a-short-burst) is available,
   the server returns 503 with `{"error":"all query slots busy"}`.
   Only retry that refusal with a bounded delay and a finite attempt
@@ -206,7 +207,9 @@ The default is 120. Choose 1 to 86,400.
   for the next header on an existing connection. Partial headers
   do not restart the clock.
 - A blocked socket write must make progress within that time. A
-  successful write starts a new allowance for a later stall.
+  successful write starts a new allowance for a later stall. Once
+  a stall reaches its deadline, the server closes the socket even
+  if the next attempt could have written more bytes.
 
 Either timeout can close the socket without a final record. Neither
 sets a time limit on computation. Budget for [body upload](#handle-failures),
@@ -256,9 +259,13 @@ deadline starts after decoding and graph selection. A realtime update
 during the wait can therefore affect the answer.
 
 A full queue or an expired wait returns the same busy response as an
-immediate refusal. Abandoning a waiting request releases its queue
-space when the request future is dropped. Health checks always bypass
-both limits. The queue bounds a burst. Sustained excess demand still
+immediate refusal. A waiting request must obtain a worker before its
+deadline. If the event loop resumes at the deadline or later, the
+request gives up the worker without reading the upload. The next
+waiter retains its own deadline and its place in line. Abandoning a
+waiting request releases its queue space when the request future
+is dropped. Health checks always bypass both limits. The queue bounds
+a burst. Sustained excess demand still
 requires limiting calls at the source. Budget separately for the
 queue, upload, calculation and response in the client timeout.
 

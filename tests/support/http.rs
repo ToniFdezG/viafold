@@ -481,3 +481,41 @@ fn readiness_follows_the_snapshot_policy_without_disclosing_feed_details() {
             read(&app, get("/v1/info"), StatusCode::SERVICE_UNAVAILABLE).await;
         });
 }
+
+#[test]
+fn a_completed_upload_cannot_revive_an_expired_body_read() {
+    Builder::new_current_thread()
+        .enable_all()
+        .start_paused(true)
+        .build()
+        .unwrap()
+        .block_on(async {
+            let service = Arc::new(Service {
+                engine: Arc::new(graph().into()),
+                admission: Admission::new(1, None),
+                query_timeout: None,
+            });
+            let one_ms = Duration::from_millis(1);
+            for elapsed in [READ_TIMEOUT - one_ms, READ_TIMEOUT, READ_TIMEOUT + one_ms] {
+                let (sender, receiver) = mpsc::channel::<io::Result<Bytes>>(1);
+                let body = Body::from_stream(ReceiverStream::new(receiver));
+                let mut request = Box::pin(query(State(service.clone()), post_body(body)));
+                let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+                assert!(request.as_mut().poll(&mut cx).is_pending());
+                tokio::time::advance(elapsed).await;
+                sender
+                    .try_send(Ok(Bytes::from_static(br#"{"op":"info"}"#)))
+                    .unwrap();
+                drop(sender);
+                let reply = request.await;
+                if elapsed < READ_TIMEOUT {
+                    assert_eq!(reply.status(), StatusCode::OK);
+                    to_bytes(reply.into_body(), 1 << 20).await.unwrap();
+                } else {
+                    assert_eq!(reply.status(), StatusCode::REQUEST_TIMEOUT);
+                    assert_eq!(reply.headers()[header::CONNECTION], "close");
+                }
+                assert!(service.admission.enter().await.is_some());
+            }
+        });
+}

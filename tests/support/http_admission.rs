@@ -128,3 +128,42 @@ fn the_queue_can_be_wider_or_narrower_than_the_active_pool() {
             }
         });
 }
+
+#[test]
+fn a_free_worker_cannot_revive_an_expired_waiter() {
+    Builder::new_current_thread()
+        .enable_time()
+        .start_paused(true)
+        .build()
+        .unwrap()
+        .block_on(async {
+            let wait = Duration::from_millis(80);
+            for (elapsed, expected) in [(79, true), (80, false), (81, false)] {
+                let gate = Admission::new(
+                    1,
+                    Some(Waiting {
+                        capacity: 2,
+                        timeout: wait,
+                    }),
+                );
+                let active = gate.enter().await.unwrap();
+                let mut first = Box::pin(gate.enter());
+                assert!(poll(first.as_mut()).is_pending());
+                tokio::time::advance(Duration::from_millis(40)).await;
+                let mut next = Box::pin(gate.enter());
+                assert!(poll(next.as_mut()).is_pending());
+                // The runtime has not polled the first waiter again. Both
+                // its timer and a worker can be ready on the next poll.
+                tokio::time::advance(Duration::from_millis(elapsed - 40)).await;
+                drop(active);
+                let result = first.await;
+                assert_eq!(result.is_some(), expected, "waited {elapsed} ms");
+                drop(result);
+                let worker = next.await.unwrap();
+                assert_eq!(gate.active.available_permits(), 0);
+                assert_eq!(gate.queue.as_ref().unwrap().pending.available_permits(), 2);
+                drop(worker);
+                assert_eq!(gate.active.available_permits(), 1);
+            }
+        });
+}

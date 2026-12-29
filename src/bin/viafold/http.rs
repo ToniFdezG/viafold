@@ -180,6 +180,14 @@ async fn ready(State(service): State<Shared>) -> Response {
     }
 }
 
+/// A timeout can observe a ready future before polling its timer. Never
+/// start the next stage with a permit or body obtained at or after expiry.
+async fn before_timeout<T>(limit: Duration, job: impl Future<Output = T>) -> Option<T> {
+    let deadline = tokio::time::Instant::now() + limit;
+    let value = tokio::time::timeout_at(deadline, job).await.ok()?;
+    (tokio::time::Instant::now() < deadline).then_some(value)
+}
+
 async fn info(State(service): State<Shared>) -> Response {
     let Some(slot) = service.admission.enter().await else {
         return busy();
@@ -204,20 +212,20 @@ async fn query(State(service): State<Shared>, request: Request) -> Response {
     let Some(slot) = service.admission.enter().await else {
         return unread_body(busy());
     };
-    let bytes = match tokio::time::timeout(
+    let bytes = match before_timeout(
         READ_TIMEOUT,
         to_bytes(request.into_body(), wire::MAX_LINE as usize),
     )
     .await
     {
-        Ok(Ok(bytes)) => bytes,
-        Ok(Err(_)) => {
+        Some(Ok(bytes)) => bytes,
+        Some(Err(_)) => {
             return unread_body(json(
                 StatusCode::PAYLOAD_TOO_LARGE,
                 r#"{"error":"unreadable body or size exceeds 1 MiB"}"#,
             ));
         }
-        Err(_) => {
+        None => {
             return unread_body(json(
                 StatusCode::REQUEST_TIMEOUT,
                 r#"{"error":"body timed out"}"#,

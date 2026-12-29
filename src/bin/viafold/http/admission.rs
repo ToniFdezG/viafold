@@ -43,9 +43,8 @@ impl Admission {
         }
         let queue = self.queue.as_ref()?;
         let _pending = queue.pending.try_acquire().ok()?;
-        tokio::time::timeout(queue.wait, self.active.clone().acquire_owned())
-            .await
-            .ok()?
+        super::before_timeout(queue.wait, self.active.clone().acquire_owned())
+            .await?
             .ok()
     }
 
