@@ -2,6 +2,27 @@
 
 ## 2026-12-29
 
+### Verify the Python project page from the wheel
+
+Give the package its own [description](python/PYPI.md), metadata
+and pinned examples at `270a3d1`. Render METADATA with PyPA's
+readme-renderer 46.0 and verify the resulting structure, links and
+code. Use the local wheel with `uv add` and check its example, the
+line closure and a local build in an isolated installation. Preserve
+offline upgrade and rollback checks and the registry upload guard.
+
+Verify formatting, strict typing, 89 script tests, workspace checks
+and the demo. Check the installed package and readers on CPython 3.11
+through 3.14 and free-threaded 3.14. Under free threading, 24 readers
+matched 6,144 replies across three graphs with 492 additional interrupted
+reads. No idle socket remained after closure.
+
+Inspect local Chromium previews at widths of 320, 390 and 1,360 pixels,
+with and without images, using the Warehouse description styles and
+a simulated dark theme. Shorten lines and badges after the first pass.
+The local preview does not exercise the live image proxy. Repeat on
+a release candidate with a first-time reader before signing off.
+
 ### Trace the transfer example from its inputs
 
 Use the [two layouts](docs/first-journey.md#build-one-graph) to show

@@ -139,9 +139,14 @@ jobs:
           ./scripts/package
           cd dist
           shasum -a 256 ./*.whl > SHA256SUMS
+      - name: Check the project page in the wheel
+        run: uv run --no-project --python 3.13 --with 'readme-renderer[md]==46.0' python -IB scripts/check_project_page.py dist/*.whl
       - name: Exercise installed copies outside the checkout
         run: |
-          for version in 3.11 3.13 3.14; do
+          for version in 3.11 3.12 3.13 3.14 3.14t; do
+            if [ "$version" = 3.14t ]; then
+              uv run --no-project --python "$version" --with dist/*.whl python -IB -c 'import sys, viafold; assert not sys._is_gil_enabled()'
+            fi
             uv run --no-project --python "$version" python -IB scripts/check_wheel.py dist/*.whl
             uv run --no-project --python "$version" --with dist/*.whl python -IB -W error::ResourceWarning scripts/check_install.py
             uv run --no-project --python "$version" --with dist/*.whl python -IB -W error::ResourceWarning scripts/check_readers.py

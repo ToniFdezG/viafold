@@ -5,12 +5,25 @@ build-backend = "maturin"
 [project]
 name = "viafold"
 dynamic = ["version"]
-description = "Local transport routing and accessibility on one Rust graph"
-readme = "README.md"
+description = "Compute multimodal travel-time matrices and routes in Python with OpenStreetMap and GTFS"
+readme = "python/PYPI.md"
+keywords = [
+    "routing", "transport", "transit", "OpenStreetMap", "OSM", "GTFS",
+    "travel-time-matrix", "accessibility", "isochrones", "multimodal",
+]
 requires-python = ">=3.11"
 license = "MIT"
 # Prevent accidental registry uploads of local preview builds.
-classifiers = ["Private :: Do Not Upload"]
+classifiers = [
+    "Private :: Do Not Upload",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Rust",
+    "Topic :: Scientific/Engineering :: GIS",
+]
 dependencies = []
 license-files = [
     "LICENSE",
@@ -41,7 +54,10 @@ license-files = [
 [project.urls]
 Source = "https://github.com/ToniFdezG/viafold"
 Documentation = "https://github.com/ToniFdezG/viafold/blob/main/docs/README.md"
+API = "https://github.com/ToniFdezG/viafold/blob/main/docs/python.md#methods"
+Examples = "https://github.com/ToniFdezG/viafold/tree/270a3d1f286c48af11360af9543ab4106637591e/examples"
 Issues = "https://github.com/ToniFdezG/viafold/issues"
+"Release notes" = "https://github.com/ToniFdezG/viafold/blob/main/RELEASES.md"
 Changelog = "https://github.com/ToniFdezG/viafold/blob/main/CHANGELOG.md"
 
 [tool.maturin]

@@ -1,0 +1,252 @@
+<img src="https://raw.githubusercontent.com/ToniFdezG/viafold/270a3d1f286c48af11360af9543ab4106637591e/docs/assets/viafold.png" width="84" height="84" alt="Viafold">
+
+# Viafold
+
+Compute **multimodal travel-time matrices in Python** with OpenStreetMap
+(OSM) streets and GTFS timetables, then check a journey on the same graph.
+
+[![CI on main](https://img.shields.io/github/actions/workflow/status/ToniFdezG/viafold/ci.yml?branch=main)](https://github.com/ToniFdezG/viafold/actions/workflows/ci.yml) [![Python 3.11 or later](https://img.shields.io/badge/Python-3.11%2B-007ec6)](https://github.com/ToniFdezG/viafold/blob/270a3d1f286c48af11360af9543ab4106637591e/docs/installation.md#install-from-a-wheel) [![MIT license](https://img.shields.io/badge/license-MIT-007ec6)](https://github.com/ToniFdezG/viafold/blob/270a3d1f286c48af11360af9543ab4106637591e/LICENSE)
+
+## Install the preview
+
+Use Python 3.11 or later. We test wheels on
+[Ubuntu 24.04, macOS 15 and Windows 2025](https://github.com/ToniFdezG/viafold/blob/270a3d1f286c48af11360af9543ab4106637591e/docs/installation.md#platform-scope).
+Match the wheel to your OS and CPU. If you have no matching file,
+[build one from source](https://github.com/ToniFdezG/viafold/blob/270a3d1f286c48af11360af9543ab4106637591e/docs/installation.md#build-from-source).
+The preview is distributed as a local file.
+
+Place one verified wheel in `dist/` in your own [uv](https://docs.astral.sh/uv/)
+project. In a shell that expands wildcards, run
+
+```sh
+uv add ./dist/*.whl
+```
+
+The wheel includes the Python API, a native executable and the
+[synthetic inputs with notices](https://github.com/ToniFdezG/viafold/blob/270a3d1f286c48af11360af9543ab4106637591e/python/viafold/_example_data/NOTICE.txt).
+You can run the example offline without a compiler or a source checkout.
+
+## Can I reach Bravo by 08:30?
+
+Run this [example](https://github.com/ToniFdezG/viafold/blob/270a3d1f286c48af11360af9543ab4106637591e/examples/first_matrix.py) in the installed environment.
+`viafold.example_network()` builds one temporary graph for both departures
+and the detailed route. The date is
+15 July 2026. Times are service seconds and points are longitude first.
+
+```python
+import viafold as vf
+
+day = 20260715
+alpha = (-77.05, 38.900)
+transfer = (-77.04, 38.905)
+bravo = (-77.03, 38.910)
+places = [transfer, bravo]
+starts = [28500, 28800]
+labels = ["07:55", "08:00"]
+columns = "[Transfer, Bravo]"
+limits: vf.Limits = {
+    "walk_minutes": 5,
+    "trip_minutes": 60,
+    "rides": 2,
+}
+
+with vf.example_network() as net:
+    rows = net.matrix(
+        date=day,
+        departures_s=starts,
+        origins=[alpha],
+        destinations=places,
+        limits=limits,
+    )
+    print("Minutes to", columns)
+    for at, row in zip(
+        labels,
+        rows,
+        strict=True,
+    ):
+        print(at, row["minutes"])
+
+    trip = net.route(
+        date=day,
+        at_s=starts[0],
+        origin=alpha,
+        destination=bravo,
+        limits=limits,
+    )
+    if trip is not None:
+        end = trip["arrival_s"]
+        clock = net.clock(
+            date=day,
+            times=[
+                {"at_s": end},
+            ],
+        )
+        times = clock["times"]
+        stamp = times[0]["local"]
+        print("Arrival", stamp)
+```
+
+```text
+Minutes to [Transfer, Bravo]
+07:55 [15, 35]
+08:00 [None, None]
+Arrival 2026-07-15T08:30:01-04:00
+```
+
+**The 07:55 trip misses the appointment by one second.** The matrix
+shows whole minutes. R2 arrives at Bravo at 08:30:00 and the last
+walk takes one second.
+
+**At 08:00 neither destination is reachable.** The walk to the
+first bus takes one second and boarding requires another 61 seconds
+of margin. To catch R1 at 08:00 you must leave by 07:58:58.
+No later bus runs and neither walk fits the five-minute limit.
+Each `None` means there is no feasible trip under these rules.
+
+## Follow the transfer
+
+Viafold links the three stops to an 11 by 11 grid of street crossings.
+The diagonal lines show stop order. Both searches use the
+[same street links and timetable](https://github.com/ToniFdezG/viafold/blob/270a3d1f286c48af11360af9543ab4106637591e/docs/first-journey.md#build-one-graph).
+
+![OSM provides 121 crossings. Two GTFS trips connect Alpha, Transfer and Bravo. Linking the stops produces one graph with 446 directed edges.](https://raw.githubusercontent.com/ToniFdezG/viafold/270a3d1f286c48af11360af9543ab4106637591e/docs/assets/inputs-narrow.svg)
+
+R1 leaves Alpha at 08:00 and reaches Transfer at 08:10. Wait five minutes
+and take R2 at 08:15. [Check both deadlines](https://github.com/ToniFdezG/viafold/blob/270a3d1f286c48af11360af9543ab4106637591e/docs/first-journey.md#compare-a-departure-with-a-deadline)
+to see the effect of the last walk.
+
+![The clock advances downwards. R1 runs from 08:00 to 08:10 and R2 from 08:15 to 08:30. The street walks lie outside the chart.](https://raw.githubusercontent.com/ToniFdezG/viafold/270a3d1f286c48af11360af9543ab4106637591e/docs/assets/transfer-narrow.svg)
+
+## What changes if R2 closes?
+
+There are three jobs at Transfer and five at Bravo. Continue in the
+same Python session. Count jobs reachable from Alpha in **under 36
+minutes** at 07:55. [Close R2](https://github.com/ToniFdezG/viafold/blob/270a3d1f286c48af11360af9543ab4106637591e/examples/service_change.py) for the second
+request only.
+
+```python
+r2: vf.RouteKey = {
+    "feed": "fixture",
+    "route": "R2",
+}
+closed: vf.Limits = {
+    **limits,
+    "route_filter": {
+        "exclude": [r2],
+    },
+}
+totals = [[3, 5]]
+cases = [
+    ("Both lines", limits),
+    ("R2 closed", closed),
+]
+
+with vf.example_network() as net:
+    for label, rules in cases:
+        jobs = net.accessibility(
+            date=day,
+            departures_s=[28500],
+            origins=[alpha],
+            destinations=places,
+            limits=rules,
+            opportunities=totals,
+            cutoffs=[36],
+        )
+        for row in jobs:
+            (n,) = row["values"]
+            print(label, n)
+```
+
+```text
+Both lines 8.0
+R2 closed 3.0
+```
+
+The calculation checks travel seconds at each destination. With both
+lines running, the [map](https://github.com/ToniFdezG/viafold/blob/270a3d1f286c48af11360af9543ab4106637591e/docs/computations.md#map-reachable-areas) shows
+0, 3 and 8 jobs at 5, 20 and 40 minutes. A marks Alpha, X Transfer and
+B Bravo. The contours approximate the area between sampled cells.
+Use the point calculation for counts near a boundary.
+
+![With both buses running, a reachable area appears around Alpha at 5 minutes, Transfer at 20 minutes and Bravo at 40 minutes.](https://raw.githubusercontent.com/ToniFdezG/viafold/270a3d1f286c48af11360af9543ab4106637591e/docs/assets/reach-narrow.svg)
+
+## Use local data
+
+Put an [OSM PBF and a GTFS Schedule ZIP](https://github.com/ToniFdezG/viafold/blob/270a3d1f286c48af11360af9543ab4106637591e/docs/installation.md#your-first-network)
+in `input/`. Name the ZIP `service.zip` for this example. Use a fresh
+output file and check the feed diagnostics and build warnings.
+
+```python
+import viafold as vf
+
+feed = "input/service.zip"
+report = vf.validate_gtfs(feed)
+if report["high"]:
+    issues = report["issues"]
+    raise ValueError(issues)
+
+file = "network.viafold"
+notes = vf.build("input", file)
+if notes:
+    print(notes)
+with vf.Network(file) as net:
+    info = net.info()
+    linked = info["linked_stops"]
+    total = info["stops"]
+    print(
+        "Linked stops", linked,
+        "of", total,
+    )
+```
+
+Run the matrix and route inside the new `with` block. Choose a
+`YYYYMMDD` date with service in your feed, including calendar exceptions.
+Replace each point with **(longitude, latitude)** in degrees.
+[Convert local times](https://github.com/ToniFdezG/viafold/blob/270a3d1f286c48af11360af9543ab4106637591e/docs/python.md#convert-a-local-time) with
+`net.clock()` before querying, especially on clock-change days.
+
+## Choose a calculation
+
+| Question | Python example | Result |
+| --- | --- | --- |
+| How long to each stop? | [`matrix()`](https://github.com/ToniFdezG/viafold/blob/270a3d1f286c48af11360af9543ab4106637591e/examples/first_matrix.py) | Whole minutes or `None` |
+| Can I arrive on time? | [`route()`](https://github.com/ToniFdezG/viafold/blob/270a3d1f286c48af11360af9543ab4106637591e/examples/first_matrix.py) | Service seconds and legs, or `None` |
+| Which areas can I reach? | [`reach()`](https://github.com/ToniFdezG/viafold/blob/270a3d1f286c48af11360af9543ab4106637591e/examples/analyze_transfer.py) | GeoJSON isochrones by minute cutoff |
+| How many jobs? | [`accessibility()`](https://github.com/ToniFdezG/viafold/blob/270a3d1f286c48af11360af9543ab4106637591e/examples/service_change.py) | Weighted counts |
+| How many riders? | [`assign()`](https://github.com/ToniFdezG/viafold/blob/270a3d1f286c48af11360af9543ab4106637591e/examples/analyze_transfer.py) | Passenger weight per segment |
+| How many vehicles? | [`fleet()`](https://github.com/ToniFdezG/viafold/blob/270a3d1f286c48af11360af9543ab4106637591e/examples/analyze_transfer.py) | Assigned and peak vehicles |
+| Can I save the matrix? | [`export_matrix()`](https://github.com/ToniFdezG/viafold/blob/270a3d1f286c48af11360af9543ab4106637591e/examples/analyze_transfer.py) | Parquet or CSV with nullable minutes |
+
+A local `Network` accepts one active query at a time. Finish each
+iterator before the next request. Use an explicit `output_dir`
+for exports. For concurrent reads, [share a graph across threads](https://github.com/ToniFdezG/viafold/blob/270a3d1f286c48af11360af9543ab4106637591e/docs/python.md#share-one-graph-across-threads).
+The HTTP service is read-only. Check [migration guidance](https://github.com/ToniFdezG/viafold/blob/270a3d1f286c48af11360af9543ab4106637591e/docs/migration.md)
+for differences in clocks, limits and estimates.
+
+## Check the evidence
+
+These historical tests used [Viafold bb26fa3](https://github.com/ToniFdezG/viafold/commit/bb26fa3abf3a656685ecb961fa8911b1527ae217)
+on macOS ARM64 with 10 logical CPUs and 24 GiB. They measured routing processes
+with private input extracts and synthetic demand. Graph construction
+was excluded. Results depend on the workload and search policy.
+
+* [Matrices](https://github.com/ToniFdezG/viafold/blob/270a3d1f286c48af11360af9543ab4106637591e/docs/reference-checks.md#sampled-matrices-with-r5r) on network A,
+  200 points, seven distinct departures and two threads. Viafold and
+  r5r 2.5.0 with R5 7.6 agreed on all 280,000 cells, including 47,427
+  unreachable ones. Warm p95 was 55 and 479 ms respectively, process
+  CPU 1.08 and 13.60 s, and peak RSS 88 and 1,597 MiB.
+* [Journeys](https://github.com/ToniFdezG/viafold/blob/270a3d1f286c48af11360af9543ab4106637591e/docs/reference-checks.md#journeys-with-opentripplanner) on network A,
+  36 departures and 36 deadlines. Viafold `route` and OpenTripPlanner
+  2.10.0 both found 61 trips. Four were found by OTP alone and one
+  by Viafold alone. Eight common trips differed by over five minutes.
+  Warm p95 was 12 and 74 ms respectively, warm CPU per pass 0.30 and
+  4.17 s, and peak RSS 92 and 1,067 MiB. OTP searched a window of
+  alternatives while Viafold selected one trip.
+
+Review the [differences](https://github.com/ToniFdezG/viafold/blob/270a3d1f286c48af11360af9543ab4106637591e/docs/accuracy.md#explain-the-eight-gaps-above-five-minutes)
+and [repeat the checks](https://github.com/ToniFdezG/viafold/blob/270a3d1f286c48af11360af9543ab4106637591e/docs/measurements.md#before-replacing-a-reference-engine)
+on your data before choosing a service.
+
+[Python API](https://github.com/ToniFdezG/viafold/blob/270a3d1f286c48af11360af9543ab4106637591e/docs/python.md#methods) · [Examples](https://github.com/ToniFdezG/viafold/tree/270a3d1f286c48af11360af9543ab4106637591e/examples) ·
+[Source](https://github.com/ToniFdezG/viafold) · [Issues](https://github.com/ToniFdezG/viafold/issues) ·
+[Release notes](https://github.com/ToniFdezG/viafold/blob/270a3d1f286c48af11360af9543ab4106637591e/RELEASES.md) · [Licenses](https://github.com/ToniFdezG/viafold/blob/270a3d1f286c48af11360af9543ab4106637591e/THIRD_PARTY.md)

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+**Python project page.** The [preview description](python/PYPI.md)
+walks through installation, two departures, a missed connection,
+a route closure and a local build. Compare the examples with the
+[illustrated tutorial](docs/first-journey.md). The package remains
+a local preview. It has no new runtime dependencies.
+
 **Offline Python example.** [Run the first matrix](docs/python.md#try-a-matrix-offline)
 with `viafold.example_network()`. The wheel includes a synthetic street
 grid, timetable and notices. One temporary graph serves both departure

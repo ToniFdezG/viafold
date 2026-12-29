@@ -96,7 +96,7 @@ def check_timetable(narrow: bool) -> None:
     }
     with ZipFile(ROOT / "tests/fixtures/fixture.zip") as archive:
 
-        def table(name: str) -> csv.DictReader:
+        def table(name: str) -> "csv.DictReader[str]":
             return csv.DictReader(archive.read(f"{name}.txt").decode().splitlines())
 
         stops = {row["stop_id"]: row["stop_name"] for row in table("stops")}
