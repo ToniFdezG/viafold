@@ -267,23 +267,37 @@ Count refused and unsent calls as missed demand. The
 shows how a longer queue can reduce the number of timely replies.
 
 The same limit covers `GET /v1/info` and `POST /v1/query` together.
-Waiters are admitted in queue order. Each waiting request occupies
-one pending slot. It holds no routing thread, body buffer allocated by
-the application or graph revision. Transport buffers can still hold
-incoming data. The body read deadline starts at admission. The routing
-deadline starts after decoding and graph selection. A realtime update
-during the wait can therefore affect the answer.
+A free worker goes to the oldest waiting caller that can start.
+With [per-graph limits](graphs.md#limit-requests-per-graph), callers
+at their ID's limit keep their place while other IDs can proceed.
+Assignment immediately frees the waiting places, even if the caller
+has yet to resume. Each waiter occupies one shared pending slot
+and, if configured, one slot in its ID's queue. It holds no routing thread,
+body buffer allocated by the application or graph revision. Transport
+buffers can still hold incoming data. The body read deadline starts
+at admission. The routing deadline starts after decoding and graph
+selection. A realtime update during the wait can therefore affect
+the answer.
 
 A full queue or an expired wait returns the same busy response as an
 immediate refusal. A waiting request must obtain a worker before its
 deadline. If the event loop resumes at the deadline or later, the
 request gives up the worker without reading the upload. The next
-waiter retains its own deadline and its place in line. Abandoning a
-waiting request releases its queue space when the request future
-is dropped. Health checks always bypass both limits. The queue bounds
-a burst. Sustained excess demand still
-requires limiting calls at the source. Budget separately for the
-queue, upload, calculation and response in the client timeout.
+waiter retains its own deadline and its place in line. Health checks
+always bypass both limits.
+
+Keep both directions of the socket open through the response.
+For a queued upload, the server watches for a disconnect without
+consuming the body. If it sees the connection close before admission,
+it releases the waiting places and attempts a 400 response with
+`upload closed before admission`. If bytes are already waiting in
+the socket, observing a close can take until admission or the queue
+deadline. Use `Expect: 100-continue` and wait for permission to send
+the body. [Check disconnects and partial uploads](../scripts/check_http.py).
+
+The queue bounds a burst. Sustained excess demand still requires
+limiting calls at the source. Budget separately for the queue,
+upload, calculation and response in the client timeout.
 
 ### Bound output and query time
 

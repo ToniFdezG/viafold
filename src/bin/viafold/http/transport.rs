@@ -1,6 +1,9 @@
 //! Bound accepted sockets independently from the work and queue limits.
 //! A request header and a blocked socket write have separate deadlines.
 //! Neither timer limits how long the service may spend routing.
+mod upload;
+pub(super) use upload::Upload;
+
 use axum::{Router, serve::Listener};
 use hyper::server::conn::http1;
 use hyper_util::{
@@ -38,6 +41,7 @@ pub(super) async fn serve(
     listener: TcpListener,
     app: Router,
     limits: Limits,
+    watch_uploads: bool,
     stop: impl Future<Output = ()>,
 ) -> Result<(), String> {
     let (closing, _) = watch::channel(());
@@ -46,7 +50,7 @@ pub(super) async fn serve(
     tokio::select! {
         biased;
         () = stop => {}
-        result = accept(listener, app, limits, &closing) => return result,
+        result = accept(listener, app, limits, watch_uploads, &closing) => return result,
     }
     finish(closing, limits.shutdown).await
 }
@@ -62,6 +66,7 @@ async fn accept(
     mut listener: TcpListener,
     app: Router,
     limits: Limits,
+    watch_uploads: bool,
     closing: &watch::Sender<()>,
 ) -> Result<(), String> {
     let slots = Arc::new(Semaphore::new(usize::from(limits.connections)));
@@ -80,7 +85,14 @@ async fn accept(
         let closing = closing.subscribe();
         tokio::spawn(async move {
             let _slot = slot;
-            drive(socket, router, http, limits.timeout, closing).await;
+            if watch_uploads {
+                let (read, write) = socket.into_split();
+                let upload = Upload::new(read);
+                let io = tokio::io::join(upload.clone(), write);
+                drive(io, router, http, limits.timeout, closing, Some(upload)).await;
+            } else {
+                drive(socket, router, http, limits.timeout, closing, None).await;
+            }
         });
     }
 }
@@ -93,6 +105,7 @@ async fn drive<T: AsyncRead + AsyncWrite + Unpin>(
     http: http1::Builder,
     timeout: Duration,
     mut closing: watch::Receiver<()>,
+    upload: Option<Upload>,
 ) {
     let io = TokioIo::new(Writer::new(socket, timeout));
     // Hyper treats even an incomplete first header as a busy socket.
@@ -101,8 +114,13 @@ async fn drive<T: AsyncRead + AsyncWrite + Unpin>(
     let service = TowerToHyperService::new(app);
     let connection = http.serve_connection(
         io,
-        hyper::service::service_fn(|request| {
+        hyper::service::service_fn(|mut request: hyper::Request<hyper::body::Incoming>| {
             started.store(true, Ordering::Relaxed);
+            if let Some(upload) = &upload
+                && request.method() == hyper::Method::POST
+            {
+                request.extensions_mut().insert(upload.clone());
+            }
             hyper::service::Service::call(&service, request)
         }),
     );

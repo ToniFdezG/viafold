@@ -15,7 +15,7 @@ from collections.abc import Iterator
 
 if sys.flags.isolated:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check_http import ROOT, listening_port
+from check_http import ROOT, check_admission, listening_port
 
 FIXTURES = ROOT / "tests/fixtures"
 DEMO = (ROOT / "examples/transfer.ndjson").read_bytes().splitlines()
@@ -60,7 +60,7 @@ def setup(command: Path, folder: Path) -> Path:
 
 
 @contextmanager
-def serve(binary: Path, *args: str) -> Iterator[int]:
+def serve(binary: Path, *args: str, queued: int = 0) -> Iterator[int]:
     with subprocess.Popen(
         [
             binary,
@@ -75,7 +75,9 @@ def serve(binary: Path, *args: str) -> Iterator[int]:
             "--queue-timeout-ms",
             "5000",
             "--max-queued",
-            "32",
+            str(max(32, queued + 8)),
+            "--max-connections",
+            str(max(128, queued + 16)),
             "--query-timeout-s",
             "30",
         ],
@@ -148,7 +150,41 @@ def wait_for(
     raise TimeoutError("Expected revision did not become available")
 
 
-def exercise(command: Path, folder: Path) -> None:
+def check_group_capacity(
+    command: Path,
+    manifest: Path,
+    expected: dict[str, list[bytes]],
+    queued: int,
+    bursts: int,
+) -> None:
+    """Saturate one ID while leaving two workers for the other graphs."""
+    plan = json.loads(manifest.read_text(encoding="utf-8"))
+    plan["graphs"][0]["admission"] = {"workers": 2, "max_queued": queued}
+    limited = manifest.with_name("limited.json")
+    limited.write_text(json.dumps(plan), encoding="utf-8")
+    with serve(command, "--graphs", str(limited), queued=queued) as port:
+        with closing(HTTPConnection("127.0.0.1", port, timeout=5)) as client:
+
+            def probe(path: str, status: int) -> bytes:
+                # The other IDs must still accept both routes and matrices.
+                for name in ("headways", "offset"):
+                    for i in (2, 3):
+                        if request(client, name, REQUESTS[i]) != expected[name][i]:
+                            raise ValueError("A saturated graph affected another ID")
+                graph = "scheduled" if path == "/v1/info" else None
+                return request(client, graph, path=path, status=status)
+
+            check_admission(
+                port,
+                expected["scheduled"][0],
+                probe,
+                queued=queued,
+                graph_id="scheduled",
+                bursts=bursts,
+            )
+
+
+def exercise(command: Path, folder: Path, queued: int, bursts: int) -> None:
     manifest = setup(command, folder)
     scheduled = folder / "private-scheduled.viafold"
     offset = folder / "private-offset.viafold"
@@ -160,6 +196,7 @@ def exercise(command: Path, folder: Path) -> None:
         "offset": reference(command, offset),
         "headways": reference(command, headways),
     }
+    check_group_capacity(command, manifest, expected, queued, bursts)
     cancelled = reference(command, scheduled, *options, str(FIXTURES / "cancel.pb"))
     assert json.loads(expected["scheduled"][1])["agency_timezone"] == "America/New_York"
     assert json.loads(expected["offset"][1])["agency_timezone"] == "Asia/Tokyo"
@@ -209,9 +246,21 @@ def exercise(command: Path, folder: Path) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
+    parser.add_argument(
+        "--queued", type=int, default=16, help="Waiting clients per burst (1..512)"
+    )
+    parser.add_argument(
+        "--bursts", type=int, default=2, help="Bursts in one process (1..24)"
+    )
     args = parser.parse_args()
+    if not 1 <= args.queued <= 512 or not 1 <= args.bursts <= 24:
+        parser.error("Use 1..512 queued clients and 1..24 bursts")
     with tempfile.TemporaryDirectory(prefix="viafold graphs ") as folder:
-        exercise(args.binary.resolve(strict=True), Path(folder))
+        exercise(
+            args.binary.resolve(strict=True), Path(folder), args.queued, args.bursts
+        )
+    replaced = args.bursts * ((args.queued + 1) // 2)
+    print(f"Reused {replaced} waiting places in {args.bursts} bursts of {args.queued}.")
     print("Independent clocks, concurrent replies and replacements agree.")
 
 

@@ -150,7 +150,7 @@ fn refresh_yields_to_callers_and_stops_before_starting_another_graph() {
         dir.save(key, "updated");
     }
 
-    let caller = pool.try_enter().unwrap();
+    let caller = pool.try_enter(None).unwrap();
     assert_eq!(sweep(&graphs, &pool, 1, || false), 1);
     assert_eq!(tag(&read(&graphs, B)), "two");
     drop(caller);
@@ -164,5 +164,28 @@ fn refresh_yields_to_callers_and_stops_before_starting_another_graph() {
     for key in [A, B, C] {
         assert_eq!(tag(&read(&graphs, key)), "updated");
     }
-    assert!(pool.try_enter().is_some());
+    assert!(pool.try_enter(None).is_ok());
+}
+
+#[test]
+fn a_busy_graph_does_not_prevent_refresh_of_the_next_graph() {
+    use crate::http::{Admission, refresh::sweep};
+
+    let folder = Folder::new();
+    let mut setup = folder.config(3 * RESIDENT + EXTRA, &["one", "two"]);
+    setup["graphs"][0]["admission"] = json!({"workers":1,"max_queued":0});
+    let graphs = folder.directory(setup);
+    for (name, key) in [("one", A), ("two", B)] {
+        folder.save(name, name);
+        drop(read(&graphs, key));
+        folder.save(name, "updated");
+    }
+    let pool = Admission::new(2, None);
+    let held = pool.try_enter(graphs.group(A)).unwrap();
+    assert_eq!(sweep(&graphs, &pool, 0, || false), 0);
+    assert_eq!(tag(&read(&graphs, A)), "one");
+    assert_eq!(tag(&read(&graphs, B)), "updated");
+    drop(held);
+    assert_eq!(sweep(&graphs, &pool, 0, || false), 0);
+    assert_eq!(tag(&read(&graphs, A)), "updated");
 }

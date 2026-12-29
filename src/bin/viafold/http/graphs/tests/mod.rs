@@ -74,7 +74,7 @@ impl Folder {
     fn directory(&self, config: Value) -> Directory {
         let manifest = self.path("manifest.json");
         fs::write(&manifest, serde_json::to_vec(&config).unwrap()).unwrap();
-        let plan = Plan::read(&manifest, 0).unwrap();
+        let plan = Plan::read(&manifest, 0, &Config::parse(&[]).unwrap()).unwrap();
         Directory::new(plan, RoutingBudget::new(8, 10).unwrap())
     }
 

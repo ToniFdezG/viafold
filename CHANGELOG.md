@@ -2,6 +2,93 @@
 
 ## 2026-12-29
 
+### Compare the cost of the new queue on equal work
+
+[Repeat the paired runs](docs/measurements/graph-admission.md#return-a-waiting-place-during-assignment)
+at `92b1998` and `ae35f1d` with 24 clients on three independent graphs.
+Match 49,152 timed calls and 864 startup checks. Median CPU and peak
+RSS changed by less than 1%. Record the 5.8–6.4% rise in median p95
+and its variation across pairs. Keep tail latency open for profiling.
+Check the measurement tables, local links and diagrams.
+
+### Return a waiting place when a worker is assigned
+
+A Linux package check received a busy response with 32 callers for
+eight workers and 24 waiting places. Reproduce a [false refusal](tests/support/http_admission.rs)
+before the next poll, both with and without a graph limit. The earlier
+implementation acquired the worker while keeping a waiting place.
+[Assign both active slots and return both waiting places together](src/bin/viafold/http/admission.rs).
+Keep one ticket per waiter and select the oldest eligible caller.
+The Linux trace does not show the internal queue state.
+
+Compare 50,000 arrivals and cancellations with a [linear scan](tests/support/http_admission_model.rs).
+Check 8,192 calls across four runtimes, the 65,535-place bound and
+32 shutdowns. Verify every response in 128 repetitions of the installed
+32-client, 64-call, 1 MiB upload check per transfer mode on macOS.
+Run the workspace checks, demo, Python checks, wheel rollback, loopback
+and [large queue](docs/measurements/graph-admission.md#exercise-a-full-queue)
+checks. Keep the existing connection, queue and time limits.
+
+### Reproduce overload and recovery on independent graphs
+
+[Compare the admission policies](docs/measurements/graph-admission.md)
+against 147,456 scheduled calls across three graphs and 55,296 on
+one active graph at a time. Verify each completed response. Track
+late replies, server refusals and missed sends separately. At 288
+calls/s a cap of three workers per ID improved overall deadline
+coverage but reduced timely replies on the busiest graph. Keep it
+optional. Check the [disconnect fix on equal completed work](docs/measurements/graph-admission.md#verify-the-change-on-equal-completed-work).
+All 49,152 timed calls and 864 initial checks matched. Peak RSS
+medians rose by less than 2 MiB. Timing varied across pairs.
+
+[Repeat 24 bursts of 512 waiting clients](docs/measurements/graph-admission.md#exercise-a-full-queue)
+with synthetic networks. Reuse healthy sockets after reproducing
+client port exhaustion. Replace all 6,144 abandoned uploads.
+Check odd queue sizes, early bytes, invalid test limits, the Python
+tools, both server modes, local links and diagrams. Retain the
+shorter two-burst exercise in CI.
+
+### Return a queued place when an uploader disconnects
+
+Hold both workers, disconnect half the callers awaiting HTTP 100
+and try to reuse those places before releasing a worker. The old
+server still counted all 16 disconnected sockets after one second.
+An unpolled request body had kept its handler alive.
+
+Watch for a [TCP close](src/bin/viafold/http/transport/upload.rs)
+while admission is pending. Reuse the same descriptor and task.
+Check that a queued upload can close, a replacement can finish
+and a byte sent before permission reaches the parser unchanged.
+When data is already waiting in the socket, stop watching instead
+of looping on that byte. The original queue deadline still applies.
+
+Check the workspace, Python readers, offline installation and rollback.
+Drain 512 matrix streams over 32 shutdowns. Repeat eight cycles of
+three 512-place bursts in one process. Reuse 6,144 abandoned places,
+verify 12,480 replies and check the listener and thread count after
+each idle interval. Keep the existing clamp on waiting time.
+
+### Limit concurrent and queued calls on an independent graph
+
+Keep [per-ID admission](docs/graphs.md#limit-requests-per-graph)
+outside replaceable revisions. Acquire a graph slot before a worker.
+Use one deadline and count waiters against both limits. Skip a busy
+ID during refresh. Preserve the shared defaults when the setting is
+absent. Reproduce an explicit null disabling a limit and reject it,
+positional pairs and invalid bounds at startup.
+
+[Test queue order, cancellation and release](tests/support/http_admission.rs)
+before, at and after a wait deadline with a paused clock. Stall two
+uploads and queue three requests on one ID while verifying matrices
+and journeys on two others. Check refusals and recovery from the
+installed Python client. Repeat the 53 HTTP tests 32 times and run
+the full workspace, demo, package checks and loopback tests.
+
+These controls limit requests. They do not guarantee fairness or
+set CPU and RSS ceilings. A separate TCP test found that callers
+disconnecting before upload can still occupy a waiting place until
+the server polls the body or the queue deadline expires.
+
 ### Verify the Python project page from the wheel
 
 Give the package its own [description](python/PYPI.md), metadata

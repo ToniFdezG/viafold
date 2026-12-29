@@ -13,7 +13,6 @@ import subprocess
 import tempfile
 import time
 from collections.abc import Callable
-from contextlib import ExitStack
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -21,10 +20,13 @@ ROOT = Path(__file__).resolve().parents[1]
 INVENTORY = b'{"op":"info"}'
 
 
-def upload_headers(port: int, size: int = len(INVENTORY)) -> bytes:
+def upload_headers(
+    port: int, size: int = len(INVENTORY), *, graph_id: str | None = None
+) -> bytes:
+    selector = "" if graph_id is None else f"Viafold-Graph: {graph_id}\r\n"
     return (
         f"POST /v1/query HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n"
-        f"Content-Type: application/json\r\nContent-Length: {size}\r\n"
+        f"{selector}Content-Type: application/json\r\nContent-Length: {size}\r\n"
         "Expect: 100-continue\r\n\r\n"
     ).encode()
 
@@ -36,34 +38,99 @@ def admitted(client: socket.socket) -> None:
         assert stream.readline(1024) == b"\r\n"
 
 
-def finish(client: socket.socket, inventory: bytes) -> None:
-    client.sendall(INVENTORY)
+def finish(client: socket.socket, inventory: bytes, *, sent: int = 0) -> None:
+    client.sendall(INVENTORY[sent:])
     with http.client.HTTPResponse(client) as response:
         response.begin()
         assert response.status == 200 and response.read() == inventory
 
 
+def abandon_uploads(
+    waiting: selectors.BaseSelector,
+) -> tuple[int, socket.socket | None]:
+    """Close alternating uploads together before either worker is released."""
+    queued: list[socket.socket] = [key.data for key in waiting.get_map().values()]
+    abandoned = queued[::2]
+    for client in abandoned:
+        waiting.unregister(client)
+        client.shutdown(socket.SHUT_WR)
+    # A reply proves that the server observed EOF. Waiting for replies
+    # avoids guessing when the application received the notifications.
+    for client in abandoned:
+        client.settimeout(2)
+        with http.client.HTTPResponse(client) as response:
+            response.begin()
+            assert response.status == 400
+            assert response.getheader("Connection") == "close"
+            assert json.loads(response.read()) == {
+                "error": "upload closed before admission"
+            }
+        client.close()
+    # An early byte must survive admission without blocking other clients.
+    early = queued[1] if len(queued) > 1 else None
+    if early is not None:
+        early.sendall(INVENTORY[:1])
+    return len(abandoned), early
+
+
 def check_admission(
-    port: int, inventory: bytes, probe: Callable[[str, int], bytes], queued: int
+    port: int,
+    inventory: bytes,
+    probe: Callable[[str, int], bytes],
+    queued: int,
+    *,
+    graph_id: str | None = None,
+    bursts: int = 1,
 ) -> None:
     """Hold both workers and fill every waiting slot with incomplete uploads."""
-    headers = upload_headers(port)
-    with ExitStack() as stack:
+    headers = upload_headers(port, graph_id=graph_id)
+    # Reuse connections that delivered a complete response. Reopening
+    # every socket for every burst can exhaust the driver's local ports.
+    idle: list[socket.socket] = []
+    opened: set[socket.socket] = set()
 
-        def connect() -> socket.socket:
-            return stack.enter_context(
-                socket.create_connection(("127.0.0.1", port), timeout=5)
-            )
+    def connect() -> socket.socket:
+        if idle:
+            return idle.pop()
+        client = socket.create_connection(("127.0.0.1", port), timeout=5)
+        opened.add(client)
+        return client
 
+    try:
+        for _ in range(bursts):
+            healthy = admission_burst(connect, headers, inventory, probe, queued)
+            assert not idle and len(healthy) == queued + 1
+            for client in opened.difference(healthy):
+                client.close()
+            opened.intersection_update(healthy)
+            idle.extend(healthy)
+            assert probe("/v1/info", 200) == inventory
+    finally:
+        for client in opened:
+            client.close()
+
+
+def admission_burst(
+    connect: Callable[[], socket.socket],
+    headers: bytes,
+    inventory: bytes,
+    probe: Callable[[str, int], bytes],
+    queued: int,
+) -> list[socket.socket]:
+    """Return only the clients that drained an admitted response."""
+    with selectors.DefaultSelector() as waiting:
         first, second = connect(), connect()
         for client in (first, second):
             client.sendall(headers)
             admitted(client)
-        waiting = stack.enter_context(selectors.DefaultSelector())
-        for _ in range(queued + 1):
+
+        def enqueue() -> None:
             client = connect()
             waiting.register(client, selectors.EVENT_READ, client)
             client.sendall(headers)
+
+        for _ in range(queued + 1):
+            enqueue()
 
         def next_response() -> socket.socket:
             # Wake on an actual reply. Accept order can differ from connect order.
@@ -80,15 +147,24 @@ def check_admission(
         assert json.loads(probe("/v1/info", 503)) == {"error": "all query slots busy"}
         assert json.loads(probe("/healthz", 200)) == {"status": "ok"}
         assert json.loads(probe("/readyz", 200)) == {"status": "ready"}
+
+        early = None
+        if queued:
+            vacancies, early = abandon_uploads(waiting)
+            for _ in range(vacancies):
+                enqueue()
+            assert json.loads(probe("/healthz", 200)) == {"status": "ok"}
         finish(first, inventory)
+        healthy = [first]
         for _ in range(queued):
             extra = next_response()
             admitted(extra)
-            finish(extra, inventory)
+            finish(extra, inventory, sent=1 if extra is early else 0)
+            healthy.append(extra)
         # The second client still occupies a slot.
         assert probe("/v1/info", 200) == inventory
         second.close()
-    assert probe("/v1/info", 200) == inventory
+        return healthy
 
 
 def verify(binary: Path, graph: Path, port: int, updates: Path | None) -> None:

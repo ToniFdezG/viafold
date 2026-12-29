@@ -823,8 +823,11 @@ same workers, caches and graph.
 For several graphs running **at the same time**, compare
 [separate processes, a shared directory and a combined graph](measurements/independent-graphs.md).
 That test holds total capacity constant and checks each graph’s
-latencies, eviction and replacement. The following comparison runs
-one network at a time.
+latencies, eviction and replacement.
+[Compare per-ID admission](measurements/graph-admission.md)
+under a fixed arrival rate, then [repeat a full queue with abandoned
+uploads](measurements/graph-admission.md#exercise-a-full-queue).
+The following comparison runs one network at a time.
 
 On 29 December 2026 repeat the [compact street storage](#compact-street-geometry)
 comparison from `285432d` to `d45ba67`. Use the same graphs, host

@@ -186,9 +186,22 @@ See [where to resume](#where-to-resume) for the first experiments.
   Verify every reply against the same graph revision. [Hold readers
   across replacement](docs/measurements/independent-graphs.md#replace-a-graph-with-readers-in-flight)
   and compare idle eviction and refusal with the same reservations.
+- [x] [Limit active and waiting calls by graph](docs/graphs.md#limit-requests-per-graph).
+  [Test cancellation and a shared wait deadline](tests/support/http_admission.rs).
+  [Serve other IDs](scripts/check_graphs.py) under a stalled upload
+  and [skip busy IDs during refresh](src/bin/viafold/http/graphs/tests/refresh.rs).
+- [x] [Return waiting places when assigning a worker](src/bin/viafold/http/admission.rs).
+  [Compare admission with an ordered scan](tests/support/http_admission_model.rs)
+  and reuse capacity before a newly admitted caller resumes.
+  [Repeat the completed workload](docs/measurements/graph-admission.md#return-a-waiting-place-during-assignment).
+- [ ] Isolate the rise in p95 by measuring admission and routing separately.
+- [x] [Compare mixed and single-graph arrivals](docs/measurements/graph-admission.md).
+  Count responses on time, late, refused and never sent. Check
+  [which calls benefit](docs/measurements/graph-admission.md#check-which-calls-benefit)
+  and [repeat overload and idle cycles](docs/measurements/graph-admission.md#check-idle-resources-over-repeated-bursts).
 - [ ] Reduce the [extra CPU and wait on smaller jobs](docs/measurements/independent-graphs.md#check-each-graphs-wait)
-  when sharing capacity. Compare equal arrival rates, overload,
-  queue fairness, graph churn and deadlines across request mixes.
+  when sharing capacity. Recheck fairness and deadlines during
+  graph churn and longer periods of uneven demand.
 - [x] [Share auxiliary routing threads](docs/installation.md#share-capacity-across-networks)
   between independent Rust engines and their realtime revisions.
   [Check concurrent reservations](tests/support/parallelism.rs) and
@@ -227,9 +240,12 @@ See [where to resume](#where-to-resume) for the first experiments.
   with changing points and request sizes. Check [disconnections and idle RSS](docs/measurements/http-recovery.md#disconnect-during-a-stream)
   with 32 independent clients. Verify [cancellation](tests/cancellation.rs)
   separately from observing a client disconnect.
+- [x] [Detect closed uploads](src/bin/viafold/http/transport/upload.rs)
+  in the worker queue. [Replace a disconnected caller](scripts/check_http.py)
+  before a worker becomes available. Preserve early body bytes.
 - [ ] Compare admission by requested work with one shared queue.
   Report rejected routes as well as late matrices and check for
-  starvation. Track memory over repeated overload and idle cycles.
+  starvation, especially when request costs vary over time.
 - [x] [Isolate journey latency](docs/measurements/matrix-clocks.md#isolate-journeys-from-sampled-matrices).
   Repeat departures, deadlines and matrices individually and together.
   Check every response on three graphs with the same thread budget.

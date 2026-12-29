@@ -1,5 +1,9 @@
 //! Periodic work never queues ahead of an application request.
-use super::{Networks, Shared, admission::Admission, graphs::Directory};
+use super::{
+    Networks, Shared,
+    admission::{Admission, Busy},
+    graphs::Directory,
+};
 use std::time::Duration;
 use tokio::task::{JoinHandle, spawn_blocking};
 
@@ -50,9 +54,13 @@ pub(super) fn sweep(
         if stopped() {
             return i;
         }
-        let Some(_slot) = admission.try_enter() else {
-            next = i;
-            break;
+        let _slot = match admission.try_enter(graphs.group(key)) {
+            Ok(slot) => slot,
+            Err(Busy::Graph) => continue,
+            Err(Busy::Server) => {
+                next = i;
+                break;
+            }
         };
         failed |= graphs.refresh(key).is_err();
     }

@@ -101,9 +101,25 @@ without evicting peers. A changed revision reserves both resident
 and temporary space while the previous view is still charged. Publish
 only if the slot still points to the original view and the configured
 source clocks did not regress. Keep the last clocks across eviction.
-[One admission pool](src/bin/viafold/http/refresh.rs) covers loads,
-searches and refreshes. Separate thread budgets and memory limits
-remain the responsibility of an embedded caller.
+One [admission pool](src/bin/viafold/http/admission.rs) covers loads,
+searches and refreshes. Optional [limits on each ID](docs/graphs.md#limit-requests-per-graph)
+live in the directory, outside the replaceable view. A [refresh
+pass](src/bin/viafold/http/refresh.rs) tries both limits without
+queuing. An embedded caller sets its own admission policy.
+
+Give each waiting request a ticket in arrival order. Keep one ordered
+queue per limited ID and one for the remaining calls. Index the oldest
+ticket from each queue with spare local capacity. Releasing a worker
+assigns it to the smallest indexed ticket and returns the waiting
+places in the same critical section. A single mutex protects counters
+and queue membership. Wake the selected caller after unlocking. No
+I/O, graph lookup or routing runs under this lock.
+
+A permit belongs to a waiting or active request. Dropping it removes
+the ticket if still queued. If the worker was already assigned, even
+before the caller resumed, dropping the permit passes the worker on.
+The [linear reference](tests/support/http_admission_model.rs) checks
+the order by scanning the entire list of pending calls.
 
 ## Timetable rows
 
@@ -1389,11 +1405,16 @@ the vehicle selection is unchanged.
   before accepting a socket. This covers idle clients, header parsing and
   output delivery through the end of the connection. Each HTTP/1 request
   has a header deadline. Each blocked write uses its own stall timer.
-  [Admission](src/bin/viafold/http/admission.rs) reserves one active
-  slot before reading a body. An optional semaphore bounds waiters
-  independently, by default to the worker count. The waiting permit
-  is returned on admission, cancellation or timeout. No graph reference
-  is taken while waiting.
+  [Admission](src/bin/viafold/http/admission.rs) reserves an active
+  worker before the application reads the body. Pending requests hold
+  [queue places](docs/http.md#absorb-a-short-burst) until admission,
+  cancellation or timeout. No graph revision is pinned while waiting.
+  With queuing enabled, the HTTP driver shares the read half of the
+  socket with an [upload monitor](src/bin/viafold/http/transport/upload.rs).
+  One task races admission against a non-consuming peek. EOF releases
+  the waiting places. If a byte arrives first, the monitor leaves
+  it for the HTTP parser and stops checking until the request leaves
+  the queue. No timer polls the socket.
   An active slot covers body reads, decoding, graph selection and production.
   A worker sends the status separately before streaming records through
   the [bounded queue](src/bin/viafold/http/output.rs). The worker releases

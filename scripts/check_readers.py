@@ -10,12 +10,14 @@ import sys
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from email.message import Message
 from pathlib import Path
 from threading import Barrier
 from unittest.mock import patch
 
 import viafold
+from viafold._admission import admitted
 from viafold._wire import Reply
 
 
@@ -27,6 +29,17 @@ SAMPLE = [
 MATRIX, ROUTE = [
     {key: value for key, value in query.items() if key != "op"} for query in SAMPLE[:2]
 ]
+
+
+INVENTORY = b'{"op":"info"}'
+
+
+def complete_inventory(hold: http.client.HTTPConnection) -> object:
+    hold.send(INVENTORY)
+    with hold.getresponse() as response:
+        if response.status != 200:
+            raise ValueError(f"Unexpected inventory status {response.status}")
+        return json.loads(response.read())
 
 
 class Framing(unittest.TestCase):
@@ -351,6 +364,34 @@ class Graphs(unittest.TestCase):
             self.assertTrue(fixed.ready())
             self.assertIsNone(fixed.graph_id)
 
+    def test_server_can_bound_one_graph_without_blocking_others(self) -> None:
+        plan = json.loads(self.manifest.read_text(encoding="utf-8"))
+        plan["graphs"][0]["admission"] = dict(workers=1, max_queued=0)
+        limited = self.folder / "bounded.json"
+        limited.write_text(json.dumps(plan), encoding="utf-8")
+        with viafold.serve_graphs(
+            limited,
+            workers=2,
+            queue_timeout_ms=5000,
+            wait_for_admission=True,
+        ) as server:
+            first = server.network("early")
+            other = server.network("late-1")
+            with closing(
+                http.client.HTTPConnection("127.0.0.1", server.port, timeout=5)
+            ) as hold:
+                self.assertTrue(admitted(hold, len(INVENTORY), "early"))
+                with self.assertRaises(viafold.BusyError) as busy:
+                    first.info()
+                self.assertEqual(busy.exception.source, "server")
+                self.assertEqual(
+                    list(other.records(self.calls[0])), self.answers["late-1"][0]
+                )
+                self.assertFalse(first.ready())
+                expected = complete_inventory(hold)
+            self.assertEqual(first.info(), expected)
+            self.assertTrue(first.ready())
+
     def test_graph_views_share_one_limit_and_abort_independently(self) -> None:
         with viafold.serve_graphs(self.manifest, workers=2) as server:
             with viafold.HttpGraphs(server.port, max_connections=1) as pool:
@@ -477,17 +518,10 @@ class Loopback(unittest.TestCase):
 
     def test_bounded_admission_and_no_implicit_retry(self) -> None:
         with viafold.serve(self.graph) as client:
-            with socket.create_connection(
-                ("127.0.0.1", client.port), timeout=5
+            with closing(
+                http.client.HTTPConnection("127.0.0.1", client.port, timeout=5)
             ) as hold:
-                hold.sendall(
-                    b"POST /v1/query HTTP/1.1\r\n"
-                    + f"Host: 127.0.0.1:{client.port}\r\n".encode()
-                    + b"Content-Type: application/json\r\nContent-Length: 13\r\nExpect: 100-continue\r\n\r\n"
-                )
-                with hold.makefile("rb") as stream:
-                    self.assertTrue(stream.readline(512).startswith(b"HTTP/1.1 100 "))
-                    self.assertEqual(stream.readline(512), b"\r\n")
+                self.assertTrue(admitted(hold, len(INVENTORY)))
                 with self.assertRaises(viafold.BusyError) as busy:
                     client.info()
                 self.assertEqual(busy.exception.source, "server")
@@ -499,11 +533,7 @@ class Loopback(unittest.TestCase):
                         with self.assertRaises(viafold.BusyError) as refusal:
                             other.info()
                     self.assertEqual(refusal.exception.source, "server")
-                hold.sendall(b'{"op":"info"}')
-                with http.client.HTTPResponse(hold) as response:
-                    response.begin()
-                    self.assertEqual(response.status, 200)
-                    expected = json.loads(response.read())
+                expected = complete_inventory(hold)
             self.assertEqual(client.info(), expected)
 
     def test_confirmed_uploads_are_thread_safe_and_keep_the_same_results(self) -> None:

@@ -262,7 +262,7 @@ fn reservations_precede_body_reads_and_interrupted_outputs_release_slots() {
                 query_timeout: None,
             });
             let state = State(service.clone());
-            let slot = service.admission.enter().await.unwrap();
+            let slot = service.admission.enter(None).await.unwrap();
             assert_eq!(
                 info(state.clone(), get("/v1/info")).await.status(),
                 StatusCode::SERVICE_UNAVAILABLE
@@ -278,7 +278,6 @@ fn reservations_precede_body_reads_and_interrupted_outputs_release_slots() {
             let permit =
                 tokio::time::timeout(Duration::from_secs(5), service.admission.reserve_all(1))
                     .await
-                    .unwrap()
                     .unwrap();
             drop(permit);
             assert_eq!(info(state, get("/v1/info")).await.status(), StatusCode::OK);
@@ -411,7 +410,6 @@ fn slow_readers_cannot_starve_health_or_keep_all_slots_past_their_deadlines() {
             let permits =
                 tokio::time::timeout(Duration::from_secs(5), service.admission.reserve_all(8))
                     .await
-                    .unwrap()
                     .unwrap();
             drop(permits);
             read(&app, get("/v1/info"), StatusCode::OK).await;
@@ -444,7 +442,7 @@ fn queued_uploads_leave_the_body_unread_until_a_worker_is_available() {
                 query_timeout: None,
             });
             let app = routes(service.clone(), 8080);
-            let held = service.admission.enter().await.unwrap();
+            let held = service.admission.enter(None).await.unwrap();
             let (sender, receiver) = mpsc::channel::<io::Result<Bytes>>(1);
             sender
                 .try_send(Ok(Bytes::from_static(br#"{"op":"info"}"#)))
@@ -529,7 +527,7 @@ fn a_completed_upload_cannot_revive_an_expired_body_read() {
                     assert_eq!(reply.status(), StatusCode::REQUEST_TIMEOUT);
                     assert_eq!(reply.headers()[header::CONNECTION], "close");
                 }
-                assert!(service.admission.enter().await.is_some());
+                assert!(service.admission.enter(None).await.is_some());
             }
         });
 }

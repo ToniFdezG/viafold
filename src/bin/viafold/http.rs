@@ -12,7 +12,7 @@ mod selection;
 use selection::{Networks, Selection};
 mod shutdown;
 mod transport;
-use admission::Admission;
+use admission::{Admission, Permit};
 pub(super) use config::Config;
 
 use super::live::{Graph, Sources};
@@ -30,7 +30,7 @@ use std::io::Write;
 use std::net::Ipv4Addr;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use tokio::sync::{OwnedSemaphorePermit, oneshot};
+use tokio::sync::oneshot;
 use viafold::{CancelToken, Engine};
 
 const READ_TIMEOUT: Duration = Duration::from_secs(10);
@@ -80,12 +80,18 @@ fn run(networks: Networks, config: Config) -> Result<(), String> {
             .map(|seconds| refresh::start(service.clone(), Duration::from_secs(seconds)));
         let app = routes(service, addr.port());
         eprintln!("Listening on http://{addr}");
-        transport::serve(listener, app, config.transport, async move {
-            stop.await;
-            if let Some(task) = refresh {
-                task.abort();
-            }
-        })
+        transport::serve(
+            listener,
+            app,
+            config.transport,
+            config.queue.is_some(),
+            async move {
+                stop.await;
+                if let Some(task) = refresh {
+                    task.abort();
+                }
+            },
+        )
         .await
     });
     // Detached reads during refresh must not prevent this CLI from exiting.
@@ -184,13 +190,13 @@ async fn info(State(service): State<Shared>, request: Request) -> Response {
         Ok(selected) => selected,
         Err(error) => return error.response(),
     };
-    let Some(slot) = service.admission.enter().await else {
+    let Some(slot) = service.admission.enter(selected.group()).await else {
         return busy();
     };
     respond(selected, service.query_timeout, slot, Input::Info).await
 }
 
-async fn query(State(service): State<Shared>, request: Request) -> Response {
+async fn query(State(service): State<Shared>, mut request: Request) -> Response {
     let is_json = request
         .headers()
         .get(header::CONTENT_TYPE)
@@ -208,7 +214,19 @@ async fn query(State(service): State<Shared>, request: Request) -> Response {
         Err(error) => return unread_body(error.response()),
     };
     // Reserve capacity before reading or decoding a body. No unbounded job queue.
-    let Some(slot) = service.admission.enter().await else {
+    let admission = service.admission.enter(selected.group());
+    let slot = if let Some(upload) = request.extensions_mut().remove::<transport::Upload>() {
+        tokio::select! {
+            biased;
+            slot = admission => slot,
+            () = upload.closed() => {
+                return unread_body(json(StatusCode::BAD_REQUEST, r#"{"error":"upload closed before admission"}"#));
+            }
+        }
+    } else {
+        admission.await
+    };
+    let Some(slot) = slot else {
         return unread_body(busy());
     };
     let bytes = match before_timeout(
@@ -253,7 +271,7 @@ impl Input {
 async fn respond(
     selected: Selection,
     timeout: Option<Duration>,
-    slot: OwnedSemaphorePermit,
+    slot: Permit,
     input: Input,
 ) -> Response {
     let (reply, response) = oneshot::channel();
@@ -269,7 +287,7 @@ async fn respond(
 fn produce(
     selected: Selection,
     timeout: Option<Duration>,
-    slot: OwnedSemaphorePermit,
+    slot: Permit,
     input: Input,
     reply: oneshot::Sender<Response>,
 ) {
