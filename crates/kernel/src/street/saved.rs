@@ -8,11 +8,12 @@
 //! while building, which the arrays alone do not give back), the turn
 //! restrictions, the slope factors and the warnings of the elevation
 //! raster. Made again when reading, from the saved arrays and exactly as
-//! the build makes them: the lists of edges leaving and entering each
+//! the build makes them: the list of edges leaving each
 //! vertex and the list of the edges on which a restriction starts. Not
 //! saved: the contraction hierarchies and grid links kept by earlier
 //! calls, which a loaded network makes again when it first needs them.
 
+use super::columns::{Points, Spans, WayIds};
 use super::{StreetNetwork, TurnRestriction};
 use crate::saved::columns::Columns;
 use crate::saved::io::{all_below, Read, Sink, Source};
@@ -25,13 +26,13 @@ pub(crate) fn save_arrays(net: &StreetNetwork, to: &mut Sink) {
     to.vec(&net.pair_from);
     to.vec(&net.pair_to);
     to.vec(&net.pair_length_mm);
-    to.vec(&net.pair_way);
+    to.column(net.pair_from.len(), net.pair_way.iter());
     to.vec(&net.pair_class);
     to.bool(net.envelope.is_some());
     let (a, b, c, d) = net.envelope.unwrap_or_default();
     to.vec(&[a, b, c, d]);
-    to.column(net.pair_geom.len(), net.pair_geom.iter().map(|g| g.0));
-    to.column(net.pair_geom.len(), net.pair_geom.iter().map(|g| g.1));
+    to.column(net.pair_from.len(), net.pair_geom.iter().map(|g| g.0));
+    to.column(net.pair_from.len(), net.pair_geom.iter().map(|g| g.1));
     to.column(net.geom.len(), net.geom.iter().map(|g| g.0));
     to.column(net.geom.len(), net.geom.iter().map(|g| g.1));
     to.vec(&net.pair_in_brad);
@@ -71,11 +72,11 @@ pub(crate) struct Arrays {
     pair_from: Vec<u32>,
     pair_to: Vec<u32>,
     pair_length_mm: Vec<i32>,
-    pair_way: Vec<i64>,
+    pair_way: WayIds,
     pair_class: Vec<u8>,
     envelope: Option<(i32, i32, i32, i32)>,
-    pair_geom: Vec<(u32, u32)>,
-    geom: Vec<(i32, i32)>,
+    pair_geom: Spans,
+    geom: Points,
     pair_in_brad: Vec<i8>,
     pair_out_brad: Vec<i8>,
     edge_flags: Vec<u32>,
@@ -112,36 +113,21 @@ pub(crate) fn load_arrays(from: &mut Columns) -> Read<Arrays> {
     if pair_length_mm.iter().any(|&l| l < 0) {
         return Err("edge lengths: a negative length".to_string());
     }
-    let pair_way = from.vec_of(np, "edge ways")?;
+    let pair_way = WayIds::from(from.vec_of::<i64>(np, "edge ways")?);
     let pair_class = from.vec_of(np, "edge classes")?;
     let has_envelope = from.bool()?;
     let e: Vec<i32> = from.vec_of(4, "envelope")?;
     let envelope = has_envelope.then_some((e[0], e[1], e[2], e[3]));
     let pair_geom: Vec<(u32, u32)> = from.pairs(Some(np), "edge geometry")?;
-    let geom: Vec<(i32, i32)> = from.pairs(None, "edge geometry points")?;
+    let geom = Points::read(from, &v_lat, &v_lon)?;
     if pair_geom.iter().any(|(a, b)| a > b) {
         return Err("edge geometry: a range that ends before it starts".to_string());
     }
     if let Some((_, end)) = pair_geom.iter().find(|&&(_, v)| v as usize > geom.len()) {
         return Err(format!("edge geometry: index {end} of {}", geom.len() + 1));
     }
-    // Differences of coordinates are taken in 32 bits. Check the range
-    // across vertices and intermediate points in each dimension.
-    fn check_span(points: impl Iterator<Item = i32>, what: &str) -> Read<()> {
-        let (lo, hi) = points.fold((i32::MAX, i32::MIN), |(lo, hi), v| (lo.min(v), hi.max(v)));
-        if i64::from(hi) - i64::from(lo) > i64::from(i32::MAX) {
-            return Err(format!("streets: {what} more than 2^31 units apart"));
-        }
-        Ok(())
-    }
-    check_span(
-        v_lat.iter().copied().chain(geom.iter().map(|p| p.0)),
-        "latitudes",
-    )?;
-    check_span(
-        v_lon.iter().copied().chain(geom.iter().map(|p| p.1)),
-        "longitudes",
-    )?;
+    let mut pair_geom = Spans::Plain(pair_geom);
+    pair_geom.compact();
     let pair_in_brad = from.vec_of(np, "edge bearings")?;
     let pair_out_brad = from.vec_of(np, "edge bearings")?;
     let edge_flags: Vec<u32> = from.vec_of(2 * np, "edge flags")?;

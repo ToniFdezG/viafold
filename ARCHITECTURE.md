@@ -149,6 +149,37 @@ relation members in ID order for [turn restrictions](crates/kernel/src/street/re
 The restriction compiler reads the adjacency preceding park-and-ride
 splits. The final adjacency includes the new links.
 
+### Street geometry in memory
+
+The [street columns](crates/kernel/src/street/columns.rs) keep the same
+pair and point numbers as the file. The representation depends only
+on the values in each column.
+
+- A way ID occupies four bytes when every signed ID fits in 32 bits.
+  A larger ID promotes the column to signed 64 bits. Negative keys for
+  station paths are exact in both representations.
+- A pair points to a half-open range of intermediate points. The
+  largest start determines the number of bits reserved for the start.
+  The remaining bits of a 31-bit word hold the length. A set top bit
+  indexes a separate list of long ranges. Keep both original endpoints
+  when the table would take as much space as two words per pair.
+- Each [point](crates/kernel/src/street/columns/points.rs) retains the
+  low 16 bits of latitude and longitude. Groups of 32 points store the
+  high bits once per consecutive run. Each group records the index of
+  its first run and a mask of the positions where a new run starts.
+  Counting the changes up to and including a point finds its high bits.
+  A single lookup reconstructs both signed coordinates at the original
+  precision of 10⁻⁷ degrees. Keep plain coordinates when sharing would
+  save no space.
+
+The [reader](crates/kernel/src/street/saved.rs) reuses the latitude
+buffer as it decodes longitudes. It checks both axes across vertices
+and intermediate points, including unused points left by splits.
+A scenario that splits a street edits its own copy. Saving writes
+the original columns in their original order, including empty and
+overlapping ranges. See the [round-trip tests](crates/kernel/src/saved/tests.rs)
+and [memory measurements](docs/measurements.md#compact-street-geometry).
+
 ## Street directions
 
 [Street construction](crates/kernel/src/street/build.rs) assigns two

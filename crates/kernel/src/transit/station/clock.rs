@@ -158,7 +158,7 @@ impl crate::StreetNetwork {
     /// direction, also in a reverse street search.
     #[inline]
     pub(crate) fn pathway_ms(&self, edge: usize, rate: Rate) -> Option<i64> {
-        let index = (-1 - self.pair_way[edge / 2]) as usize;
+        let index = (-1 - self.pair_way.get(edge / 2)) as usize;
         self.station_clocks
             .get(index)?
             .charge(rate, edge & 1 != 0)

@@ -30,6 +30,59 @@ fn bytes() -> Vec<u8> {
     .unwrap()
     .to_bytes()
 }
+
+#[test]
+fn street_columns_keep_signed_ids_and_nonsequential_geometry() {
+    use crate::street::parkride::{add_link_pair, add_vertex_fixed};
+
+    let ways = [
+        i64::from(i32::MAX),
+        i64::from(i32::MIN),
+        -1,
+        0,
+        17,
+        i64::from(i32::MAX) + 1,
+        i64::from(i32::MIN) - 1,
+        i64::MIN,
+        i64::MAX,
+    ];
+    let points: Vec<_> = (0..4099).map(|i| (i * 13, -i * 73)).collect();
+    // Include a superseded slice, overlap, an empty range with a nonzero
+    // start, and a range that reaches the final point.
+    let spans = [
+        (4097, 4099),
+        (7, 9),
+        (400, 400),
+        (0, 1),
+        (8, 3900),
+        (0, 0),
+        (1, 3),
+        (3, 4),
+        (5, 6),
+    ];
+    for n in [5, ways.len()] {
+        let mut copy = crate::StreetNetwork::default();
+        add_vertex_fixed(&mut copy, 0, 0);
+        add_vertex_fixed(&mut copy, 42, -51);
+        for (i, way) in ways.into_iter().enumerate() {
+            add_link_pair(&mut copy, 0, 1, 1, if i < n { way } else { -2 });
+            copy.pair_geom.edit()[i] = spans[i];
+        }
+        copy.geom.edit().clone_from(&points);
+        let original = crate::Network::new(copy, Default::default()).to_bytes();
+        let restored = from_bytes(&original).unwrap();
+        assert_eq!(stream(&original, 63).unwrap(), original);
+        assert_eq!(restored.to_bytes(), original);
+        let graph = restored.street();
+        for (i, &(a, b)) in spans.iter().enumerate() {
+            assert_eq!(graph.pair_way.get(i), if i < n { ways[i] } else { -2 });
+            let expected = std::iter::once((0, 0))
+                .chain(points[a as usize..b as usize].iter().copied())
+                .chain(std::iter::once((42, -51)));
+            assert!(graph.pair_points(i).eq(expected));
+        }
+    }
+}
 fn stream(data: &[u8], step: usize) -> Result<Vec<u8>, String> {
     let file = Chunks {
         remaining: data,

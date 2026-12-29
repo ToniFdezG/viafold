@@ -94,9 +94,18 @@ fn segment_reuse_preserves_geometry_speeds_and_partial_ways() {
     let net = network_from_extract(ex, AccessProfile::Standard);
     assert_eq!(net.pair_from, [0, 1, 2, 3]);
     assert_eq!(net.pair_to, [1, 2, 3, 4]);
-    assert_eq!(net.pair_way, [100, 100, 200, 200]);
-    assert_eq!(net.pair_geom, [(0, 1), (1, 2), (2, 2), (2, 2)]);
-    assert_eq!(net.geom, [(0, node_fixed(30_000)), (0, node_fixed(50_000))]);
+    assert_eq!(
+        net.pair_way.iter().collect::<Vec<_>>(),
+        [100, 100, 200, 200]
+    );
+    assert_eq!(
+        net.pair_geom.iter().collect::<Vec<_>>(),
+        [(0, 1), (1, 2), (2, 2), (2, 2)]
+    );
+    assert_eq!(
+        net.geom.iter().collect::<Vec<_>>(),
+        [(0, node_fixed(30_000)), (0, node_fixed(50_000))]
+    );
     assert_eq!(
         net.edge_speed_cms,
         [1000, 500, 1000, 500, 1000, 500, 1000, 500]
@@ -136,5 +145,5 @@ fn via_way_restrictions_keep_member_nodes_when_other_geometry_is_released() {
     assert_eq!((r.from_edge, r.to_edge), (0, 4));
     assert_eq!(r.via_edges, [2]);
     assert_eq!(net.edge_flags[0] & RESTRICTION_START, RESTRICTION_START);
-    assert_eq!(net.pair_way, [10, 20, 30, 50]);
+    assert_eq!(net.pair_way.iter().collect::<Vec<_>>(), [10, 20, 30, 50]);
 }

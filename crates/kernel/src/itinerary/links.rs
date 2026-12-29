@@ -52,7 +52,7 @@ impl Links {
             let at = &r.states[last as usize];
             if at.back_edge >= 0 && at.back != crate::street::p2p::NONE {
                 let edge = at.back_edge as usize;
-                let id = r.net.pair_way[edge / 2];
+                let id = r.net.pair_way.get(edge / 2);
                 if r.net.edge_flags[edge] & crate::street::flags::PATHWAY != 0 {
                     let seconds =
                         at.dur.saturating_sub(r.states[at.back as usize].dur).max(0) as u32;
@@ -119,7 +119,7 @@ pub(crate) fn compacted(net: &StreetNetwork, edges: &[(u32, Mode)]) -> Links {
 pub(crate) fn lists(net: &StreetNetwork, edges: impl IntoIterator<Item = u32>) -> Links {
     let mut l = Links::default();
     for e in edges {
-        let osm = net.pair_way[e as usize / 2];
+        let osm = net.pair_way.get(e as usize / 2);
         if osm > 0 {
             // LinkedHashSet.add: the first time only
             if !l.osm.contains(&osm) {

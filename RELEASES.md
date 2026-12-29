@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+Viafold stores [street geometry and way IDs](ARCHITECTURE.md#street-geometry-in-memory)
+more compactly in memory. All coordinate bits, signed IDs and point
+order are preserved. Existing format 7 and 8 graphs need no rebuild.
+Use [a single inventory request](docs/measurements.md#compact-street-geometry)
+with `scripts/measure.py --repeats 0` to check the load cost.
+
 Detailed searches can [skip a station transfer walk](ARCHITECTURE.md#station-transfer-rows)
 when even the earliest possible arrival at every platform would be
 rejected. Alternate walking speeds share one compact stop directory.

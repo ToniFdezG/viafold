@@ -293,7 +293,7 @@ fn osm_id(net: &StreetNetwork, e: usize) -> i64 {
     if net.edge_flags[e] & LINK != 0 {
         -1
     } else {
-        net.pair_way[e / 2]
+        net.pair_way.get(e / 2)
     }
 }
 

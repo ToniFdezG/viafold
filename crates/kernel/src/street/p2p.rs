@@ -147,7 +147,7 @@ impl CarBound {
             .v_lat
             .iter()
             .copied()
-            .chain(net.geom.iter().map(|&(lat, _)| lat))
+            .chain(net.geom.iter().map(|(lat, _)| lat))
             .map(|l| i64::from(l).abs())
             .max()
             .unwrap_or(0);

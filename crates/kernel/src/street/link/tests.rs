@@ -16,9 +16,9 @@ fn streets(lat: i32, lon: i32) -> StreetNetwork {
             let start = net.geom.len() as u32;
             if (i + j).rem_euclid(3) == 1 {
                 // A repeated point and a turn on a cell boundary.
-                net.geom.extend([(y, x), (y, x), (y, x + 33_000)]);
+                net.geom.edit().extend([(y, x), (y, x), (y, x + 33_000)]);
             }
-            net.pair_geom.push((start, net.geom.len() as u32));
+            net.pair_geom.edit().push((start, net.geom.len() as u32));
             let all = ALL_ALLOWS | LINKABLE;
             net.edge_flags
                 .push(if i == 3 { all & !ALLOWS_BIKE } else { all });
@@ -122,7 +122,7 @@ fn retry_on_probe_boundary_and_keep_the_original_strict_radii() {
             pair_from: vec![0],
             pair_to: vec![1],
             pair_length_mm: vec![4444],
-            pair_geom: vec![(0, 0)],
+            pair_geom: super::super::columns::Spans::Plain(vec![(0, 0)]),
             edge_flags: vec![ALL_ALLOWS | LINKABLE; 2],
             ..Default::default()
         };
