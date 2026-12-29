@@ -563,6 +563,74 @@ establish whether a passenger can cross the physical gap. Keep
 the entrance policy explicit and inspect street linkage and island
 removal before changing any access rule.
 
+### Trace ordinary street endpoints
+
+The [address panel](reference-checks.md#compare-ordinary-addresses-near-stations)
+had four gaps over five minutes. Two came from a change of vehicle at
+the **end** of the journey. For each, rerun both planners one second
+before, at and after the first deadline that admits the later vehicle.
+Clocks below are seconds since the start of the service day.
+
+| Gap in latest start | Last walk, Viafold / OTP | First qualifying deadline, Viafold / OTP | Gap once both catch the later vehicle |
+| ---: | ---: | ---: | ---: |
+| 612 s | 457 / 476 s | 67,957 / 67,976 | 12 s |
+| 605 s | 658 / 610 s | 53,218 / 53,170 | 5 s |
+
+In the first case, the door Viafold used led to a vertex without
+walkable street edges in the OTP graph. In the second, the final
+connector cost Viafold 36.1 seconds. OTP's [temporary street link](https://github.com/opentripplanner/OpenTripPlanner/blob/v2.10.0/street/src/main/java/org/opentripplanner/street/model/edge/TemporaryFreeEdge.java)
+adds selection weight without advancing the clock. That accounts
+for part of the 48 seconds. The street paths also differ.
+
+The two departure gaps involved the **same platform change**. The
+Viafold walk took 164 seconds. A separate walk in OTP took 233.
+The same four indoor steps were available. Compare the street
+projections at the door. The nearest point was on a tunnel area
+about a metre away. Viafold [excludes tunnels from linking](../crates/kernel/src/street/labels.rs)
+and selected steps about 1.2 metres away. The projections were only
+2.2 metres apart, but the OTP walk took a detour before rejoining
+the path. Changing its safety factor alone did not remove the detour.
+
+- With 300 seconds between vehicles the largest qualifying transfer
+  margins were 136 and 67 seconds respectively. Each worked with one
+  second less and failed with one more. At 120 seconds only Viafold
+  caught the connection. The arrival gap was 339 seconds.
+- With 360 seconds both could make the connection. The gap was still
+  317 seconds. Inspect OTP with `itineraryFilterDebugProfile = LIST_ALL`.
+  Its `similar-legs-filter-85p-1x` notice identified a discarded journey
+  within six seconds. Widening the search window alone did not recover it.
+
+The [synthetic test](../tests/stations/entrances.rs) keeps the street
+connectors while moving the departure, transfer margin and deadline
+across these kinds of boundaries. It checks the integer clocks
+independently of either planner's choice of street.
+
+#### Account for all six one-sided journeys
+
+Keep the two-hour horizon and 20-minute walk limit. Change one input
+at a time in OTP, starting from the original request each time.
+
+| Control | Effect |
+| --- | --- |
+| Widen the candidate window from 30 to 45 minutes | Two deadlines now have a match, within 13 and 4 seconds. |
+| Set walk safety factor to zero | A 1,365-second approach became 1,165 seconds. Viafold used 1,168. Both directions now have a match, within 7 and 3 seconds. A different shared deadline lost its match under this setting. |
+| Hold the alighting platform fixed and walk to the street projection used by Viafold | The other two OTP walks fell from 1,729 and 1,331 seconds to 1,071 and 674. The matching Viafold street walks took 1,068 and 668 seconds before the final connector. |
+
+For the last pair, the street projections were 117 metres apart.
+Viafold discarded a ten-vertex component under its [island rule](../crates/kernel/src/street/build.rs)
+and charged a 73-second connector to another street. In the compiled
+OTP graph, two `AreaEdge` links connect the component to the rest of
+the network. Both match consecutive nodes on the outer ring of an
+OSM pedestrian multipolygon. The member way alone carries no highway
+tag. OTP [builds pedestrian areas](https://github.com/opentripplanner/OpenTripPlanner/blob/v2.10.0/application/src/main/java/org/opentripplanner/graph_builder/module/osm/internal/walkablearea/WalkableAreaBuilder.java)
+and Viafold's street import uses way permissions. Extending the
+candidate window to two hours left both journeys unmatched.
+
+These controls explain how a missed connection or a rejected walk
+changes coverage. They do not establish which crossing is open to
+passengers. Test area permissions, holes and disconnected rings on
+independent maps before changing the street graph.
+
 ## Interpreting a disagreement
 
 - Verify the input hashes, graph version, route mode, date, service
