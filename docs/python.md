@@ -141,6 +141,12 @@ revision. Successive calls can use different revisions.
   (default 128). A lower limit also reduces the size of the client pool.
   Use `connection_timeout_s` to set the server deadline for headers,
   idle connections and stalled writes (default 120 seconds).
+  On POSIX, `shutdown_timeout_s` gives the child 1 to 86,400 seconds to
+  [finish outstanding requests](http.md#stop-a-server) after a stop
+  signal. The parent allows three extra seconds before a forced stop.
+  Without this option it waits at most three seconds in total.
+  On Windows the parent terminates the child immediately. Always
+  finish readers before leaving the context.
 - On a standalone `HttpNetwork`, `max_connections` limits only that pool
   (default eight). An idle socket can expire between calls. The client
   discards sockets that already show a disconnect before it sends the

@@ -198,6 +198,11 @@ See [where to resume](#where-to-resume) for the first experiments.
   Cover both connector states, forward and reverse walks, a partial
   last block, reuse and the full street graph. Check mixed workloads
   with one and eight workers.
+- [x] [Drain requests on shutdown](docs/http.md#stop-a-server).
+  Test pending headers, keep-alive, a started upload and an expired
+  drain budget on the [loopback service](scripts/check_http.py).
+  [Compare matrix streams](scripts/check_shutdown.py) through a stop
+  signal with busy and waiting callers.
 - [x] [Separate graph readiness from process liveness](docs/http.md#check-readiness).
   Check expiration and publication without waiting for a query worker.
   Keep [probes available with active queries](scripts/check_http.py).

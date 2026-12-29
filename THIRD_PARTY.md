@@ -466,6 +466,11 @@ Tokio sockets and timers to the Axum router. Both crates were already
 part of the optional HTTP feature. Keep their notices with the binary.
 An embedded build without HTTP does not use either crate.
 
+Tokio's Unix signal handlers for [orderly shutdown](src/bin/viafold/http/shutdown.rs)
+add [signal-hook-registry 1.4.9](licenses/signal-hook-registry/LICENSE-MIT)
+and [errno 0.3.15](licenses/errno/LICENSE-MIT) with the optional HTTP
+feature. Keep the two MIT notices with the binary.
+
 ## Table dependencies
 
 The optional [Apache Parquet crate](https://docs.rs/parquet/60.3.0/parquet/)

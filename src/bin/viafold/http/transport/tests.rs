@@ -26,6 +26,7 @@ fn connect(delay: Duration, body: String) -> (DuplexStream, JoinHandle<hyper::Re
     let limits = Limits {
         connections: 1,
         timeout: SECOND,
+        shutdown: SECOND,
     };
     let (client, server) = duplex(4096);
     let response = service_fn(move |_| {
@@ -121,5 +122,88 @@ fn the_http_driver_stops_writing_a_response_when_the_peer_never_reads() {
         assert_eq!(source.kind(), io::ErrorKind::TimedOut);
         assert!(start.elapsed() >= SECOND);
         assert!(start.elapsed() < SECOND * 2);
+    });
+}
+
+fn start_request(delay: Duration) -> (DuplexStream, watch::Sender<()>, Arc<tokio::sync::Notify>) {
+    let limits = Limits {
+        connections: 1,
+        timeout: SECOND * 20,
+        shutdown: SECOND,
+    };
+    let (client, socket) = duplex(4096);
+    let (closing, receiver) = watch::channel(());
+    let signal = Arc::new(tokio::sync::Notify::new());
+    let started = Arc::clone(&signal);
+    let router = Router::new().route(
+        "/",
+        axum::routing::get(move || {
+            let signal = Arc::clone(&signal);
+            async move {
+                signal.notify_one();
+                sleep(delay).await;
+                "done"
+            }
+        }),
+    );
+    tokio::spawn(drive(
+        socket,
+        router,
+        limits.protocol(),
+        limits.timeout,
+        receiver,
+    ));
+    (client, closing, started)
+}
+
+const GET: &[u8] = b"GET / HTTP/1.1\r\nHost: localhost\r\n\r\n";
+
+#[test]
+fn shutdown_finishes_one_started_response_then_closes_keep_alive() {
+    run(async {
+        let (mut client, closing, started) = start_request(SECOND);
+        client.write_all(GET).await.unwrap();
+        started.notified().await;
+        client.write_all(GET).await.unwrap();
+        finish(closing, SECOND * 2).await.unwrap();
+        let mut bytes = String::new();
+        client.read_to_string(&mut bytes).await.unwrap();
+        assert_eq!(bytes.matches("HTTP/1.1 200").count(), 1);
+        assert!(bytes.ends_with("done"));
+    });
+}
+
+#[test]
+fn an_incomplete_first_header_cannot_consume_the_shutdown_period() {
+    run(async {
+        let (mut client, closing, _) = start_request(SECOND);
+        client.write_all(b"GET / HTTP/1.1\r\n").await.unwrap();
+        tokio::task::yield_now().await;
+        finish(closing, SECOND).await.unwrap();
+        assert_eq!(client.read(&mut [0]).await.unwrap(), 0);
+    });
+}
+
+#[test]
+fn shutdown_bounds_the_whole_drain() {
+    run(async {
+        let (mut client, closing, started) = start_request(SECOND * 5);
+        client.write_all(GET).await.unwrap();
+        started.notified().await;
+        let start = Instant::now();
+        assert!(finish(closing, SECOND).await.is_err());
+        assert_eq!(start.elapsed(), SECOND);
+    });
+}
+
+#[test]
+fn shutdown_does_not_dispatch_a_head_waiting_in_the_socket() {
+    run(async {
+        let (mut client, closing, started) = start_request(SECOND * 5);
+        // Keep the new connection off the executor until the signal is sent.
+        client.write_all(GET).await.unwrap();
+        finish(closing, SECOND).await.unwrap();
+        assert_eq!(client.read(&mut [0]).await.unwrap(), 0);
+        assert!(timeout(Duration::ZERO, started.notified()).await.is_err());
     });
 }

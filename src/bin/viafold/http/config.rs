@@ -40,6 +40,7 @@ impl Config {
         let mut query_timeout = None;
         let mut connections = None;
         let mut connection_timeout = None;
+        let mut shutdown_timeout = None;
         for pair in flags.chunks(2) {
             let Some(value) = pair.get(1).and_then(|s| s.to_str()) else {
                 return Err("missing or invalid option value".into());
@@ -61,6 +62,12 @@ impl Config {
                     connection_timeout = Some(seconds(
                         value,
                         "use a connection timeout of 1..86400 seconds",
+                    )?);
+                }
+                Some("--shutdown-timeout-s") if shutdown_timeout.is_none() => {
+                    shutdown_timeout = Some(seconds(
+                        value,
+                        "use a shutdown timeout of 1..86400 seconds",
                     )?);
                 }
                 Some("--refresh-s") if refresh_s.is_none() => {
@@ -118,6 +125,7 @@ impl Config {
             transport: transport::Limits {
                 connections: connections.unwrap_or(128),
                 timeout: Duration::from_secs(connection_timeout.unwrap_or(120)),
+                shutdown: Duration::from_secs(shutdown_timeout.unwrap_or(30)),
             },
         })
     }

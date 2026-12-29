@@ -376,3 +376,28 @@ calls. The warm p99 includes client transport and validation.
 | C | 1 | 114.9 → 109.1 | 688.1 → 661.8 | 4.77 → 4.85 |
 | C | 4 | 149.8 → 153.9 | 742.4 → 740.7 | 8.97 → 8.98 |
 | C | 8 | 164.2 → 159.8 | 750.2 → 735.2 | 13.54 → 13.66 |
+
+### Verify shutdown with pending uploads
+
+Use the [transfer fixture](../first-journey.md) on Linux or macOS.
+From the checkout run the check with the same executable and graph.
+
+```sh
+uv run --no-project --python 3.13 python -B scripts/check_shutdown.py \
+  "$(command -v viafold)" "$D/example.viafold" --rounds 32
+```
+
+The [test](../../scripts/check_shutdown.py) starts a separate server
+for each round and alternates SIGTERM and SIGINT. It holds eight
+uploads after receiving permission to send their bodies. Eight more
+wait for a worker. One further upload must be refused.
+A readiness probe still succeeds. The test also holds 16 idle sockets,
+16 incomplete second headers and eight incomplete first headers.
+
+After the signal, the probe and idle or incomplete connections close.
+Complete all 16 uploads and check every response byte, including the
+terminal row count, against the same matrix through `stream`. Require a
+successful process exit with no messages after the listening address.
+Check the [expired shutdown deadline](../../scripts/check_http.py)
+separately. A blocked request then produces a fixed diagnostic and a
+nonzero exit.
