@@ -2,6 +2,14 @@
 
 ## 2026-12-29
 
+### Check the fare change against individual journeys
+
+Repeat the [priced and unpriced controls](docs/measurements/paired-itineraries.md#advance-a-sampled-frequency-clock)
+on three graphs. The measured kernel sources match `7e6907f`.
+Individual journey replies matched the earlier version. Warm p95
+rose 0.249 ms on B. Leave the first batch on A and the tail on B
+open for further work. Checked local links and diagrams.
+
 ### Skip missed headway departures in the fare matrix
 
 The [first comparison](docs/measurements/paired-itineraries.md)

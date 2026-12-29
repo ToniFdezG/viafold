@@ -213,6 +213,7 @@ still apply to p95, CPU and peak memory.
 - [x] Retire the separate scheduled itinerary adapter and its fallback.
   [Reconstruct passenger itineraries directly](crates/kernel/src/itinerary/options/reconstruct.rs).
   [Measure first and repeated batches](docs/measurements/paired-itineraries.md).
+  Keep [first-call cost and warm p95](docs/measurements/paired-itineraries.md#advance-a-sampled-frequency-clock) open.
   Preserve the seeded draw order and the inclusive last departure
   when [advancing a fare matrix clock](crates/kernel/src/transit/mcraptor/tests.rs).
   [Test prohibitions, minima and feed identity](tests/service/itineraries.rs)

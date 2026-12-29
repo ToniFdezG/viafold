@@ -105,3 +105,42 @@ reply here includes startup and loading. Warm quantiles cover replays.
 
 Changes in the warm p95 on A and B went in the opposite direction
 to C. This control does not demonstrate a consistent speedup.
+
+## Advance a sampled frequency clock
+
+Compare `4722ac2` with `7e6907f` using five further process pairs
+per configuration. The priced matrix driver grew from 1,571,136 to
+1,571,424 bytes. Graphs stayed unchanged. Jump directly to the first
+departure that allows boarding and retain that vehicle's offset.
+[Compare the calculation with individual departures](../../crates/kernel/src/transit/mcraptor/tests.rs)
+on both sides of each boundary. Use the same seeds and windows as above.
+All 38,880 values matched including the unpriced controls and nulls.
+
+| Network | Workers | CPU s | Wall s | Peak MiB | Load ms | Prepare ms | First ms | Warm ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 1 | 0.060 → 0.055 | 0.061 → 0.057 | 72.7 → 72.5 | 22.1 → 22.2 | 1.03 → 1.02 | 2.74 → 2.52 | 2.13 → 1.89 |
+| A | 4 | 0.068 → 0.063 | 0.044 → 0.042 | 87.1 → 84.8 | 23.6 → 23.5 | 1.14 → 1.15 | 1.16 → 1.07 | 0.74 → 0.66 |
+| B | 1 | 1.448 → 0.936 | 1.451 → 0.938 | 261.8 → 259.5 | 87.1 → 86.5 | 4.51 → 4.28 | 196.40 → 116.56 | 203.15 → 115.59 |
+| B | 4 | 2.231 → 1.397 | 0.927 → 0.617 | 297.8 → 290.3 | 130.1 → 128.2 | 6.75 → 6.78 | 101.89 → 60.14 | 109.72 → 58.95 |
+| C | 1 | 0.145 → 0.144 | 0.147 → 0.145 | 281.4 → 281.1 | 105.6 → 105.1 | 3.07 → 3.11 | 1.95 → 1.82 | 1.40 → 1.30 |
+| C | 4 | 0.159 → 0.155 | 0.138 → 0.137 | 322.9 → 322.4 | 105.6 → 105.7 | 3.19 → 3.11 | 1.57 → 1.55 | 0.51 → 0.49 |
+
+On B the warm batch took 43% less time with one worker and 46% less
+with four. Whole-process CPU time fell by 35% and 37% respectively.
+The change matters most when many vehicles have already departed.
+On C the one-worker preparation and first batch took slightly longer.
+
+Repeat the individual journey control with the same four process
+pairs and three passes. The later binary occupies 9,420,016 bytes.
+All replies matched again.
+
+| Network | CPU s | Wall s | Peak MiB | Startup and first ms | Warm p50 ms | Warm p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 0.378 → 0.388 | 0.402 → 0.431 | 74.8 → 75.2 | 34.5 → 35.2 | 0.690 → 0.690 | 1.502 → 1.502 |
+| B | 1.959 → 1.991 | 2.022 → 2.056 | 254.8 → 255.1 | 115.5 → 111.8 | 6.319 → 6.509 | 8.342 → 8.591 |
+| C | 0.489 → 0.485 | 0.513 → 0.511 | 270.2 → 270.5 | 120.0 → 119.9 | 0.725 → 0.729 | 2.231 → 2.223 |
+
+The warm p95 remained unchanged on A, rose by 0.249 ms on B and
+fell by 0.008 ms on C. The first call on A and the warm tail on B
+remain open costs. A smaller peak on the fare workload does not
+predict a lower peak on individual journeys.
