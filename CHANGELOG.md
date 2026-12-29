@@ -2,6 +2,16 @@
 
 ## 2026-12-29
 
+### Measure a complete read, a cancellation and recovery on the same server
+
+[Exercised the installed client](docs/measurements/python-readers.md)
+on three networks with eight reading threads. All 147,456 routes and
+1,536 complete matrices agreed with the stream. Checked 1,536 partial
+reads, 1,536 expected rejections and a fresh call after idle on each
+server. One thread and one listening socket remained after 12 seconds.
+RSS stayed 73–99 MiB above startup. A single run cannot rule out a
+leak or establish a production memory bound.
+
 ### Check all read-only operations in the HTTP workload driver
 
 [Regression tests](scripts/test_compare_http.py) caught seven missing

@@ -606,6 +606,9 @@ with independent calls, synchronized clients and a changing service.
 [Measure simultaneous misses](measurements/destination-builds.md)
 when the first search is still preparing its destination.
 
+[Measure a sustained Python workload](measurements/python-readers.md)
+with abandoned iterators, rejected queries, closed sockets and idle workers.
+
 ### Detect performance regressions
 
 Run [the paired HTTP check](../scripts/compare_http.py) on Linux or
