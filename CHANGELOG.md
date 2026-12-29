@@ -2,6 +2,25 @@
 
 ## 2026-12-29
 
+### Enforce passenger transfer rules in the Rust itinerary API
+
+- Reproduced prohibited boardings, a missed minimum, a later legal
+  feeder and a collision between feed-local route names in the
+  [pair API](tests/service/itineraries.rs). Isolated the scheduled
+  adapters. Use the passenger search for mandatory changes, preserve
+  scheduled leg clocks and report the graph policy in the notes.
+- [Audited 720 results](docs/accuracy.md#replay-each-change) with and
+  without prices against `cc90061`. Two changes on C fell short by
+  27 and 60 seconds. One now takes a later trip and one is unreachable.
+  Rechecked the same pairs with the rule lookup disabled in isolation.
+  The scheduled sampler and passenger search use different departure
+  seconds. Positive `suboptimal_minutes` requires a plain unpriced
+  schedule and alternatives. Sampled matrices retain their contract.
+- Ran the workspace checks (458 tests), demo, three native route
+  comparisons and the 240-request passenger panel. One and four workers
+  agreed in the Rust adapter. This comparison covers two-minute windows
+  and a flat fare. It does not establish parity for arbitrary tariffs.
+
 ### Exercise fare matrices in the native comparison
 
 Add an optional per-boarding fare, cap, window and percentile set

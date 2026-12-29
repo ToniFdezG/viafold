@@ -1070,6 +1070,18 @@ See the [flow example](docs/assignment.md).
 
 ## Accuracy contract
 
+The [lower-level itinerary entry point](crates/kernel/src/itinerary/mod.rs)
+selects its transit search once per call. Graph build and reload both
+record whether a transfer rule can require waiting or forbid boarding.
+A later inbound trip can be the only one eligible to continue. Rejecting
+an invalid change after path reconstruction would lose that option.
+Use the [passenger search](crates/kernel/src/itinerary/options.rs)
+on such graphs and on frequency service. Preserve the trip and stop
+identity until the next boarding decision. Plain scheduled graphs
+can use the [scheduled adapters](crates/kernel/src/itinerary/scheduled.rs).
+[Departure sampling and alternative grouping](docs/advanced.md#choose-the-rust-itinerary-search)
+depend on this choice. The matrix code has separate transfer semantics.
+
 By default a sampled transit matrix uses an independent one-minute window, one
 seeded draw and P50 for each requested second. Explicit sampling requests
 can widen each window and report up to five distinct percentiles. Missing pairs remain explicit. Rounded matrix minutes are

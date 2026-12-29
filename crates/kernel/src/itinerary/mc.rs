@@ -65,6 +65,13 @@ pub(super) struct RawTrip {
 }
 
 impl RawTrip {
+    fn routes<'a>(&'a self, layer: &'a crate::TransitLayer) -> impl Iterator<Item = u32> + 'a {
+        self.legs.iter().filter_map(|leg| match leg {
+            RawLeg::Ride { pattern, .. } => Some(layer.pattern_route[*pattern as usize]),
+            RawLeg::Walk { .. } => None,
+        })
+    }
+
     pub(super) fn n_legs(&self) -> usize {
         match &self.direct {
             Some(t) => t.sort_legs,
@@ -106,7 +113,7 @@ fn raw_trip(
                 });
             } else {
                 let pattern = st.pattern as usize;
-                routes.push(layer.patterns[pattern].route_id.clone());
+                routes.push(layer.patterns[pattern].route_id.as_str());
                 legs.push(RawLeg::Ride {
                     stay_seated: back.pattern >= 0 && back.round == st.round,
                     pattern: pattern as u32,
@@ -156,31 +163,40 @@ impl Planner<'_> {
     ) -> Result<Vec<Trip>, RouteError> {
         let (net, p, layer) = (self.net, self.p, self.layer);
         let max_t = p.max_trip_duration * 60;
-        // trips: Map<String, Trip>, the direct trip under its mode's name
-        let mut keys: JavaHashMap<String> = JavaHashMap::new();
-        let mut values: Vec<RawTrip> = Vec::new();
-        let put =
-            |key: String, t: RawTrip, keys: &mut JavaHashMap<String>, values: &mut Vec<RawTrip>| {
-                let h = string_hash(Some(&key));
-                let i = keys.insert(key, h).map_err(RouteError::Invalid)?;
-                if i == values.len() {
-                    values.push(t);
-                } else if values[i].duration > t.duration {
-                    values[i] = t;
+        // Keep Java's map order for distinct display keys. A key can
+        // cover multiple route sequences when feeds reuse local IDs or
+        // an ID includes the separator. Compare structural IDs within
+        // each group and preserve the first occurrence on duration ties.
+        let mut keys = JavaHashMap::new();
+        let mut values: Vec<Vec<RawTrip>> = Vec::new();
+        let mut put = |key: String, trip: RawTrip| {
+            let hash = string_hash(Some(&key));
+            let i = keys.insert(key, hash).map_err(RouteError::Invalid)?;
+            if i == values.len() {
+                values.push(vec![trip]);
+            } else if let Some(best) = values[i]
+                .iter_mut()
+                .find(|t| t.routes(layer).eq(trip.routes(layer)))
+            {
+                if trip.duration < best.duration {
+                    *best = trip;
                 }
-                Ok::<_, RouteError>(())
-            };
+            } else {
+                values[i].push(trip);
+            }
+            Ok::<_, RouteError>(())
+        };
         if let Some(t) = &direct {
-            let key = p.mode.r5_name().to_string();
-            let h = string_hash(Some(&key));
-            keys.insert(key, h).map_err(RouteError::Invalid)?;
-            values.push(RawTrip {
-                direct: Some(t.clone()),
-                departure: t.departure,
-                duration: t.sort_duration,
-                fare: 0,
-                legs: Vec::new(),
-            });
+            put(
+                p.mode.r5_name().to_string(),
+                RawTrip {
+                    direct: Some(t.clone()),
+                    departure: t.departure,
+                    duration: t.sort_duration,
+                    fare: 0,
+                    legs: Vec::new(),
+                },
+            )?;
         }
         // access and egress stop searches (findAccessPaths, findEgressPaths)
         let mut access = Router::new(net, p.mode, p.req(), false);
@@ -303,13 +319,13 @@ impl Planner<'_> {
             by_departure.into_iter().collect();
         for dep in order.iteration_order().collect::<Vec<_>>() {
             for (t, key) in by_dep.remove(&dep).unwrap_or_default() {
-                put(key, t, &mut keys, &mut values)?;
+                put(key, t)?;
             }
         }
         // values in the map's order, filtered, sorted (stable)
         let mut list: Vec<RawTrip> = keys
             .order()
-            .map(|i| values[i].clone())
+            .flat_map(|i| std::mem::take(&mut values[i]))
             .filter(|t| t.duration <= max_t && t.fare <= fares.map_or(i32::MAX, |f| f.max_fare))
             .collect();
         list.sort_by_key(|t| (i32::from(t.direct.is_none()), t.n_legs(), t.duration));

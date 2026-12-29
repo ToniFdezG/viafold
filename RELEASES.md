@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+**Rust itinerary correction.** On graphs with a positive transfer
+minimum or prohibition, [`detailed_itineraries` and its noted variant](docs/advanced.md#choose-the-rust-itinerary-search)
+now retain the incoming vehicle while searching. Earlier builds could
+offer an illegal change. Scheduled rides keep published clocks. These
+graphs now use departure-minute sampling even with fares, so alternatives
+and departure seconds can change. Set `suboptimal_minutes` to zero on
+them. A positive value returns an input error. Read the new
+`ItineraryNotes::transfer_constraints` flag separately from
+`expected_waits`. Alternatives keep identically named lines from
+different feeds distinct. Sampled matrices retain their existing rules.
+No graph rebuild is needed.
+
 The [native matrix comparison](docs/measurements.md#compare-native-routers)
 can exercise time windows, repeated percentiles and a per-boarding
 fare limit. Existing workloads keep their previous defaults.

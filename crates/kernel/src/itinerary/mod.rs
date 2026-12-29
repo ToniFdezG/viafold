@@ -1,22 +1,10 @@
 // Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
-//! Detailed itineraries (`detailed_itineraries()`).
+//! Detailed itineraries for paired origins and destinations.
 //!
-//! Each origin-destination pair is routed on its own by a trip planner
-//! (the ported `TripPlanner`, `FastDetailedItineraryPlanner`): a direct
-//! trip by the street mode (R5's `StreetRouter` toward the destination, A*
-//! and target pruning included), and, with public transport, the fastest
-//! trip found by R5's `FastRaptorWorker` over the departure window from
-//! the stops an access search reaches to the stops a backward egress
-//! search reaches, rebuilt leg by leg: the access and egress street paths,
-//! the walks between stops routed again on the streets, and the rides
-//! drawn along the GTFS shapes. With `shortest_path = FALSE` or a fare
-//! structure, public transport is routed with R5's McRAPTOR instead (see
-//! `mc`), and so is a pair whose FastRaptor path cannot be read back.
-//!
-//! Those planners board scheduled trips only. On a network with
-//! frequency-based trips public transport is routed by the search of
-//! `trip_options()` instead, which boards them at their expected times
-//! (`options::expected_wait_itineraries`).
+//! The passenger search retains the incoming trip for transfer rules
+//! and can board frequency templates at their expected times. Plain
+//! scheduled and street-only requests use the adapters in scheduled.rs.
+//! Both paths share the street network and leg reconstruction.
 
 pub(crate) mod geom;
 mod hops;
@@ -25,13 +13,13 @@ pub use source::{Call, Catalogue, CataloguePattern, EventSource, Platform, RideS
 mod links;
 mod mc;
 mod options;
+mod scheduled;
 mod transfer_paths;
 mod transit;
 mod via;
 mod wkt;
 
 pub(crate) use hops::{pattern_hops, stop_distances};
-use options::expected_wait_itineraries;
 pub use options::{
     journey_durations, journey_series, journey_times, journey_traces, stop_walks, JourneyDuration,
     JourneyOutcome, JourneyRide, JourneyTime, JourneyTrace, JourneyWindow, StopWalk,
@@ -49,7 +37,6 @@ use geom::{
     clock, edge_line, java_round, line_length_raw, minutes_1dp, off_street_m, off_street_s,
     split_to_split_line, without_repeats, Line,
 };
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
 /// Parameters of [`detailed_itineraries`](crate::detailed_itineraries); the
@@ -82,8 +69,8 @@ pub struct ItineraryParams {
     /// Departure window in minutes (default 10).
     pub time_window: i32,
     /// With `shortest_path = false`, how many minutes slower than the best an alternative may be
-    /// and still be kept (default 0); it must be 0 with `shortest_path` or a
-    /// `fare_structure`.
+    /// and still be kept (default 0). Use 0 with `shortest_path`, a
+    /// `fare_structure`, frequency service or mandatory transfer rules.
     pub suboptimal_minutes: i32,
     /// Longest walk, bicycle and car leg in minutes (default 120 each);
     /// for no limit of their own, give `max_trip_duration`.
@@ -106,12 +93,11 @@ pub struct ItineraryParams {
     /// included.
     pub max_lts: i32,
     /// The fastest itinerary only (default true);
-    /// `false` gives the alternatives McRAPTOR finds (one per sequence of
-    /// routes).
+    /// `false` gives alternatives grouped by route sequence.
+    /// See [`crate::detailed_itineraries`] for departure sampling.
     pub shortest_path: bool,
-    /// The fare structure (default `None`): with public transport the
-    /// trips are routed with McRAPTOR and fares, and the itineraries get
-    /// their fares.
+    /// Optional fare policy. Both passenger searches and the scheduled
+    /// adapter apply the fare cap and report cumulative charges.
     pub fare_structure: Option<Arc<FareStructure>>,
     /// The highest fare (default infinity), read as a 32-bit float; a
     /// finite value needs a `fare_structure`.
@@ -808,6 +794,10 @@ pub struct ItineraryNotes {
     /// ([`ItineraryLeg::expected_wait`]) and say so once per call
     /// ([`ItineraryNotes::expected_wait_note`]).
     pub expected_waits: bool,
+    /// The public transport search accounted for a graph with positive
+    /// transfer minima or prohibitions. This can be true even if the
+    /// returned passenger never changes vehicles.
+    pub transfer_constraints: bool,
 }
 
 impl ItineraryNotes {
@@ -848,109 +838,19 @@ pub(crate) fn detailed_itineraries_noted(
             destinations.len()
         )));
     }
-    // public transport on a network with frequency-based trips: the trip
-    // planners below board scheduled trips only
-    if let (false, Some((layer, data))) = (p.transit_modes.is_empty(), transit) {
-        if layer.has_frequencies {
-            let its = expected_wait_itineraries(net, (layer, data), origins, destinations, p)?;
+    if let Some((layer, data)) = transit.filter(|_| !p.transit_modes.is_empty()) {
+        let transfer_constraints = layer.changes.constrains_changes();
+        if layer.has_frequencies || transfer_constraints {
+            let its = options::passenger_itineraries(net, (layer, data), origins, destinations, p)?;
             let notes = ItineraryNotes {
-                expected_waits: true,
+                expected_waits: layer.has_frequencies,
+                transfer_constraints,
                 ..ItineraryNotes::default()
             };
             return Ok((its, notes));
         }
     }
-    // the fare structure is read in as soon as it is given (for the
-    // network's routes, whatever the modes)
-    let calc = match (&p.fare_structure, transit) {
-        (Some(fs), Some((layer, _))) => Some(crate::fares::FareCalculator::new(fs, layer)?),
-        (Some(fs), None) => {
-            fs.validate()?;
-            None
-        }
-        _ => None,
-    };
-    // the scenario's network for every street leg (TripPlanner routes on
-    // getTransportNetwork(), the scenario copy)
-    let by_car = p.mode == Mode::Car || (!p.transit_modes.is_empty() && p.egress_mode == Mode::Car);
-    let scen = crate::street::scenario::scenario_network(net, &p.scenario, by_car)?;
-    let net = scen.as_ref().unwrap_or(net);
-    let planner = if p.transit_modes.is_empty() {
-        None
-    } else {
-        let Some((layer, data)) = transit else {
-            return Err(RouteError::Invalid(
-                "public transport itineraries need the network's transit layer".into(),
-            ));
-        };
-        Some(transit::Planner::new(
-            net,
-            layer,
-            data,
-            p,
-            calc.as_ref(),
-            true,
-        )?)
-    };
-    let n = origins.len();
-    let next = AtomicUsize::new(0);
-    let threads = crate::street::router::worker_threads(p.n_threads, n);
-    let cancel = &p.cancel;
-    // a car egress search runs backwards, which in R5 reverses the via
-    // edges of turn restrictions in place (see `via`)
-    let free = !p.transit_modes.is_empty() && p.egress_mode == Mode::Car;
-    type Chunk = Result<Vec<(usize, (Vec<Itinerary>, bool), bool)>, RouteError>;
-    let chunks: Vec<Chunk> = crate::sys::scoped(0..threads, |_| {
-        let mut out = Vec::new();
-        let mut scratch = Vec::new();
-        while !cancel.is_cancelled() {
-            let i = next.fetch_add(1, Ordering::Relaxed);
-            if i >= n {
-                break;
-            }
-            let (its, depends) = via::settle(free, |via| {
-                let trips = plan(
-                    net,
-                    planner.as_ref(),
-                    p,
-                    origins[i],
-                    destinations[i],
-                    &mut scratch,
-                    via,
-                )?;
-                Ok((finish(i, trips), via.mcraptor_fallback))
-            })?;
-            out.push((i, its, depends));
-        }
-        Ok(out)
-    });
-    cancel.check()?;
-    let mut slots: Vec<Option<Vec<Itinerary>>> = (0..n).map(|_| None).collect();
-    let mut dependent = Vec::new();
-    let mut fallbacks = Vec::new();
-    for chunk in chunks {
-        for (i, (v, fell_back), depends) in chunk? {
-            slots[i] = Some(v);
-            if depends {
-                dependent.push(i);
-            }
-            if fell_back {
-                fallbacks.push(i);
-            }
-        }
-    }
-    dependent.sort_unstable();
-    fallbacks.sort_unstable();
-    let its = slots
-        .into_iter()
-        .map(|s| s.expect("every pair is planned"))
-        .collect();
-    let notes = ItineraryNotes {
-        history_dependent: dependent,
-        mcraptor_fallbacks: fallbacks,
-        expected_waits: false,
-    };
-    Ok((its, notes))
+    scheduled::plan_pairs(net, transit, origins, destinations, p)
 }
 
 /// The warning for the pairs (0-based, sorted) whose itineraries in R5
@@ -977,68 +877,6 @@ fn history_warning(pairs: &[usize], n: usize) -> String {
         if pairs.len() == 1 { "pair" } else { "pairs" },
         list.join(", ")
     )
-}
-
-/// `TripPlanner.plan()` for one pair.
-fn plan(
-    net: &StreetNetwork,
-    planner: Option<&transit::Planner>,
-    p: &ItineraryParams,
-    o: (f64, f64),
-    d: (f64, f64),
-    scratch: &mut Vec<u32>,
-    via: &mut via::ViaOrders,
-) -> Result<Vec<Trip>, RouteError> {
-    // a missing coordinate reaches R5 as NaN: no street is found
-    if ![o.0, o.1, d.0, d.1].iter().all(|v| v.is_finite()) {
-        return Ok(Vec::new());
-    }
-    let mut trips = Vec::new();
-    let direct = direct_trip(net, p, o, d, scratch, via, p.direct_limit_s(None));
-    if let Some(planner) = planner {
-        if !p.shortest_path || planner.fares.is_some() {
-            return planner.mc_plan(o, d, direct, planner.fares.as_ref(), scratch, via);
-        }
-        match planner.fastest_trip(o, d, scratch, via) {
-            Ok(t) => {
-                trips.extend(direct);
-                trips.extend(t);
-            }
-            // the pair is planned again with McRAPTOR, from the direct trip
-            // on (which the egress search may have changed, see `via`)
-            Err(e) if transit::is_fallback(&e) => {
-                via.mcraptor_fallback = true;
-                let direct = direct_trip(net, p, o, d, scratch, via, p.direct_limit_s(None));
-                return planner.mc_plan(o, d, direct, None, scratch, via);
-            }
-            Err(e) => return Err(e),
-        }
-    } else {
-        trips.extend(direct);
-    }
-    let limit = p.trip_limit_min() * 60;
-    trips.retain(|t| t.sort_duration <= limit);
-    // sorted direct first, then by legs and duration (stable); with
-    // shortest_path only the first of the fastest is kept
-    trips.sort_by_key(|t| (i32::from(!t.direct), t.sort_legs, t.sort_duration));
-    if p.shortest_path {
-        if let Some(best) = trips.iter().map(|t| t.sort_duration).min() {
-            let k = trips
-                .iter()
-                .position(|t| t.sort_duration == best)
-                .expect("min");
-            let t = trips.swap_remove(k);
-            trips = vec![t];
-        }
-    }
-    // with a fare structure the fare columns are reported, 0 for a trip
-    // without public transport
-    if p.fare_structure.is_some() {
-        for t in &mut trips {
-            t.fares.get_or_insert_with(|| (0, vec![0; t.legs.len()]));
-        }
-    }
-    Ok(trips)
 }
 
 /// The output of a pair's trips.

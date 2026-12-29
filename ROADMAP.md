@@ -171,6 +171,10 @@ still apply to p95, CPU and peak memory.
 
 ### 2. Explain differences in reachability and journey times
 
+- [x] [Separate scheduled adapters from passenger searches](docs/advanced.md#choose-the-rust-itinerary-search).
+  [Test prohibitions, minima and feed identity](tests/service/itineraries.rs)
+  with and without fares. [Replay the transfer gaps](docs/accuracy.md#replay-each-change)
+  on three networks. Keep the sampled matrix contract independent.
 - [x] Compare [ordinary addresses](docs/reference-checks.md#compare-ordinary-addresses-near-stations)
   and [known entrances](docs/reference-checks.md#compare-exact-entrances)
   with OpenTripPlanner. Separate reachability from shared clock gaps.

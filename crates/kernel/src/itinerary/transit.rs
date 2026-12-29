@@ -64,11 +64,8 @@ impl<'a> Planner<'a> {
         calc: Option<&'a crate::fares::FareCalculator>,
         use_fast_raptor: bool,
     ) -> Result<Self, RouteError> {
-        // On a network with frequency-based trips only the street searches
-        // and `augment` are used (by `trip_options()`' search, which boards
-        // those trips; `detailed_itineraries()` goes through it too, see
-        // `options::expected_wait_itineraries`): `fastest_trip` and
-        // `mc_plan` board scheduled trips only.
+        // Passenger searches use street access and reconstruction here.
+        // Only the scheduled adapter needs a range RAPTOR timetable.
         let active = layer.active_services(p.date, weekday(p.date));
         // The options search has its own indices. Copying all arrivals
         // and departures into a second RAPTOR table here only adds work.

@@ -238,6 +238,14 @@ binary heap. The [station tests](crates/kernel/src/transit/walk/station_tests.rs
 enumerate attainable lengths independently and check the transfer
 tables after a change of speed.
 
+The [scheduled adapters](crates/kernel/src/itinerary/scheduled.rs)
+extract pair planning and fallback from `itinerary/mod.rs`. For
+transfer constraints the Rust API uses the existing passenger search
+in `itinerary/options.rs`. The [scheduled sampler](crates/kernel/src/itinerary/mc.rs)
+keeps the previous display-key order and separates structurally
+different routes within a key. [Adapter tests](tests/service/itineraries.rs)
+cover timing, fares, restrictions and reused feed-local names.
+
 The [platform walks](crates/kernel/src/itinerary/options/endpoints.rs)
 extract the searches in `itinerary/options.rs` for direct use by
 [stop access](src/stop_access.rs). [Directional tests](tests/stop_access.rs)

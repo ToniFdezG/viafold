@@ -407,12 +407,11 @@ fn workers<R: Send>(
         .collect())
 }
 
-/// [`detailed_itineraries`](crate::detailed_itineraries) by public
-/// transport on a network with frequency-based trips, where the trip
-/// planners of `transit` and `mc` (which board scheduled trips only) cannot
-/// be used: the itineraries are those of [`trip_options`](crate::trip_options)'
-/// search, which boards a frequency-based vehicle at its expected time and
-/// has no random draws.
+/// Detailed passenger itineraries for networks with mandatory change
+/// rules or frequency service. Keep the vehicle identity while routing
+/// so a later feasible inbound survives an earlier prohibited one.
+/// Departure minutes are deterministic. Only frequency rides are
+/// marked as estimates.
 ///
 /// With `shortest_path`, the fastest trip of the pair over the departure
 /// minutes of the window (the first option on total time alone; within
@@ -424,7 +423,7 @@ fn workers<R: Send>(
 /// alternatives of a scheduled network (then by legs and duration).
 /// `suboptimal_minutes` above 0 is refused: the search keeps no trips
 /// slower than the best.
-pub(crate) fn expected_wait_itineraries(
+pub(super) fn passenger_itineraries(
     net: &StreetNetwork,
     transit: (&TransitLayer, &TransitData),
     origins: &[(f64, f64)],
@@ -433,8 +432,13 @@ pub(crate) fn expected_wait_itineraries(
 ) -> Result<Vec<Vec<super::Itinerary>>, RouteError> {
     use crate::options::Criterion;
     if p.suboptimal_minutes > 0 {
+        let reason = if transit.0.has_frequencies {
+            "frequency-based trips"
+        } else {
+            "transfer minima or prohibitions"
+        };
         return Err(RouteError::Invalid(format!(
-            "suboptimal_minutes must be 0 on a network with frequency-based trips, got {}: its              alternatives are the fastest trip of each departure minute, and none slower is kept",
+            "suboptimal_minutes must be 0 on a network with {reason}, got {}",
             p.suboptimal_minutes
         )));
     }
@@ -498,20 +502,16 @@ pub(crate) fn expected_wait_itineraries(
         .zip(street)
         .map(|(opts, street)| {
             // one per sequence of routes: the options come fastest first
-            let mut keys: Vec<Vec<String>> = Vec::new();
+            let mut keys = std::collections::HashSet::new();
             let mut its: Vec<super::Itinerary> = street;
             for it in opts.into_iter().filter_map(|x| x.itinerary) {
-                if it.legs.iter().all(|l| l.pattern.is_none()) {
-                    continue;
-                }
-                let key: Vec<String> = it
+                let key: Vec<u32> = it
                     .legs
                     .iter()
-                    .filter(|l| l.pattern.is_some())
-                    .map(|l| l.route.clone())
+                    .filter_map(|l| l.pattern)
+                    .map(|pi| transit.0.pattern_route[pi as usize])
                     .collect();
-                if !keys.contains(&key) {
-                    keys.push(key);
+                if !key.is_empty() && keys.insert(key) {
                     its.push(it);
                 }
             }

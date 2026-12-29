@@ -1,4 +1,7 @@
 //! Independent multi-operator, service-day, and GTFS transfer regressions.
+#[path = "service/itineraries.rs"]
+mod itineraries;
+
 use viafold::kernel::{BuildOptions, Network, build_from_bytes};
 use viafold::{Engine, Leg, RouteRequest};
 
