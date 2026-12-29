@@ -458,6 +458,35 @@ Use [separate admission](http.md#capacity-and-privacy) for loading,
 query count and memory. The [reservation tests](../tests/support/parallelism.rs)
 exercise simultaneous readers and release on cancellation.
 
+### Pin an open graph
+
+When loading operator-managed files, use `viafold::kernel::GraphFile`
+to check the saved size and header before allocating the network.
+
+```rust
+use std::path::Path;
+use viafold::{Engine, kernel::{GraphFile, GraphRevision}};
+
+fn load(path: &Path, max_bytes: u64) -> Result<(GraphRevision, Engine), String> {
+    let file = GraphFile::open(path, max_bytes).map_err(|e| e.to_string())?;
+    let revision = file.revision();
+    let graph = file.load().map_err(|e| e.to_string())?;
+    Ok((revision, Engine::new(graph)?))
+}
+```
+
+The size limit includes the header. Reserve space separately for decoded
+tables, temporary buffers and indexes. Use regular files in a trusted
+directory. Publish a complete replacement with `Network::save`. Keep
+each published file immutable. The open descriptor continues reading
+the selected revision even after the name points to another one.
+
+An unchanged header allows a trusted publisher's reader to skip work.
+It includes a non-cryptographic checksum. Only `load` checks the payload
+and tables. Keep the last working graph until the new one has loaded
+and passed application validation. [Tests](../crates/kernel/src/saved/tests/file.rs)
+cover same-size replacements, size limits and invalid contents.
+
 ## Verify the Rust packages
 
 For a preview install, use a checkout or the [standalone command](#build-a-command-archive).

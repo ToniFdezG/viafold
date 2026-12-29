@@ -28,6 +28,7 @@ mod patterns;
 mod publication;
 pub use publication::write_new;
 mod saved;
+pub use saved::{GraphFile, GraphRevision};
 mod shared;
 mod street;
 mod supply;

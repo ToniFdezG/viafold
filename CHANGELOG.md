@@ -2,6 +2,20 @@
 
 ## 2026-12-29
 
+### Pin an open graph through replacement
+
+[Check the size and header](docs/installation.md#pin-an-open-graph)
+on one regular file and decode the same descriptor. Share length
+checks across bytes and streaming loads. Preserve the format and the
+existing API. Verify [same-size replacements, corruption and byte limits](crates/kernel/src/saved/tests/file.rs)
+with the previous reader still alive.
+
+Pass the workspace checks, 619 tests, demo and three repetitions of the
+native matrix and fare comparisons with scheduled and frequency service.
+Check both graph formats. The byte limit covers saved input. Decoded
+tables, load buffers and indexes require separate reservations.
+Header matching assumes a trusted publisher and immutable files.
+
 ### Share routing capacity across Rust engines
 
 [Assign one budget](docs/installation.md#share-capacity-across-networks)

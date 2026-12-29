@@ -62,6 +62,12 @@ and GTFS. Keep a stream or server open to reuse one loaded engine.
 Separate processes each need memory for a graph. To bound result
 storage, [stream or export rows](docs/export.md).
 
+For replaceable operator files, [open a pinned revision](docs/installation.md#pin-an-open-graph)
+and admit the saved length before decoding. The same header checks
+apply to byte slices, regular files and [open descriptors](crates/kernel/src/saved/file.rs).
+A revision describes the published bytes. Validation of the section
+tables and checksum still happens during loading.
+
 ## Timetable rows
 
 The [GTFS reader](crates/kernel/src/gtfs/feed/sequences.rs) stores calls
