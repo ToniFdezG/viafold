@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+**HTTP uploads from Python.** A reset while sending a request can
+leave a complete busy response on the same connection. The client
+now checks that reply and reports a confirmed refusal to the caller.
+It never resends the request. Set [`wait_for_admission=True`](docs/python.md#wait-before-uploading-a-large-request)
+on `HttpNetwork` or `serve` to withhold the body until the server
+has reserved a worker. Sending immediately remains the default.
+
 **HTTP capacity.** With a [queue timeout](docs/http.md#absorb-a-short-burst)
 set, choose the total number of waiting requests with `--max-queued`
 or [`max_queued` in Python](docs/python.md#share-one-graph-across-threads).

@@ -10,6 +10,7 @@ import sys
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from email.message import Message
 from pathlib import Path
 from threading import Barrier
 from unittest.mock import patch
@@ -88,6 +89,7 @@ class ClientLimits(unittest.TestCase):
     def test_limit_validation_precedes_socket_creation(self) -> None:
         with patch("http.client.HTTPConnection") as factory:
             for values in (
+                {"wait_for_admission": 1},
                 {"port": True},
                 {"port": 0},
                 {"port": 65536},
@@ -130,6 +132,7 @@ class ClientLimits(unittest.TestCase):
                 {"query_timeout_s": 0},
                 {"query_timeout_s": 86401},
                 {"queue_timeout_ms": 0},
+                {"wait_for_admission": "false"},
                 {"queue_timeout_ms": 10001},
                 {"max_queued": 1},
                 {"queue_timeout_ms": 1000, "max_queued": 0},
@@ -166,6 +169,10 @@ class ClientLimits(unittest.TestCase):
                 conn = create.return_value
                 response = conn.getresponse.return_value.__enter__.return_value
                 response.status = status
+                headers = Message()
+                headers["Content-Length"] = str(len(body))
+                headers["Connection"] = "close"
+                response.headers = headers
                 response.read.return_value = body
                 response.length = 0
                 with (
@@ -353,11 +360,48 @@ class Loopback(unittest.TestCase):
                 with self.assertRaises(viafold.BusyError) as busy:
                     client.info()
                 self.assertEqual(busy.exception.source, "server")
+                with viafold.HttpNetwork(client.port, wait_for_admission=True) as other:
+                    with patch(
+                        "viafold._http.encode",
+                        return_value=("info", b'{"op":"info"}'.ljust(1 << 20)),
+                    ):
+                        with self.assertRaises(viafold.BusyError) as refusal:
+                            other.info()
+                    self.assertEqual(refusal.exception.source, "server")
                 hold.sendall(b'{"op":"info"}')
                 with http.client.HTTPResponse(hold) as response:
                     response.begin()
                     self.assertEqual(response.status, 200)
                     expected = json.loads(response.read())
+            self.assertEqual(client.info(), expected)
+
+    def test_confirmed_uploads_are_thread_safe_and_keep_the_same_results(self) -> None:
+        with viafold.serve(
+            self.graph,
+            workers=2,
+            queue_timeout_ms=5000,
+            max_queued=6,
+            wait_for_admission=True,
+        ) as client:
+            expected = client.info()
+            barrier = Barrier(8, timeout=10)
+
+            def run(offset: int) -> None:
+                barrier.wait()
+                for _ in range(8):
+                    self.assertEqual(client.info(), expected)
+                    self.assertEqual(
+                        [row["minutes"] for row in client.matrix(**MATRIX)],
+                        [[15, 35], [None, None]],
+                    )
+
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                list(pool.map(run, range(8)))
+            with patch(
+                "viafold._http.encode",
+                return_value=("info", b'{"op":"info"}'.ljust(1 << 20)),
+            ):
+                self.assertEqual(client.info(), expected)
             self.assertEqual(client.info(), expected)
 
     def test_missing_graph_and_interrupted_start_leave_no_child(self) -> None:

@@ -5,6 +5,7 @@ import contextlib
 import io
 import json
 from copy import deepcopy
+from email.message import Message
 from pathlib import Path
 from threading import Barrier
 import unittest
@@ -129,6 +130,10 @@ class ComparisonTests(unittest.TestCase):
         rejected = busy.__enter__.return_value
         rejected.status = 503
         rejected.length = 0
+        headers = Message()
+        headers["Connection"] = "close"
+        headers["Content-Length"] = str(len(measure_http.BUSY_RESPONSE))
+        rejected.headers = headers
         rejected.read.return_value = b'{"error":"all query slots busy"}'
         ready = MagicMock()
         accepted = ready.__enter__.return_value
@@ -164,6 +169,13 @@ class ComparisonTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "503"):
                 measure_http.request_with_retry(conn, b"{}", "info", 3, 0)
             conn.request.assert_called_once()
+        conn.reset_mock()
+        rejected.read.return_value = measure_http.BUSY_RESPONSE
+        headers["Content-Encoding"] = "gzip"
+        conn.getresponse.side_effect = [busy, ready]
+        with self.assertRaisesRegex(RuntimeError, "503"):
+            measure_http.request_with_retry(conn, b"{}", "info", 1, 0)
+        conn.request.assert_called_once()
         conn.reset_mock()
         conn.getresponse.side_effect = [BrokenPipeError(), ready]
         with self.assertRaises(BrokenPipeError):

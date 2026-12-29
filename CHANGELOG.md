@@ -2,6 +2,37 @@
 
 ## 2026-12-29
 
+### Compare the cost of confirmed uploads
+
+The [installed client measurement](scripts/measure_uploads.py)
+uses fresh processes and one immutable JSON body. On macOS ARM64
+all 129,024 calls matched the serial check. At 32 clients the
+[repeat](docs/measurements/python-readers.md#confirm-large-uploads-from-python)
+showed a higher median and a lower p95 at every size. The check
+excludes Python request encoding and the routing workload.
+Keep confirmation optional. CI checks the 1 MiB boundary.
+
+### Recognize a refusal during an HTTP upload
+
+An occupied server can close its socket before a large write
+completes. In one macOS ARM64 check the client saw a transport
+error in 766 of 768 such calls. Inspect the buffered response on
+the same socket after a broken pipe or reset. Report a busy server
+only for the complete fixed response with unambiguous headers.
+[Wait for permission](docs/python.md#wait-before-uploading-a-large-request)
+to avoid sending the body of a refused request. Both paths use
+the same [admission checks](python/viafold/_admission.py) as the
+load driver.
+
+[Protocol tests](scripts/test_python_upload.py) cover missing
+sockets, post-admission failures, incomplete replies and conflicting
+headers. All 1,248 refusals in each mode were recognized on a repeat.
+Other systems may discard unread response bytes on a reset. Treat
+an uncertain response as a failed transfer. No implicit retries.
+The installed client and the [example](docs/python.md#wait-before-uploading-a-large-request)
+passed on Python 3.11, 3.13 and 3.14. Also checked 610 workspace
+tests, the demo, strict Python, 63 script tests and loopback load.
+
 ### Compare bounded waits at 16, 32 and 64 clients
 
 [Repeat the same six calls](docs/measurements/http-admission.md) on

@@ -177,6 +177,44 @@ revision. Successive calls can use different revisions.
   this limit. A large record can require additional memory for decoded
   Python objects. Use smaller chunks when many readers run together.
 
+### Wait before uploading a large request
+
+When workers are occupied, the server can refuse an upload before
+reading the body. For large matrices, pass `wait_for_admission=True`
+to `serve` or `HttpNetwork` to send the headers first. The client
+encodes the request to check its size, then waits for HTTP
+`100 Continue` before sending the body. This adds a round trip on
+admission and avoids transmitting the body on refusal. The server
+[queue timeout](http.md#absorb-a-short-burst) controls how long a
+worker can take to become available. Set the client socket timeout
+long enough to receive that decision.
+
+```python
+import viafold
+
+with viafold.serve(
+    "demo.viafold", workers=2, queue_timeout_ms=1000,
+    max_queued=6, wait_for_admission=True,
+) as client:
+    rows = client.matrix(
+        date=20260715, departures_s=[28500, 28800],
+        origins=[(-77.05, 38.9)],
+        destinations=[(-77.04, 38.905), (-77.03, 38.91)],
+        limits={"walk_minutes": 5, "trip_minutes": 60, "rides": 2},
+    )
+    print([row["minutes"] for row in rows])
+```
+
+The [transfer example](first-journey.md) prints
+`[[15, 35], [None, None]]`. By default the client uploads immediately.
+A broken write can still leave a complete refusal on the same socket.
+In that case the client checks the response and reports
+`BusyError("server")`. A partial response, conflicting headers, a
+timeout or an unexpected refusal after permission is a transport
+error. Close the failed request and discard partial output. Neither
+mode resends the request. See the [upload measurements](measurements/python-readers.md#confirm-large-uploads-from-python)
+with one and 32 clients.
+
 ## Reuse the import between runs
 
 Use the same dedicated graph name and settings from the first call.
