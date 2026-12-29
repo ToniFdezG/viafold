@@ -687,6 +687,21 @@ walks before accepting a solution. If a lower bound increases, discard
 that destination's provisional flows and solve again. The verified
 cost stays fixed across later solves in the same request.
 
+Only [pickups reached from an origin](docs/measurements.md#limit-the-initial-boarding-choices)
+can supply a first boarding. In the last round, skip lines without
+one and stop the backward scan at their earliest marked pickup.
+Continue to consider all later exits, including linked services.
+For dense choices [partition by stop](crates/kernel/src/itinerary/options/frequency/order.rs)
+before comparing times within a platform. Both ordering methods use
+the same tie rules.
+
+[Prepare the vehicle index](crates/kernel/src/options/search/index.rs)
+with the active calendar and allowed patterns. A frequency assignment
+can use the runs and through links without preparing reverse bounds
+for a destination. A subsequent journey can add these bounds. Another
+assignment at a different walking speed leaves them in place while
+the vehicle selection is unchanged.
+
 ## Where resources go
 
 - [Build and load](src/lib.rs) use a single PBF reader and versioned

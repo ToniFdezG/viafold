@@ -162,24 +162,45 @@ impl Exits<'_> {
         Ok(tail)
     }
 
-    fn scan(&mut self, model: &Model, options: &mut Vec<Boarding>) -> Result<()> {
+    fn scan(
+        &mut self,
+        model: &Model,
+        options: &mut Vec<Boarding>,
+        starts: Option<&BitSet>,
+    ) -> Result<()> {
         for (index, line) in model.lines.iter().enumerate() {
+            if index % 1024 == 0 {
+                model.sh.p.cancel.check()?;
+            }
             let pattern = &model.sn.layer.patterns[line.pattern as usize];
+            // Only a pickup reachable on foot can start a journey.
+            // Every later alighting or continuation must still compete,
+            // even if its own platform cannot be reached from an origin.
+            let first = if let Some(starts) = starts {
+                let Some(i) = (0..pattern.stops.len() - 1)
+                    .find(|&i| pattern.pickups[i] && starts.get(pattern.stops[i] as usize))
+                else {
+                    continue;
+                };
+                i
+            } else {
+                0
+            };
             let mut next = self.through(model, line)?;
             // At each position, next is the best ride that departs
             // here. Stay aboard past a stop with no drop-off.
-            for i in (0..pattern.stops.len()).rev() {
+            for i in (first..pattern.stops.len()).rev() {
                 if i % 1024 == 0 {
                     model.sh.p.cancel.check()?;
                 }
                 let stop = pattern.stops[i];
                 let terminal = i + 1 == pattern.stops.len();
-                if pattern.pickups[i] && !terminal {
+                if pattern.pickups[i] && !terminal && starts.is_none_or(|s| s.get(stop as usize)) {
                     if let Some(a) = next {
                         options.push(a.boarding(index as u32, stop, i as u32, line.departures));
                     }
                 }
-                if i == 0 {
+                if i == first {
                     break;
                 }
                 let t = line.times[i];
@@ -209,7 +230,12 @@ impl Exits<'_> {
 }
 
 impl Model<'_, '_> {
-    pub fn solve(&self, egress: &[StopLeg], verified: &Verified) -> Result<Solution> {
+    pub fn solve(
+        &self,
+        egress: &[StopLeg],
+        verified: &Verified,
+        starts: &BitSet,
+    ) -> Result<Solution> {
         let n = self.sn.layer.n_stops();
         let mut walk = vec![-1; n];
         for leg in egress {
@@ -222,6 +248,7 @@ impl Model<'_, '_> {
         let mut previous = None;
         let mut transfers = Transfers::default();
         let mut options = Vec::new();
+        let mut sort = super::order::Order::default();
         for round in 1..=self.sn.cfg.max_rides {
             self.sh.p.cancel.check()?;
             let cache = if previous.is_some() { n } else { 0 };
@@ -234,11 +261,15 @@ impl Model<'_, '_> {
                 cached: vec![None; cache],
                 done: BitSet::new(cache),
             }
-            .scan(self, &mut options)?;
+            .scan(
+                self,
+                &mut options,
+                (round == self.sn.cfg.max_rides).then_some(starts),
+            )?;
             // No earlier transfer can consult these labels after the scan.
             drop(previous.take());
             self.sh.p.cancel.check()?;
-            options.sort_unstable_by(Boarding::order);
+            sort.sort(n, &mut options, &self.sh.p.cancel)?;
             let mut wait = vec![None; n];
             for (i, row) in options.chunk_by(|a, b| a.at == b.at).enumerate() {
                 if i % 1024 == 0 {

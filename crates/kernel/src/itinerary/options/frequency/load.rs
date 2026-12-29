@@ -9,6 +9,7 @@ use super::{
 };
 use crate::itinerary::options::{StopLeg, StopPaths, ViaOrders};
 use crate::street::link::find_split;
+use crate::transit::bitset::BitSet;
 
 struct Origin {
     range: std::ops::Range<usize>,
@@ -72,12 +73,20 @@ impl Model<'_, '_> {
             }
             return Ok(());
         }
+        // The last backward round is used exclusively for initial
+        // boardings. Every origin in this sparse group contributes.
+        let mut starts = BitSet::new(self.sn.layer.n_stops());
+        for o in &origins {
+            for leg in &o.access {
+                starts.set(leg.stop as usize);
+            }
+        }
         let base = result.rides.len();
         loop {
             cancel.check()?;
-            let solution = self.solve(&egress, verified)?;
+            let solution = self.solve(&egress, verified, &starts)?;
             let mut weights = vec![0.; solution.strategies.groups.len()];
-            let mut first = crate::transit::bitset::BitSet::new(weights.len());
+            let mut first = BitSet::new(weights.len());
             for o in &origins {
                 cancel.check()?;
                 let mut best = o.direct;
@@ -114,7 +123,7 @@ impl Model<'_, '_> {
         &self,
         solution: &Solution,
         mut weights: Vec<f64>,
-        first: crate::transit::bitset::BitSet,
+        first: BitSet,
         verified: &mut Verified,
         output: &mut Vec<FrequencyRide>,
     ) -> Result<bool> {

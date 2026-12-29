@@ -241,6 +241,9 @@ still apply to p95, CPU and peak memory.
 - [x] Expose [first-arrival loads](docs/frequency-assignment.md#run-the-assignment)
   through Rust, Python and the stream. Check the [expected waits](docs/protocol.md#frequency-waits),
   totals, fractional boardings and [conservation across batches](tests/assignment/frequency.rs).
+- [x] [Limit initial boardings](docs/measurements.md#limit-the-initial-boarding-choices)
+  to the union of reachable pickups. Preserve onward choices and compare
+  every result with the full scan for one and four clients.
 - [ ] Reuse [saved graphs](docs/installation.md#your-first-network)
   automatically only when input content, feed names and order, build options
   and format version match. Test same-size replacements and interrupted writes.

@@ -158,3 +158,74 @@ fn keep_vehicles_but_reprice_walks_and_destination_bounds() {
     assert!(verified > 0);
     assert!(distinct, "the test must see a changed incoming transfer");
 }
+
+#[test]
+fn frequency_assignment_keeps_journey_bounds_lazy_and_reusable() {
+    for feed in [
+        include_bytes!("../../../../../tests/fixtures/frequency_assignment.zip").as_slice(),
+        include_bytes!("../../../../../tests/fixtures/through.zip"),
+        include_bytes!("../../../../../tests/fixtures/station_change.zip"),
+    ] {
+        let graph = build_from_bytes(
+            include_bytes!("../../../../../tests/fixtures/grid.osm.pbf"),
+            &[("service", feed)],
+            &Default::default(),
+        )
+        .unwrap();
+        let cache = Cache::default();
+        let (layer, data) = graph.transit_parts().unwrap();
+        let allowed = vec![true; layer.n_patterns()];
+        let active = vec![true; layer.n_services()];
+        let rates = |allowed: &[bool], cfg| {
+            Network::for_rates(layer, &data.transfers, allowed, &active, cfg, &cache).unwrap()
+        };
+        let journey = |cache: &Cache| {
+            Network::new(
+                layer,
+                &data.transfers,
+                &allowed,
+                &active,
+                None,
+                config(),
+                cache,
+            )
+            .unwrap()
+        };
+        let bare = rates(&allowed, config());
+        assert!(bare.graph.is_none());
+        let scheduled = journey(&cache);
+        assert!(Arc::ptr_eq(&bare.runs, &scheduled.runs));
+        assert!(Arc::ptr_eq(&bare.links, &scheduled.links));
+        let present = scheduled.graph.as_ref().unwrap();
+        let independent = journey(&Cache::default());
+        let reference = independent.graph.as_ref().unwrap();
+        for stop in 0..layer.n_stops() {
+            assert!(present
+                .incoming_walks(stop)
+                .eq(reference.incoming_walks(stop)));
+        }
+        let other = rates(
+            &allowed,
+            Config {
+                walk_mms: 1300,
+                max_transfer_mm: 0,
+                ..config()
+            },
+        );
+        assert!(other.graph.is_none());
+        assert!(Arc::ptr_eq(&other.runs, &scheduled.runs));
+        assert!(Arc::ptr_eq(
+            present,
+            journey(&cache).graph.as_ref().unwrap()
+        ));
+        let mut fewer = allowed.clone();
+        fewer[0] = false;
+        let filtered = rates(&fewer, config());
+        assert!(filtered.runs[0].is_none());
+        assert!(!Arc::ptr_eq(&filtered.runs, &scheduled.runs));
+        let restored = journey(&cache);
+        assert!(restored.graph.is_some());
+        assert!(!Arc::ptr_eq(&restored.runs, &filtered.runs));
+        assert!(scheduled.runs[0].is_some());
+    }
+}

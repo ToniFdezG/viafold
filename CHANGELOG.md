@@ -2,6 +2,21 @@
 
 ## 2026-12-29
 
+### Reduce initial boarding work and share the service index
+
+[Restrict the final boarding round](docs/measurements.md#limit-the-initial-boarding-choices)
+to the union of accessible pickups. Group dense choices by stop and
+defer the reverse journey graph until a clock search requests it.
+[Tests](crates/kernel/src/options/search/index_tests.rs) cover both
+orders of use, changes in allowed patterns and walking policies.
+
+Across three networks, 288 individual assignments and 5,760 HTTP replies
+agreed with their controls. Process CPU fell by 14–44%. Four-client
+peak RSS on the smallest network rose by 1 MiB in the reverse run.
+Ordinary route replies matched on 240 archived comparisons, 810
+additional requests and 1,440 policy checks. Replay p95 rose up to
+0.075 ms in the native control. The local check passed 519 tests and the demo ran.
+
 ### Stream frequency-weighted line and stop loads
 
 Expose [frequency assignment](docs/frequency-assignment.md#run-the-assignment)

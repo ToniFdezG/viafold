@@ -3333,3 +3333,82 @@ Reverse the starting binary on B for six more pairs. With four
 clients, p95 went from 23.50 to 21.03 ms and CPU from 1.780 to
 1.652 s. With one client, p95 went from 13.01 to 13.79 ms.
 The sign changed in both groups. Treat the results as variable.
+
+## Limit the initial boarding choices
+
+The [frequency model](frequency-assignment.md) builds a waiting
+strategy at each stop. The last backward round supplies only the first
+boarding of a journey. Mark the union of the access platforms for all
+origins at the current destination. Skip lines without an eligible
+pickup in the set. Scan every later exit and through branch of the
+other lines. Earlier rounds still have to serve transfers. See the
+[multiple-origin case](../tests/frequency_assignment.rs).
+
+In dense rounds count the options by stop and partition them in place
+before sorting each row with the original comparison. This needs eight
+bytes per stop plus the access bit set. Use the original full sort
+when the two passes over the stop list would exceed `n × floor(log₂ n)`
+for `n` options. The [ordering test](../crates/kernel/src/itinerary/options/frequency/order.rs)
+compares all ranks after alternating sparse and dense inputs.
+
+We compared release builds with `86917c5` on macOS arm64 with Rust
+1.97.1 and Python 3.13. The three format 8 graphs use 52,443,256,
+176,487,280 and 226,522,544 bytes on disk. Each pass contained eight
+`assign_frequency` requests. Each request assigned 24 fractional
+weights to four destinations over a one-hour band, with three rides,
+20 minutes per walk, a two-hour trip limit, 3.6 km/h, no initial
+margin and a one-minute change margin. Alternate half-headway with
+intersection timing and full-headway without it. Rotate between 08:00,
+08:15 and 08:30. Every query requests pair rows.
+
+Use [the HTTP comparison](../scripts/compare_http.py) with
+`--clients 1 4 --passes 4 --repeats 6`. The table shows medians
+before and after. Process CPU and peak RSS include startup, loading,
+the serial pass and all replays. Wall time and percentiles cover
+the 32 warm requests per process. Every serial and concurrent response
+must agree through the summary and terminal frame.
+
+| Network | Clients | CPU s | Peak MiB | Warm wall s | p50 ms | p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 1 | 0.927 → 0.742 | 76.6 → 76.4 | 0.587 → 0.437 | 18.75 → 13.96 | 37.00 → 29.93 |
+| A | 4 | 1.047 → 0.908 | 87.3 → 87.1 | 0.215 → 0.182 | 22.94 → 16.43 | 51.03 → 50.13 |
+| B | 1 | 1.921 → 1.080 | 262.7 → 254.6 | 1.420 → 0.756 | 30.46 → 20.62 | 74.74 → 36.21 |
+| B | 4 | 2.140 → 1.208 | 295.9 → 278.0 | 0.425 → 0.235 | 36.01 → 24.60 | 85.08 → 42.20 |
+| C | 1 | 0.681 → 0.476 | 271.8 → 271.3 | 0.406 → 0.243 | 12.24 → 7.01 | 17.16 → 12.20 |
+| C | 4 | 0.744 → 0.524 | 287.6 → 278.4 | 0.133 → 0.086 | 14.52 → 8.20 | 20.15 → 14.40 |
+
+With one client the median launch to listening time changed from
+23.4 to 23.3 ms, 73.6 to 73.6 ms and 94.9 to 94.4 ms respectively.
+The first serial batch took 327 → 290, 448 → 271 and 198 → 155 ms.
+This includes warming up the walking tables. The estimated waits
+and passenger flows do not depend on sampling seeds.
+
+The bucket sort alone cut median ordering time per request from
+2.50 to 1.27, 12.30 to 6.78 and 2.84 to 1.55 ms in four pairs
+of separately instrumented CLI processes. After restricting pickups,
+peak RSS with four clients on A still rose from 86.8 to 88.1 MiB.
+Reserving the maximum number of pickups up front did worse. Instead
+[defer the reverse journey index](../crates/kernel/src/options/search/index.rs)
+until a clock search needs it, and read demand in place. A service
+change still invalidates the vehicle index. The [transition tests](../crates/kernel/src/options/search/index_tests.rs)
+check the first clock search and reuse after a change in walking speed.
+
+Both pair orders verified all 5,760 responses across the final two
+comparisons. CPU fell by 14–44% in the table. On repeating with
+the baseline and candidate interchanged, warm p50 and p95 were lower
+again in all six groups. Peak RSS with four clients on A moved in the
+other direction, 87.1 → 88.1 MiB. On B and C it fell by 19.6 and
+8.7 MiB. These panels share four destinations per batch. For mostly
+distinct destinations, the cost of solving another strategy can
+dominate the savings.
+
+As a control, compare ordinary clock searches against `160837a`
+with [the native route driver](../scripts/compare_routes.py), four
+fresh pairs, three passes and 96 requests per graph. All replies
+matched. The largest observed p95 increase was 0.075 ms on B.
+
+| Network | CPU s | Wall s | Peak MiB | Launch and first ms | Replay p50 ms | Replay p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 0.362 → 0.359 | 0.381 → 0.377 | 75.3 → 75.5 | 30.4 → 30.0 | 0.659 → 0.655 | 1.399 → 1.387 |
+| B | 1.723 → 1.724 | 1.779 → 1.780 | 255.1 → 255.0 | 96.3 → 94.6 | 5.603 → 5.602 | 7.281 → 7.356 |
+| C | 0.436 → 0.435 | 0.458 → 0.456 | 270.5 → 270.5 | 105.7 → 103.1 | 0.671 → 0.666 | 1.907 → 1.924 |

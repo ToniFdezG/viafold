@@ -422,3 +422,55 @@ fn expected_trip_budget_is_inclusive_to_the_second() {
         }
     }
 }
+
+#[test]
+fn the_final_round_keeps_the_first_reachable_pickup_for_every_origin() {
+    // M can pick up two groups at different positions. Neither origin
+    // can walk to the other, or to the onward line at the interchange.
+    let net = network(FEED);
+    let mid = (38.902, -77.045);
+    let mut group = [
+        demand(A, B, 12.),
+        demand(mid, B, 9.),
+        demand(H, B, 5.),
+        demand(B, B, 1.),
+    ];
+    for rides in [1, 2, 3] {
+        let mut p = params();
+        p.max_rides = rides;
+        let solve =
+            |rows: &[FrequencyDemand]| k::frequency_assignment(&net, rows, 1800, &p).unwrap();
+        for _ in 0..group.len() {
+            let together = solve(&group);
+            for (i, r) in group.iter().enumerate() {
+                assert_eq!(together.pairs[i], solve(&[*r]).pairs[0]);
+                if r.origin == mid {
+                    if rides == 1 {
+                        assert!(together.pairs[i].is_none());
+                    } else {
+                        let t = together.pairs[i].unwrap();
+                        close(t.riding_s, 330. + 900.);
+                        close(t.waiting_s, 150. + 450.);
+                    }
+                }
+            }
+            if rides >= 2 {
+                let initial = together
+                    .rides
+                    .iter()
+                    .filter(|r| r.first)
+                    .map(|r| r.passengers)
+                    .sum::<f64>();
+                let changes = together
+                    .rides
+                    .iter()
+                    .filter(|r| !r.first && !r.stay_seated)
+                    .map(|r| r.passengers)
+                    .sum::<f64>();
+                close(initial, 26.);
+                close(changes, 21.);
+            }
+            group.rotate_left(1);
+        }
+    }
+}

@@ -4,6 +4,7 @@
 
 mod choice;
 mod load;
+mod order;
 mod strategy;
 mod supply;
 mod transfer;
@@ -121,8 +122,6 @@ pub fn frequency_assignment(
         return Err(invalid("frequency assignment requires walking, transit, estimates and 1..8 rides without fare or deadline constraints"));
     }
     let mut total = 0.;
-    let mut origins = Vec::with_capacity(demand.len());
-    let mut destinations = Vec::with_capacity(demand.len());
     for r in demand {
         total += r.passengers;
         let valid =
@@ -137,8 +136,6 @@ pub fn frequency_assignment(
                 "invalid frequency assignment demand or service window",
             ));
         }
-        origins.push(r.origin);
-        destinations.push(r.destination);
     }
     network.check_stair_time_factor(params.timing.stairs_time_factor)?;
     let mut p = params.clone();
@@ -147,16 +144,14 @@ pub fn frequency_assignment(
     p.criteria = vec![Criterion::Time];
     p.itineraries = false;
     let tuned = network.at_pathway_speed(p.walk_speed, p.timing.pathway_timing, &p.cancel)?;
-    let mut result = dispatch(
+    dispatch(
         network.street(),
         network.tuned_pair(&tuned),
-        &origins,
-        &destinations,
+        super::Work::Frequency,
         &p,
         &network.option_cache,
-        |sh| Ok(vec![run(sh, demand, window_s as i32)?]),
-    )?;
-    Ok(result.pop().expect("single frequency result"))
+        |sh| run(sh, demand, window_s as i32),
+    )
 }
 
 fn run(sh: &Shared, demand: &[FrequencyDemand], width: i32) -> Result<FrequencyResult> {

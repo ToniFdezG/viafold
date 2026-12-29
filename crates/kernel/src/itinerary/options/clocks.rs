@@ -195,8 +195,7 @@ fn dispatch_clocks<T: Capture + Send, R: Send>(
     dispatch(
         network.street(),
         network.tuned_pair(&tuned),
-        origins,
-        destinations,
+        super::Work::Pairs(origins.len(), destinations.len()),
         &p,
         &network.option_cache,
         |sh| batch::run(sh, origins, destinations, schedule, finish),

@@ -249,11 +249,18 @@ pub(crate) fn trip_options_impl(
     p: &TripOptionsParams,
     cache: &Cache,
 ) -> Result<Vec<Vec<TripOption>>, RouteError> {
-    dispatch(net, transit, origins, destinations, p, cache, |sh| {
-        workers(sh, origins.len(), |i, worker| {
-            plan_pair(sh, i, origins[i], destinations[i], worker)
-        })
-    })
+    dispatch(
+        net,
+        transit,
+        Work::Pairs(origins.len(), destinations.len()),
+        p,
+        cache,
+        |sh| {
+            workers(sh, origins.len(), |i, worker| {
+                plan_pair(sh, i, origins[i], destinations[i], worker)
+            })
+        },
+    )
 }
 
 type Point = (f64, f64);
@@ -267,15 +274,21 @@ struct Worker {
     endpoints: clocks::Endpoints,
 }
 
-fn dispatch<R: Send>(
+/// Only paired clock searches need reverse lower bounds. A stationary
+/// service study has its own destination strategies and sparse demand.
+enum Work {
+    Pairs(usize, usize),
+    Frequency,
+}
+
+fn dispatch<R>(
     net: &StreetNetwork,
     transit: Option<(&TransitLayer, &TransitData)>,
-    origins: &[Point],
-    destinations: &[Point],
+    work: Work,
     p: &TripOptionsParams,
     cache: &Cache,
-    run: impl FnOnce(&Shared) -> Result<Vec<R>, RouteError>,
-) -> Result<Vec<R>, RouteError> {
+    run: impl FnOnce(&Shared) -> Result<R, RouteError>,
+) -> Result<R, RouteError> {
     if let Some(end) = p.arrive_by_s {
         if p.time_window != 1
             || end < p.departure_time
@@ -303,12 +316,12 @@ fn dispatch<R: Send>(
             p.walk_resolution
         )));
     }
-    if origins.len() != destinations.len() {
-        return Err(RouteError::Invalid(format!(
-            "origins and destinations must pair up: {} origins, {} destinations",
-            origins.len(),
-            destinations.len()
-        )));
+    if let Work::Pairs(origins, destinations) = work {
+        if origins != destinations {
+            return Err(RouteError::Invalid(format!(
+                "origins and destinations must pair up: {origins} origins, {destinations} destinations"
+            )));
+        }
     }
     let calc = match (&p.fare_structure, transit) {
         (Some(fs), Some((layer, _))) => Some(FareCalculator::new(fs, layer)?),
@@ -358,15 +371,25 @@ fn dispatch<R: Send>(
                 i32::MAX
             },
         };
-        let sn = search::Network::new(
-            layer,
-            &data.transfers,
-            &planner.mc_allowed,
-            &planner.mc_active,
-            fare,
-            cfg,
-            &cache.index,
-        )
+        let sn = match work {
+            Work::Pairs(..) => search::Network::new(
+                layer,
+                &data.transfers,
+                &planner.mc_allowed,
+                &planner.mc_active,
+                fare,
+                cfg,
+                &cache.index,
+            ),
+            Work::Frequency => search::Network::for_rates(
+                layer,
+                &data.transfers,
+                &planner.mc_allowed,
+                &planner.mc_active,
+                cfg,
+                &cache.index,
+            ),
+        }
         .map_err(RouteError::Invalid)?;
         shared.search_net = Some(sn);
         shared.layer = Some(layer);
