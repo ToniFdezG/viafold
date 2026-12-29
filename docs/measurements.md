@@ -2532,3 +2532,66 @@ the warm median rose from 311.7 to 330.2 ms, CPU from 5.806 to
 266.7 to 265.8 MiB. Repeating an endpoint alone does not establish
 a speedup. Profile boarding and street work separately before
 changing the cache budgets.
+
+## Reload geometry with little prefix sharing
+
+On 29 December 2026 compare `cb5cb98` with the [two-column
+decoder](../crates/kernel/src/street/columns/points.rs) on the
+[same host](#compare-compact-journey-rows). Build both release
+binaries separately with HTTP enabled. They occupy 9,116,400 and
+9,187,536 bytes. Repeat the [spaced grid](#detect-performance-regressions)
+at side 320. Its 2,041,600 shape points all start new runs. Allocating
+a third array of coordinate pairs to expand them cost 15.58 MiB.
+The loader now drops only the directory and keeps the existing high
+and low columns. A build counts shared prefixes before allocating
+either column.
+
+Four alternating [builder pairs](#compare-graph-builds) produced
+identical 72,724,928-byte graphs. Median CPU fell from 0.655 to
+0.649 seconds, process time from 0.686 to 0.673 seconds and peak RSS
+from 279.9 to 276.1 MiB. Load the grid and the three transit graphs
+from a file and from memory. All four saved outputs matched their
+input bytes on both reads.
+
+Use the [cold inventory check](#compact-street-geometry) for two
+independent series of ten process pairs per graph. The second series
+follows. Loading X reduced the median peak by 15.5 MiB in both
+series. On all three transit inputs the change in either direction
+stayed under 0.2 MiB. Absolute timings varied, in particular on X
+where the first series took 74.1 → 65.2 ms.
+
+| File | CPU ms | Elapsed ms | Peak MiB | Launch to first reply ms |
+| --- | ---: | ---: | ---: | ---: |
+| X | 29.63 → 26.45 | 31.65 → 28.37 | 134.56 → 119.05 | 30.25 → 27.08 |
+| A | 22.82 → 22.68 | 24.27 → 24.15 | 68.45 → 68.38 | 22.59 → 22.49 |
+| B | 78.52 → 78.17 | 80.42 → 80.08 | 243.32 → 243.35 | 72.58 → 72.81 |
+| C | 97.69 → 97.67 | 99.05 → 99.00 | 265.96 → 265.86 | 92.25 → 92.45 |
+
+Repeat the [HTTP comparison](#detect-performance-regressions) with
+24 requests, one initial pass, four warm passes and six alternating
+pairs per client count. Use mixed speeds on the grid (X) and fixed
+speeds on A, B and C. All 11,520 responses matched. The resident
+peak covers the entire server process. Elapsed time in the table
+covers just the 96 warm requests.
+
+| Graph | Clients | CPU s | Peak MiB | Warm elapsed s | Warm median ms | Warm p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| X | 1 | 0.035 → 0.032 | 136.8 → 121.2 | 0.010 → 0.009 | 0.10 → 0.09 | 0.12 → 0.12 |
+| X | 4 | 0.036 → 0.033 | 136.9 → 121.4 | 0.007 → 0.007 | 0.25 → 0.25 | 0.44 → 0.44 |
+| A | 1 | 0.336 → 0.338 | 76.8 → 76.9 | 0.192 → 0.193 | 1.07 → 1.07 | 6.29 → 6.27 |
+| A | 4 | 0.807 → 0.886 | 93.5 → 93.1 | 0.158 → 0.173 | 4.69 → 5.18 | 24.18 → 26.65 |
+| B | 1 | 1.089 → 1.094 | 256.7 → 256.8 | 0.787 → 0.795 | 8.01 → 8.00 | 13.09 → 13.13 |
+| B | 4 | 1.513 → 1.526 | 267.5 → 269.1 | 0.302 → 0.307 | 11.66 → 11.71 | 18.51 → 19.71 |
+| C | 1 | 0.950 → 0.934 | 273.9 → 273.9 | 0.190 → 0.188 | 1.18 → 1.14 | 4.77 → 4.67 |
+| C | 4 | 1.153 → 1.150 | 280.8 → 281.1 | 0.097 → 0.096 | 3.51 → 3.47 | 8.90 → 9.00 |
+
+On X, launch to listening fell from 30.5 to 27.3 ms with one
+client and 30.7 to 27.4 ms with four. The four-client p95 rose on
+all three transit inputs. Repeat A and B in reversed binary order
+to check the two largest increases. A's four-client p95 rose from
+18.45 to 18.85 ms and B's from 18.58 to 18.63 ms, much smaller
+changes than the first run. All 5,760 responses matched. In the
+separate [native comparison](#compare-native-journeys) with four
+pairs per graph and three passes, p95 changed by +0.067, +0.054
+and −0.018 ms on A, B and C. This change addresses the memory
+peak on reload. It leaves the general tail latency target open.

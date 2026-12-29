@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+Street geometry with little coordinate reuse needs less temporary
+memory during loading. Existing files use the same format, coordinate
+precision and point order. No rebuild is needed.
+
 **Rust itinerary correction.** On graphs with a positive transfer
 minimum or prohibition, [`detailed_itineraries` and its noted variant](docs/advanced.md#choose-the-rust-itinerary-search)
 now retain the incoming vehicle while searching. Earlier builds could
