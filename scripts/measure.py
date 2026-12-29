@@ -36,10 +36,12 @@ def replay(
             match record["type"]:
                 case "info" if emitted == 0 and json.loads(request) == {"op": "info"}:
                     break
-                case "row" | "journey_row":
+                case "row" | "journey_row" | "duration_row":
                     emitted += 1
                     if record["type"] == "journey_row":
                         found += sum(c["status"] == "found" for c in record["cells"])
+                    elif record["type"] == "duration_row":
+                        found += sum(s is not None for s in record["duration_s"])
                 case "end" if record["rows"] == emitted and emitted > 0:
                     rows += emitted
                     break

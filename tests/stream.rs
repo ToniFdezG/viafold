@@ -37,6 +37,16 @@ fn one_process_handles_mixed_requests_and_recovers_from_bad_lines() {
     input
         .write_all(include_bytes!("../examples/transfer.ndjson"))
         .unwrap();
+    writeln!(
+        input,
+        "{}",
+        serde_json::json!({
+            "op":"journey_durations","date":20260715,"at_s":[30600,30601],"arrive_by":true,
+            "origins":[[-77.05,38.9]],"destinations":[[-77.03,38.91],[0,0]],
+            "limits":{"walk_minutes":5,"trip_minutes":60,"rides":2}
+        })
+    )
+    .unwrap();
     drop(input);
     let output = child.wait_with_output().unwrap();
     assert!(output.status.success());
@@ -47,7 +57,17 @@ fn one_process_handles_mixed_requests_and_recovers_from_bad_lines() {
         .lines()
         .map(|line| serde_json::from_str(line).unwrap())
         .collect();
-    assert_eq!(records.len(), 7);
+    assert_eq!(records.len(), 10);
+    for (sample, value) in [None, Some(1863)].into_iter().enumerate() {
+        assert_eq!(
+            records[7 + sample],
+            serde_json::json!({
+                "type":"duration_row", "origin":0, "sample":sample, "at_s":30600+sample,
+                "arrive_by":true,"duration_s":[value,null],"estimated":[], "estimates_required":[]
+            })
+        );
+    }
+    assert_eq!(records[9], serde_json::json!({"type":"end","rows":2}));
     assert_eq!(records[0]["type"], "error");
     assert_eq!(records[1]["type"], "error");
     assert_eq!(records[2]["minutes"], serde_json::json!([15, 35]));

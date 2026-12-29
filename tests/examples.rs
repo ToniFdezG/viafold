@@ -83,6 +83,7 @@ fn protocol_examples_work_against_one_loaded_graph() {
                 ty,
                 "row"
                     | "journey_row"
+                    | "duration_row"
                     | "score"
                     | "connection"
                     | "supply_row"
@@ -174,6 +175,10 @@ fn protocol_examples_work_against_one_loaded_graph() {
                     })
                 );
             }
+            "journey_durations" => {
+                assert!(expected.contains_key(&i));
+                assert_eq!(results[1]["duration_s"], json!([1863, null]));
+            }
             "route" => assert_eq!(first["candidate"]["departure_s"], 28738),
             "plan" => assert!(!first["candidates"].as_array().unwrap().is_empty()),
             "clock" => {
@@ -256,6 +261,7 @@ fn protocol_examples_work_against_one_loaded_graph() {
         "via",
         "matrix",
         "journey_matrix",
+        "journey_durations",
         "accessibility",
         "supply",
         "fleet",

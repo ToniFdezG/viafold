@@ -37,7 +37,9 @@ pub use clock::{ClockInput, ClockReading, ClockRequest, ServiceClock};
 mod journey;
 mod journey_matrix;
 pub use accessibility::{AccessibilityRequest, Decay, Score};
-pub use journey_matrix::{JourneyCell, JourneyMatrixRequest, JourneyRow};
+pub use journey_matrix::{
+    DurationRow, JourneyCell, JourneyDuration, JourneyMatrixRequest, JourneyRow,
+};
 mod export;
 pub use export::{ExportSummary, TableFormat, TableRequest};
 mod matrix;

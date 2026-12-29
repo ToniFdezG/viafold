@@ -36,7 +36,9 @@ Each worker owns the temporary arrays shown below the method names.
    The winning chain reaches platform B at 30,600. One more
    second on foot gives 30,601 − 28,500 = 2,101 seconds.
    `JourneyCell::Found` retains both clocks, walking time, boardings
-   and estimate status. The result requires no leg geometry.
+   and estimate status. For [`journey_durations`](docs/protocol.md#duration-only)
+   the same selected label yields 2,101 seconds and an estimate flag.
+   Neither result requires leg geometry.
 3. [`route`](src/search.rs) enters the same label algorithm through
    [`trip_options`](crates/kernel/src/options/mod.rs). The
    [`path_of` function](crates/kernel/src/itinerary/options.rs) follows
@@ -582,6 +584,12 @@ See the [flow example](docs/assignment.md).
   distinguishes missing service from estimated-only journeys. It changes
   only which events can be used, sharing all street clocks, transfer
   replays, timetable indices and bounds.
+  The duration variant retains only a tagged duration per pair and
+  clock. Both formats keep the kernel's destination-major search order
+  and gather one output row at a time. An unlinked origin clears that
+  row. Unlinked destination columns never receive a result. The duration
+  encoder streams the seconds and two ordered index lists directly from
+  that row. Facility studies consume the same tagged durations.
   [Sparse traces](crates/kernel/src/itinerary/options/clocks/traces.rs)
   retain the pattern, schedule, two positions and exact service clocks
   from each chosen label. The deadline search carries each feasible

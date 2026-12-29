@@ -660,13 +660,33 @@ class Wheel(unittest.TestCase):
                 self.assertEqual(cell["walking_s"], 2)
                 self.assertEqual(cell["boardings"], 2)
                 self.assertFalse(cell["estimated"])
+                compact = list(net.journey_durations(**query))
+                self.assertEqual(len(compact), len(rows))
+                for short, full in zip(compact, rows, strict=True):
+                    self.assertEqual(short["type"], "duration_row")
+                    self.assertEqual(
+                        short["duration_s"],
+                        [c.get("duration_s") for c in full["cells"]],
+                    )
+                    self.assertEqual(short["estimated"], [])
+                    self.assertEqual(short["estimates_required"], [])
+                    for axis in ("origin", "sample", "at_s", "arrive_by"):
+                        self.assertEqual(short[axis], full[axis])
                 summary = net.export_journey_matrix("clocks.parquet", **query)
+                self.assertEqual(
+                    net.export_journey_durations("seconds.parquet", **query), summary
+                )
+                self.assertEqual(
+                    (Path(tmp) / "seconds.parquet").read_bytes()[:4], b"PAR1"
+                )
                 self.assertEqual(summary, {"format": "parquet", "rows": 6, "nulls": 2})
                 self.assertEqual(
                     (Path(tmp) / "clocks.parquet").read_bytes()[:4], b"PAR1"
                 )
                 with self.assertRaises(viafold.QueryError):
                     list(net.journey_matrix(**{**query, "cell_budget": 1}))
+                with self.assertRaises(viafold.QueryError):
+                    list(net.journey_durations(**{**query, "cell_budget": 1}))
                 self.assertEqual(net.info()["feeds"], ["fixture"])
             source = ROOT / "tests/fixtures/delayed.pb"
             with viafold.Network(
@@ -679,6 +699,14 @@ class Wheel(unittest.TestCase):
                     0
                 ]["cells"][1]
                 self.assertTrue(permissive["estimated"])
+                strict = list(live.journey_durations(**query))[0]
+                self.assertEqual(strict["estimates_required"], [1])
+                self.assertIsNone(strict["duration_s"][1])
+                self.assertEqual(strict["estimated"], [])
+                relaxed = list(live.journey_durations(**query, allow_estimates=True))[0]
+                self.assertEqual(relaxed["duration_s"][1], permissive["duration_s"])
+                self.assertEqual(relaxed["estimated"], [1])
+                self.assertEqual(relaxed["estimates_required"], [])
 
     def test_keep_one_boarding_across_trip_ids(self) -> None:
         fixtures = ROOT / "tests/fixtures"

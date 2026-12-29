@@ -14,8 +14,10 @@ use std::path::Path;
 pub enum TableRequest {
     /// One record per destination, including unreachable cells.
     Matrix(MatrixRequest),
-    /// A time-only result per pair and service clock.
+    /// A detailed clock and status per pair and service second.
     JourneyMatrix(crate::JourneyMatrixRequest),
+    /// Elapsed seconds and status without the other journey fields.
+    JourneyDurations(crate::JourneyMatrixRequest),
     /// One record per cutoff and opportunity column.
     Accessibility(AccessibilityRequest),
 }
@@ -97,6 +99,12 @@ impl Engine {
                 })
                 .map_err(|e| e.to_string());
             }
+            TableRequest::JourneyDurations(q) => {
+                return viafold_kernel::write_new(path, |file| {
+                    journeys::durations(self, q, file, format)
+                })
+                .map_err(|e| e.to_string());
+            }
             TableRequest::Matrix(m) => m,
             TableRequest::Accessibility(a) => &a.query,
         };
@@ -144,7 +152,9 @@ impl Engine {
         // Analysis validates all clocks, window counts, opportunity counts and
         // percentile ranges. All input axes fit i32 after validation.
         match query {
-            TableRequest::JourneyMatrix(_) => Err("expected a sampled analysis".into()),
+            TableRequest::JourneyMatrix(_) | TableRequest::JourneyDurations(_) => {
+                Err("expected a sampled analysis".into())
+            }
             TableRequest::Matrix(m) => self.matrix(m, |r| {
                 for (j, &minutes) in r.minutes.iter().enumerate() {
                     emit(Row {

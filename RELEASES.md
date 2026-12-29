@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+[`journey_durations`](docs/protocol.md#duration-only) returns travel times
+in seconds under the same policy as `journey_matrix`. Use it in Rust,
+the CLI, HTTP or Python. The compact stream separates unreachable
+destinations, trips requiring estimates and estimated durations.
+[Parquet and CSV](docs/export.md#journey-times) keep one status per
+cell. Rust callers matching all `TableRequest` variants should handle
+`JourneyDurations`. Existing queries and graphs remain valid.
+
 [Direct walks and bicycle rides](ARCHITECTURE.md#direct-walks-and-bicycle-rides)
 can use a faster station passage even if reaching it initially takes
 the traveller away from the destination. Transfer walks keep a slower

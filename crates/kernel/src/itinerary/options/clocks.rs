@@ -69,6 +69,66 @@ pub enum JourneyOutcome {
     EstimatesRequired,
 }
 
+/// Door-to-door seconds and event policy outcome for a single window.
+/// A missing result never carries a duration.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum JourneyDuration {
+    /// A feasible trip, including any waiting before the actual arrival.
+    Found {
+        /// Whole seconds between selected departure and arrival.
+        duration_s: u32,
+        /// At least one selected event requires accepting estimates.
+        estimated: bool,
+    },
+    /// No feasible result even with estimates.
+    Unreachable,
+    /// Only a search allowing estimated events found a result.
+    EstimatesRequired,
+}
+
+impl Capture for JourneyDuration {
+    fn empty(outcome: JourneyOutcome) -> Self {
+        match outcome {
+            JourneyOutcome::Found(time) => Self::found(time),
+            JourneyOutcome::Unreachable => Self::Unreachable,
+            JourneyOutcome::EstimatesRequired => Self::EstimatesRequired,
+        }
+    }
+
+    fn selected(time: JourneyTime, _: &Search, _: Arrival) -> Self {
+        Self::found(time)
+    }
+}
+
+impl JourneyDuration {
+    fn found(time: JourneyTime) -> Self {
+        Self::Found {
+            duration_s: (time.arrival_s - time.departure_s) as u32,
+            estimated: time.estimated,
+        }
+    }
+}
+
+/// Like [journey_times], with the same order, validation, search and
+/// cancellation. Retain only elapsed seconds and event policy outcomes.
+/// For deadlines exclude any time remaining after actual arrival.
+pub fn journey_durations(
+    network: &Network,
+    origins: &[Point],
+    destinations: &[Point],
+    windows: &[JourneyWindow],
+    params: &TripOptionsParams,
+) -> Result<Vec<Vec<JourneyDuration>>, RouteError> {
+    dispatch_clocks(
+        network,
+        origins,
+        destinations,
+        batch::Windows::Shared(windows),
+        params,
+        std::convert::identity,
+    )
+}
+
 /// Query ordered pairs of (latitude, longitude) at multiple service clocks.
 /// Output is pair-major then window-major. A strict miss is checked with
 /// estimates allowed for that cell alone. Like a detailed journey, this uses

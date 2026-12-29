@@ -10,7 +10,7 @@ row immediately. No file conversion or database server is required.
 
 From the checkout use the graph from [your first network](installation.md#your-first-network).
 The file extension selects the writer. Supply one `matrix`,
-`journey_matrix` or `accessibility` request on standard input.
+`journey_matrix`, `journey_durations` or `accessibility` request on standard input.
 
 ```sh
 head -n 1 examples/transfer.ndjson | viafold export "$D/demo.viafold" "$D/times.parquet"
@@ -124,13 +124,20 @@ results. Every origin, sample and destination has a row.
 Only `found` supplies the last six fields. Both other statuses contribute
 to the export summary's `nulls` count.
 
+With [`journey_durations`](protocol.md#duration-only), keep the first
+seven columns through `status`, then `duration_s` and `estimated`, in that
+order. Both values are null on a missing trip. As with the full table,
+the final columns describe the selected trip, including when it arrives
+before its deadline. The [JSON array indices](protocol.md#duration-only)
+become row-level status and estimate fields here.
+
 ## Reproduce the comparison
 
 The [independent reader test](../scripts/compare_tables.py) alternates
 fresh child processes. Each includes launch, graph load, search, write
 and sync. DuckDB compares the column names and every record in order
 after timing. The checker uses a temporary directory, a generated
-street grid and an additional small transit accessibility query.
+street grid, a transit accessibility query and both journey formats.
 
 ```sh
 . ./scripts/env.sh

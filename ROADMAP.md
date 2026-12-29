@@ -32,7 +32,8 @@ attributes.
 ### What works today
 
 - [One graph](ARCHITECTURE.md) serves journeys, departure and arrival
-  matrices, sampled travel times, accessibility and isochrones through
+  matrices with [compact or full results](docs/protocol.md#duration-only),
+  sampled travel times, accessibility and isochrones through
   [Rust, Python, CLI and local HTTP](docs/installation.md). Check the
   [operation guide](docs/README.md) for catalogues, predictions,
   assignment, fleet planning, facilities and file exports.
@@ -113,8 +114,9 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [ ] Confirm the concurrent measurements on additional networks.
   Check throughput when requests overlap at different speeds and
   the graph contains many distinct coordinate prefixes.
-- [ ] Offer a duration-only option for [journey matrices](docs/protocol.md#journey-matrix).
-  Match durations in seconds and missing results to the detailed search.
+- [x] Offer [duration-only journey matrices](docs/protocol.md#duration-only).
+  [Compare elapsed seconds and missing results](docs/measurements.md#compare-compact-journey-rows)
+  against independent detailed trips on three networks.
 
 For [individual journeys](docs/measurements.md#compare-native-journeys),
 compare warm median latency on equivalent requests and outputs. Where

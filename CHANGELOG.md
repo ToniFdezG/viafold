@@ -2,6 +2,26 @@
 
 ## 2026-12-29
 
+### Return elapsed seconds under the detailed journey policy
+
+Added [duration rows](docs/protocol.md#duration-only) to Rust, Python,
+the stream, HTTP and [file exports](docs/export.md#journey-times). Both
+matrix forms reuse one output row. Facility studies keep seconds and
+estimate status without retaining extra journey fields.
+
+[Six comparisons](docs/measurements.md#compare-compact-journey-rows)
+on the change based on `e698c5f` matched individual trips including
+330 strict rejections on the three external networks. Compact responses
+were 69–80% smaller there. CPU changed by under 2% and peak RSS rose
+on two networks. The larger synthetic case reduced both. This measures
+request and output costs, with no change to departure selection.
+
+Passed the workspace checks, demo, Python checks, wheel installation,
+loopback comparison, DuckDB table comparison and tests for cancellation,
+unlinked origins, repeated deadlines and a Parquet group boundary.
+Existing full results retain their schema. Rust clients matching
+`TableRequest` exhaustively need the new variant.
+
 ### Trace timetable differences at street addresses
 
 Compared 96 [address requests](docs/reference-checks.md#compare-ordinary-addresses-near-stations)
