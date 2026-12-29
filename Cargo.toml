@@ -42,7 +42,7 @@ axum = { version = "0.8", default-features = false, features = ["http1", "tokio"
 # Enforce connection lifetimes before a request reaches the Axum router.
 hyper = { version = "1", default-features = false, features = ["http1", "server"], optional = true }
 hyper-util = { version = "0.1", default-features = false, features = ["service", "tokio"], optional = true }
-tokio = { version = "1", features = ["macros", "net", "rt", "signal", "sync", "time"], optional = true }
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt", "signal", "sync", "time"], optional = true }
 tokio-stream = { version = "0.1", default-features = false, optional = true }
 viafold-kernel = { version = "=0.1.0", path = "crates/kernel" }
 serde = { version = "1", features = ["derive"] }

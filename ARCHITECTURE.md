@@ -1393,11 +1393,16 @@ the vehicle selection is unchanged.
   before accepting a socket. This covers idle clients, header parsing and
   output delivery through the end of the connection. Each HTTP/1 request
   has a header deadline. Each blocked write uses its own stall timer.
-  [Admission](src/bin/viafold/http/admission.rs) reserves one active
-  slot before reading a body. An optional semaphore bounds waiters
-  independently, by default to the worker count. The waiting permit
-  is returned on admission, cancellation or timeout. No graph reference
-  is taken while waiting.
+  [Admission](src/bin/viafold/http/admission.rs) reserves an active
+  worker before the application reads the body. Pending requests hold
+  [queue places](docs/http.md#absorb-a-short-burst) until admission,
+  cancellation or timeout. No graph revision is pinned while waiting.
+  With queuing enabled, the HTTP driver shares the read half of the
+  socket with an [upload monitor](src/bin/viafold/http/transport/upload.rs).
+  One task races admission against a non-consuming peek. EOF releases
+  the waiting places. If a byte arrives first, the monitor leaves
+  it for the HTTP parser and stops checking until the request leaves
+  the queue. No timer polls the socket.
   An active slot covers body reads, decoding, graph selection and production.
   A worker sends the status separately before streaming records through
   the [bounded queue](src/bin/viafold/http/output.rs). The worker releases

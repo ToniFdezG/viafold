@@ -39,8 +39,8 @@ def admitted(client: socket.socket) -> None:
         assert stream.readline(1024) == b"\r\n"
 
 
-def finish(client: socket.socket, inventory: bytes) -> None:
-    client.sendall(INVENTORY)
+def finish(client: socket.socket, inventory: bytes, *, sent: int = 0) -> None:
+    client.sendall(INVENTORY[sent:])
     with http.client.HTTPResponse(client) as response:
         response.begin()
         assert response.status == 200 and response.read() == inventory
@@ -88,11 +88,37 @@ def check_admission(
         assert json.loads(probe("/v1/info", 503)) == {"error": "all query slots busy"}
         assert json.loads(probe("/healthz", 200)) == {"status": "ok"}
         assert json.loads(probe("/readyz", 200)) == {"status": "ready"}
+
+        early = None
+        if queued:
+            # End a queued upload before sending the promised bytes. Wait for
+            # the peer to acknowledge EOF while both workers are still held.
+            abandoned = next(iter(waiting.get_map().values())).data
+            waiting.unregister(abandoned)
+            abandoned.shutdown(socket.SHUT_WR)
+            abandoned.settimeout(2)
+            with http.client.HTTPResponse(abandoned) as response:
+                response.begin()
+                assert response.status == 400
+                assert response.getheader("Connection") == "close"
+                assert json.loads(response.read()) == {
+                    "error": "upload closed before admission"
+                }
+            abandoned.close()
+            replacement = connect()
+            waiting.register(replacement, selectors.EVENT_READ, replacement)
+            replacement.sendall(headers)
+            if queued > 1:
+                # Supply one byte after the server read the headers. Waiting
+                # must neither consume it nor block other connections.
+                early = next(iter(waiting.get_map().values())).data
+                early.sendall(INVENTORY[:1])
+            assert json.loads(probe("/healthz", 200)) == {"status": "ok"}
         finish(first, inventory)
         for _ in range(queued):
             extra = next_response()
             admitted(extra)
-            finish(extra, inventory)
+            finish(extra, inventory, sent=1 if extra is early else 0)
         # The second client still occupies a slot.
         assert probe("/v1/info", 200) == inventory
         second.close()

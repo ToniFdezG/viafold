@@ -152,6 +152,7 @@ fn start_request(delay: Duration) -> (DuplexStream, watch::Sender<()>, Arc<tokio
         limits.protocol(),
         limits.timeout,
         receiver,
+        None,
     ));
     (client, closing, started)
 }

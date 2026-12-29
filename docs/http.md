@@ -281,12 +281,21 @@ A full queue or an expired wait returns the same busy response as an
 immediate refusal. A waiting request must obtain a worker before its
 deadline. If the event loop resumes at the deadline or later, the
 request gives up the worker without reading the upload. The next
-waiter retains its own deadline and its place in line. Abandoning a
-waiting request releases its queue space when the request future
-is dropped. Health checks always bypass both limits. The queue bounds
-a burst. Sustained excess demand still
-requires limiting calls at the source. Budget separately for the
-queue, upload, calculation and response in the client timeout.
+waiter retains its own deadline and its place in line. Health checks
+always bypass both limits.
+
+Keep both directions of the socket open through the response.
+For a queued upload, the server watches for a disconnect without
+consuming the body. If it sees the connection close before admission,
+it releases the waiting places and attempts a 400 response with
+`upload closed before admission`. If bytes are already waiting in
+the socket, observing a close can take until admission or the queue
+deadline. Use `Expect: 100-continue` and wait for permission to send
+the body. [Check disconnects and partial uploads](../scripts/check_http.py).
+
+The queue bounds a burst. Sustained excess demand still requires
+limiting calls at the source. Budget separately for the queue,
+upload, calculation and response in the client timeout.
 
 ### Bound output and query time
 

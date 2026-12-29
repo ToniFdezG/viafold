@@ -231,6 +231,9 @@ See [where to resume](#where-to-resume) for the first experiments.
   with changing points and request sizes. Check [disconnections and idle RSS](docs/measurements/http-recovery.md#disconnect-during-a-stream)
   with 32 independent clients. Verify [cancellation](tests/cancellation.rs)
   separately from observing a client disconnect.
+- [x] [Detect closed uploads](src/bin/viafold/http/transport/upload.rs)
+  in the worker queue. [Replace a disconnected caller](scripts/check_http.py)
+  before a worker becomes available. Preserve early body bytes.
 - [ ] Compare admission by requested work with one shared queue.
   Report rejected routes as well as late matrices and check for
   starvation. Track memory over repeated overload and idle cycles.

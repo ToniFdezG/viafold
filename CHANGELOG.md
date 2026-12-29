@@ -2,6 +2,26 @@
 
 ## 2026-12-29
 
+### Return a queued place when an uploader disconnects
+
+Hold both workers, disconnect half the callers awaiting HTTP 100
+and try to reuse those places before releasing a worker. The old
+server still counted all 16 disconnected sockets after one second.
+An unpolled request body had kept its handler alive.
+
+Watch for a [TCP close](src/bin/viafold/http/transport/upload.rs)
+while admission is pending. Reuse the same descriptor and task.
+Check that a queued upload can close, a replacement can finish
+and a byte sent before permission reaches the parser unchanged.
+When data is already waiting in the socket, stop watching instead
+of looping on that byte. The original queue deadline still applies.
+
+Check the workspace, Python readers, offline installation and rollback.
+Drain 512 matrix streams over 32 shutdowns. Repeat eight cycles of
+three 512-place bursts in one process. Reuse 6,144 abandoned places,
+verify 12,480 replies and check the listener and thread count after
+each idle interval. Keep the existing clamp on waiting time.
+
 ### Limit concurrent and queued calls on an independent graph
 
 Keep [per-ID admission](docs/graphs.md#limit-requests-per-graph)

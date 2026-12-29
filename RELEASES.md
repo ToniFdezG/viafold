@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+**Queue recovery.** [Uploads awaiting admission](docs/http.md#absorb-a-short-burst)
+release their waiting places when the server observes a disconnect.
+Keep both sides of the socket open for a response. Queued callers
+using `Expect: 100-continue` should wait before sending a body.
+
 **Per-graph admission.** Add [`admission` to a graph](docs/graphs.md#limit-requests-per-graph)
 to cap its workers and waiting requests. Both waits use one queue
 timeout. The existing `503` busy response covers either limit.
