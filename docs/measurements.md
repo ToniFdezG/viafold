@@ -2678,9 +2678,14 @@ in-flight readers.
 
 | Graph | Directed links | Incoming array and offsets, bytes | Whole index, bytes |
 | --- | ---: | ---: | ---: |
-| A | 44,332 | 377,992 | 936,297 → 742,641 |
-| B | 181,521 | 1,638,008 | 5,809,604 → 4,814,020 |
-| C | 122,899 | 1,065,888 | 2,717,287 → 2,136,423 |
+| A | 44,316 | 377,864 | 936,297 → 742,641 |
+| B | 181,505 | 1,637,880 | 5,809,604 → 4,814,020 |
+| C | 122,883 | 1,065,760 | 2,717,287 → 2,136,423 |
+
+Count the array and offsets directly. The first calculation by
+subtraction included the 128-byte vehicle header in the transfer
+column, equivalent to 16 extra links. The whole index includes that
+header once and its totals are unchanged.
 
 Use four alternating process pairs per graph and client count.
 The two HTTP executables occupy 9,185,216 and 9,185,888 bytes.
@@ -2718,3 +2723,124 @@ Repeat the [native comparison](#compare-native-journeys) with 96 pairs
 per graph, three passes and four process pairs. Warm p95 changed from
 1.608 to 1.642 ms on A, 8.574 to 8.452 ms on B and 2.561 to 2.492 ms
 on C. Peak RSS fell by 0.2–0.6 MiB. This measures one client.
+
+## Retain recent station clocks
+
+On 29 December 2026 compare `87f9a59` with the [bounded clock
+history](../crates/kernel/src/transit/speed/history.rs) on the
+[same host and saved graphs](#compare-compact-journey-rows).
+The HTTP release executables occupy 9,185,888 and 9,188,016 bytes.
+Exclude compilation. Use the same [mixed and fixed series](#change-walking-policy-without-reindexing-vehicles)
+with 24 initial requests followed by 96 timed requests. Keep one
+client count fixed while alternating executable order. Use four pairs
+on A and B and six on C.
+
+### Count exact station searches
+
+Use separate instrumented binaries on C. Replay the 24 requests
+three times in one stream. At destruction of each table, count all
+slots holding a completed row, including empty rows. The totals
+measure work across all tables created during the 72 requests. They
+exclude the lower bounds shared by all clocks. All replies matched.
+
+| Series | Tables built | Rows completed | Total bytes of completed rows |
+| --- | ---: | ---: | ---: |
+| Three speeds | 72 → 3 | 4,860 → 1,309 | 834,744 → 212,264 |
+| Fixed speed | 1 → 1 | 898 → 898 | 132,600 → 132,600 |
+
+At the end of the mixed replay, each table used 112,608 bytes for
+4,692 slots. The two older tables held 87,264 and 77,960 bytes of
+completed rows, bringing the history to 390,440 bytes of its 512 KiB
+allowance. The current table held 47,040 bytes of rows. These totals
+exclude allocator metadata and active readers. The [limit tests](../crates/kernel/src/transit/speed/history.rs)
+also fill a table after a newer clock becomes current.
+
+### Start each server and verify the first pass
+
+Use medians of the time until the port is ready and of the serial
+pass that establishes the answers. The client count sets the worker
+limit for that process. The initial requests run one at a time even
+when four workers are allowed.
+
+| Graph and series | Clients | Startup ms | Initial 24 ms |
+| --- | ---: | ---: | ---: |
+| A mixed | 1 | 23.0 → 23.1 | 150.5 → 151.0 |
+| A mixed | 4 | 33.7 → 34.1 | 214.4 → 222.5 |
+| B mixed | 1 | 90.8 → 85.3 | 304.9 → 280.0 |
+| B mixed | 4 | 128.9 → 127.1 | 348.1 → 359.7 |
+| C mixed | 1 | 107.1 → 107.6 | 1002.4 → 855.1 |
+| C mixed | 4 | 122.3 → 126.7 | 1031.7 → 899.9 |
+| A fixed | 1 | 25.7 → 25.6 | 156.3 → 156.4 |
+| A fixed | 4 | 36.4 → 37.3 | 214.0 → 208.3 |
+| B fixed | 1 | 86.7 → 84.0 | 260.9 → 249.9 |
+| B fixed | 4 | 96.5 → 106.2 | 239.6 → 284.5 |
+| C fixed | 1 | 110.2 → 107.1 | 667.2 → 662.0 |
+| C fixed | 4 | 124.7 → 125.4 | 705.8 → 704.8 |
+
+### Switch between three station clocks
+
+The tables below use whole-process CPU and peak RSS. Elapsed time and
+latencies refer to the 96 subsequent requests. All 13,440 responses
+matched, including the initial passes and the fixed-speed control.
+
+| Graph | Clients | CPU s | Peak MiB | Warm elapsed s | Warm median ms | Warm p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 1 | 0.409 → 0.410 | 77.4 → 77.4 | 0.252 → 0.252 | 1.27 → 1.28 | 8.10 → 8.03 |
+| A | 4 | 1.040 → 1.030 | 96.1 → 96.4 | 0.213 → 0.207 | 7.34 → 6.85 | 26.33 → 26.33 |
+| B | 1 | 1.267 → 1.223 | 258.2 → 258.1 | 0.906 → 0.894 | 8.91 → 8.75 | 17.71 → 17.56 |
+| B | 4 | 1.737 → 1.792 | 275.4 → 273.5 | 0.355 → 0.366 | 13.43 → 13.77 | 21.71 → 22.28 |
+| C | 1 | 3.522 → 1.253 | 276.9 → 277.0 | 2.429 → 0.311 | 6.52 → 2.98 | 102.65 → 6.19 |
+| C | 4 | 3.348 → 1.511 | 285.4 → 293.1 | 1.807 → 0.143 | 16.80 → 5.01 | 346.87 → 10.23 |
+
+On C the four-client p95 fell from 347 to 10 ms and CPU fell 55%.
+Peak RSS rose by 7.7 MiB. The retained rows account for less than
+0.4 MiB. An RSS difference also includes concurrent searches, temporary
+arrays and allocator behaviour. In a separate four-client replay
+both versions peaked at five live incoming transfer arrays consuming
+5,328,800 bytes. The two processes built 108 and 100 arrays in total.
+With one client each built 120 and held at most two at once. A fixed
+clock used one in all four controls. Thus the number of simultaneous
+incoming arrays did not explain the extra RSS in this comparison.
+
+On B four clients used 3.2% more CPU
+and p95 rose by 0.57 ms. A changed little.
+
+### Keep the station clock fixed
+
+| Graph | Clients | CPU s | Peak MiB | Warm elapsed s | Warm median ms | Warm p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 1 | 0.388 → 0.384 | 76.8 → 76.7 | 0.224 → 0.220 | 1.21 → 1.20 | 7.40 → 7.26 |
+| A | 4 | 0.896 → 0.894 | 93.0 → 94.2 | 0.173 → 0.175 | 5.10 → 5.40 | 26.45 → 27.73 |
+| B | 1 | 1.096 → 1.082 | 255.7 → 255.7 | 0.791 → 0.780 | 8.04 → 7.90 | 13.17 → 13.10 |
+| B | 4 | 1.222 → 1.418 | 268.5 → 268.7 | 0.265 → 0.286 | 9.49 → 10.86 | 16.03 → 18.35 |
+| C | 1 | 0.943 → 0.938 | 274.2 → 274.1 | 0.188 → 0.188 | 1.14 → 1.13 | 4.65 → 4.69 |
+| C | 4 | 1.158 → 1.161 | 280.8 → 281.0 | 0.096 → 0.097 | 3.37 → 3.59 | 9.00 → 9.03 |
+
+The [native comparison](#compare-native-journeys) with 96 pairs per
+graph, three passes and four process pairs gave warm p95 of 1.696 →
+1.674 ms on A, 8.527 → 8.519 ms on B and 2.457 → 2.448 ms on C. CPU
+rose 3% on A. Peak RSS stayed within 0.1 MiB. On C the separate
+[120-pair series](#time-limited-pedestrian-access) at one speed matched
+on 2,400 replies across five pairs for each series. Warm p95 increased
+from 19.52 to 19.70 ms for new locations and 10.61 to 10.99 ms for
+repeated locations. Peak RSS changed by at most 0.3 MiB.
+
+### Repeat with executable order reversed
+
+The fixed series on B first showed a 16% CPU increase with four
+clients. Repeat B with six more process pairs and C at alternating
+speeds with four more. Swap which binary runs first in the initial
+pair. Keep the table in the original order, from `87f9a59` to the
+version with the history. All 4,800 replies matched.
+
+| Graph | Clients | CPU s | Peak MiB | Warm elapsed s | Warm median ms | Warm p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| B | 1 | 1.071 → 1.089 | 255.8 → 255.6 | 0.777 → 0.782 | 7.98 → 8.01 | 13.08 → 13.17 |
+| B | 4 | 1.498 → 1.483 | 268.7 → 268.7 | 0.302 → 0.296 | 11.63 → 11.47 | 18.93 → 18.32 |
+| C | 1 | 3.538 → 1.234 | 276.9 → 277.0 | 2.442 → 0.305 | 6.49 → 2.93 | 102.74 → 6.07 |
+| C | 4 | 3.301 → 1.475 | 285.3 → 292.4 | 1.724 → 0.138 | 15.40 → 4.71 | 355.11 → 9.97 |
+
+On B the four-client CPU increase did not repeat. On C the change
+in p95 and the extra 7.1 MiB at peak did. Check how often the incoming
+distances can be shared across clock changes before adding a second
+workspace or raising the history limit.

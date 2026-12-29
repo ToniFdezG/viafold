@@ -73,7 +73,9 @@ extracts stop ordering and pattern selection from `transit/walk.rs`.
 Viafold's [speed cache](crates/kernel/src/transit/speed.rs) computes
 individual rows for `transit/raptor.rs`, `transit/mcraptor.rs` and
 `options/search.rs`. Viafold adds [lower bounds](crates/kernel/src/transit/speed/lower.rs)
-shared across station clocks for `options/bounds.rs`. The
+shared across station clocks for `options/bounds.rs`. The local
+[clock history](crates/kernel/src/transit/speed/history.rs) retains a
+bounded set of completed exact rows on the same graph. The
 [comparisons](crates/kernel/src/transit/speed/tests.rs) check full
 distance searches, eviction, cache limits and concurrent requests.
 

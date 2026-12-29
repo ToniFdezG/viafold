@@ -9,6 +9,7 @@ use crate::{shared::Shared, CancelToken, StreetNetwork};
 use std::sync::{Arc, Condvar, Mutex, OnceLock, Weak};
 use std::time::Duration;
 
+mod history;
 mod lower;
 
 type Row = [(u32, i32)];
@@ -72,8 +73,8 @@ impl Transfers {
     }
 }
 
-/// One resident speed per graph in addition to the base. An active
-/// view pins its speed across replacement. The graph only keeps a
+/// One current speed and a bounded history in addition to the base.
+/// Readers pin their rows across eviction. The graph keeps only a
 /// weak reference to the search buffers used for cold rows.
 #[derive(Debug)]
 pub(super) struct SpeedCache {
@@ -87,8 +88,7 @@ pub(super) struct SpeedCache {
 
 #[derive(Debug, Default)]
 struct State {
-    current: Option<Arc<Rows>>,
-    pending: Weak<Rows>,
+    history: history::History,
     work: Weak<Workspace>,
 }
 
@@ -182,18 +182,11 @@ impl SpeedCache {
             state.work = Arc::downgrade(&work);
             work
         });
-        let rows = if let Some(current) = state.current.as_ref().filter(|r| r.speed == speed) {
-            current.clone()
-        } else if let Some(pending) = state.pending.upgrade().filter(|r| r.speed == speed) {
-            pending
-        } else {
-            let positions = self
-                .positions
-                .get_or_init(|| Arc::new(Positions::new(timed)));
-            let rows = Arc::new(Rows::new(speed, positions.clone()));
-            state.pending = Arc::downgrade(&rows);
-            rows
-        };
+        let rows = state.history.acquire(speed, || {
+            self.positions
+                .get_or_init(|| Arc::new(Positions::new(timed)))
+                .clone()
+        });
         drop(state);
         Transfers {
             base: base.base.clone(),
@@ -207,16 +200,11 @@ impl SpeedCache {
         }
     }
 
-    /// Keep a ready speed until another request actually builds a row.
-    /// An old reader finishing later cannot evict a newer speed.
-    fn publish(&self, rows: &Arc<Rows>) {
+    fn publish(&self, rows: &Arc<Rows>, bytes: usize) {
         let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
-        if state.pending.as_ptr() == Arc::as_ptr(rows) {
-            state.pending = Weak::new();
-            let old = state.current.replace(rows.clone());
-            drop(state);
-            drop(old);
-        }
+        let retired = state.history.filled(rows, bytes);
+        drop(state);
+        drop(retired);
     }
 }
 
@@ -265,7 +253,7 @@ impl View {
             return None;
         }
         let result = slot.get_or_init(|| row.into_boxed_slice());
-        self.cache.publish(&self.rows);
+        self.cache.publish(&self.rows, size_of_val(result.as_ref()));
         Some(result)
     }
 }
