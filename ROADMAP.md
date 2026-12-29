@@ -455,9 +455,15 @@ still apply to p95, CPU and peak memory.
   from the wheel and verify the checksum, inventory, permissions and
   [complete notice set](scripts/test_cli.py). Check installation and
   switching between compatible commands on macOS ARM64.
-- [ ] Repeat replacement on Linux and Windows with native binaries.
-  Check the [synthetic example](examples/transfer.py) and the CLI
-  independently of Python. Keep registry resolution separate.
+- [x] [Verify native replacement and rollback on three operating systems](docs/installation.md#platform-scope).
+  Check the [synthetic example](examples/transfer.py) and standalone
+  CLI separately on Linux, macOS and Windows. Keep registry resolution separate.
+- [x] [Verify both Rust source packages](docs/installation.md#verify-the-rust-packages).
+  Match the kernel version exactly and check source and notices.
+  Test the extracted pair, install offline and verify the command.
+- [ ] Before Rust publication, verify registry ownership, refresh the
+  dependency lock against the approved kernel release and check a
+  consumer installation without a local dependency override.
 - [ ] Define API and graph compatibility across versions. Publish
   searchable documentation with tested end-to-end integration examples.
 - [x] [Check regressions in latency, CPU and peak memory](docs/measurements.md#detect-performance-regressions)
@@ -472,7 +478,7 @@ still apply to p95, CPU and peak memory.
 | Preserve analysis accuracy | Sampled matrices matched on one scheduled and one multi-feed frequency network. | Compare accessibility totals, fares and cutoff boundaries on a third input. |
 | Lower memory and CPU | [Shared walks](docs/measurements.md#reuse-walks-across-matrix-cells) and [transfer checks](docs/measurements.md#skip-impossible-transfers) reduced repeat work. [Street geometry](docs/measurements.md#compact-street-geometry) reduced load peaks by 8–37 MiB across three graphs. | Check [the remaining fixed-speed tail latency](docs/measurements.md#http-and-the-combined-change) and workspace peaks with sustained concurrent requests. |
 | Discover service | [Stop and line search](docs/catalogue.md) matched three [independent inventories](docs/reference-checks.md#stop-and-line-inventories) after import exclusions. | Verify cross-page reads during snapshot replacement and add station hierarchy lookup. |
-| Distribute the engine | The [source installation](docs/installation.md) supports local builds. CI tests Linux wheels. | Check recovery, upgrades and [binary notices](THIRD_PARTY.md#changes-and-distribution) on each target platform. |
+| Distribute the engine | The [platform checks](docs/installation.md#platform-scope) cover local wheels and standalone commands on Linux, macOS and Windows. | Check registry installs, signing and [binary notices](THIRD_PARTY.md#changes-and-distribution) against approved release artifacts. |
 
 For earlier performance work see [transfer rows](docs/measurements.md#compare-station-transfers-at-different-walking-speeds),
 [trip storage](docs/measurements.md#compare-trip-label-storage),

@@ -25,6 +25,8 @@ jobs:
           persist-credentials: false
       - name: Verify provenance, formatting, lints, tests and API docs
         run: ./scripts/check
+      - name: Test the paired Rust source packages
+        run: python3 -IB scripts/check_crates.py
       - name: Check embedded build and real loopback transport
         run: |
           cargo check --locked --no-default-features

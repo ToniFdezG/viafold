@@ -2,6 +2,21 @@
 
 ## 2026-12-29
 
+### Check both Rust source packages before distribution
+
+[Build the paired archives](docs/installation.md#verify-the-rust-packages)
+from tracked sources. Pin the kernel version and verify each package's
+source files, notice set, lock and manifest. Run the tests on the
+extracted sources, install in a fresh directory and check the synthetic
+transfer with an empty executable search path. Reject extra entries,
+links, missing notices, version drift and removed upload guards.
+
+Pass workspace and demo checks, static Python checks, 79 script tests
+and the offline preview install. Keep both packages unpublished and
+resolve the kernel locally. Record [platform verification](docs/installation.md#platform-scope)
+for offline wheel and command replacement on three systems. Registry
+resolution and signing remain open.
+
 ### Vary HTTP demand and disconnect during active replies
 
 [Compare the deadline correction](docs/measurements/http-recovery.md)

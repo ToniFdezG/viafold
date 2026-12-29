@@ -8,6 +8,9 @@ publish = false
 repository = "https://github.com/ToniFdezG/viafold"
 description = "Viafold street graph, timetable search and matrix algorithms"
 
+# The packaging check stages the shared notices in this crate too.
+include = ["src/**", "LICENSE", "THIRD_PARTY.md", "licenses/**", "README.md"]
+
 [dependencies]
 miniz_oxide = "0.9.1"
 

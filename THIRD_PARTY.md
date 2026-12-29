@@ -488,6 +488,11 @@ license changes and lockfile checksums. Run [verification](CONTRIBUTING.md)
 and [measurements](docs/measurements.md) before accepting a new revision.
 Keep original Viafold rights separate from upstream terms.
 
+The [Rust package check](docs/installation.md#verify-the-rust-packages)
+copies the root license, source record, component notices and checksum
+list into both preview archives. Recheck each archive after changing
+the include lists or the source inventory.
+
 Review transitive licenses, notices, dataset terms and rights before
 distribution. Follow [OpenStreetMap attribution and data terms](https://www.openstreetmap.org/copyright)
 and the terms of every GTFS provider for custom deployments. The original authors
