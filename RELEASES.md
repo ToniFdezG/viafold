@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+The [HTTP comparison](docs/measurements.md#detect-performance-regressions)
+now alternates binaries within each client count. New reports include
+an `order` field. Rerun older comparisons that mixed client counts
+before using them for performance budgets.
+
 At a different walking speed, [station transfers](docs/measurements.md#price-each-transfer-once)
 can finish as soon as every possible stop has a price. A larger
 cache entry can reduce the number of retained bounds. The distance

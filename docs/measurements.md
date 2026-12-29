@@ -361,7 +361,7 @@ uv run --no-project --python 3.13 python -B scripts/make_spaced_grid.py "$D/grid
 target/release/viafold build "$D/grid" "$D/grid.viafold"
 uv run --no-project --python 3.13 python -IB scripts/compare_http.py \
   "$D/grid.viafold" "$D/grid/mixed.ndjson" --baseline "$BASELINE" \
-  --clients 1 4 --passes 4 --repeats 5
+  --clients 1 4 --passes 4 --repeats 6
 ```
 
 Choose `--side` from 8 to 512. Adjacent shape points change the high
@@ -371,9 +371,15 @@ walks with alternating departures and deadlines. The first uses
 4.5 km/h. The second cycles through 3.6, 4.5 and 5.4 km/h. The graph
 stresses geometry loading and contains no transit.
 
-Each pair launches a fresh process for each binary and client count.
-Reverse the order of both loops on alternate repetitions. Every warm
-request must match its serial response. The full response and request
+Each pair launches a fresh process for each binary. Finish every
+pair at one client count before switching to the next. Alternate
+which binary goes first within each group. The JSON report records
+this design as `"order": "grouped_by_clients"`. Older multi-client
+reports lack this field and can show a [run order effect](#control-for-http-run-order).
+Use an even number of pairs for equal counts of each order. Compare
+a binary to itself on the same host before setting a budget.
+
+Every warm request must match its serial response. The full response and request
 fingerprints must also match across **all** processes, including across
 client counts. The driver checks binary and graph fingerprints before
 and after the experiment. Keep these reports private. Hashing reads
@@ -2341,3 +2347,35 @@ pairs, each with five passes, gave 1.077 → 1.067 s total CPU. All
 1,200 replies matched. The first pass of 24 requests took 47 probes
 on both versions. Forward template visits fell from 1,186,838 to
 1,063,476 and reverse visits held at 460,145.
+
+### Hold HTTP concurrency fixed within a group
+
+Repeat the [run order control](#control-for-http-run-order) on
+29 December 2026 using [the grouped driver](../scripts/compare_http.py).
+Use six process pairs per client count. Keep the same 24 requests,
+four warm passes, hardware, graph files and binaries (`56111f6` and
+`0c977cc`). Each process receives the same serial pass first.
+In the B self-comparison the median paired CPU change was −0.66%
+with one client and +0.09% with four. The corresponding changes in
+p95 were −2.03% and +1.11%.
+
+All 8,640 replies matched across the three networks. The columns
+below are medians of measurements on each binary. Use paired ratios
+for regression checks. At four clients on B, for example, the median
+paired changes were −0.04% in CPU, +3.30% in p50 and −4.93% in p95.
+
+| Input | Clients | CPU s | Peak MiB | Warm s | Median ms | p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 1 | 0.411 → 0.396 | 77.0 → 76.7 | 0.236 → 0.225 | 1.20 → 1.19 | 8.97 → 7.46 |
+| A | 4 | 0.891 → 0.845 | 94.2 → 93.2 | 0.175 → 0.166 | 5.12 → 5.12 | 27.47 → 24.94 |
+| B | 1 | 1.074 → 1.078 | 257.1 → 257.0 | 0.768 → 0.780 | 7.62 → 7.83 | 15.55 → 13.50 |
+| B | 4 | 1.486 → 1.505 | 266.5 → 268.1 | 0.297 → 0.302 | 11.00 → 11.60 | 20.26 → 19.79 |
+| C | 1 | 1.045 → 0.932 | 274.1 → 274.0 | 0.207 → 0.188 | 1.14 → 1.15 | 6.78 → 4.63 |
+| C | 4 | 1.240 → 1.132 | 281.6 → 280.7 | 0.100 → 0.094 | 3.18 → 3.30 | 10.92 → 8.78 |
+
+Reverse the inputs on B and run six more pairs. With `0c977cc` first
+and `56111f6` second, CPU changed by +0.77% and +1.66% at one
+and four clients. The p95 changed by +13.71% and +6.43% in that
+order. The B tail improvement held in both comparisons. The small
+increase in median latency at four clients varied with run order.
+The fixed-speed comparison does not cover frequent changes of speed.

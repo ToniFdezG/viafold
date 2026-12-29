@@ -2,6 +2,20 @@
 
 ## 2026-12-29
 
+### Separate server concurrency from binary order
+
+An identical executable on both sides of the [HTTP comparison](scripts/compare_http.py)
+showed a repeatable CPU gap. Reproduce the effect with a [synthetic
+change of throughput](scripts/test_compare_http.py), then group
+repetitions by client count. Record the order in each report.
+
+[Repeat six pairs](docs/measurements.md#hold-http-concurrency-fixed-within-a-group)
+on three networks with 8,640 matching responses. In the B self-check
+the median paired CPU difference fell below 1% at both client counts.
+The relative p95 improvement held when switching binaries. Keep
+the original measurements and small p50 increases visible.
+Verify 33 Python tests, lint, formatting, types and documentation.
+
 ### Finish transfer searches after all possible stops settle
 
 Collect [stop costs](crates/kernel/src/transit/walk/transfers.rs)

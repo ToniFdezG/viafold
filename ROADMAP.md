@@ -139,6 +139,9 @@ See [where to resume](#where-to-resume) for the first experiments.
   [New locations](docs/measurements.md#skip-impossible-transfers) and
   [repeated locations](docs/measurements.md#alternate-station-clocks)
   exercise different parts of the transfer cache.
+- [x] [Check the HTTP comparison against itself](docs/measurements.md#control-for-http-run-order).
+  Keep the number of clients fixed while alternating process order.
+  Repeat with the binaries reversed before attributing a slowdown.
 - [x] [Compare simultaneous requests](docs/measurements.md#concurrent-requests-across-networks)
   with one and four clients, different walking speeds and a grid with
   little coordinate reuse. Track changes in throughput and p95.

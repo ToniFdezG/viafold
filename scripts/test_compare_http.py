@@ -68,12 +68,12 @@ class ComparisonTests(unittest.TestCase):
             [
                 ("base", 1),
                 ("next", 1),
-                ("base", 4),
-                ("next", 4),
-                ("next", 4),
-                ("base", 4),
                 ("next", 1),
                 ("base", 1),
+                ("base", 4),
+                ("next", 4),
+                ("next", 4),
+                ("base", 4),
             ],
         )
         self.assertEqual([x["clients"] for x in result], [1, 4])
@@ -85,3 +85,22 @@ class ComparisonTests(unittest.TestCase):
                 lambda b, c: sample(b, c) | {"reference_sha256": str(c)},
                 0,
             )
+
+    def test_a_change_in_concurrency_cannot_move_the_median(self) -> None:
+        # Simulate different throughput for the first run after changing
+        # client count. The two binaries do exactly the same work.
+        previous: int | None = None
+
+        def sample(binary: str, clients: int) -> bench.Record:
+            nonlocal previous
+            cost = 8 if previous != clients else 10
+            previous = clients
+            return observations(cost) | {"clients": clients}
+
+        for counts in ([1, 4], [4, 1], [1, 2, 4]):
+            groups = bench.run(("base", "next"), counts, 6, sample, 0)
+            for record in groups:
+                self.assertEqual(record["regressions"], [])
+                self.assertEqual(
+                    record["metrics"]["child_cpu_total_s"]["change_pct"], 0
+                )
