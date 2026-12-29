@@ -105,7 +105,9 @@ library. An 11 by 11 grid retains enough connected street vertices after
 small-component pruning. Its nodes align with the scheduled test stops.
 The [pedestrian area generator](scripts/make_areas.py) extends this grid
 with closed and broken rings, holes, disconnected components and access
-restrictions. Verify reproducibility in a temporary directory.
+restrictions. The [station map](scripts/make_station_streets.py) adds
+two islands beside offset entrances. Removing a flight of steps takes
+one island below the size limit. Verify the files in a temporary directory.
 
 ```sh
 D=$(mktemp -d)
@@ -113,6 +115,8 @@ uv run --no-project --python 3.13 scripts/make_grid.py "$D/grid.osm.pbf"
 cmp "$D/grid.osm.pbf" tests/fixtures/grid.osm.pbf
 uv run --no-project --python 3.13 python -B scripts/make_areas.py "$D/areas.osm.pbf"
 cmp "$D/areas.osm.pbf" tests/fixtures/areas.osm.pbf
+uv run --no-project --python 3.13 python -B scripts/make_station_streets.py "$D/station_islands.osm.pbf"
+cmp "$D/station_islands.osm.pbf" tests/fixtures/station_islands.osm.pbf
 uv run --no-project --python 3.13 scripts/make_timetables.py "$D"
 cmp "$D/fixture.zip" tests/fixtures/fixture.zip
 cmp "$D/headways.zip" tests/fixtures/headways.zip
