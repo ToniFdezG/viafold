@@ -175,6 +175,9 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [x] [Size the waiting queue independently](docs/http.md#absorb-a-short-burst)
   of workers and routing threads. Check cancellation, overload,
   queue order and the [Python pool](docs/python.md#share-one-graph-across-threads).
+- [x] [Measure admission separately](docs/measurements.md#measure-time-to-admission)
+  from end-to-end latency, including any refusal and retry delays.
+  Check the [handshake and failure cases](scripts/test_http_admission.py).
 - [ ] Check [retry costs at 32 clients](docs/measurements/matrix-clocks.md#send-more-requests-than-workers).
   Test a larger bounded queue without changing the worker count.
   Report waiting time, refusals, p50, p95 and p99 by operation.

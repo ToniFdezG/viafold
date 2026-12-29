@@ -50,6 +50,7 @@ CONCURRENCY = (
     "retry_busy",
     "queue_timeout_ms",
     "max_queued",
+    "measure_admission",
     "synchronize_clients",
 )
 

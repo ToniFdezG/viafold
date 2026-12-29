@@ -79,17 +79,17 @@ class OperationTests(TestCase):
 
     def test_use_nearest_rank_for_each_latency(self) -> None:
         times = [i / 1000 for i in range(100, 0, -1)]
-        summary = measure.summarize(times, 3)
+        summary = measure.Samples(times, busy=3).report()
         self.assertEqual([summary[key] for key in bench.LATENCY], [50, 95, 99])
         self.assertEqual(summary["warm_attempts"], 103)
-        self.assertEqual(measure.summarize([0.001], 0)["warm_p95_ms"], 1)
+        self.assertEqual(measure.Samples([0.001], busy=0).report()["warm_p95_ms"], 1)
 
     @staticmethod
     def run_sample(p95: float) -> bench.Record:
         row = observations()
         row["by_operation"] = {
-            "info": measure.summarize([0.001] * 32, 0),
-            "matrix": measure.summarize([0.001] * 7 + [p95 / 1000], 0),
+            "info": measure.Samples([0.001] * 32, busy=0).report(),
+            "matrix": measure.Samples([0.001] * 7 + [p95 / 1000], busy=0).report(),
         }
         return row
 

@@ -2,6 +2,20 @@
 
 ## 2026-12-29
 
+### Time admission before sending an HTTP body
+
+Add a [separate measurement](docs/measurements.md#measure-time-to-admission)
+for callers that wait for permission to upload. Include all attempts
+and backoff. Fail on [incomplete or ambiguous replies](scripts/test_http_admission.py).
+A final error after admission cannot trigger a retry. The ordinary
+client still sends its body immediately.
+
+Verified 960 completed synthetic queries with 32 or 64 clients and
+one, eight or 24 waiting places. The 58 script tests cover separate
+operation totals, handshake framing and comparisons across settings.
+The handshake adds a round trip. The measured wait includes client
+work and transport.
+
 ### Separate waiting capacity from routing capacity
 
 Add an explicit limit on pending HTTP requests when a queue timeout

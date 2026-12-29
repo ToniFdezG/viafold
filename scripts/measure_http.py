@@ -17,6 +17,7 @@ import subprocess
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
 from pathlib import Path
 from threading import Barrier
 from typing import Any
@@ -65,16 +66,57 @@ class Busy(RuntimeError):
     """The local server explicitly rejected admission."""
 
 
+class AdmissionConnection(http.client.HTTPConnection):
+    """Time the HTTP/1.1 continue handshake separately from the query.
+
+    Viafold sends an empty 100 response when it starts reading the body.
+    Do not send an upload until that response is complete.
+    """
+
+    admitted_at: float | None = None
+
+    def upload(self, data: bytes) -> None:
+        self.admitted_at = None
+        self.putrequest("POST", "/v1/query")
+        self.putheader("Content-Type", "application/json")
+        self.putheader("Content-Length", str(len(data)))
+        self.putheader("Expect", "100-continue")
+        self.endheaders()
+        if self.sock is None:
+            raise RuntimeError("Missing connection")
+        # No final response can precede the upload on success. A refusal
+        # closes the connection and cannot leave data for another request.
+        with self.sock.makefile("rb") as stream:
+            status = stream.readline(256)
+            if status == b"HTTP/1.1 503 Service Unavailable\r\n":
+                headers = http.client.parse_headers(stream)
+                if (
+                    headers.get_all("Content-Length") == [str(len(BUSY_RESPONSE))]
+                    and headers.get_all("Connection") == ["close"]
+                    and "Transfer-Encoding" not in headers
+                    and stream.read(len(BUSY_RESPONSE) + 1) == BUSY_RESPONSE
+                ):
+                    raise Busy("All query slots are busy")
+            if status != b"HTTP/1.1 100 Continue\r\n" or stream.readline(3) != b"\r\n":
+                raise RuntimeError("Unexpected admission response")
+            self.admitted_at = time.perf_counter()
+        self.send(data)
+
+
 def answer(conn: http.client.HTTPConnection, request: bytes, op: str) -> bytes:
     """Return one digest. Fail on missing, extra or out-of-order frames."""
-    conn.request("POST", "/v1/query", request, {"Content-Type": "application/json"})
+    if isinstance(conn, AdmissionConnection):
+        conn.upload(request)
+    else:
+        conn.request("POST", "/v1/query", request, {"Content-Type": "application/json"})
     digest = hashlib.sha256()
     rows = 0
     complete = False
     summary = False
     with conn.getresponse() as response:
         if (
-            response.status == 503
+            not isinstance(conn, AdmissionConnection)
+            and response.status == 503
             and response.read(len(BUSY_RESPONSE) + 1) == BUSY_RESPONSE
             and not response.length
         ):
@@ -165,18 +207,39 @@ def operation(data: bytes, op: str) -> str:
     return f"{op}.{clock}"
 
 
-def summarize(times: list[float], busy: int) -> dict[str, int | float]:
-    """Nearest-rank latencies for verified requests, including any retries."""
+def percentiles(times: list[float], prefix: str) -> dict[str, float]:
+    """Nearest-rank percentiles in milliseconds."""
     times.sort()
     return {
-        "warm_requests_verified": len(times),
-        "warm_busy_responses": busy,
-        "warm_attempts": len(times) + busy,
-        **{
-            f"warm_p{p}_ms": round(times[math.ceil(p * len(times) / 100) - 1] * 1000, 3)
-            for p in (50, 95, 99)
-        },
+        f"{prefix}_p{p}_ms": round(times[math.ceil(p * len(times) / 100) - 1] * 1000, 3)
+        for p in (50, 95, 99)
     }
+
+
+@dataclass
+class Samples:
+    latencies: list[float] = field(default_factory=list)
+    admission: list[float] = field(default_factory=list)
+    busy: int = 0
+
+    def merge(self, other: "Samples") -> None:
+        self.latencies.extend(other.latencies)
+        self.admission.extend(other.admission)
+        self.busy += other.busy
+
+    def report(self) -> dict[str, int | float]:
+        count = len(self.latencies)
+        if not count or self.admission and len(self.admission) != count:
+            raise RuntimeError("Incomplete latency measurements")
+        result: dict[str, int | float] = {
+            "warm_requests_verified": count,
+            "warm_busy_responses": self.busy,
+            "warm_attempts": count + self.busy,
+            **percentiles(self.latencies, "warm"),
+        }
+        if self.admission:
+            result.update(percentiles(self.admission, "warm_admission"))
+        return result
 
 
 def measure(
@@ -190,8 +253,11 @@ def measure(
     synchronize_clients: bool = False,
     *,
     by_operation: bool = False,
+    measure_admission: bool = False,
 ) -> dict[str, Any]:
     def connection() -> http.client.HTTPConnection:
+        if measure_admission:
+            return AdmissionConnection("127.0.0.1", port, timeout=timeout)
         return http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
 
     conn = connection()
@@ -217,10 +283,9 @@ def measure(
     labels = [operation(data, op) if by_operation else "" for data, op in workload]
     names = sorted(set(labels))
 
-    def worker(offset: int) -> tuple[dict[str, list[float]], dict[str, int]]:
+    def worker(offset: int) -> dict[str, Samples]:
         conn = connection()
-        latencies: dict[str, list[float]] = {name: [] for name in names}
-        busy = dict.fromkeys(names, 0)
+        samples = {name: Samples() for name in names}
         try:
             ready.wait()
             for step in range(len(workload) * (passes // clients)):
@@ -233,9 +298,16 @@ def measure(
                 start = time.perf_counter()
                 actual, refused = request_with_retry(conn, data, op, retries, offset)
                 duration = time.perf_counter() - start
-                name = labels[i]
-                busy[name] += refused
-                latencies[name].append(duration)
+                sample = samples[labels[i]]
+                sample.busy += refused
+                sample.latencies.append(duration)
+                if isinstance(conn, AdmissionConnection):
+                    if (
+                        conn.admitted_at is None
+                        or not 0 <= conn.admitted_at - start <= duration
+                    ):
+                        raise RuntimeError("Missing or invalid admission time")
+                    sample.admission.append(conn.admitted_at - start)
                 if actual != expected[i]:
                     raise RuntimeError(f"Response changed for workload line {i + 1}")
         except BaseException:
@@ -245,7 +317,7 @@ def measure(
             raise
         finally:
             conn.close()
-        return latencies, busy
+        return samples
 
     with ThreadPoolExecutor(max_workers=clients) as pool:
         tasks = [pool.submit(worker, i) for i in range(clients)]
@@ -253,10 +325,13 @@ def measure(
         ready.wait()
         results = [task.result() for task in tasks]
         elapsed = time.perf_counter() - warm
-    times = [t for values, _ in results for samples in values.values() for t in samples]
-    if len(times) != passes * len(workload):
+    totals = Samples()
+    for samples in results:
+        for sample in samples.values():
+            totals.merge(sample)
+    count = len(totals.latencies)
+    if count != passes * len(workload):
         raise RuntimeError("Incomplete workload")
-    refusals = {name: sum(busy[name] for _, busy in results) for name in names}
     report: dict[str, Any] = {
         "clients": clients,
         "synchronize_clients": synchronize_clients,
@@ -265,16 +340,18 @@ def measure(
         "reference_sha256": response_id,
         "workload_sha256": request_id,
         "warm_elapsed_s": round(elapsed, 6),
-        "warm_requests_per_s": round(len(times) / elapsed, 3),
-        **summarize(times, sum(refusals.values())),
+        "warm_requests_per_s": round(count / elapsed, 3),
+        "measure_admission": measure_admission,
+        **totals.report(),
     }
     if by_operation:
-        report["by_operation"] = {
-            name: summarize(
-                [t for values, _ in results for t in values[name]], refusals[name]
-            )
-            for name in names
-        }
+        groups = {}
+        for name in names:
+            operation_samples = Samples()
+            for samples in results:
+                operation_samples.merge(samples[name])
+            groups[name] = operation_samples.report()
+        report["by_operation"] = groups
     return report
 
 
@@ -293,6 +370,11 @@ def main() -> None:
         "--by-operation",
         action="store_true",
         help="Also report warm latencies and attempts by operation and journey direction",
+    )
+    parser.add_argument(
+        "--measure-admission",
+        action="store_true",
+        help="Wait for HTTP 100 before upload and time admission including retries",
     )
     http_limits.add_limits(parser)
     parser.add_argument("--passes", type=int, default=8)
@@ -349,6 +431,7 @@ def main() -> None:
                 args.retry_busy,
                 args.synchronize_clients,
                 by_operation=args.by_operation,
+                measure_admission=args.measure_admission,
             )
         finally:
             child.terminate()
