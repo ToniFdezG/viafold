@@ -4,15 +4,46 @@
 //! during a search.
 use std::ops::{Index, IndexMut};
 
-type Cost = [i32; 2];
-const UNREACHED: Cost = [i32::MAX; 2];
+type Pair = [i32; 2];
+const UNREACHED: Pair = [i32::MAX; 2];
 
-pub(in crate::transit) trait Labels: IndexMut<usize, Output = Cost> {
+/// Keep stored costs ordered and reserve the maximum for an unreached
+/// vertex. Edge pricing and heap arithmetic always use the full i32 range.
+pub(in crate::transit) trait Label: Copy + Ord + Into<i32> {
+    const UNREACHED: Self;
+    fn encode(cost: i32) -> Self;
+}
+
+impl Label for i32 {
+    const UNREACHED: Self = i32::MAX;
+    fn encode(cost: i32) -> Self {
+        cost
+    }
+}
+
+impl Label for u16 {
+    const UNREACHED: Self = u16::MAX;
+    fn encode(cost: i32) -> Self {
+        // Select compact storage only after checking both seeds and the
+        // exclusive limit. A future caller must not silently wrap a cost.
+        assert!((0..i32::from(u16::MAX)).contains(&cost));
+        cost as u16
+    }
+}
+
+/// One pair per vertex, indexed by whether the incoming edge was a link.
+pub(in crate::transit) trait Labels:
+    IndexMut<usize, Output = [Self::Value; 2]>
+{
+    type Value: Label;
     fn new(vertices: usize) -> Self;
+    /// Dense searches supply their first visits. Paged searches can
+    /// reset from the directory alone, including after a partial walk.
     fn reset(&mut self, touched: &[u32]);
 }
 
-impl Labels for Vec<Cost> {
+impl Labels for Vec<Pair> {
+    type Value = i32;
     fn new(vertices: usize) -> Self {
         vec![UNREACHED; vertices]
     }
@@ -23,19 +54,22 @@ impl Labels for Vec<Cost> {
     }
 }
 
-// One 32-bit directory entry per 512 bytes of possible labels.
+// One directory entry per 64 vertices.
 // Every vertex index fits in u32, so a block ordinal cannot reach MAX.
-const BLOCK: usize = 512 / size_of::<Cost>();
-type Block = [Cost; BLOCK];
-pub(in crate::transit) struct Pages {
+const BLOCK: usize = 64;
+type Block<W> = [[W; 2]; BLOCK];
+pub(in crate::transit) struct Pages<W = i32> {
+    empty: [W; 2],
     position: Vec<u32>,
     used: Vec<u32>,
-    blocks: Vec<Block>,
+    blocks: Vec<Block<W>>,
 }
 
-impl Labels for Pages {
+impl<W: Label> Labels for Pages<W> {
+    type Value = W;
     fn new(n: usize) -> Self {
         Self {
+            empty: [W::UNREACHED; 2],
             position: vec![u32::MAX; n.div_ceil(BLOCK)],
             used: Vec::new(),
             blocks: Vec::new(),
@@ -48,21 +82,21 @@ impl Labels for Pages {
         self.blocks.clear()
     }
 }
-impl Index<usize> for Pages {
-    type Output = Cost;
+impl<W: Label> Index<usize> for Pages<W> {
+    type Output = [W; 2];
     #[inline]
-    fn index(&self, v: usize) -> &Cost {
+    fn index(&self, v: usize) -> &[W; 2] {
         let p = self.position[v / BLOCK];
         if p == u32::MAX {
-            &UNREACHED
+            &self.empty
         } else {
             &self.blocks[p as usize][v % BLOCK]
         }
     }
 }
-impl IndexMut<usize> for Pages {
+impl<W: Label> IndexMut<usize> for Pages<W> {
     #[inline]
-    fn index_mut(&mut self, v: usize) -> &mut Cost {
+    fn index_mut(&mut self, v: usize) -> &mut [W; 2] {
         let k = v / BLOCK;
         let total = self.position.len();
         let p = &mut self.position[k];
@@ -76,7 +110,7 @@ impl IndexMut<usize> for Pages {
             }
             *p = len as u32;
             self.used.push(k as u32);
-            self.blocks.push([UNREACHED; BLOCK]);
+            self.blocks.push([self.empty; BLOCK]);
         }
         &mut self.blocks[*p as usize][v % BLOCK]
     }
@@ -127,5 +161,26 @@ mod tests {
         }
         b.reset(&[]);
         assert!(b.blocks.is_empty());
+    }
+
+    #[test]
+    fn short_blocks_keep_both_arrivals_and_reset_the_last_partial_block() {
+        let mut pages = Pages::<u16>::new(BLOCK * 8 + 1);
+        assert_eq!(size_of::<Block<u16>>(), 256);
+        assert_eq!(size_of::<Block<i32>>(), 512);
+        for link in [0, 1, 0] {
+            for n in 0..=8 {
+                let v = BLOCK * n;
+                assert_eq!(pages[v], [u16::MAX; 2]);
+                pages[v][link] = u16::MAX - 1;
+                assert_eq!(pages[v][1 - link], u16::MAX);
+                assert_eq!(pages[v][link], 65_534);
+            }
+            assert_eq!(pages.blocks.len(), 9);
+            assert!(pages.blocks.capacity() <= pages.position.len());
+            pages.reset(&[]);
+            assert_eq!(pages[BLOCK * 8], [u16::MAX; 2]);
+            assert!(pages.blocks.is_empty());
+        }
     }
 }

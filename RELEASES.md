@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+**Walking access in transit matrices.** Workers reuse smaller
+[blocks of exact seconds](ARCHITECTURE.md#walking-from-each-origin)
+and keep pending street edges in time order. Longer limits and large
+initial costs use full-width storage. Walking limits, outputs and the
+saved graph format are unchanged.
+
 **Native comparisons.** The [comparison driver](docs/measurements.md#compare-native-routers)
 accepts walking and trip limits in minutes and walking speed in km/h.
 Existing workloads keep their previous values.

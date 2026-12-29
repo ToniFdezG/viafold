@@ -46,7 +46,8 @@ fn short_and_wide_walks_preserve_the_origin_beyond_the_horizon() {
         (0, i32::MAX),
     ] {
         let origin = landing(split, off);
-        let mut walk = PagedWalk::new(street);
+        let mut walk = PointAccess::default();
+        assert_eq!(walk.distance(origin.vertex0), i32::MAX);
         for (source, limit) in [(&origin, horizon), (&split, 1), (&origin, horizon)] {
             access_search_from(
                 street,
@@ -59,6 +60,8 @@ fn short_and_wide_walks_preserve_the_origin_beyond_the_horizon() {
                 &mut expected,
             );
             walk.access(street, source, &points, 1., limit, &mut actual);
+            // After widening, a later short origin reuses the full buffer.
+            assert_eq!(walk.compact(), off < marker && horizon <= marker);
             assert_eq!(actual, expected);
             for (v, &t) in reference.vertex_time().iter().enumerate() {
                 assert_eq!(
@@ -75,6 +78,34 @@ fn short_and_wide_walks_preserve_the_origin_beyond_the_horizon() {
 }
 
 #[test]
+fn either_endpoint_can_widen_reused_labels() {
+    let (graph, split) = grid();
+    let street = graph.street();
+    let marker = i32::from(u16::MAX);
+    for (first, last) in [(0, marker), (marker, 0)] {
+        let distant = Split {
+            distance0_mm: first * 1000,
+            distance1_mm: last * 1000,
+            distance_to_edge_mm: 0,
+            ..split
+        };
+        let mut walk = PointAccess::default();
+        let mut direct = Vec::new();
+        walk.access(street, &split, &[], 1., 1200, &mut direct);
+        assert!(walk.compact());
+        // The exclusive one-second limit cannot add an arrival from
+        // another edge. Both endpoints still carry their input costs.
+        walk.access(street, &distant, &[], 1., 1, &mut direct);
+        assert!(!walk.compact());
+        assert_eq!(walk.distance(distant.vertex0), first);
+        assert_eq!(walk.distance(distant.vertex1), last);
+        walk.access(street, &landing(split, 0), &[], 1., 1, &mut direct);
+        assert_eq!(walk.distance(split.vertex0), 0);
+        assert_eq!(walk.distance(split.vertex1), i32::MAX);
+    }
+}
+
+#[test]
 fn the_last_reachable_second_is_distinct_from_an_empty_label() {
     let (graph, split) = grid();
     let mut street = graph.street().clone();
@@ -87,7 +118,7 @@ fn the_last_reachable_second_is_distinct_from_an_empty_label() {
     let marker = i32::from(u16::MAX);
     for duration in [marker - 1, marker, marker + 1] {
         street.pair_length_mm[edge / 2] = duration * 1000;
-        let mut walk = PagedWalk::new(&street);
+        let mut walk = PointAccess::default();
         for limit in [duration - 1, duration, duration + 1, duration] {
             walk.access(&street, &origin, &[], 1., limit, &mut Vec::new());
             assert_eq!(
@@ -145,7 +176,7 @@ fn walking_seconds_match_edge_state_search_including_slopes_and_links() {
             })
             .collect();
         points.push(None);
-        let mut compact = PagedWalk::new(&street);
+        let mut compact = PointAccess::default();
         let mut reference = Search::new(&street);
         let mut actual = Vec::new();
         let mut expected = Vec::new();

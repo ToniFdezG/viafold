@@ -2,6 +2,20 @@
 
 ## 2026-12-30
 
+### Reduce temporary storage and queue work during point access
+
+Share [street relaxation](crates/kernel/src/transit/walk/frontier.rs)
+with the distance search. Store exact walking seconds in 256-byte
+blocks when all costs fit below the unreachable marker. Keep full
+costs for wider limits and outlying endpoints. Reuse pending slots
+in [one queue per worker](crates/kernel/src/transit/walk/pending.rs).
+Check the transition in either direction of a split, connector states,
+stale entries, tied keys, repeated blocks, clearing pending edges and
+the last possible second. Cross-check native runs, 46,872 positions
+under changing thread and chunk limits, workspace tests, documentation,
+demo and the installed client. This changes temporary state only.
+Retain timing and process memory comparisons separately.
+
 ### Exercise walking limits in the native comparison
 
 Add [a four-thread workload](examples/wide-walks.json) to the

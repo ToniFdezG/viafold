@@ -631,6 +631,44 @@ the same stop sequence can share the original memberships. See the
 Destination cache keys include walking speed when there are station
 connections. See [the worked example](docs/stations.md).
 
+## Walking from each origin
+
+[Access on foot](crates/kernel/src/transit/walk/frontier.rs) reads the street
+adjacency directly for transit queries. Two arrival states per vertex
+distinguish a street from a connector. Two consecutive connectors are
+forbidden. A cheaper street arrival can take every continuation of
+a connector arrival. Full edges retain second rounding, directional
+slope and the exclusive time limit. Initial and partial edges keep
+their own rounding. Bicycle and car access still use per-edge state,
+turn restrictions and a switch to walking.
+
+[Point labels](crates/kernel/src/transit/walk/labels.rs) store both
+states in blocks of 64 vertices. An untouched block reads as unreachable.
+Each access worker and each reverse destination search owns its labels.
+The first write allocates a block. Between origins, reset only the
+directory entries used and reuse the allocation with fresh values.
+Allow four bytes per potential block, space for the used entries and
+up to one block per group of 64 vertices. An access search reads
+selected stops and destination endpoints. Only walks that enumerate
+results need a separate list of vertices in discovery order.
+
+A 256-byte block suffices when both initial costs are in 0–65,534
+seconds and the exclusive limit is at most 65,535 seconds. The limit
+alone is insufficient because both ends of a split remain valid
+beyond it. Compute all costs in 32 bits. Store the exact seconds
+and reserve 65,535 for an unreached state. A
+[queue of stacks](crates/kernel/src/transit/walk/pending.rs) keeps
+one index per possible second and recycles entries as they leave.
+Process both seeds before the first pop. Nonnegative costs let the
+queue advance without revisiting earlier seconds. Ties leave in
+reverse insertion order.
+
+If either check fails, keep 512-byte blocks and the radix heap for
+the rest of that worker's origins. This also handles long walks
+requested through the kernel. Egress and transfer distances remain
+32-bit millimetres. Surface propagation reuses a full label array
+across stop searches.
+
 ## Walking to thousands of cells
 
 For a travel-time surface, run the timetable first. Each reachable stop
@@ -947,23 +985,10 @@ the vehicle selection is unchanged.
   active templates and keeps their original random slots. No earlier
   selection, arrival label or percentile is reused.
 
-- [Walking access](crates/kernel/src/transit/walk.rs) reads the street
-  adjacency directly for transit queries. With on-foot cost independent
-  of the preceding edge except for consecutive connectors, two arrival
-  states per vertex suffice. Full edges use the same second rounding,
-  directional slope and exclusive time limit. Initial and partial edges
-  keep their own rounding. Bicycle and car access still use per-edge
-  state, turn restrictions and a switch to walking.
-  [Point labels](crates/kernel/src/transit/walk/labels.rs) live in
-  512-byte blocks of 64 vertices. An untouched block reads as
-  unreachable. Only a relaxation that writes a cost needs a block.
-  Each access worker and each reverse destination search owns its
-  scratch space. At reset, clear the used directory entries and reuse
-  the allocation with fresh values. Limit growth to the number of
-  blocks addressable by the graph. The directory uses four bytes per
-  potential block. Dense searches can touch every block and also keep
-  the directory and the list of used blocks. Surface propagation
-  reuses a full label array across stop searches.
+- [Walking access](#walking-from-each-origin) stores seconds in 256-byte
+  blocks when both initial costs and the time limit allow it. Each
+  worker owns its queue and reuses the blocks across origins. Egress
+  and transfer walks retain full-width distances.
 - [Frequency draws](crates/kernel/src/transit/raptor.rs) use a shared
   schedule of headways with one flat draw buffer per worker. Every
   original entry consumes its draw, even when it cannot supply a ride

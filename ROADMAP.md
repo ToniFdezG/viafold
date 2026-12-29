@@ -173,6 +173,11 @@ See [where to resume](#where-to-resume) for the first experiments.
   Check [the last reachable second](crates/kernel/src/transit/walk/access_tests.rs)
   against the exclusive limit. Keep the two origin costs even for
   endpoints beyond that limit.
+- [x] [Keep exact walking seconds in smaller blocks](ARCHITECTURE.md#walking-from-each-origin).
+  Use a [stack per second](crates/kernel/src/transit/walk/pending.rs)
+  with one pool for pending edges. Reuse blocks across origins and
+  [widen on either initial cost](crates/kernel/src/transit/walk/access_tests.rs).
+  Preserve both link states without recording every visited vertex.
 - [ ] Investigate [wide walks and mixed p95](docs/measurements/matrix-walks.md#compare-the-ordinary-binaries).
   Compare large and local walks separately. Check the cost of recording
   every reached vertex for point access. Recheck CPU, peak RSS and p95.

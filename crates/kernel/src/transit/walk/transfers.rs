@@ -16,7 +16,7 @@ pub(in crate::transit) struct TransferBuilder<D = Vec<[i32; 2]>> {
     order: Vec<u32>,
 }
 
-impl<D: Labels> TransferBuilder<D> {
+impl<D: Labels<Value = i32>> TransferBuilder<D> {
     pub(in crate::transit) fn new(
         net: &StreetNetwork,
         vertices: &[i32],

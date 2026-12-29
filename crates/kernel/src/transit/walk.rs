@@ -2,15 +2,19 @@
 //! Walking transfer radii and destination linkage. Only the stop-to-stop
 //! transfers survive graph compilation. See last_mile.rs for point egress.
 
+mod frontier;
 mod labels;
+mod pending;
 mod transfers;
 
 use super::TransitLayer;
 use crate::street::flags::{ALLOWS_PEDESTRIAN, LINK};
 use crate::street::geom::FIXED_FACTOR;
 use crate::street::link::Split;
-use crate::street::router::{split_starts, walk_edge_seconds, walk_to_point, RadixHeap};
+use crate::street::router::RadixHeap;
 use crate::street::StreetNetwork;
+use frontier::Frontier;
+pub(super) use frontier::PointAccess;
 use labels::Labels;
 pub(super) use labels::Pages;
 pub(super) use transfers::TransferBuilder;
@@ -26,16 +30,15 @@ const EARTH_CIRCUMFERENCE_M: f64 = 40_041.438_5 * 1000.0;
 /// Surface propagation reuses a full label array across stop searches.
 pub(super) type WalkScratch = WalkSearch<Vec<[i32; 2]>>;
 
-/// Point access and egress allocate labels in blocks on first write.
+/// Egress enumerates reached vertices to find nearby stops.
 pub(super) type PagedWalk = WalkSearch<Pages>;
 
 /// Keep two distances per vertex, one per incoming LINK status. A shorter
 /// arrival over a non-link allows every continuation that a link allows.
 /// Keep the other label only if strictly faster.
 pub(super) struct WalkSearch<D> {
-    best: D,
+    frontier: Frontier<D>,
     touched: Vec<u32>,
-    heap: RadixHeap,
     station: Option<Box<StationQueue>>,
 }
 
@@ -46,12 +49,11 @@ struct StationQueue {
     costs: Vec<i32>,
 }
 
-impl<D: Labels> WalkSearch<D> {
+impl<D: Labels<Value = i32>> WalkSearch<D> {
     pub(super) fn new(net: &StreetNetwork) -> Self {
         Self {
-            best: D::new(net.n_vertices()),
+            frontier: Frontier::new(net),
             touched: Vec::new(),
-            heap: RadixHeap::default(),
             station: None,
         }
     }
@@ -158,7 +160,7 @@ impl<D: Labels> WalkSearch<D> {
                 // The queue is ordered by cost. Reuse the two distance
                 // slots as minimum settled lengths. A shorter equal-cost
                 // arrival can still improve a continuation.
-                let lengths = &mut self.best[v];
+                let lengths = &mut self.frontier.best[v];
                 if lengths[usize::from(link)] <= d {
                     continue;
                 }
@@ -190,7 +192,7 @@ impl<D: Labels> WalkSearch<D> {
                 };
                 let mm = net.pair_length_mm[e / 2];
                 let len = d.saturating_add(mm.max(0));
-                if len > physical_mm || self.best[u][usize::from(next_link)] <= len {
+                if len > physical_mm || self.frontier.best[u][usize::from(next_link)] <= len {
                     continue;
                 }
                 let seconds = crate::street::flags::station_seconds(flags, mm, speed_mms);
@@ -224,114 +226,30 @@ impl<D: Labels> WalkSearch<D> {
         // After the search callers only need the cheapest arrival over
         // both link states. The first settled cost is that minimum.
         for (&v, cost) in self.touched.iter().zip(queue.costs.drain(..)) {
-            self.best[v as usize] = [cost, i32::MAX];
+            self.frontier.best[v as usize] = [cost, i32::MAX];
         }
     }
 
-    /// Access uses seconds, directional slope costs and an exclusive time
-    /// horizon. The two origin states are real edge arrivals, including
-    /// their LINK bit. They remain valid even outside the search horizon.
-    pub(super) fn access(
-        &mut self,
-        net: &StreetNetwork,
-        origin: &Split,
-        destinations: &[Option<Split>],
-        speed: f32,
-        limit: i32,
-        direct: &mut Vec<i32>,
-    ) {
-        self.reset();
-        let mms = (speed * 1000.0f32) as i32;
-        let starts = split_starts(net, origin, mms, |_| speed).map(|(e, t)| {
-            let u = net.edge_to(e);
-            let link = net.edge_flags[e] & LINK != 0;
-            let best = &mut self.best[u];
-            if *best == [i32::MAX; 2] {
-                self.touched.push(u as u32);
-            }
-            best[link as usize] = best[link as usize].min(t);
-            (u, t, link)
-        });
-        self.relax::<false>(net, starts.into_iter(), limit - 1, |e| {
-            walk_edge_seconds(net, e, speed).max(1)
-        });
-        direct.clear();
-        direct.extend(destinations.iter().map(|d| {
-            d.as_ref()
-                .and_then(|dest| walk_to_point(origin, dest, mms, |v| self.distance(v)))
-                .map_or(i32::MAX, |t| t.min(i64::from(i32::MAX - 1)) as i32)
-        }));
-    }
-
     fn reset(&mut self) {
-        self.best.reset(&self.touched);
+        self.frontier.best.reset(&self.touched);
         self.touched.clear();
     }
 
     fn relax<const REVERSE: bool>(
         &mut self,
         net: &StreetNetwork,
-        mut pending: impl Iterator<Item = (usize, i32, bool)>,
+        pending: impl Iterator<Item = (usize, i32, bool)>,
         radius: i32,
-        mut cost: impl FnMut(usize) -> i32,
+        cost: impl FnMut(usize) -> i32,
     ) {
-        let mut state = pending.next();
-        while let Some((v, d, link)) = state.take() {
-            for edge in net.edges(v, REVERSE) {
-                let e = edge as usize;
-                let flags = net.edge_flags[e];
-                let is_link = flags & LINK != 0;
-                if flags & ALLOWS_PEDESTRIAN == 0 || (link && is_link) {
-                    continue;
-                }
-                // Zero is a valid lower bound on an unpriced station
-                // edge. Real distance and access calls charge at least one.
-                let expense = cost(e);
-                debug_assert!(expense >= 0);
-                let dist = d.saturating_add(expense);
-                if dist > radius {
-                    continue;
-                }
-                let u = if REVERSE {
-                    net.edge_from(e)
-                } else {
-                    net.edge_to(e)
-                };
-                let best = &mut self.best[u];
-                if dist >= best[is_link as usize] || dist >= best[0] {
-                    continue;
-                }
-                if *best == [i32::MAX; 2] {
-                    self.touched.push(u as u32);
-                }
-                best[is_link as usize] = dist;
-                self.heap.push(dist, edge);
-            }
-            if let Some(seed) = pending.next() {
-                state = Some(seed);
-                continue;
-            }
-            while let Some((dist, edge)) = self.heap.pop() {
-                let e = edge as usize;
-                let u = if REVERSE {
-                    net.edge_from(e)
-                } else {
-                    net.edge_to(e)
-                };
-                let is_link = net.edge_flags[e] & LINK != 0;
-                let best = self.best[u];
-                if dist == best[is_link as usize] && (!is_link || dist < best[0]) {
-                    state = Some((u, dist, is_link));
-                    break;
-                }
-            }
-        }
-        self.heap.clear();
+        self.frontier
+            .relax::<REVERSE>(net, pending, radius, cost, |v| self.touched.push(v));
     }
+
     pub(super) fn distance(&self, vertex: u32) -> i32 {
-        let [a, b] = self.best[vertex as usize];
-        a.min(b)
+        self.frontier.distance(vertex)
     }
+
     pub(super) fn reached(&self) -> impl Iterator<Item = (u32, i32)> + '_ {
         self.touched.iter().map(|&v| (v, self.distance(v)))
     }

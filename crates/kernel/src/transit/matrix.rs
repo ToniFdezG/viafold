@@ -545,7 +545,7 @@ pub(crate) struct Access {
 
 #[derive(Default)]
 pub(super) struct AccessScratch {
-    walk: Option<walk::PagedWalk>,
+    walk: walk::PointAccess,
     vehicle: Option<Search>,
 }
 
@@ -607,7 +607,7 @@ impl Access {
             let vertex_time = search.vertex_time();
             self.collect(layer, access, |v| vertex_time[v as usize]);
         } else {
-            let walk = search.walk.get_or_insert_with(|| walk::PagedWalk::new(net));
+            let walk = &mut search.walk;
             walk.access(
                 net,
                 &origin,
