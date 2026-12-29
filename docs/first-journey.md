@@ -31,6 +31,17 @@ The validator reports zero issues in every category. A clean report
 alone cannot establish that the stops are connected or that service
 runs on a particular date. The next requests check both.
 
+<picture>
+  <source media="(max-width: 640px)" srcset="assets/inputs-narrow.svg">
+  <img src="assets/inputs.svg" alt="The OpenStreetMap grid has 121 crossings. Two GTFS trips connect Alpha, Transfer and Bravo. Linking all three stops gives 446 directed edges.">
+</picture>
+
+Both the matrix and the route use this graph. The 220 street
+segments allow travel in both directions. Three pairs of links
+connect the stops to their crossings. That gives 124 vertices and
+446 directed edges. The diagonal lines show the order of the stops.
+The feed has no bus shapes.
+
 ## Compare a departure with a deadline
 
 ```sh
@@ -118,3 +129,20 @@ without rebuilding or reopening the graph.
 For a real analysis, [check the service calendar and projections](README.md#build-and-operate),
 record assumptions about estimates and [save the results](export.md).
 Keep the input files, graph and results outside source control.
+
+## Trace passengers, vehicles and reachable areas
+
+Use the [same graph for four analyses](../examples/analyze_transfer.py).
+
+```sh
+uv run --no-project --python 3.13 --with ./dist/*.whl python -IB examples/analyze_transfer.py "$D/example.viafold"
+```
+
+The example reads [contours](computations.md#map-reachable-areas)
+from the largest cutoff to the smallest at 40, 20 and 5 minutes.
+Twelve passengers travel from Alpha to Bravo at 07:55. Each bus
+carries all twelve on its own segment. The [fleet](service.md)
+has two assigned vehicles and only one in service at the peak.
+The [Parquet file](export.md) holds four matrix cells, including
+the two missing times. The example uses a temporary output directory
+and removes the file when it finishes.

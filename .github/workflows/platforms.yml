@@ -8,6 +8,9 @@ on:
       - "scripts/package_cli.py"
       - "scripts/check_cli.py"
       - "scripts/check_wheel.py"
+      - "scripts/check_project_page.py"
+      - "pyproject.toml"
+      - "python/PYPI.md"
   push:
     branches: [main]
     paths:
@@ -16,6 +19,9 @@ on:
       - "scripts/package_cli.py"
       - "scripts/check_cli.py"
       - "scripts/check_wheel.py"
+      - "scripts/check_project_page.py"
+      - "pyproject.toml"
+      - "python/PYPI.md"
   workflow_dispatch:
 
 permissions:
@@ -61,6 +67,9 @@ jobs:
               uv run --no-project --python 3.13 python -IB scripts/package.py
             )
           done
+      - name: Check the candidate wheel description
+        working-directory: candidate
+        run: uv run --no-project --python 3.13 --with 'readme-renderer[md]==46.0' python -IB scripts/check_project_page.py dist/*.whl
       - name: Verify the two standalone commands and their notices
         working-directory: candidate
         run: |

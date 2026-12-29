@@ -25,7 +25,8 @@ connect to an existing server. A `Network` opens its own process.
 ## Install from a wheel
 
 Use a verified wheel for your operating system and CPU with Python
-3.11 or later. CI tests 3.11, 3.13 and 3.14. A wheel bundles the native
+3.11 or later. CI tests 3.11 through 3.14, including a free-threaded
+3.14 interpreter on Linux. A wheel bundles the native
 executable and a typed standard-library wrapper. A Rust compiler,
 Java and R are unnecessary on the destination machine. The
 [offline example](python.md#try-a-matrix-offline) includes a small
@@ -72,9 +73,15 @@ The first command creates a temporary application outside the checkout.
 The consumer runs with an empty executable search path, an isolated
 interpreter and no package index, compilation, cache or downloads. It
 checks the installed paths, Python files, package data, version and
-binary digest. For wheels with a bundled example it runs the two
-departures from an empty directory. It also builds the
-[transfer graph](first-journey.md)
+binary digest. The candidate must match the checkout's
+[project page](#check-the-python-project-page). The script runs
+its first Python block from an empty directory and checks stdout
+exactly. Then it repeats the block and the line closure together
+and builds a new network from the two synthetic inputs using the
+local-data instructions. A Python audit hook rejects socket use
+inside these blocks. The native CLI runs locally. This check does
+not provide OS-level network isolation.
+It also builds the [transfer graph](first-journey.md)
 and verifies [two matrix rows and the deadline](../examples/transfer.py)
 and the 10- and 40-minute isochrones.
 
@@ -86,6 +93,37 @@ remain byte-identical. Two previews can have the same version and
 filename. Keep them at distinct paths so the package manager can
 identify the correct hash. This tests local replacement. Registry
 version selection requires a separate check after publication.
+
+## Check the Python project page
+
+Use a verified preview wheel built at the checkout revision.
+The [package description](../python/PYPI.md) is separate from the
+repository README. Render the Markdown **from the wheel** with the
+[PyPA renderer](https://pypi.org/project/readme-renderer/).
+
+```sh
+uv run --no-project --python 3.13 --with 'readme-renderer[md]==46.0' python -IB scripts/check_project_page.py dist/*.whl
+```
+
+[Check the metadata and rendered content](../scripts/check_project_page.py)
+before [running the examples](#verify-an-offline-installation).
+The renderer is a development dependency. CI verifies headings,
+the calculation table, the example text, linked badges, alternative
+text and local targets. It checks revision pins and local headings
+without depending on an external host. Check the public URLs and
+rendering separately before a release.
+
+Keep the documentation, assets and examples in a reviewed commit
+before updating the full revision in the page and the Examples URL
+in [pyproject.toml](../pyproject.toml). For a release, pin them to
+the corresponding release content. Check the install command against
+the approved artifact and retain the upload guard throughout preview.
+
+Review the rendered page with and without images on phones and desktop,
+in both color schemes. Keep the viewport, renderer version, screenshots
+and wheel digest with the local review. Have a new reader reproduce
+both departures, explain both missing values and find the local-data
+instructions without coaching. Record any obstacles before signing off.
 
 ## Install the standalone command
 

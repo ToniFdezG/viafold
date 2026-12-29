@@ -433,8 +433,17 @@ still apply to p95, CPU and peak memory.
   with the synthetic map, timetable and notices. [Check both departures](scripts/check_install.py)
   and the arrival second in an empty directory. Verify package data
   on [offline installation and rollback](scripts/check_wheel.py).
-- [ ] Verify the installed project description, the illustrated
-  transfer and the local-data workflow before any registry release.
+- [x] [Trace the example graph](docs/first-journey.md#build-one-graph)
+  from the two input layers. [Check both layouts](scripts/test_diagrams.py)
+  against the stop coordinates and the imported graph.
+- [x] [Verify the wheel description](docs/installation.md#check-the-python-project-page),
+  pinned diagrams and tested examples. [Read back the rendered page](scripts/check_project_page.py)
+  and run the [three Python blocks](scripts/check_wheel.py) outside the
+  checkout. Recheck the [threaded client](scripts/check_readers.py)
+  with the GIL disabled.
+- [ ] Repeat the visual checks with the release candidate and a
+  first-time reader. Verify the public links and a registry installation
+  against an approved release. Keep upload protection until then.
 - [x] [Select independent graphs from Python](docs/python.md#select-independent-graphs).
   Bound all IDs in one pool. [Check cold probes, socket reuse and interrupted reads](scripts/check_readers.py)
   with both upload modes and compare concurrent queries with serial calls.

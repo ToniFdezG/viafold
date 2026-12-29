@@ -15,43 +15,56 @@ without downloading inputs. Run the [first matrix](../examples/first_matrix.py)
 with the installed package or copy this code into a Python session.
 
 ```python
-import viafold
+import viafold as vf
 
 day = 20260715
 alpha = (-77.05, 38.900)
 transfer = (-77.04, 38.905)
 bravo = (-77.03, 38.910)
-limits: viafold.Limits = {
+places = [transfer, bravo]
+starts = [28500, 28800]
+labels = ["07:55", "08:00"]
+columns = "[Transfer, Bravo]"
+limits: vf.Limits = {
     "walk_minutes": 5,
     "trip_minutes": 60,
     "rides": 2,
 }
 
-with viafold.example_network() as graph:
-    rows = graph.matrix(
+with vf.example_network() as net:
+    rows = net.matrix(
         date=day,
-        departures_s=[28500, 28800],
+        departures_s=starts,
         origins=[alpha],
-        destinations=[transfer, bravo],
+        destinations=places,
         limits=limits,
     )
-    print("Minutes to [Transfer, Bravo]")
-    for time, row in zip(["07:55", "08:00"], rows, strict=True):
-        print(time, row["minutes"])
+    print("Minutes to", columns)
+    for at, row in zip(
+        labels,
+        rows,
+        strict=True,
+    ):
+        print(at, row["minutes"])
 
-    trip = graph.route(
+    trip = net.route(
         date=day,
-        at_s=28500,
+        at_s=starts[0],
         origin=alpha,
         destination=bravo,
         limits=limits,
     )
     if trip is not None:
-        clock = graph.clock(
+        end = trip["arrival_s"]
+        clock = net.clock(
             date=day,
-            times=[{"at_s": trip["arrival_s"]}],
+            times=[
+                {"at_s": end},
+            ],
         )
-        print("Arrival", clock["times"][0]["local"])
+        times = clock["times"]
+        stamp = times[0]["local"]
+        print("Arrival", stamp)
 ```
 
 ```text

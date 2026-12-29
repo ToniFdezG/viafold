@@ -2,6 +2,40 @@
 
 ## 2026-12-29
 
+### Verify the Python project page from the wheel
+
+Give the package its own [description](python/PYPI.md), metadata
+and pinned examples at `270a3d1`. Render METADATA with PyPA's
+readme-renderer 46.0 and verify the resulting structure, links and
+code. Use the local wheel with `uv add` and check its example, the
+line closure and a local build in an isolated installation. Preserve
+offline upgrade and rollback checks and the registry upload guard.
+
+Verify formatting, strict typing, 89 script tests, workspace checks
+and the demo. Check the installed package and readers on CPython 3.11
+through 3.14 and free-threaded 3.14. Under free threading, 24 readers
+matched 6,144 replies across three graphs with 492 additional interrupted
+reads. No idle socket remained after closure.
+
+Inspect local Chromium previews at widths of 320, 390 and 1,360 pixels,
+with and without images, using the Warehouse description styles and
+a simulated dark theme. Shorten lines and badges after the first pass.
+The local preview does not exercise the live image proxy. Repeat on
+a release candidate with a first-time reader before signing off.
+
+### Trace the transfer example from its inputs
+
+Use the [two layouts](docs/first-journey.md#build-one-graph) to show
+the 121 crossings, two trips and three links between stops and streets.
+Compare both with the graph inventory and the route. Recompute the stop
+positions from GTFS in [independent checks](scripts/test_diagrams.py).
+Verify all 24 diagrams, both palettes, Python formatting and strict
+types. Inspect the wide and narrow figures in a browser. The lines show
+the order of stops. No vehicle shapes are inferred. Run the
+[analysis example](examples/analyze_transfer.py) from a fresh directory
+and check its contours, passenger loads, peak fleet and Parquet rows.
+Keep the matrix example within 33 columns for phone screens.
+
 ### Bundle the Python transfer example
 
 Make the [first matrix](docs/python.md#try-a-matrix-offline) available

@@ -217,8 +217,11 @@ uv run --no-project --python 3.13 python -B -m unittest discover -s scripts -p '
 ```
 
 The [renderer](../scripts/render_examples.py) builds a fresh example
-in a temporary directory. It compares the street access, reach,
-departure, frequency and decay diagrams with CLI results. It checks the
+in a temporary directory. It checks the [graph inputs](first-journey.md#build-one-graph)
+against the linked stops, directed edges and two transit legs. A
+separate test places each stop from its GTFS coordinates. The renderer
+also compares the street access, reach, departure, frequency and decay
+diagrams with CLI results. It checks the
 nearest ranks and the five weighting formulas independently.
 Contour traversal can start at different vertices across platforms.
 For drawing, it rotates each closed ring to a consistent start and

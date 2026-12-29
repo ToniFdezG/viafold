@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="304" viewBox="0 0 960 304" role="img" aria-labelledby="title description">
+  <title id="title">From OpenStreetMap and GTFS to one graph</title>
+  <desc id="description">Three stops link to street crossings. R1 connects Alpha to Transfer and R2 continues to Bravo. Both the matrix and the route use the same graph.</desc>
+  <style>
+  text { font: 20px "Helvetica Neue", Arial, sans-serif; font-variant-numeric: tabular-nums; fill: #162c40 }
+  .head { font-size: 24px; font-weight: 600 }
+  .key { font-size: 18px; fill: #415568 }
+  .label { font-weight: 600; paint-order: stroke; stroke: white; stroke-width: 4px; stroke-linejoin: round }
+  </style>
+  <style id="dark">
+    @media (prefers-color-scheme: dark) {
+      text { fill: #e5edf5 }
+      .key { fill: #bacbdd }
+      [fill="white"] { fill: #101b27 }
+      [stroke="#006a72"] { stroke: #52d3c5 }
+      [stroke="#162c40"] { stroke: #e5edf5 }
+      [stroke="#345a7a"] { stroke: #90bafa }
+      [stroke="#415568"] { stroke: #bacbdd }
+      [stroke="#adc0ce"] { stroke: #486177 }
+      .label { stroke: #101b27 }
+    }
+  </style>
+  <rect width="960" height="304" fill="white"/>
+  <path d="M304 154H328 M316 142V166 M630 154H668 M656 142L668 154L656 166" fill="none" fill-rule="evenodd" fill-opacity="0.8" stroke="#415568" stroke-width="2.5" stroke-linejoin="round"/>
+  <g id="streets">
+  <text x="147" y="40" text-anchor="middle" class="head">OSM streets</text>
+  <text x="147" y="278" text-anchor="middle" class="key">121 crossings</text>
+  <line x1="26" x2="26" y1="76" y2="232" stroke="#adc0ce" stroke-width="1.5"/>
+  <line x1="26" x2="268" y1="76" y2="76" stroke="#adc0ce" stroke-width="1.5"/>
+  <line x1="50" x2="50" y1="76" y2="232" stroke="#adc0ce" stroke-width="1.5"/>
+  <line x1="26" x2="268" y1="92" y2="92" stroke="#adc0ce" stroke-width="1.5"/>
+  <line x1="74" x2="74" y1="76" y2="232" stroke="#adc0ce" stroke-width="1.5"/>
+  <line x1="26" x2="268" y1="107" y2="107" stroke="#adc0ce" stroke-width="1.5"/>
+  <line x1="99" x2="99" y1="76" y2="232" stroke="#adc0ce" stroke-width="1.5"/>
+  <line x1="26" x2="268" y1="123" y2="123" stroke="#adc0ce" stroke-width="1.5"/>
+  <line x1="123" x2="123" y1="76" y2="232" stroke="#adc0ce" stroke-width="1.5"/>
+  <line x1="26" x2="268" y1="138" y2="138" stroke="#adc0ce" stroke-width="1.5"/>
+  <line x1="147" x2="147" y1="76" y2="232" stroke="#adc0ce" stroke-width="1.5"/>
+  <line x1="26" x2="268" y1="154" y2="154" stroke="#adc0ce" stroke-width="1.5"/>
+  <line x1="171" x2="171" y1="76" y2="232" stroke="#adc0ce" stroke-width="1.5"/>
+  <line x1="26" x2="268" y1="170" y2="170" stroke="#adc0ce" stroke-width="1.5"/>
+  <line x1="195" x2="195" y1="76" y2="232" stroke="#adc0ce" stroke-width="1.5"/>
+  <line x1="26" x2="268" y1="185" y2="185" stroke="#adc0ce" stroke-width="1.5"/>
+  <line x1="220" x2="220" y1="76" y2="232" stroke="#adc0ce" stroke-width="1.5"/>
+  <line x1="26" x2="268" y1="201" y2="201" stroke="#adc0ce" stroke-width="1.5"/>
+  <line x1="244" x2="244" y1="76" y2="232" stroke="#adc0ce" stroke-width="1.5"/>
+  <line x1="26" x2="268" y1="216" y2="216" stroke="#adc0ce" stroke-width="1.5"/>
+  <line x1="268" x2="268" y1="76" y2="232" stroke="#adc0ce" stroke-width="1.5"/>
+  <line x1="26" x2="268" y1="232" y2="232" stroke="#adc0ce" stroke-width="1.5"/>
+  </g>
+  <g id="trips">
+  <text x="485" y="40" text-anchor="middle" class="head">GTFS trips</text>
+  <text x="485" y="278" text-anchor="middle" class="key">2 trips · 3 stops</text>
+  <path d="M364 232L485 154" fill="none" fill-rule="evenodd" fill-opacity="0.8" stroke="#006a72" stroke-width="6" stroke-linejoin="round"/>
+  <text x="412" y="179" text-anchor="middle" class="label">R1</text>
+  <path d="M485 154L606 76" fill="none" fill-rule="evenodd" fill-opacity="0.8" stroke="#345a7a" stroke-width="6" stroke-linejoin="round"/>
+  <text x="533" y="101" text-anchor="middle" class="label">R2</text>
+  <circle cx="364" cy="232" r="7" stroke="#006a72" stroke-width="4" fill="white"/>
+  <circle cx="485" cy="154" r="7" stroke="#162c40" stroke-width="4" fill="white"/>
+  <circle cx="606" cy="76" r="7" stroke="#345a7a" stroke-width="4" fill="white"/>
+  </g>
+  <g id="joined">
+  <text x="813" y="40" text-anchor="middle" class="head">One graph</text>
+  <text x="813" y="278" text-anchor="middle" class="key">446 directed edges</text>
+  <line x1="692" x2="692" y1="76" y2="232" stroke="#adc0ce" stroke-width="1.5"/>
+  <line x1="692" x2="934" y1="76" y2="76" stroke="#adc0ce" stroke-width="1.5"/>
+  <line x1="716" x2="716" y1="76" y2="232" stroke="#adc0ce" stroke-width="1.5"/>
+  <line x1="692" x2="934" y1="92" y2="92" stroke="#adc0ce" stroke-width="1.5"/>
+  <line x1="740" x2="740" y1="76" y2="232" stroke="#adc0ce" stroke-width="1.5"/>
+  <line x1="692" x2="934" y1="107" y2="107" stroke="#adc0ce" stroke-width="1.5"/>
+  <line x1="765" x2="765" y1="76" y2="232" stroke="#adc0ce" stroke-width="1.5"/>
+  <line x1="692" x2="934" y1="123" y2="123" stroke="#adc0ce" stroke-width="1.5"/>
+  <line x1="789" x2="789" y1="76" y2="232" stroke="#adc0ce" stroke-width="1.5"/>
+  <line x1="692" x2="934" y1="138" y2="138" stroke="#adc0ce" stroke-width="1.5"/>
+  <line x1="813" x2="813" y1="76" y2="232" stroke="#adc0ce" stroke-width="1.5"/>
+  <line x1="692" x2="934" y1="154" y2="154" stroke="#adc0ce" stroke-width="1.5"/>
+  <line x1="837" x2="837" y1="76" y2="232" stroke="#adc0ce" stroke-width="1.5"/>
+  <line x1="692" x2="934" y1="170" y2="170" stroke="#adc0ce" stroke-width="1.5"/>
+  <line x1="861" x2="861" y1="76" y2="232" stroke="#adc0ce" stroke-width="1.5"/>
+  <line x1="692" x2="934" y1="185" y2="185" stroke="#adc0ce" stroke-width="1.5"/>
+  <line x1="886" x2="886" y1="76" y2="232" stroke="#adc0ce" stroke-width="1.5"/>
+  <line x1="692" x2="934" y1="201" y2="201" stroke="#adc0ce" stroke-width="1.5"/>
+  <line x1="910" x2="910" y1="76" y2="232" stroke="#adc0ce" stroke-width="1.5"/>
+  <line x1="692" x2="934" y1="216" y2="216" stroke="#adc0ce" stroke-width="1.5"/>
+  <line x1="934" x2="934" y1="76" y2="232" stroke="#adc0ce" stroke-width="1.5"/>
+  <line x1="692" x2="934" y1="232" y2="232" stroke="#adc0ce" stroke-width="1.5"/>
+  <path d="M692 232L813 154" fill="none" fill-rule="evenodd" fill-opacity="0.8" stroke="#006a72" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M813 154L934 76" fill="none" fill-rule="evenodd" fill-opacity="0.8" stroke="#345a7a" stroke-width="6" stroke-linejoin="round"/>
+  <circle cx="692" cy="232" r="7" stroke="#006a72" stroke-width="4" fill="white"/>
+  <text x="709" y="239" text-anchor="start" class="label">Alpha</text>
+  <circle cx="813" cy="154" r="7" stroke="#162c40" stroke-width="4" fill="white"/>
+  <text x="795" y="159" text-anchor="end" class="label">Transfer</text>
+  <circle cx="934" cy="76" r="7" stroke="#345a7a" stroke-width="4" fill="white"/>
+  <text x="917" y="83" text-anchor="end" class="label">Bravo</text>
+  </g>
+</svg>

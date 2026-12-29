@@ -6,14 +6,13 @@ probe and the public example cross into the consumer directory.
 
 import argparse
 import hashlib
-import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
 import zipfile
-from contextlib import chdir
 from importlib.metadata import version
 from pathlib import Path
 
@@ -46,6 +45,80 @@ def check_bindings(package: Path, wheel: Path) -> None:
         raise RuntimeError("Installed modules or data files differ from the wheel")
 
 
+def project_page(wheel: Path) -> str:
+    """Only run examples whose full Markdown matches this reviewed checkout."""
+    with zipfile.ZipFile(wheel) as package:
+        (name,) = (n for n in package.namelist() if n.endswith(".dist-info/METADATA"))
+        metadata = package.read(name).decode("utf-8").replace("\r\n", "\n")
+    page = metadata.partition("\n\n")[2].rstrip("\n") + "\n"
+    if page != (ROOT / "python/PYPI.md").read_text(encoding="utf-8"):
+        raise ValueError("The wheel description differs from python/PYPI.md")
+    return page
+
+
+def demonstration(page: str) -> list[tuple[str, str]]:
+    blocks = re.findall(r"^```(\w+)\n(.*?)^```$", page, re.MULTILINE | re.DOTALL)
+    languages = [lang for lang, _ in blocks]
+    if languages != ["sh", "python", "text", "python", "text", "python"]:
+        raise ValueError(
+            "Expected install command, two examples with output and local build"
+        )
+    return blocks
+
+
+def run_block(
+    code: str,
+    expected: str,
+    work: Path,
+    *,
+    python: Path = Path(sys.executable),
+    env: dict[str, str] | None = None,
+) -> None:
+    """Run the exact block in a fresh interpreter, rejecting Python socket use."""
+    guard = """\
+import sys
+def offline(event, args):
+    if event.startswith("socket."):
+        raise RuntimeError("network access in the project example")
+sys.addaudithook(offline)
+"""
+    result = subprocess.run(
+        [python, "-IB", "-c", guard + code],
+        cwd=work,
+        env=env,
+        text=True,
+        capture_output=True,
+        timeout=30,
+    )
+    if result.returncode:
+        raise ValueError(f"Project example failed: {result.stderr}")
+    if result.stdout != expected:
+        raise ValueError("Project example output differs from the wheel description")
+
+
+def check_examples(page: str, python: Path, env: dict[str, str]) -> None:
+    """Exercise the standalone example, the same session and the local-data path."""
+    _, first, result, closure, counts, local = demonstration(page)
+    with tempfile.TemporaryDirectory() as work:
+        folder = Path(work)
+        run_block(first[1], result[1], folder, python=python, env=env)
+        run_block(
+            first[1] + "\n" + closure[1],
+            result[1] + counts[1],
+            folder,
+            python=python,
+            env=env,
+        )
+        if any(folder.iterdir()):
+            raise RuntimeError("The example wrote to the working directory")
+        source = folder / "input"
+        source.mkdir()
+        fixtures = ROOT / "tests/fixtures"
+        shutil.copyfile(fixtures / "grid.osm.pbf", source / "grid.osm.pbf")
+        shutil.copyfile(fixtures / "fixture.zip", source / "service.zip")
+        run_block(local[1], "Linked stops 3 of 3\n", folder, python=python, env=env)
+
+
 def probe(expected: str, wheel: Path) -> None:
     """Run only with the new interpreter inside the disposable project."""
     import viafold
@@ -65,25 +138,6 @@ def probe(expected: str, wheel: Path) -> None:
     actual = subprocess.check_output([binary, "--version"], text=True, timeout=15)
     if actual.strip() != f"viafold {version('viafold')}":
         raise RuntimeError("The Python and executable versions differ")
-
-    # Earlier compatible previews have no example module. Verify all
-    # installed files above even on rollback to one of these builds.
-    if (Path(viafold.__file__).parent / "_example.py").is_file():
-        with tempfile.TemporaryDirectory() as work, chdir(work):
-            with viafold.example_network() as example:
-                rows = list(
-                    example.matrix(
-                        date=20260715,
-                        departures_s=[28500, 28800],
-                        origins=[(-77.05, 38.9)],
-                        destinations=[(-77.04, 38.905), (-77.03, 38.91)],
-                        limits={"walk_minutes": 5, "trip_minutes": 60, "rides": 2},
-                    )
-                )
-                if [row["minutes"] for row in rows] != [[15, 35], [None, None]]:
-                    raise RuntimeError("Unexpected offline example matrix")
-            if list(Path.cwd().iterdir()):
-                raise RuntimeError("The example wrote to the working directory")
 
     graph = Path("saved.viafold")
     if not graph.exists():
@@ -117,28 +171,26 @@ def consumer_env(folder: Path) -> dict[str, str]:
     return env
 
 
-def install(uv: str, folder: Path, env: dict[str, str], wheel: Path) -> str:
+def install(
+    uv: str, folder: Path, env: dict[str, str], wheel: Path, *, page: str | None = None
+) -> str:
     # Preview builds may share their version and filename. Keep each
     # wheel at a distinct source URL so uv can check its locked hash.
-    local = folder / checksum(wheel) / wheel.name
+    digest = checksum(wheel)
+    local = folder / (digest if page is None else "dist") / wheel.name
     local.parent.mkdir(exist_ok=True)
     if not local.exists():
         shutil.copyfile(wheel, local)
-    if checksum(local) != local.parent.name:
+    if checksum(local) != digest:
         raise RuntimeError("The wheel changed during the copy")
     with zipfile.ZipFile(local) as package:
         (name,) = (n for n in package.namelist() if n.endswith(f".data/scripts/{CLI}"))
         expected = hashlib.sha256(package.read(name)).hexdigest()
-    (folder / "pyproject.toml").write_text(
-        '[project]\nname = "viafold-consumer"\nversion = "0"\n'
-        'requires-python = ">=3.11"\ndependencies = ["viafold"]\n'
-        f"[tool.uv.sources]\nviafold = {{ path = {json.dumps(local.relative_to(folder).as_posix())} }}\n",
-        encoding="utf-8",
-    )
     subprocess.run(
         [
             uv,
-            "sync",
+            "add",
+            "./" + local.relative_to(folder).as_posix(),
             "--quiet",
             "--offline",
             "--no-cache",
@@ -170,10 +222,13 @@ def install(uv: str, folder: Path, env: dict[str, str], wheel: Path) -> str:
         check=True,
         timeout=60,
     )
+    if page is not None:
+        check_examples(page, folder / ".venv" / PYTHON, env)
     return expected
 
 
 def check(wheel: Path, previous: Path | None) -> None:
+    page = project_page(wheel)
     uv = shutil.which("uv")
     if not uv:
         raise RuntimeError("uv is required to exercise the offline install")
@@ -185,16 +240,21 @@ def check(wheel: Path, previous: Path | None) -> None:
             shutil.copyfile(ROOT / "tests/fixtures" / fixture, source / fixture)
         shutil.copyfile(ROOT / "examples/transfer.py", folder / "transfer.py")
         shutil.copyfile(__file__, folder / "check_wheel.py")
+        (folder / "pyproject.toml").write_text(
+            '[project]\nname = "viafold-consumer"\nversion = "0"\n'
+            'requires-python = ">=3.11"\ndependencies = []\n',
+            encoding="utf-8",
+        )
         env = consumer_env(folder)
         graph = folder / "saved.viafold"
         if previous is None:
-            install(uv, folder, env, wheel)
+            install(uv, folder, env, wheel, page=page)
             print("Offline consumer install and synthetic results verified.")
             return
 
         original = install(uv, folder, env, previous)
         before = checksum(graph)
-        if install(uv, folder, env, wheel) == original:
+        if install(uv, folder, env, wheel, page=page) == original:
             raise RuntimeError("Use two wheels with different executables")
         if checksum(graph) != before:
             raise RuntimeError("The upgrade modified the saved graph")

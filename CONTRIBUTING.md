@@ -48,6 +48,12 @@ Run [the offline example](examples/first_matrix.py) from an empty directory.
 Keep the executable and wrapper at the same revision. Never
 check wheels or command archives into source control.
 
+[Render the wheel description](docs/installation.md#check-the-python-project-page)
+and execute the displayed examples before changing the project page.
+Keep the first Python block identical to [the installed example](examples/first_matrix.py).
+For concurrent clients test the installed wrapper with both ordinary
+and free-threaded CPython. Check the GIL state after importing Viafold.
+
 [Test the two Rust packages](docs/installation.md#verify-the-rust-packages)
 from a clean checkout. Each carries the same notices. Keep the Cargo
 include lists and package inventory tests in sync with any new source,
