@@ -217,6 +217,7 @@ def main() -> None:
     parser.add_argument("--workers", type=int, choices=range(1, 9))
     parser.add_argument("--routing-threads", type=int)
     parser.add_argument("--retry-busy", type=int, default=0)
+    parser.add_argument("--queue-timeout-ms", type=int)
     parser.add_argument("--passes", type=int, default=8)
     parser.add_argument("--timeout-s", type=int, default=120)
     parser.add_argument(
@@ -232,9 +233,15 @@ def main() -> None:
     workers = args.workers or min(args.clients, 8)
     if not 0 <= args.retry_busy <= 100:
         parser.error("Use 0..100 retries per request")
-    if args.clients > workers and not args.retry_busy:
-        parser.error("Use --retry-busy to run more clients than workers")
     flags = []
+    capacity = workers
+    if args.queue_timeout_ms is not None:
+        if not 1 <= args.queue_timeout_ms <= 10000:
+            parser.error("Use 1..10000 milliseconds for queued requests")
+        flags.extend(["--queue-timeout-ms", str(args.queue_timeout_ms)])
+        capacity += workers
+    if args.clients > capacity and not args.retry_busy:
+        parser.error("Use --retry-busy for more clients than active and waiting slots")
     if args.routing_threads is not None:
         if not workers <= args.routing_threads <= 8 * workers:
             parser.error("Use from one to eight routing threads per worker in total")
@@ -293,6 +300,7 @@ def main() -> None:
     result.update(
         workers=workers,
         retry_busy=args.retry_busy,
+        queue_timeout_ms=args.queue_timeout_ms,
         routing_threads=args.routing_threads
         if args.routing_threads is not None
         else "server_default",

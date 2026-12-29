@@ -3,7 +3,9 @@
 #[path = "../../../tests/support/http.rs"]
 mod tests;
 
+mod admission;
 mod output;
+use admission::Admission;
 
 use super::live::{Graph, Sources};
 use super::wire;
@@ -21,7 +23,7 @@ use std::io::Write;
 use std::net::Ipv4Addr;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use tokio::sync::{OwnedSemaphorePermit, Semaphore, oneshot};
+use tokio::sync::{OwnedSemaphorePermit, oneshot};
 use viafold::{CancelToken, Engine};
 
 const READ_TIMEOUT: Duration = Duration::from_secs(10);
@@ -32,6 +34,7 @@ pub(super) struct Config {
     workers: usize,
     routing_threads: Option<usize>,
     refresh_s: Option<u64>,
+    queue_timeout: Option<Duration>,
     query_timeout: Option<Duration>,
 }
 
@@ -49,6 +52,7 @@ impl Config {
         let mut workers = None;
         let mut routing_threads = None;
         let mut refresh_s = None;
+        let mut queue_timeout = None;
         let mut query_timeout = None;
         for pair in flags.chunks(2) {
             let Some(value) = pair.get(1).and_then(|s| s.to_str()) else {
@@ -66,6 +70,15 @@ impl Config {
                             .filter(|v| (1..=86400).contains(v))
                             .ok_or("use a refresh interval of 1..86400 seconds")?,
                     );
+                }
+                Some("--queue-timeout-ms") if queue_timeout.is_none() => {
+                    let wait = value
+                        .parse::<u64>()
+                        .ok()
+                        .map(Duration::from_millis)
+                        .filter(|t| !t.is_zero() && *t <= READ_TIMEOUT)
+                        .ok_or("use a queue timeout of 1..10000 milliseconds")?;
+                    queue_timeout = Some(wait);
                 }
                 Some("--query-timeout-s") if query_timeout.is_none() => {
                     let seconds = value
@@ -103,6 +116,7 @@ impl Config {
             workers,
             routing_threads,
             refresh_s,
+            queue_timeout,
             query_timeout,
         })
     }
@@ -110,7 +124,7 @@ impl Config {
 
 struct Service {
     engine: Arc<Graph>,
-    slots: Arc<Semaphore>,
+    admission: Admission,
     query_timeout: Option<Duration>,
 }
 
@@ -148,7 +162,8 @@ pub(super) fn serve(base: Engine, sources: Sources, config: Config) -> Result<()
                 }
             });
         }
-        let app = router(engine, config.workers, addr.port(), config.query_timeout);
+        let admission = Admission::new(config.workers, config.queue_timeout);
+        let app = router(engine, admission, addr.port(), config.query_timeout);
         eprintln!("Listening on http://{addr}");
         axum::serve(listener, app).await.map_err(|e| e.to_string())
     })
@@ -156,13 +171,13 @@ pub(super) fn serve(base: Engine, sources: Sources, config: Config) -> Result<()
 
 fn router(
     engine: Arc<Graph>,
-    workers: usize,
+    admission: Admission,
     port: u16,
     query_timeout: Option<Duration>,
 ) -> Router {
     let state = Arc::new(Service {
         engine,
-        slots: Arc::new(Semaphore::new(workers)),
+        admission,
         query_timeout,
     });
     routes(state, port)
@@ -231,7 +246,7 @@ fn busy() -> Response {
 }
 
 async fn info(State(service): State<Shared>) -> Response {
-    let Ok(slot) = service.slots.clone().try_acquire_owned() else {
+    let Some(slot) = service.admission.enter().await else {
         return busy();
     };
     respond(service, slot, Input::Info).await
@@ -251,7 +266,7 @@ async fn query(State(service): State<Shared>, request: Request) -> Response {
         ));
     }
     // Reserve capacity before reading or decoding a body. No unbounded job queue.
-    let Ok(slot) = service.slots.clone().try_acquire_owned() else {
+    let Some(slot) = service.admission.enter().await else {
         return unread_body(busy());
     };
     let bytes = match tokio::time::timeout(

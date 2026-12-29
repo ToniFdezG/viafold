@@ -2,6 +2,22 @@
 
 ## 2026-12-29
 
+### Bound waiting for local HTTP capacity
+
+Allow [one waiting request per worker](docs/http.md#absorb-a-short-burst)
+for up to ten seconds. Acquire a worker before reading the body or
+selecting a snapshot. Release the waiting place on admission, timeout
+or cancellation. Immediate refusal remains the default. Queue time,
+upload and routing have separate limits. This bounds requests waiting
+for routing capacity. It does not bound open sockets.
+
+All 566 workspace tests, Clippy, documentation checks and demo passed.
+Verified 38 Python script tests, 31 installed wheel tests and live HTTP.
+Hold uploads open to test admission, rejection, health and recovery.
+The paused clock covers ordering, cancellation and timeout. Compared
+10,240 warm replies with up to 64 clients and four workers. Every
+completed reply matched the serial result. Retries are explicit.
+
 ### Compare bounded and independent routing workers
 
 The [concurrent matrix panel](docs/measurements/concurrent-routing.md)
