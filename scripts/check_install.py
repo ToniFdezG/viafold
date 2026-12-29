@@ -31,6 +31,66 @@ class Wheel(unittest.TestCase):
             shutil.copyfile(ROOT / "tests/fixtures" / name, cls.folder / name)
         viafold.build(cls.folder, cls.graph)
 
+    def test_graph_cache_checks_inputs_before_reuse(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp)
+            for name in ("grid.osm.pbf", "fixture.zip"):
+                shutil.copyfile(ROOT / "tests/fixtures" / name, src / name)
+            graph = src / "space in name.viafold"
+            built: viafold.CachedBuild = viafold.build_cached(src, graph)
+            self.assertEqual(built.status, "created")
+            self.assertIsInstance(built.warnings, tuple)
+            with self.assertRaises(viafold.ViafoldError):
+                viafold.build(src, graph)
+            with viafold.Network(graph) as original:
+                self.assertEqual(viafold.build_cached(src, graph).status, "reused")
+                self.assertIsNotNone(original.route(**ROUTE))
+                before = (src / "fixture.zip").stat()
+                shutil.copyfile(ROOT / "tests/fixtures/night.zip", src / "fixture.zip")
+                os.utime(
+                    src / "fixture.zip", ns=(before.st_atime_ns, before.st_mtime_ns)
+                )
+                self.assertEqual(viafold.build_cached(src, graph).status, "rebuilt")
+                self.assertIsNotNone(original.route(**ROUTE))
+                with viafold.Network(graph) as updated:
+                    self.assertIsNone(updated.route(**ROUTE))
+            changed = viafold.build_cached(
+                src, graph, profile="step_free", pedestrian_boundaries=True
+            )
+            self.assertEqual(changed.status, "rebuilt")
+            read = viafold.build_cached(
+                src, graph, profile="step_free", pedestrian_boundaries=True
+            )
+            self.assertEqual(read.status, "reused")
+            self.assertEqual(read.warnings, changed.warnings)
+            saved = graph.read_bytes()
+            (src / "fixture.zip").write_bytes(b"partial")
+            with self.assertRaises(viafold.ViafoldError) as failure:
+                viafold.build_cached(src, graph)
+            self.assertNotIn(str(src), str(failure.exception))
+            self.assertEqual(graph.read_bytes(), saved)
+            with self.assertRaises(viafold.ViafoldError):
+                viafold.build_cached(src, graph, pedestrian_boundaries=1)
+        with self.assertRaises(viafold.ViafoldError):
+            viafold.build_cached(self.folder, self.graph)
+
+    def test_invalid_cached_build_reply_is_an_error(self) -> None:
+        for response in (
+            b"",
+            b"null",
+            b'{"status":"missing"}',
+            b'{"status":[]}',
+            b"not json",
+        ):
+            with patch(
+                "subprocess.run",
+                return_value=subprocess.CompletedProcess([], 0, response, b""),
+            ):
+                with self.assertRaisesRegex(
+                    viafold.ViafoldError, "Invalid graph cache response"
+                ):
+                    viafold.build_cached("source", "new.viafold")
+
     def test_catalogue_pages_and_dated_lines(self) -> None:
         with viafold.Network(self.graph) as net:
             query: viafold.StopsQuery = {

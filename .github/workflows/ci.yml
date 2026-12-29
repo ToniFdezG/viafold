@@ -75,6 +75,7 @@ jobs:
           cargo run --locked --example service
           cargo run --locked --example transfer -- "$RUNNER_TEMP/demo.viafold"
           python3 -IB scripts/compare_builds.py "$RUNNER_TEMP/transfer" --baseline target/debug/viafold --candidate target/debug/viafold --repeats 2
+          python3 -IB scripts/compare_builds.py "$RUNNER_TEMP/transfer" --baseline target/debug/viafold --candidate target/debug/viafold --repeats 1 --reuse
           cargo build --locked --example compare_kernels
           python3 -IB scripts/compare_kernels.py "$RUNNER_TEMP/transfer" examples/kernels.json --binary target/debug/examples/compare_kernels --repeats 1
           python3 -IB scripts/compare_kernels.py "$RUNNER_TEMP/transfer" examples/fare-matrices.json --binary target/debug/examples/compare_kernels --repeats 1

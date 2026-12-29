@@ -17,18 +17,28 @@ fn usage() -> String {
         ""
     };
     format!(
-        "Viafold {}\n\nUsage: viafold validate FEED.zip\n       viafold build INPUT_DIRECTORY NETWORK.viafold [--profile standard|step_free|wheelchair] [--pedestrian-boundaries]\n       viafold stream NETWORK.viafold [--output-dir DIRECTORY] < requests.ndjson\n       viafold export NETWORK.viafold TABLE.parquet < request.json\n       viafold export NETWORK.viafold TABLE.csv < request.json{extra}\n\nFor stream, serve and export, add --updates FEED YYYYMMDD FILE.pb (repeatable).\nUse --max-age-s SECONDS for freshness checks and serve --refresh-s SECONDS to reload.\nSee docs/protocol.md for request and response examples.",
+        "Viafold {}\n\nUsage: viafold validate FEED.zip\n       viafold build INPUT_DIRECTORY NETWORK.viafold [--profile standard|step_free|wheelchair] [--pedestrian-boundaries] [--reuse]\n       viafold stream NETWORK.viafold [--output-dir DIRECTORY] < requests.ndjson\n       viafold export NETWORK.viafold TABLE.parquet < request.json\n       viafold export NETWORK.viafold TABLE.csv < request.json{extra}\n\nFor stream, serve and export, add --updates FEED YYYYMMDD FILE.pb (repeatable).\nUse --max-age-s SECONDS for freshness checks and serve --refresh-s SECONDS to reload.\nSee docs/protocol.md for request and response examples.",
         env!("CARGO_PKG_VERSION")
     )
 }
 
-fn build_options(flags: &[std::ffi::OsString]) -> Result<viafold::kernel::BuildOptions, String> {
+struct Build {
+    options: viafold::kernel::BuildOptions,
+    reuse: bool,
+}
+
+fn build_options(flags: &[std::ffi::OsString]) -> Result<Build, String> {
     let mut options = viafold::kernel::BuildOptions::default();
     options.n_threads = 1;
     let mut profile = None;
+    let mut reuse = false;
     let mut rest = flags;
     while !rest.is_empty() {
         match rest {
+            [key, tail @ ..] if key == "--reuse" && !reuse => {
+                reuse = true;
+                rest = tail;
+            }
             [key, name, tail @ ..] if key == "--profile" && profile.is_none() => {
                 profile = Some(name.to_str().ok_or_else(usage)?.parse()?);
                 rest = tail;
@@ -43,7 +53,32 @@ fn build_options(flags: &[std::ffi::OsString]) -> Result<viafold::kernel::BuildO
         }
     }
     options.profile = profile.unwrap_or_default();
-    Ok(options)
+    Ok(Build { options, reuse })
+}
+
+fn build(dir: &Path, file: &Path, config: Build) -> Result<(), String> {
+    use std::io::Write;
+    if file.extension().is_none_or(|x| x != "viafold") {
+        return Err("choose an output file ending in .viafold".into());
+    }
+    let report = |engine: &Engine| {
+        for w in engine.warnings() {
+            eprintln!("network warning: {w}");
+        }
+    };
+    if config.reuse {
+        let (engine, status) = Engine::build_cached(dir, file, &config.options)?;
+        report(&engine);
+        let mut out = io::stdout().lock();
+        writeln!(out, "{}", serde_json::json!({"status":status})).map_err(|e| e.to_string())
+    } else {
+        if file.try_exists().map_err(|e| e.to_string())? {
+            return Err("choose a new output file ending in .viafold".into());
+        }
+        let engine = Engine::build_with_options(dir, &config.options)?;
+        report(&engine);
+        engine.save_new(file)
+    }
 }
 
 fn run() -> Result<ExitCode, String> {
@@ -55,17 +90,7 @@ fn run() -> Result<ExitCode, String> {
             Ok(())
         }
         [cmd, dir, file, flags @ ..] if cmd == "build" => {
-            let options = build_options(flags)?;
-            if Path::new(file).extension().is_none_or(|x| x != "viafold")
-                || Path::new(file).try_exists().map_err(|e| e.to_string())?
-            {
-                return Err("choose a new output file ending in .viafold".into());
-            }
-            let engine = Engine::build_with_options(dir, &options)?;
-            for w in engine.warnings() {
-                eprintln!("network warning: {w}");
-            }
-            engine.save_new(file)
+            build(Path::new(dir), Path::new(file), build_options(flags)?)
         }
         [cmd, graph, file, flags @ ..] if cmd == "export" => {
             let (sources, left) = live::Sources::split(flags)?;

@@ -130,6 +130,25 @@ Choose separate paths to keep several profiles or versions. For an
 immutable deployment, keep using a new output path and explicit
 [upgrades](#your-first-network).
 
+Pass `--reuse` from the first import onward. The first call below
+prints `{"status":"created"}`. The second prints `{"status":"reused"}`.
+Changing the profile prints `{"status":"rebuilt"}`.
+
+```sh
+D=$(mktemp -d)
+mkdir "$D/input"
+cp tests/fixtures/grid.osm.pbf tests/fixtures/fixture.zip "$D/input/"
+viafold build "$D/input" "$D/service.viafold" --reuse
+viafold build "$D/input" "$D/service.viafold" --reuse
+viafold build "$D/input" "$D/service.viafold" --reuse --profile step_free
+```
+
+The status is the only JSON object on standard output. Review warnings
+on standard error. Without `--reuse` an existing file still causes an
+error, including one managed by the cache. Use
+[Python](python.md#reuse-the-import-between-runs) or call the Rust
+library directly.
+
 ```rust
 use viafold::{BuildStatus, Engine, kernel::BuildOptions};
 

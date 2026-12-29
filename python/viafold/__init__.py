@@ -34,7 +34,16 @@ from ._catalogue import (
     Stops,
     StopsQuery,
 )
-from ._client import Network, QueryError, ViafoldError, build, executable, validate_gtfs
+from ._client import (
+    CachedBuild,
+    Network,
+    QueryError,
+    ViafoldError,
+    build,
+    build_cached,
+    executable,
+    validate_gtfs,
+)
 from ._types import (
     AccessibleStop,
     ExcludedCalls,
@@ -105,6 +114,7 @@ from ._types import (
 
 __all__ = [
     "AccessibleStop",
+    "CachedBuild",
     "ExcludedCalls",
     "AssignmentQuery",
     "AssignmentRow",
@@ -203,6 +213,7 @@ __all__ = [
     "WindowSample",
     "WindowWinner",
     "build",
+    "build_cached",
     "executable",
     "validate_gtfs",
 ]

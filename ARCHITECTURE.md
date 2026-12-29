@@ -705,8 +705,8 @@ the vehicle selection is unchanged.
 ## Where resources go
 
 - [Build and load](src/lib.rs) use a single PBF reader and versioned
-  section storage. Build once on trusted data. The CLI requires
-  a fresh file name. It calls `save_new`, which uses a same-directory
+  section storage. Build once on trusted data. By default the CLI
+  requires a fresh file name. It calls `save_new`, which uses a same-directory
   hard link so only one concurrent writer can publish the name. The
   library's `save` method explicitly replaces its target atomically. Do not assume compatibility between
   format revisions. Rebuild legacy graphs from source. Preserve the feed filenames and loading

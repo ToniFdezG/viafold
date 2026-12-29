@@ -257,3 +257,97 @@ fn neither_target_nor_lock_can_redirect_reuse() {
     assert!(!target.exists());
     assert_eq!(fs::read(&lock).unwrap(), b"reserved");
 }
+
+#[test]
+fn cli_reuse_is_explicit_and_commutes_with_profile_flags() {
+    use std::process::Command;
+    let c = Case::new();
+    c.add("station_minimum.zip", "change.zip");
+    let target = c.target();
+    let command = |flags: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_viafold"))
+            .arg("build")
+            .arg(c.source())
+            .arg(&target)
+            .args(flags)
+            .output()
+            .unwrap()
+    };
+    let get = |flags: &[&str], status: &str| {
+        let p = command(flags);
+        assert!(p.status.success());
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&p.stdout).unwrap(),
+            serde_json::json!({"status":status})
+        );
+        p.stderr
+    };
+    let warnings = get(&["--reuse"], "created");
+    assert!(!warnings.is_empty());
+    assert_eq!(warnings, get(&["--reuse"], "reused"));
+    let old = fs::read(&target).unwrap();
+    for flags in [
+        &[][..],
+        &["--reuse", "--reuse"],
+        &["--reuse", "--invalid"],
+        &["--profile", "--reuse"],
+    ] {
+        let p = command(flags);
+        assert!(!p.status.success());
+        assert!(p.stdout.is_empty());
+        assert_eq!(fs::read(&target).unwrap(), old);
+    }
+    get(
+        &[
+            "--profile",
+            "step_free",
+            "--pedestrian-boundaries",
+            "--reuse",
+        ],
+        "rebuilt",
+    );
+    get(
+        &[
+            "--reuse",
+            "--pedestrian-boundaries",
+            "--profile",
+            "step_free",
+        ],
+        "reused",
+    );
+    let mut opts = c.options();
+    opts.pedestrian_boundaries = true;
+    opts.profile = AccessProfile::StepFree;
+    c.cached(&opts, Reused);
+}
+
+#[test]
+fn processes_serialize_publication_and_reuse_a_complete_graph() {
+    use std::process::{Command, Stdio};
+    let c = Case::new();
+    c.add("fixture.zip", "transit.zip");
+    let jobs = (0..4)
+        .map(|_| {
+            Command::new(env!("CARGO_BIN_EXE_viafold"))
+                .arg("build")
+                .arg(c.source())
+                .arg(c.target())
+                .arg("--reuse")
+                .stdout(Stdio::piped())
+                .spawn()
+                .unwrap()
+        })
+        .collect::<Vec<_>>();
+    let mut out = jobs
+        .into_iter()
+        .map(|job| {
+            let p = job.wait_with_output().unwrap();
+            assert!(p.status.success());
+            let reply: serde_json::Value = serde_json::from_slice(&p.stdout).unwrap();
+            reply["status"].as_str().unwrap().to_string()
+        })
+        .collect::<Vec<_>>();
+    out.sort();
+    assert_eq!(out, ["created", "reused", "reused", "reused"]);
+    c.cached(&c.options(), Reused);
+}

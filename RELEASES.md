@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-**Reusable imports.** The Rust API
+**Reusable imports.** The CLI flag `build --reuse`,
+[Python's `build_cached`](docs/python.md#reuse-the-import-between-runs)
+and the Rust API
 [`Engine::build_cached`](docs/installation.md#reuse-a-saved-graph-after-checking-its-inputs)
 can maintain one saved graph per path. Changes in sources, feed order or
 options trigger a new import. Existing ordinary graphs are preserved.

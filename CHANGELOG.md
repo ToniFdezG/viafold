@@ -2,6 +2,21 @@
 
 ## 2026-12-29
 
+### Use managed imports from the CLI and Python
+
+Expose [`build --reuse`](docs/installation.md#reuse-a-saved-graph-after-checking-its-inputs)
+and [`build_cached`](docs/python.md#reuse-the-import-between-runs). Keep
+the default create-only mode. Report status separately from warnings.
+[Check the full graph](scripts/compare_builds.py) in CI after creation,
+reuse and rebuilding. A separate process test requires one publisher.
+
+The [release comparison](docs/measurements.md#verify-the-import-cache)
+preserved plain file bytes and all 360 journey replies. Two interrupted
+writes left the old graph available. A hit still has to read all inputs
+and a refresh reached 38.3 MiB more than a plain build in the first
+comparison. Workspace lints, publication and import tests, Python checks,
+the installed client and loopback service passed.
+
 ### Verify the full import before reusing a saved graph
 
 Add [explicit graph reuse](docs/installation.md#reuse-a-saved-graph-after-checking-its-inputs)
