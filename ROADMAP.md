@@ -171,6 +171,16 @@ still apply to p95, CPU and peak memory.
 
 ### 2. Explain differences in reachability and journey times
 
+- [x] [Separate scheduled adapters from passenger searches](docs/advanced.md#choose-the-rust-itinerary-search).
+  [Test prohibitions, minima and feed identity](tests/service/itineraries.rs)
+  with and without fares. [Replay the transfer gaps](docs/accuracy.md#replay-each-change)
+  on three networks. Keep the sampled matrix contract independent.
+- [x] [Avoid a second timetable](docs/measurements.md#prepare-scheduled-itineraries)
+  when sampling scheduled alternatives. Track the cost of the new
+  passenger policy separately on graphs with mandatory transfers.
+- [x] [Reuse the graph-owned passenger index](docs/measurements.md#reuse-the-passenger-index-between-calls)
+  across Rust adapters. Verify new fare limits, departure seconds and
+  independent graph loads. Check mixed speeds and larger batches next.
 - [x] Compare [ordinary addresses](docs/reference-checks.md#compare-ordinary-addresses-near-stations)
   and [known entrances](docs/reference-checks.md#compare-exact-entrances)
   with OpenTripPlanner. Separate reachability from shared clock gaps.

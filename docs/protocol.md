@@ -187,6 +187,12 @@ changes on the graph. It does
 not add missing pathways. A direct walk, first boarding or final exit
 is independent of a change restriction.
 
+The [Rust itinerary adapters](advanced.md#choose-the-rust-itinerary-search)
+retain passenger-specific rules on scheduled graphs with a positive
+minimum or prohibition. Sampled time, fare and opportunity matrices
+keep their physical transfer model. Check a proposed connection with
+a detailed query before offering it to a passenger.
+
 ### Staying on board
 
 An operator can split one vehicle journey into several GTFS trips.

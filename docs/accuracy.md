@@ -631,6 +631,59 @@ changes coverage. They do not establish which crossing is open to
 passengers. Test area permissions, holes and disconnected rings on
 independent maps before changing the street graph.
 
+## Check scheduled Rust itineraries
+
+The [pair API](advanced.md#choose-the-rust-itinerary-search) used to
+allow a change that the published rules prohibited. The previous
+scheduled searches could also drop a later inbound trip that was
+allowed to connect. Filtering the final itinerary cannot recover it.
+The [small fixtures](../tests/service/itineraries.rs) exercise both
+failures, a station minimum, a more specific exception and a fare cap
+one cent below the cost.
+
+There is no single transfer model to copy from R5. At
+[revision 14baaef](https://github.com/conveyal/r5/blob/14baaefc66c9851b45a5c53112062395720231ff/src/main/java/com/conveyal/r5/transit/GtfsTransferLoader.java#L126)
+the loader skips trip and route selectors. The
+[range search](https://github.com/conveyal/r5/blob/14baaefc66c9851b45a5c53112062395720231ff/src/main/java/com/conveyal/r5/profile/FastRaptorWorker.java#L897)
+can read stop-level rules. The
+[alternative search](https://github.com/conveyal/r5/blob/14baaefc66c9851b45a5c53112062395720231ff/src/main/java/com/conveyal/r5/profile/McRaptorSuboptimalPathProfileRouter.java#L487)
+uses physical transfers and samples departure seconds.
+Viafold keeps the incoming trip identity in passenger searches and
+uses a [separate contract for matrix samples](protocol.md#calendars-and-transfer-rules).
+
+### Replay each change
+
+Compare the correction with `cc90061` on 120 pairs on each of the
+[three networks](measurements.md#concurrent-requests-across-networks).
+Request the fastest trip over two minutes from 07:55, up to 15 minutes
+of walking per end, 90 minutes total and two boardings. Repeat with
+2.50 per boarding, no discounts and a 5.00 cap. Measure the gap from
+alighting to boarding, including the walk. Compare with the minimum
+for those stops and vehicles. Exclude through rides from this count.
+
+| Network | Pairs reached, before → after, each policy | Changes below the minimum, each policy | Changes checked after, each policy |
+| --- | ---: | ---: | ---: |
+| A, ordinary schedules | 95 → 95 | 0 → 0 | 56 |
+| B, frequency service | 108 → 108 | 0 → 0 | 78 |
+| C, station rules | 98 → 97 | 2 → 0 | 76 |
+
+On C a 120-second gap required 147 seconds. The next vehicle left
+540 seconds later. A second gap allowed 420 seconds against a minimum
+of 480, with no feasible replacement under the limits. In a separate
+diagnostic run, switching off only the rule lookup restored those
+two connections under both policies. The other 118 results per policy
+were unchanged in that control.
+
+Relative to the older sampler, all 97 shared priced trips on C changed
+departure second. Of these, 94 kept their arrival, two arrived later
+and one earlier. Without fares, 28 additional trips changed legs or
+geometry at the same arrival time. Arrival agreement alone would
+miss these differences. All 720 results agreed between one and four
+workers. Individual `trip_options` calls also agreed on the 480 pairs
+on B and C, including empty lists. Those calls share the passenger
+search. The independent evidence for feasibility comes from checking
+the transfer gaps and the published clocks in the fixtures.
+
 ## Interpreting a disagreement
 
 - Verify the input hashes, graph version, route mode, date, service

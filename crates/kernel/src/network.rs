@@ -686,56 +686,49 @@ pub fn street_edges(network: &Network) -> StreetEdges {
 /// itineraries (the trip by the street mode alone first, then by number
 /// of legs and duration), none when no trip is found.
 ///
-/// Without public transport (`p.transit_modes` empty) the itinerary is the
-/// street path by `p.mode`. With it, the network must have public transport;
-/// with `shortest_path` and no fare structure the result is the faster of
-/// the direct trip and the fastest public transport trip over the window
-/// (FastRaptor), otherwise the trips McRAPTOR finds, with their fares when
-/// `p.fare_structure` is given.
+/// Leave `p.transit_modes` empty to return only the direct street path.
+/// With public transport the following choices apply to the entire graph.
 ///
-/// A point away from the streets is reached on foot (at `p.walk_speed`,
-/// whatever the mode) from where it meets the nearest street, at both ends
-/// of a trip: the duration and distance of the trip by the street mode
-/// alone count the walk from the origin to the street and from the street
-/// to the destination, so that on foot it takes the time of
-/// [`street_travel_time_matrix`](crate::street_travel_time_matrix) within a second
-/// (which gives whole minutes, rounded down); a public transport trip
-/// counts them in its first and last legs. The lines run along the
-/// streets. By car, the trip by the street mode alone takes the fastest
-/// route: the time of the street matrix but for the turn from the last
-/// street onto the destination's street segment, which the itinerary
-/// counts and the matrix does not (up to 90 seconds).
-/// Between two points on the same street segment the trip by the street mode
-/// goes straight along the segment when the mode may travel it in that
-/// direction and that is faster than going to an end of the segment and back (a
-/// bicycle is walked along a segment it may not ride), as the matrices do; its
-/// line is then the piece of the segment between the two points.
+/// * **Frequency service or a positive transfer minimum or prohibition.**
+///   Use the passenger search of [`trip_options`](crate::trip_options).
+///   Sample the specified second and then each minute in the window.
+///   A change must satisfy the directed rule, including station inheritance
+///   and more specific trip or route exceptions. The default margin is
+///   61 seconds after walking and can overlap the published minimum.
+///   With `shortest_path`, return the shortest duration across the window
+///   under the fare limit. Otherwise keep the direct option and the fastest
+///   representative per feed-scoped route sequence among the per-minute
+///   winners (time and fare alternatives when priced). Set
+///   `suboptimal_minutes` to zero.
+/// * **Other scheduled networks.** The fastest unpriced search uses
+///   FastRaptor over the departure minutes. Alternatives, fare searches
+///   and failed path reconstruction use McRAPTOR with sampled departure
+///   seconds inside the window. It retains the fastest representative
+///   per route sequence. A fare structure activates the cent-rounded cap.
 ///
-/// On a network with frequency-based trips (GTFS `frequencies.txt`;
-/// [`TransitLayer::has_frequencies`](crate::TransitLayer::has_frequencies))
-/// public transport is routed with expected waits and no random draws, by
-/// the search of [`trip_options`](crate::trip_options): a frequency-based vehicle is boarded at
-/// its expected time, the minimum time to board (a minute, as for any
-/// ride) plus half the headway after the traveller reaches the stop, or
-/// half a headway after the start of the period if that is later, when
-/// that is within the period; with `exact_times = 1` its departures are
-/// scheduled ones (`start`, `start + headway`, ... before `end`), boarded
-/// as those of any scheduled trip. With `shortest_path` the itinerary is
-/// the fastest option of [`trip_options`](crate::trip_options) on total time over the departure
-/// minutes of the window (within `max_fare` with a fare structure);
-/// without it, the trip by the street mode alone and the fastest trip of
-/// each departure minute (with a fare structure, the trips of each minute
-/// not dominated on time and fare), one per sequence of routes, and
-/// `suboptimal_minutes` must be 0. Turn
-/// restrictions are read there as OpenStreetMap states them. The rides
-/// boarded at an expected time are marked
-/// ([`ItineraryLeg::expected_wait`](crate::ItineraryLeg::expected_wait)),
-/// and [`ItineraryNotes::expected_waits`] is set.
+/// The flags [`ItineraryNotes::transfer_constraints`] and
+/// [`ItineraryNotes::expected_waits`] are independent. The former
+/// describes the timetable even for trips without a change. Only
+/// unscheduled frequency rides use expected waits, marked on each
+/// [leg](crate::ItineraryLeg::expected_wait). Exact headway departures
+/// remain scheduled. Use [`detailed_itineraries_noted`] to read the flags.
 ///
-/// Errors: invalid parameters, `suboptimal_minutes` above 0 on a network
-/// with frequency-based trips, cancellation, and the rare cases noted in
-/// the error message that cannot be routed reproducibly. The notes of
-/// [`detailed_itineraries_noted`] are dropped.
+/// At either end, a passenger walks between the point and the nearest
+/// street at `p.walk_speed` in every mode. Direct duration and distance
+/// include both connectors. Transit itineraries count them in the first
+/// and last legs. Street geometry follows the mapped edges.
+///
+/// A direct walk uses the same clock as the
+/// [street matrix](crate::street_travel_time_matrix), which rounds down
+/// to whole minutes. A direct drive also counts the final turn onto
+/// the destination segment. This can add up to 90 seconds relative to
+/// the matrix. On a shared segment a trip can follow just the part
+/// between the points when direction allows and that is faster than
+/// visiting an end. A cyclist can walk a bicycle where riding is banned.
+///
+/// Invalid parameters, cancellation, unsupported alternative policies
+/// and failures during reconstruction return an error. An unreachable
+/// pair has an empty list. This function drops the notes.
 pub fn detailed_itineraries(
     network: &Network,
     origins: &[(f64, f64)],
@@ -764,6 +757,7 @@ pub fn detailed_itineraries_noted(
         origins,
         destinations,
         p,
+        &network.option_cache,
     )
 }
 

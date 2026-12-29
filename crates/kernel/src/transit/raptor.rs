@@ -433,7 +433,7 @@ fn check_schedule(p: &Pattern, trip: &super::layer::TripSchedule) -> Result<(), 
 }
 
 /// Keep the same input errors without preparing a second timetable.
-pub(super) fn check_fare_timetable(
+pub(crate) fn check_mc_timetable(
     layer: &TransitLayer,
     active: &[bool],
     allowed: &[bool],

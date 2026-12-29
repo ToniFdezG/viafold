@@ -77,6 +77,9 @@ pub(crate) struct Call<'a> {
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Rules {
     rows: Vec<Rule>,
+    /// Recomputed on build and reload. Zero-time rules by themselves
+    /// cannot forbid a boarding or impose extra waiting.
+    constrained: bool,
     parents: BTreeMap<u32, u32>,
     pub(super) links: super::links::Links,
     /// One byte per indexed stop when transfer rules exist, rebuilt
@@ -91,6 +94,10 @@ const FROM_TRIP: u8 = 8;
 const TO_TRIP: u8 = 16;
 
 impl Rules {
+    pub(crate) fn constrains_changes(&self) -> bool {
+        self.constrained
+    }
+
     pub fn len(&self) -> usize {
         self.rows.len()
     }
@@ -165,6 +172,7 @@ impl Rules {
 
     pub(super) fn finish(&mut self) -> Result<(), String> {
         self.links.finish()?;
+        self.constrained = self.rows.iter().any(|rule| rule.minimum > 0);
         self.rows
             .sort_unstable_by(|a, b| (a.stops, &a.ids).cmp(&(b.stops, &b.ids)));
         if self

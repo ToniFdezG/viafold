@@ -2,6 +2,51 @@
 
 ## 2026-12-29
 
+### Share the passenger service index across Rust entry points
+
+Reuse the graph-owned walk and timetable stores in the constrained
+itinerary adapter. A [regression test](crates/kernel/src/itinerary/options/endpoints/cache/tests.rs)
+pins both walks while changing the fare cap and last departure.
+Keep the existing budgets, graph lifetime and scenario exclusions.
+
+The [adapter replay](docs/measurements.md#reuse-the-passenger-index-between-calls)
+matched every itinerary on fresh loads with one and four workers.
+Warm batches took 6–18% less wall time but the first batch took
+longer. Peak RSS rose by up to 2.4 MiB. CPU fell on C and rose on B.
+Run all 461 Rust tests, documentation checks, demo, loopback, three
+native journey comparisons and the 240-request passenger panel.
+
+### Avoid unused range tables for scheduled alternatives
+
+Check the selected timetable once. Allocate a range table only for
+fastest unpriced itineraries on plain schedules. Test an invalid
+timetable even with no origin pairs. All 720 results in the
+[adapter comparison](docs/measurements.md#prepare-scheduled-itineraries)
+matched `fd45307`. On A the priced batch used 8% less CPU.
+Compared with the earlier `cc90061` the passenger correction on C
+cost 14% more CPU without prices and 83% more with prices. Retest
+index reuse before recommending it for repeat queries.
+Run the full checks (460 Rust tests), demo and three native comparisons.
+
+### Enforce passenger transfer rules in the Rust itinerary API
+
+- Reproduced prohibited boardings, a missed minimum, a later legal
+  feeder and a collision between feed-local route names in the
+  [pair API](tests/service/itineraries.rs). Isolated the scheduled
+  adapters. Use the passenger search for mandatory changes, preserve
+  scheduled leg clocks and report the graph policy in the notes.
+- [Audited 720 results](docs/accuracy.md#replay-each-change) with and
+  without prices against `cc90061`. Two changes on C fell short by
+  27 and 60 seconds. One now takes a later trip and one is unreachable.
+  Rechecked the same pairs with the rule lookup disabled in isolation.
+  The scheduled sampler and passenger search use different departure
+  seconds. Positive `suboptimal_minutes` requires a plain unpriced
+  schedule and alternatives. Sampled matrices retain their contract.
+- Ran the workspace checks (458 tests), demo, three native route
+  comparisons and the 240-request passenger panel. One and four workers
+  agreed in the Rust adapter. This comparison covers two-minute windows
+  and a flat fare. It does not establish parity for arbitrary tariffs.
+
 ### Exercise fare matrices in the native comparison
 
 Add an optional per-boarding fare, cap, window and percentile set
