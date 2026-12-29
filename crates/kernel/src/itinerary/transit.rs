@@ -635,6 +635,7 @@ pub(super) fn egress_line(
         partial.push(partial[0]);
     }
     append(&mut line, &partial);
+    let split = r.cost_split(*split);
     let partial_mm = if from0 {
         split.distance0_mm
     } else {

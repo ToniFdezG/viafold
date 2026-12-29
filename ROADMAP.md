@@ -226,9 +226,9 @@ still apply to p95, CPU and peak memory.
 - [x] [Preserve attached one-way paths](docs/measurements.md#retain-a-connected-one-way-approach)
   during island removal. Check source endpoints separately from split
   points and test [both sides of the size limit](crates/kernel/src/street/build/tests.rs).
-- [ ] Check the [extra 10 mm at a street endpoint](docs/measurements.md#retain-a-connected-one-way-approach)
-  in timed access and egress. Preserve the measured connector and
-  distinguish a repeated shape point from the end of the edge.
+- [x] [Correct partial lengths at the final vertex](docs/measurements.md#time-a-walk-at-an-exact-endpoint)
+  for timed walking. Keep real connectors, repeated coordinates and
+  the sampled matrix clock separate.
 - [ ] Trace access, indoor paths, transfers and the final walk in both
   directions. Reproduce each unexplained discrepancy in a small test
   and check the seconds before, at and after the boarding limit.

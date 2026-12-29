@@ -414,6 +414,38 @@ impl<'a> Router<'a> {
             && self.net.v_lon[v as usize].abs_diff(split.fixed_lon) <= 1
     }
 
+    /// Planar projection and stored edge lengths round independently.
+    /// For millisecond walks at the actual end, use the whole edge from
+    /// the first vertex and zero from the last. Keep the original split
+    /// for cache identity and for the sampled street clock.
+    pub(crate) fn cost_split(&self, mut split: Split) -> Split {
+        if self.mode != Mode::Walk
+            || !self.req.walk_intersections
+            || split.distance1_mm == 0
+            || split.vertex0 == split.vertex1
+        {
+            return split;
+        }
+        let net = self.net;
+        let end = split.vertex1 as usize;
+        let point = (split.fixed_lat, split.fixed_lon);
+        if point == (net.v_lat[end], net.v_lon[end]) {
+            // A shape can visit the end coordinates earlier in the way.
+            // Only coincident trailing points leave no distance to walk.
+            let k = split.edge as usize / 2;
+            let (a, b) = net.pair_geom.get(k);
+            if net
+                .geom
+                .range((a + split.seg) as usize, b as usize)
+                .all(|p| p == point)
+            {
+                split.distance0_mm = net.pair_length_mm[k];
+                split.distance1_mm = 0;
+            }
+        }
+        split
+    }
+
     /// A signal and the absolute change in bearing affect the path that
     /// wins. Synthetic stop links have no real bearing. At an endpoint
     /// snapped exactly to a vertex there is no incoming street to turn from.
@@ -600,6 +632,7 @@ impl<'a> Router<'a> {
             self.start_landing(&split, edge);
             return;
         }
+        let split = self.cost_split(split);
         let fwd = split.edge as usize;
         let off = split.distance_to_edge_mm / ((self.req.walk * 1000.0f32) as i32);
         let m1 = self.end_mode(fwd);
@@ -683,6 +716,7 @@ impl<'a> Router<'a> {
             self.start_landing(&split, edge);
             return !self.queue.is_empty();
         }
+        let split = self.cost_split(split);
         self.seed(
             split.vertex0,
             split.edge,
@@ -1336,6 +1370,7 @@ impl<'a> Router<'a> {
     /// ([`bicycle_end_mode`], as the travel-time matrices time it).
     /// Compare in place. The last candidate wins a millisecond tie.
     fn state_at_split(&mut self, split: &Split) -> Option<St> {
+        let split = &self.cost_split(*split);
         let net = self.net;
         let mut best: Option<St> = None;
         for (edge, from_v, dist) in [
@@ -1452,6 +1487,8 @@ impl<'a> Router<'a> {
             return None;
         }
         let net = self.net;
+        let o = self.cost_split(*o);
+        let d = self.cost_split(*d);
         let forward = d.distance0_mm >= o.distance0_mm;
         let e = if forward { o.edge } else { o.edge + 1 } as usize;
         let flags = net.edge_flags[e];

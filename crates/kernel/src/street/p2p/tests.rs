@@ -312,3 +312,97 @@ fn direct_search_shares_only_a_complete_bound_and_rebuilds_after_edits() {
         copy.plane.get().unwrap().as_ref().unwrap()
     ));
 }
+
+#[test]
+fn timed_walk_pays_no_partial_street_at_the_final_vertex() {
+    use crate::street::link::{find_split, EdgeIndex};
+    let mut net = StreetNetwork::default();
+    let a = add_vertex_fixed(&mut net, 0, -127);
+    let b = add_vertex_fixed(&mut net, 0, 0);
+    let c = add_vertex_fixed(&mut net, 0, 989);
+    for (i, u, v, mm) in [(0, a, b, 1_421), (1, b, c, 10_995)] {
+        add_link_pair(&mut net, u, v, mm, i + 1);
+        net.edge_flags[2 * i as usize..].fill(ALLOWS_PEDESTRIAN | LINKABLE);
+    }
+    // A landing at C forces a search along B-C. At B the two-way
+    // A-B projection wins, leaving 10 mm of planar rounding at its end.
+    net.edge_flags[3] &= !ALLOWS_PEDESTRIAN;
+    build_adjacency(&mut net);
+    net.index = EdgeIndex::build(&net);
+    let at = |lon| find_split(&net, 0., lon, Mode::Walk, &mut vec![]).unwrap();
+    let mut from = at(0.);
+    let to = at(989. / 1e7);
+    assert_eq!(
+        (from.edge, from.distance0_mm, from.distance1_mm),
+        (0, 1_411, 10)
+    );
+    assert_eq!(to.landing(&net), Some(3));
+    let mut req = Req::new(3.6, 15., 4);
+    req.walk_intersections = true;
+    for prune in [false, true] {
+        assert_eq!(
+            arrival(&net, Mode::Walk, req, from, to, 12, prune),
+            Some(10_995)
+        );
+        for limit in [10, 11, 12] {
+            assert_eq!(
+                seconds(&net, from, to, true, prune, limit),
+                (limit >= 11).then_some(11)
+            );
+        }
+    }
+
+    // Only the residual on the street vanishes. The 12 mm connector
+    // puts the journey back over 11 seconds, even at the same vertex.
+    from.distance_to_edge_mm = 12;
+    assert_eq!(
+        arrival(&net, Mode::Walk, req, from, to, 12, true),
+        Some(11_007)
+    );
+    let mut reverse = Router::new(&net, Mode::Walk, req, true);
+    assert!(reverse.set_egress_origin(from));
+    let seed = reverse
+        .states
+        .iter()
+        .find(|state| state.vertex == b)
+        .unwrap();
+    assert_eq!((seed.millis(), seed.dist), (12, 12));
+    let mut forward = Router::new(&net, Mode::Walk, req, false);
+    forward.set_origin_split(at(-127. / 1e7));
+    forward.route(&CancelToken::new());
+    let last = forward.final_state(&from).unwrap();
+    assert_eq!(forward.states[last as usize].millis(), 1_433);
+}
+
+#[test]
+fn a_timed_same_edge_walk_uses_the_stored_length_at_the_true_end_only() {
+    let (mut net, mut start, _) = passage();
+    let mut end = start;
+    let first = start.vertex0 as usize;
+    let last = end.vertex1 as usize;
+    net.pair_length_mm[0] = 111_005;
+    start.distance1_mm = 111_005;
+    end.distance0_mm = 110_995;
+    end.distance1_mm = 10;
+    end.fixed_lon = net.v_lon[last];
+    let seconds = |net: &StreetNetwork, end: &Split, timed| {
+        let mut req = Req::new(3.6, 15., 4);
+        req.walk_intersections = timed;
+        let walk = Router::new(net, Mode::Walk, req, false);
+        walk.along_segment(&start, end).unwrap().dur
+    };
+    assert_eq!(seconds(&net, &end, false), 110);
+    assert_eq!(seconds(&net, &end, true), 112);
+    end.fixed_lon -= 1;
+    assert_eq!(seconds(&net, &end, true), 111);
+    end.fixed_lon += 1;
+    // A way visits the final coordinates, goes elsewhere and returns.
+    // The earlier projection keeps the cost of the remaining excursion.
+    net.geom
+        .edit()
+        .extend([(0, net.v_lon[last]), (0, net.v_lon[first])]);
+    net.pair_geom.edit()[0] = (0, 2);
+    assert_eq!(seconds(&net, &end, true), 111);
+    net.geom.edit()[1] = (0, net.v_lon[last]);
+    assert_eq!(seconds(&net, &end, true), 112);
+}

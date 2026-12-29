@@ -289,6 +289,19 @@ road closed to walkers cannot join two groups. The check runs before
 adding station links. A small, isolated path can therefore disappear
 even beside a stop. See the [component tests](../tests/stations/streets.rs).
 
+### Walk from the exact end of a street
+
+With `walk_intersections`, the clock keeps milliseconds until the
+end of a walk. At the final vertex the remaining street distance is
+zero. Traversing the complete segment costs its stored length.
+The [off-street connector](protocol.md#check-projections) still counts.
+
+At 1 m/s, a 10.995 m walk takes 11 s after rounding. Charging 10 mm
+from an adjacent street by mistake would give 12 s. A real connector
+of 12 mm also makes the walk take 12 s. The [test](../crates/kernel/src/street/p2p/tests.rs)
+distinguishes all three cases. This correction leaves the sampled
+matrix clock and the default untimed street calculation unchanged.
+
 ### Check a timed transfer
 
 In the [test network](../tests/streets/directions.rs) a rider has

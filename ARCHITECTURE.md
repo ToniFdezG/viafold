@@ -285,6 +285,13 @@ either direction of the edge. Two landings on the same pair can use
 the direct same-edge calculation only at the same vertex. Otherwise
 the [street search](tests/streets/landings.rs) must connect them.
 
+For [timed walking](docs/stations.md#walk-from-the-exact-end-of-a-street)
+the [router](crates/kernel/src/street/p2p.rs) derives partial lengths
+from a copy of the projection. At the final coordinates it checks
+that every remaining shape point coincides with the end vertex.
+A path that returns to the same coordinates after a detour still
+charges the detour. The original projection remains the cache key.
+
 A fixed stairway uses a spare code in the existing one-byte class per
 pair. Splits inherit it. The public road classification stays `OTHER`.
 A saved `viafold.osm_stairs` note distinguishes new builds from older

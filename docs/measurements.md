@@ -3213,8 +3213,8 @@ are the results for the 533 original ways in both orders.
 All 17 lost source-node walks returned. Deadlines and departures
 agreed in both directions. The original graph had 156 pairs with no
 walk within the limits. They stayed unreachable. On the separate
-graph-segment panel, the two locations at a former split inside a
-one-way escalator still have no projection within a metre.
+graph-segment panel, two cases share a former split inside a
+one-way escalator. That point still has no projection within a metre.
 
 Across 3,302,620 directed way groups, the audit found no remaining
 pedestrian permission against an explicit conveyor direction. Outside
@@ -3253,3 +3253,83 @@ The 9 MiB peak increase seen on B with the direction-only version
 did not recur at that size. The final median was up 0.49 MiB on B
 and down 2.76 MiB on C. Variation between runs precludes a general
 speed claim.
+
+### Time a walk at an exact endpoint
+
+Compare release builds of `bc4920e` and the [millisecond correction](stations.md#walk-from-the-exact-end-of-a-street)
+on its identical saved graphs. At an exact street end the approach
+in the [previous test](#retain-a-connected-one-way-approach) now
+costs 10,995 ms instead of 11,005 ms. At 1 m/s this removes one
+second from the rounded walk. Test the previous, exact and next
+second and repeat with a 12 mm real connector. A separate
+[repeated-point test](../crates/kernel/src/street/p2p/tests.rs)
+keeps the intervening length when a way visits its end coordinates
+twice.
+
+On the 533 source ways, count each order once. Of 1,066 queries, seven
+lost a second and one gained a second. No result or shape was lost.
+Departure and deadline clocks agreed. Relative to the original graph
+in `1504245`, all 377 previously available walks in the declared
+direction remain. Four are a second shorter and the detour by the
+tunnel still costs an extra 85 s. All 360 general requests on rebuilt
+graphs matched the previous step, as did 192 entrance and ordinary
+address requests on C.
+
+Use the original fixed graphs to isolate the clock change. Compare
+120 requests on each of three networks with new and repeated points,
+station locations, untimed walks, stair costs and changing walking
+speeds. Of 2,160 replies, one arrival at a changed speed moved one
+second later. Of 810 independently selected cases (seed 182148), one
+egress walk dropped from 467 to 466 s. Check all 430 successful
+deadline searches by departing at the answer and one second later.
+
+On the [240 archived comparisons](reference-checks.md#journeys-with-opentripplanner),
+238 replies matched the previous Viafold version byte for byte.
+Both changes were on A. Recheck the affected platforms with
+[stop access](protocol.md#walk-to-or-from-stops).
+
+- The walk to one boarding stop rose from 452 to 453 s. A 572 s walk
+  to a later stop still caught the same vehicle. This replaced two
+  minutes on board with two minutes of walking. Both trip clocks held.
+- Another access rose from 739 to 740 s. Its latest departure moved
+  one second earlier and the absolute gap against OTP rose from 29 to
+  30 s. The vehicles and final arrival were unchanged.
+
+All 109 deadline replays held and the 389 ride checks agreed with
+the supplied schedules or templates. The median absolute gaps
+on shared trips were unchanged at 32, 69 and 0 s. The correction
+does not calibrate the street model to the reference.
+
+For the [fixed-graph comparison](#project-to-a-one-way-landing), keep
+the same binaries and serve five alternating pairs of 120 requests per
+group. All 7,200 replies matched byte for byte. The 96-request native
+panels also matched over four pairs of three passes. Peaks in these
+six CLI groups stayed within 0.2 MiB. On B warm p95 increased by
+0.03 and 0.09 ms. On A and C it fell by 0.02 to 0.27 ms.
+
+| Input | CPU s | Wall s | Peak MiB | Warm p50 ms | Warm p95 ms | Load ms | First route ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A new | 0.498 → 0.496 | 0.506 → 0.504 | 74.7 → 74.8 | 3.42 → 3.42 | 7.72 → 7.70 | 26.3 → 27.0 | 13.2 → 12.8 |
+| B new | 1.059 → 1.072 | 1.081 → 1.094 | 254.2 → 254.2 | 7.31 → 7.32 | 12.71 → 12.74 | 85.6 → 86.4 | 22.2 → 22.8 |
+| C new | 1.255 → 1.250 | 1.267 → 1.262 | 275.2 → 275.1 | 4.04 → 4.07 | 19.30 → 19.03 | 109.7 → 112.1 | 342.9 → 341.5 |
+| A repeated | 0.227 → 0.228 | 0.235 → 0.236 | 74.0 → 74.2 | 0.82 → 0.82 | 4.60 → 4.57 | 26.5 → 27.6 | 13.0 → 13.0 |
+| B repeated | 0.943 → 0.947 | 0.960 → 0.964 | 254.0 → 253.9 | 6.21 → 6.24 | 10.65 → 10.74 | 85.5 → 86.8 | 22.3 → 22.2 |
+| C repeated | 0.899 → 0.897 | 0.911 → 0.908 | 273.8 → 274.0 | 0.85 → 0.85 | 10.73 → 10.55 | 109.5 → 111.9 | 342.6 → 341.1 |
+
+With one or four clients, all 8,640 HTTP replies matched over six
+alternating pairs. On B four-client p95 grew by 0.60 ms. The same
+statistic fell by 1.47 ms on A and rose by 0.17 ms on C.
+
+| Network | Clients | CPU s | Peak MiB | Warm wall s | p50 ms | p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 1 | 0.338 → 0.337 | 76.5 → 76.7 | 0.193 → 0.192 | 1.03 → 1.02 | 6.29 → 6.28 |
+| A | 4 | 0.907 → 0.833 | 93.1 → 92.4 | 0.176 → 0.165 | 5.40 → 4.92 | 26.82 → 25.35 |
+| B | 1 | 1.040 → 1.038 | 255.7 → 255.6 | 0.743 → 0.746 | 7.29 → 7.44 | 13.08 → 13.17 |
+| B | 4 | 1.422 → 1.454 | 265.8 → 266.2 | 0.283 → 0.291 | 10.89 → 11.26 | 18.29 → 18.89 |
+| C | 1 | 0.931 → 0.930 | 273.9 → 274.0 | 0.185 → 0.185 | 1.15 → 1.16 | 4.61 → 4.56 |
+| C | 4 | 1.137 → 1.133 | 280.2 → 280.8 | 0.094 → 0.094 | 3.32 → 3.32 | 8.82 → 8.99 |
+
+Reverse the starting binary on B for six more pairs. With four
+clients, p95 went from 23.50 to 21.03 ms and CPU from 1.780 to
+1.652 s. With one client, p95 went from 13.01 to 13.79 ms.
+The sign changed in both groups. Treat the results as variable.

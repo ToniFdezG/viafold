@@ -19,6 +19,11 @@ with no walking route back. The pedestrian island filter still drops
 components below 40 vertices. A previously filtered branch can change
 nearby projections and reachable stops.
 
+With `walk_intersections`, [an exact end vertex](docs/stations.md#walk-from-the-exact-end-of-a-street)
+costs zero from that end and the full street length from the other.
+This can change a boarding or deadline near a rounding boundary.
+It applies to existing graphs without a rebuild.
+
 Build with [pedestrian boundaries](docs/installation.md#walk-around-an-outdoor-pedestrian-area)
 to walk along eligible outer ways of OSM pedestrian multipolygons.
 Use `--pedestrian-boundaries`, Python `pedestrian_boundaries=True` or

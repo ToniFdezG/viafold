@@ -2,6 +2,23 @@
 
 ## 2026-12-29
 
+### Charge exact street ends consistently in timed walks
+
+Two deterministic tests reproduced a [partial-edge clock error](docs/measurements.md#time-a-walk-at-an-exact-endpoint).
+At a terminal vertex, count the full edge from its start and zero
+from its end. Check a real off-street connector, an earlier visit
+to the same coordinates, limits, both search directions and the
+original whole-second clock. Preserve the stored projection.
+
+The 1,066 source-node queries kept their coverage and geometry.
+Eight elapsed times moved by a second. Of 240 reference replies,
+one boarding moved to a later stop of the same vehicle and one
+departure gap grew by a second. All 109 deadline replays and 389
+ride checks passed. The workspace passed 496 tests, Python checks,
+fixture regeneration, documentation examples, the demonstration and
+430 independent deadline replays. Four-client p95 changed in both
+directions on repeated runs. No registry upload.
+
 ### Preserve attached one-way walking paths during island removal
 
 Reproduce the loss on chains around the [component limit](crates/kernel/src/street/build/tests.rs)
