@@ -193,6 +193,7 @@ fn validate_selected_schedules_before_any_pair_reaches_a_stop() {
             &[],
             &[],
             p,
+            &net.option_cache,
         )
     };
     let mut errors = Vec::new();

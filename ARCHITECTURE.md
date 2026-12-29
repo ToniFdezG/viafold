@@ -1082,6 +1082,11 @@ can use the [scheduled adapters](crates/kernel/src/itinerary/scheduled.rs).
 Only the fastest unpriced search prepares the range table. Scheduled
 alternatives and fare queries validate selected trips up front and
 build the shared McRAPTOR schedules when a pair reaches transit.
+The passenger adapter and `trip_options` use the same graph-owned
+[walk store](crates/kernel/src/itinerary/options/endpoints/cache.rs)
+and service index. Fare state, request limits and selected journeys
+remain private to each call. The street scenario bypass and graph
+replacement rules apply to both entry points.
 [Departure sampling and alternative grouping](docs/advanced.md#choose-the-rust-itinerary-search)
 depend on this choice. The matrix code has separate transfer semantics.
 

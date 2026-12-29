@@ -757,6 +757,7 @@ pub fn detailed_itineraries_noted(
         origins,
         destinations,
         p,
+        &network.option_cache,
     )
 }
 

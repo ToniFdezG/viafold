@@ -429,6 +429,7 @@ pub(super) fn passenger_itineraries(
     origins: &[(f64, f64)],
     destinations: &[(f64, f64)],
     p: &ItineraryParams,
+    cache: &Cache,
 ) -> Result<Vec<Vec<super::Itinerary>>, RouteError> {
     use crate::options::Criterion;
     if p.suboptimal_minutes > 0 {
@@ -473,14 +474,7 @@ pub(super) fn passenger_itineraries(
         cancel: p.cancel.clone(),
         ..TripOptionsParams::default()
     };
-    let options = trip_options_impl(
-        net,
-        Some(transit),
-        origins,
-        destinations,
-        &tp,
-        &Cache::default(),
-    )?;
+    let options = trip_options_impl(net, Some(transit), origins, destinations, &tp, cache)?;
     if p.shortest_path {
         return Ok(options
             .into_iter()
@@ -495,8 +489,14 @@ pub(super) fn passenger_itineraries(
         routes: None,
         ..p.clone()
     };
-    let (street, _) =
-        super::detailed_itineraries_noted(net, Some(transit), origins, destinations, &street)?;
+    let (street, _) = super::detailed_itineraries_noted(
+        net,
+        Some(transit),
+        origins,
+        destinations,
+        &street,
+        cache,
+    )?;
     Ok(options
         .into_iter()
         .zip(street)

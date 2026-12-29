@@ -2495,6 +2495,40 @@ substitute for a passenger search.
 | C unpriced | 2.059 → 2.355 | 0.714 → 0.766 | 272.1 → 271.6 | 166 → 162 | 106.3 → 113.2 | 103.6 → 119.1 |
 | C priced | 1.269 → 2.319 | 0.516 → 0.753 | 276.3 → 271.4 | 168 → 158 | 80.2 → 111.8 | 62.8 → 116.5 |
 
-The largest cost increase occurs with fares on C. The passenger
-adapter currently creates a fresh search index on every call.
-The high-level journey API already reuses one per immutable graph.
+The largest cost increase occurs with fares on C. This revision
+creates a fresh search index on every call. The high-level journey
+API already reuses one per immutable graph.
+
+### Reuse the passenger index between calls
+
+Repeat the [scheduled itinerary test](#prepare-scheduled-itineraries)
+on B and C, the two networks that select the passenger search.
+Compare `40b7970` with the graph-owned cache. The new driver occupies
+2,041,152 bytes. Use four alternating process pairs per case. Check
+the first batch digest for each process. Separately compare the full
+itineraries on fresh loads with one and four workers. All 720 results
+across A, B and C matched, including empty lists. Individual
+`trip_options` calls on a third load agreed on B and C.
+
+| Network and fare | CPU s | Elapsed s | Peak MiB | Load ms | First batch ms | Warm batch ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| B unpriced | 5.862 → 5.998 | 1.692 → 1.659 | 266.2 → 268.1 | 135 → 138 | 280.6 → 304.6 | 316.4 → 292.1 |
+| B priced | 5.830 → 6.122 | 1.688 → 1.696 | 266.0 → 268.4 | 134 → 143 | 275.2 → 319.0 | 313.9 → 293.6 |
+| C unpriced | 2.361 → 2.094 | 0.773 → 0.727 | 271.7 → 273.6 | 167 → 166 | 114.0 → 120.6 | 119.2 → 98.5 |
+| C priced | 2.376 → 2.131 | 0.782 → 0.689 | 271.4 → 273.6 | 172 → 169 | 114.6 → 120.1 | 119.8 → 97.7 |
+
+The first batch took longer in all four cases. Holding bounded
+walks and destination bounds between batches added up to 2.4 MiB.
+Warm batches took 6–18% less wall time. CPU increased by 2–5%
+on B and fell by 10–11% on C. The earlier unconstrained fare sampler
+on C was still faster. It missed both short changes in this panel.
+
+As a second workload repeat the first twelve pairs ten times per
+batch with the same fare cap. On C the warm median fell from 19.8
+to 4.4 ms, CPU from 0.429 to 0.243 s and process time from 0.204
+to 0.143 s. Peak RSS stayed at 269.5 MiB to within 0.1 MiB. On B
+the warm median rose from 311.7 to 330.2 ms, CPU from 5.806 to
+6.400 s and process time from 1.666 to 1.745 s. Peak RSS fell from
+266.7 to 265.8 MiB. Repeating an endpoint alone does not establish
+a speedup. Profile boarding and street work separately before
+changing the cache budgets.

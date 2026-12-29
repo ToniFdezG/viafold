@@ -255,3 +255,65 @@ fn transfer_key_uses_both_speed_precisions_and_the_full_street_policy() {
     assert!(base != Key::new(Path::Transfer(5, 4), normal));
     assert!(base != key(4));
 }
+
+#[test]
+fn passenger_adapters_share_walks_without_reusing_a_fare_or_trip() {
+    let graph = crate::build_from_bytes(
+        include_bytes!("../../../../../../../tests/fixtures/grid.osm.pbf"),
+        &[(
+            "service",
+            include_bytes!("../../../../../../../tests/fixtures/station_minimum.zip"),
+        )],
+        &Default::default(),
+    )
+    .unwrap();
+    let mut p = crate::ItineraryParams {
+        date: 20260715,
+        departure_time: 28_500,
+        transit_modes: crate::TransitMode::ALL.to_vec(),
+        max_walk_time: 5,
+        max_trip_duration: 60,
+        time_window: 1,
+        max_rides: 2,
+        n_threads: 1,
+        ..Default::default()
+    };
+    let run = |g: &crate::Network, p: &crate::ItineraryParams| {
+        crate::detailed_itineraries(g, &[(38.9, -77.05)], &[(38.91, -77.03)], p).unwrap()
+    };
+    let first = run(&graph, &p);
+    assert_eq!(first[0][0].total_duration_s, 2701);
+    let entries = || {
+        let store = graph.option_cache.walks.0.lock().unwrap();
+        store
+            .entries
+            .iter()
+            .filter_map(|(_, item)| match item {
+                Saved::Endpoint(e) => Some(Arc::clone(e)),
+                Saved::Transfer(_) => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    let pinned = entries();
+    assert_eq!(pinned.len(), 2);
+
+    let mut prices = crate::setup_fare_structure(&graph, 2.50, "GENERIC").unwrap();
+    prices.max_discounted_transfers = 0.;
+    p.fare_structure = Some(Arc::new(prices));
+    p.max_fare = 4.99;
+    assert!(run(&graph, &p)[0].is_empty());
+    p.max_fare = 5.;
+    p.departure_time = 28_858;
+    let priced = run(&graph, &p);
+    assert_eq!(priced[0][0].total_fare, Some(5.));
+    assert_eq!(priced[0][0].departure_s, p.departure_time);
+    assert_eq!(
+        priced,
+        run(&crate::Network::from_bytes(&graph.to_bytes()).unwrap(), &p)
+    );
+    p.departure_time += 1;
+    assert!(run(&graph, &p)[0].is_empty());
+    let warm = entries();
+    assert_eq!(warm.len(), 2);
+    assert!(pinned.iter().zip(warm).all(|(a, b)| Arc::ptr_eq(a, &b)));
+}

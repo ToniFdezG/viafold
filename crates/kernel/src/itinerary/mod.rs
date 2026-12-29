@@ -829,6 +829,7 @@ pub(crate) fn detailed_itineraries_noted(
     origins: &[(f64, f64)],
     destinations: &[(f64, f64)],
     p: &ItineraryParams,
+    cache: &Cache,
 ) -> Result<(Vec<Vec<Itinerary>>, ItineraryNotes), RouteError> {
     p.check().map_err(RouteError::Invalid)?;
     if origins.len() != destinations.len() {
@@ -841,7 +842,14 @@ pub(crate) fn detailed_itineraries_noted(
     if let Some((layer, data)) = transit.filter(|_| !p.transit_modes.is_empty()) {
         let transfer_constraints = layer.changes.constrains_changes();
         if layer.has_frequencies || transfer_constraints {
-            let its = options::passenger_itineraries(net, (layer, data), origins, destinations, p)?;
+            let its = options::passenger_itineraries(
+                net,
+                (layer, data),
+                origins,
+                destinations,
+                p,
+                cache,
+            )?;
             let notes = ItineraryNotes {
                 expected_waits: layer.has_frequencies,
                 transfer_constraints,

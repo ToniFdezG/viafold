@@ -2,6 +2,20 @@
 
 ## 2026-12-29
 
+### Share the passenger service index across Rust entry points
+
+Reuse the graph-owned walk and timetable stores in the constrained
+itinerary adapter. A [regression test](crates/kernel/src/itinerary/options/endpoints/cache/tests.rs)
+pins both walks while changing the fare cap and last departure.
+Keep the existing budgets, graph lifetime and scenario exclusions.
+
+The [adapter replay](docs/measurements.md#reuse-the-passenger-index-between-calls)
+matched every itinerary on fresh loads with one and four workers.
+Warm batches took 6–18% less wall time but the first batch took
+longer. Peak RSS rose by up to 2.4 MiB. CPU fell on C and rose on B.
+Run all 461 Rust tests, documentation checks, demo, loopback, three
+native journey comparisons and the 240-request passenger panel.
+
 ### Avoid unused range tables for scheduled alternatives
 
 Check the selected timetable once. Allocate a range table only for
