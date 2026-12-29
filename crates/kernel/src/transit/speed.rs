@@ -252,16 +252,14 @@ impl View {
         let row = if vertex < 0 {
             Vec::new()
         } else {
-            self.builder(&mut guard)
-                .row(
-                    &self.net,
-                    &self.cache.patterns,
-                    stop,
-                    vertex as u32,
-                    self.rows.speed,
-                    true,
-                )
-                .0
+            self.builder(&mut guard).priced(
+                &self.net,
+                &self.cache.patterns,
+                stop,
+                vertex as u32,
+                self.rows.speed,
+                self.stop_bound(stop),
+            )
         };
         if self.cancel.is_cancelled() {
             return None;

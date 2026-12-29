@@ -80,6 +80,8 @@ fn check_bounds(vary_zero_margins: bool, prefer_less_walking: bool) {
         include_bytes!("../../../../../../tests/fixtures/frequency_dwell.zip"),
         include_bytes!("../../../../../../tests/fixtures/split.zip"),
         include_bytes!("../../../../../../tests/fixtures/reboard.zip"),
+        include_bytes!("../../../../../../tests/fixtures/station_change.zip"),
+        include_bytes!("../../../../../../tests/fixtures/interchange.zip"),
     ] {
         let g = build_from_bytes(
             include_bytes!("../../../../../../tests/fixtures/grid.osm.pbf"),

@@ -73,12 +73,15 @@ def run(
     sample: Callable[[str, int], Record],
     budget: float | None,
 ) -> list[Record]:
-    """Reverse both orders on every other repetition, including for self-checks."""
+    """Hold concurrency fixed while alternating the order of the binaries."""
     groups: dict[int, list[tuple[Record, Record]]] = {c: [] for c in clients}
     expected: Record | None = None
-    for i in range(repeats):
-        order = 1 if i % 2 == 0 else -1
-        for c in clients[::order]:
+    # Reversing both loops together assigns the same binary to every
+    # transition between client counts. Even a self-check can then show
+    # a repeatable difference in CPU time and latency.
+    for c in clients:
+        for i in range(repeats):
+            order = 1 if i % 2 == 0 else -1
             records = []
             for binary in binaries[::order]:
                 row = sample(binary, c)
@@ -162,6 +165,7 @@ def main() -> None:
             {
                 "sha256": before,
                 "pairs": args.repeats,
+                "order": "grouped_by_clients",
                 "passes": args.passes,
                 "max_regression_pct": budget,
                 "groups": groups,

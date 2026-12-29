@@ -222,8 +222,11 @@ each draw against individual vehicles.
 [Reference tests](tests/reference.rs) compare sampled minutes and
 opportunity weights against the unmodified reference results.
 
-Viafold generalizes the [street radix heap](crates/kernel/src/street/router.rs)
-to carry physical length with a station label. The [station tests](crates/kernel/src/transit/walk/station_tests.rs)
+Viafold extracts the [street radix heap](crates/kernel/src/street/router/radix.rs)
+from the street router and carries physical length with a station label.
+A bit mask tracks occupied buckets. Single entries leave directly.
+The module checks the full key range and equal-cost order against a
+binary heap. The [station tests](crates/kernel/src/transit/walk/station_tests.rs)
 enumerate attainable lengths independently and check the transfer
 tables after a change of speed.
 

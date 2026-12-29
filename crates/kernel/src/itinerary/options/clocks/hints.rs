@@ -6,7 +6,7 @@ use crate::options::search::DepartureTable;
 
 const MAX_ROWS: usize = 64;
 const MAX_BYTES: usize = 512 * 1024;
-const BYTES_PER_STOP: usize = 2 * size_of::<i32>();
+const BYTES_PER_STOP: usize = DepartureTable::BYTES_PER_STOP;
 
 #[derive(Default)]
 pub(super) struct Rows {
@@ -92,6 +92,7 @@ mod tests {
     fn charge_each_clock_and_bound_empty_rows() {
         let mut rows = Rows::default();
         assert!(rows.fits(MAX_BYTES / BYTES_PER_STOP));
+        assert!(!rows.fits(MAX_BYTES / BYTES_PER_STOP + 1));
         assert!(!rows.fits(usize::MAX));
         rows.bytes = MAX_BYTES - 1;
         assert!(!rows.fits(1));

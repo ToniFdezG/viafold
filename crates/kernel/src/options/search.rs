@@ -1300,7 +1300,7 @@ impl Ctx<'_, '_> {
             debug_assert!(self.bounds.off.is_empty());
             return self
                 .ceiling
-                .is_none_or(|row| row.can_alight(stop, self.departure));
+                .is_none_or(|row| row.can_alight(stop, self.departure, self.rides_left(rides)));
         };
         min != INF && i64::from(min) <= self.rides_left(rides)
     }

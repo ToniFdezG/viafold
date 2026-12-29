@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+The [HTTP comparison](docs/measurements.md#detect-performance-regressions)
+now alternates binaries within each client count. New reports include
+an `order` field. Rerun older comparisons that mixed client counts
+before using them for performance budgets.
+
+At a different walking speed, [station transfers](docs/measurements.md#price-each-transfer-once)
+can finish as soon as every possible stop has a price. A larger
+cache entry can reduce the number of retained bounds. The distance
+limit, order of tied stops and saved graphs are unchanged.
+
+Deadline searches can [skip stops that need too many boardings](docs/measurements.md#count-remaining-boardings).
+The reverse table now uses nine bytes per stop. Fewer windows may
+fit in a worker's cache. The full search remains available.
+
 On services with many departures, detailed journeys can skip
 [boardings that cannot reach the destination in time](docs/measurements.md#limit-the-last-useful-boarding).
 The frequency index uses half the previous space for period bounds.

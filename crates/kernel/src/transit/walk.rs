@@ -114,6 +114,27 @@ impl<D: Labels> WalkSearch<D> {
         max_cost: i32,
         rate: super::station::Rate,
     ) {
+        self.visit_station_costs::<REVERSE, true>(
+            net,
+            seeds,
+            physical_mm,
+            max_cost,
+            rate,
+            |_, _| false,
+        );
+    }
+
+    /// The first settled arrival at a vertex has minimum charged cost.
+    /// A caller may stop once it has seen every vertex it could use.
+    fn visit_station_costs<const REVERSE: bool, const SAVE_COSTS: bool>(
+        &mut self,
+        net: &StreetNetwork,
+        seeds: &[(u32, i32)],
+        physical_mm: i32,
+        max_cost: i32,
+        rate: super::station::Rate,
+        mut complete: impl FnMut(u32, i32) -> bool,
+    ) {
         let speed_mms = rate.mms;
         self.reset();
         let queue = self.station.get_or_insert_with(Default::default);
@@ -140,7 +161,12 @@ impl<D: Labels> WalkSearch<D> {
                 }
                 if *lengths == [i32::MAX; 2] {
                     self.touched.push(v as u32);
-                    queue.costs.push(cost);
+                    if SAVE_COSTS {
+                        queue.costs.push(cost);
+                    }
+                    if complete(v as u32, cost) {
+                        break;
+                    }
                 }
                 lengths[usize::from(link)] = d;
                 (cost, d, v, link)
@@ -187,6 +213,11 @@ impl<D: Labels> WalkSearch<D> {
             }
         }
         queue.heap.clear();
+        // A transfer search already collected its stop hits as they
+        // settled. Avoid a second pass over every ordinary street vertex.
+        if !SAVE_COSTS {
+            return;
+        }
         // After the search callers only need the cheapest arrival over
         // both link states. The first settled cost is that minimum.
         for (&v, cost) in self.touched.iter().zip(queue.costs.drain(..)) {

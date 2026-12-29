@@ -396,6 +396,16 @@ distance from the radius can only add candidates. The nearest platform
 on a pattern can change with the clock, so keep every reached boarding
 candidate. An entrance without service remains traversable.
 
+The same pass also counts distinct vertices with attached stops,
+including stops without service and any path back to the source.
+These can affect the order of tied platforms even if the final
+transfer row omits them. The count fits within the existing lower
+bound cache budget. In the [timed search](crates/kernel/src/transit/walk/transfers.rs),
+the first settled cost at each vertex gives its cheapest arrival.
+Keep shorter paths available for onward travel until all counted
+vertices have a price. The real distance limit can exclude some of
+them. In that case, or without a count, finish the entire search.
+
 The [forward search](crates/kernel/src/options/search.rs) reads an
 already complete lower row before starting a new transfer walk. It
 tries the optimistic costs against the same time limits, boarding
@@ -898,11 +908,12 @@ See the [flow example](docs/assignment.md).
 
   A [matrix worker](crates/kernel/src/itinerary/options/clocks/hints.rs)
   starts with the pair-specific prediction. On a repeated destination
-  it can retain the latest boarding and latest alighting at each stop
-  across rounds. This scan cannot prune using any one origin. The lookup subtracts
+  it can retain the latest boarding, latest alighting and fewest
+  remaining boardings per stop across rounds. This scan cannot
+  prune using any one origin. The lookup subtracts
   that origin's access and first boarding margin and competes with
   the direct walk. The worker keeps at most 64 rows and 512 KiB of
-  clocks per destination, keyed by both window limits and the event
+  data per destination, keyed by both window limits and the event
   eligibility policy. Changing the destination or finishing the batch
   drops every row. A full table falls back to individual predictions.
 
@@ -912,13 +923,21 @@ See the [flow example](docs/assignment.md).
   exit walk, another boarding or a directed transfer. The reverse
   scan takes the latest time across ride counts and ignores stricter
   transfer rules. Walking estimates are lower bounds on the charged
-  time. Therefore each limit can admit extra journeys. Reject only
-  labels strictly later than the corresponding limit. Check direct
-  walks separately.
+  time. Therefore each limit can admit extra journeys. A clock equal
+  to the limit is still feasible. Check direct walks separately.
+
+  Record a stop's first reverse round, zero for an exit walk.
+  Additional rounds can improve its clock without increasing this
+  minimum. A directed transfer costs no boarding, and staying on board
+  adds none. Saturate at 255 for longer chains. Before a forward
+  alighting, compare this lower bound with the boarding budget left.
+  The clock and boarding limits may come from different paths.
+  They can rule out an exit but cannot certify one. A prediction
+  for a single origin needs no extra boarding array.
 
   A dense all-deadline batch can skip the static lower bounds if the
   network permits a reverse scan and every row fits.
-  Reserve eight bytes per stop per window, counting strict queries
+  Reserve nine bytes per stop per window, counting strict queries
   twice for a possible retry with estimates. The other cases retain
   static bounds and can still use any complete rows that fit.
   A worker without static bounds allocates no placeholder arrays.
@@ -953,7 +972,10 @@ See the [flow example](docs/assignment.md).
   deadline. Its exclusive intermediate cutoff is at most the deadline
   plus one second, so zero-length egress is valid exactly at the limit.
   The [reverse bounds](crates/kernel/src/options/bounds.rs) use a
-  monotone integer queue. Time and boarding costs are nonnegative,
+  [monotone integer queue](crates/kernel/src/street/router/radix.rs).
+  A mask identifies the next occupied bucket. A singleton leaves
+  directly. When a bucket splits, equal keys still leave in reverse
+  insertion order. Time and boarding costs are nonnegative,
   so a path over the entire request budget can be discarded. The
   queue and distances are reused across criteria and freed per pair.
 

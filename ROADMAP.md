@@ -113,6 +113,12 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [ ] Profile individual routes in both directions. Improve pedestrian
   access indexes, reuse transfer calculations and reduce temporary
   allocations. Speed up reverse searches for the latest departure.
+- [x] [Use the first reverse round](docs/measurements.md#count-remaining-boardings)
+  to reject exits beyond the boarding budget. Include the extra byte
+  per stop in the reverse table limit. Verify clock and journey ties.
+- [x] Reduce the [cost of new transfer rows](docs/measurements.md#price-each-transfer-once)
+  by collecting stop costs as the search progresses. Check the full
+  ordered rows against unrestricted searches at different speeds.
 - [x] [Compress period bounds and limit boarding times](docs/measurements.md#limit-the-last-useful-boarding).
   Check overtaking, clipped clocks, ties and the last usable second
   with a final walk. Measure index bytes and candidate counts separately.
@@ -133,6 +139,9 @@ See [where to resume](#where-to-resume) for the first experiments.
   [New locations](docs/measurements.md#skip-impossible-transfers) and
   [repeated locations](docs/measurements.md#alternate-station-clocks)
   exercise different parts of the transfer cache.
+- [x] [Check the HTTP comparison against itself](docs/measurements.md#control-for-http-run-order).
+  Keep the number of clients fixed while alternating process order.
+  Repeat with the binaries reversed before attributing a slowdown.
 - [x] [Compare simultaneous requests](docs/measurements.md#concurrent-requests-across-networks)
   with one and four clients, different walking speeds and a grid with
   little coordinate reuse. Track changes in throughput and p95.

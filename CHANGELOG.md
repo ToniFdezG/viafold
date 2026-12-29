@@ -2,6 +2,54 @@
 
 ## 2026-12-29
 
+### Separate server concurrency from binary order
+
+An identical executable on both sides of the [HTTP comparison](scripts/compare_http.py)
+showed a repeatable CPU gap. Reproduce the effect with a [synthetic
+change of throughput](scripts/test_compare_http.py), then group
+repetitions by client count. Record the order in each report.
+
+[Repeat six pairs](docs/measurements.md#hold-http-concurrency-fixed-within-a-group)
+on three networks with 8,640 matching responses. In the B self-check
+the median paired CPU difference fell below 1% at both client counts.
+The relative p95 improvement held when switching binaries. Keep
+the original measurements and small p50 increases visible.
+Verify 33 Python tests, lint, formatting, types and documentation.
+
+### Finish transfer searches after all possible stops settle
+
+Collect [stop costs](crates/kernel/src/transit/walk/transfers.rs)
+while settling station walks. Count distinct vertices in the cheaper
+search, including duplicates only once and retaining stations that
+affect ties. Charge the larger directory to the same budget. Test
+ties, cycles, an overestimate, a missing count and the integer queue
+against a binary heap.
+
+[Check 546,495 ordered rows](docs/measurements.md#price-each-transfer-once)
+and the combined change against the previous release build. All 7,200
+mixed-policy and 4,320 HTTP replies matched. CPU fell by 3–17% across
+the six serial panels. New points on C still cost 0.42 ms more at p95.
+An [HTTP self-comparison](docs/measurements.md#control-for-http-run-order)
+also reported a slowdown on B. Repeat with independent run orders.
+Run all 445 Rust tests, the demo, loopback, 1,440 additional policy
+checks, 240 reference cases and 810 held-out journeys.
+
+### Reject exits beyond the boarding budget
+
+Keep the first [reverse round](crates/kernel/src/options/search/reverse.rs)
+at each alighting stop. Later rounds can improve a clock without
+increasing the minimum number of boardings. Check a final walk
+against a later two-ride connection and compare all replayed steps
+with and without static bounds. Charge the extra byte per stop
+against the worker's existing row budget.
+
+[Six panels](docs/measurements.md#count-remaining-boardings) produced
+9–32% fewer forward labels. CPU fell on all six, with higher p95
+on C. Trace the shift in cold transfer costs and retain the second
+measurement. Check the workspace, demo, 7,200 paired replies, 1,440
+policy checks, 240 reference cases and 810 held-out journeys including
+430 latest departures.
+
 ### Narrow the boarding window on busy patterns
 
 Store two outward-rounded buckets per [period block](crates/kernel/src/options/search/periods.rs).

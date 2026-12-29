@@ -17,13 +17,19 @@ const UNREACHED: i32 = i32::MIN;
 pub(crate) struct DepartureTable {
     board: Box<[i32]>,
     alight: Box<[i32]>,
+    /// First round reaching a stop, independent of later clock improvements.
+    remaining: Box<[u8]>,
 }
 
 impl DepartureTable {
-    /// Even an instantaneous ride cannot alight before the probe starts.
+    pub(crate) const BYTES_PER_STOP: usize = 2 * size_of::<i32>() + size_of::<u8>();
+
+    /// A passenger needs both a feasible clock and enough boardings.
+    /// The two optimistic limits need not come from the same itinerary.
     #[inline]
-    pub(super) fn can_alight(&self, stop: u32, departure: i32) -> bool {
-        self.alight[stop as usize] >= departure
+    pub(super) fn can_alight(&self, stop: u32, departure: i32, left: i64) -> bool {
+        let s = stop as usize;
+        self.alight[s] >= departure && i64::from(self.remaining[s]) <= left
     }
 
     /// An alighting can finish by egress, another boarding, or a
@@ -106,9 +112,9 @@ impl Network<'_> {
     ) -> Result<Option<i32>, RouteError> {
         let best = self.reverse(
             egress,
-            start,
-            deadline,
+            start..=deadline,
             cancel,
+            None,
             direct_at(deadline, direct),
             |board| first_leg(board, access, self.cfg.timing.board_slack_s),
         )?;
@@ -125,28 +131,37 @@ impl Network<'_> {
         cancel: &CancelToken,
     ) -> Result<Option<DepartureTable>, RouteError> {
         let mut table: Option<Box<[i32]>> = None;
-        let done = self.reverse(egress, start, deadline, cancel, UNREACHED, |board| {
-            if let Some(times) = &mut table {
-                for (latest, &t) in times.iter_mut().zip(board) {
-                    *latest = (*latest).max(t);
+        let mut remaining = Vec::new();
+        let done = self.reverse(
+            egress,
+            start..=deadline,
+            cancel,
+            Some(&mut remaining),
+            UNREACHED,
+            |board| {
+                if let Some(times) = &mut table {
+                    for (latest, &t) in times.iter_mut().zip(board) {
+                        *latest = (*latest).max(t);
+                    }
+                } else {
+                    table = Some(board.into());
                 }
-            } else {
-                table = Some(board.into());
-            }
-            UNREACHED
-        })?;
+                UNREACHED
+            },
+        )?;
         Ok(done.map(|(_, latest)| DepartureTable {
             board: table.unwrap_or_default(),
             alight: latest.into_boxed_slice(),
+            remaining: remaining.into_boxed_slice(),
         }))
     }
 
     fn reverse(
         &self,
         egress: &[StopLeg],
-        start: i32,
-        deadline: i32,
+        window: std::ops::RangeInclusive<i32>,
         cancel: &CancelToken,
+        mut remaining: Option<&mut Vec<u8>>,
         mut best: i32,
         mut observe: impl FnMut(&[i32]) -> i32,
     ) -> Result<Option<(i32, Vec<i32>)>, RouteError> {
@@ -154,11 +169,15 @@ impl Network<'_> {
         let Some(graph) = &self.graph else {
             return Ok(None);
         };
+        let (start, deadline) = window.into_inner();
         if start == deadline {
             return Ok(None);
         }
         let timing = self.cfg.timing;
         let n = self.layer.stop_ids.len();
+        if let Some(row) = &mut remaining {
+            row.resize(n, 0);
+        }
         let mut latest = vec![UNREACHED; n];
         let mut board = vec![UNREACHED; n];
         let mut half = headway::HalfWaits::default();
@@ -168,21 +187,30 @@ impl Network<'_> {
             .next()
             .map(|_| through::Chains::default());
         let mut marked = vec![false; self.runs.len()];
-        let improve = |latest: &mut [i32], marked: &mut [bool], stop: u32, at: i32| {
-            let s = stop as usize;
-            if at >= start && at > latest[s] {
-                latest[s] = at;
-                for &p in &self.layer.patterns_for_stop[s] {
-                    marked[p as usize] = true;
+        let mut improve =
+            |latest: &mut [i32], marked: &mut [bool], stop: u32, at: i32, round: usize| {
+                let s = stop as usize;
+                if at >= start && at > latest[s] {
+                    // A later round can improve the clock but never the minimum
+                    // number of rides. Counts above 255 remain a lower bound.
+                    if latest[s] == UNREACHED {
+                        if let Some(row) = &mut remaining {
+                            row[s] = u8::try_from(round).unwrap_or(u8::MAX);
+                        }
+                    }
+                    latest[s] = at;
+                    for &p in &self.layer.patterns_for_stop[s] {
+                        marked[p as usize] = true;
+                    }
                 }
-            }
-        };
+            };
         for e in egress {
             improve(
                 &mut latest,
                 &mut marked,
                 e.stop,
                 deadline.saturating_sub(e.secs),
+                0,
             );
         }
         for round in 1..=self.cfg.max_rides {
@@ -238,13 +266,13 @@ impl Network<'_> {
                 if at < start || at <= best {
                     continue;
                 }
-                improve(&mut latest, &mut marked, s as u32, at);
+                improve(&mut latest, &mut marked, s as u32, at, round);
                 let before_walk = at.saturating_sub(self.connection(s as u32));
                 for &(from, secs) in graph.incoming_walks(s) {
                     let leave = before_walk
                         .saturating_sub(secs)
                         .saturating_sub(self.connection(from));
-                    improve(&mut latest, &mut marked, from, leave);
+                    improve(&mut latest, &mut marked, from, leave, round);
                 }
             }
         }
