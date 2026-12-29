@@ -2,6 +2,57 @@
 
 ## 2026-12-29
 
+### Compare concurrent deployments and isolate rebuild differences
+
+[Measure independent, shared and merged graphs](docs/measurements/independent-graphs.md)
+at `6da4287`. Check 61,440 warm and 540 initial responses against
+serial references. Separate a network-wide frequency indicator from
+the cell results. On three graphs, pooling improved throughput and
+combined peak RSS. CPU rose 13.9% and two graphs had a higher p95.
+
+Trace rebuild differences through four earlier importers, using the
+same query binary. The direction and landing changes explain all 108
+changed responses. Check 2,560 further warm replies at `74f8a94`.
+In four paired eviction trials, unexpected cold IDs fell from 68
+to zero. Repeat cancellation and replacement with three pinned
+matrices, checking each against the original file. Keep per-graph
+waits and sustained arrival rates open.
+
+### Preserve spare capacity during graph eviction
+
+A constrained three-graph replay exposed a refusal during concurrent
+cold loads. While releasing an idle graph, a new reader temporarily
+held every available byte. Two [controlled interleavings](src/bin/viafold/http/graphs/tests/mod.rs)
+reproduced the loss of free capacity before the fix. Spend only the
+shortfall after transferring the evicted reservations. Keep their
+full cost until the last allocation is released.
+
+Repeat 18 directory tests 32 times, including eight simultaneous readers
+rotating among three files. Check real loopback selection, cancellation,
+previous readers across replacement and subsequent reload. Insufficient
+space still refuses work. Graph memory remains an operator reservation.
+
+### Serve independent graphs on a shared listener
+
+[Select a configured graph by ID](docs/graphs.md) before admission.
+Pin one immutable view through the response producer. Coalesce
+cold loads and keep the last valid graph on refresh failure. Share
+routing threads, charge application buffers and reserve query, load
+and resident bytes. Evict idle revisions in order of last use. Keep
+configured prediction clocks across eviction.
+
+Pass 637 workspace tests, the demo, the minimal build, Python checks,
+79 script tests and both loopback checks. Repeat the 15 directory
+and request tests 32 times. [Compare 576 concurrent requests](scripts/check_graphs.py)
+with the isolated servers and CLI on three synthetic networks.
+Exercise two time zones, changed schedules, a broken update,
+cancellation and refusal under pinned readers. Run the operator
+example and verify both UTC dates.
+
+Reservations require workload measurements and external process
+limits. Saturation can delay refresh. A request still uses one graph
+and one agency clock.
+
 ### Pin an open graph through replacement
 
 [Check the size and header](docs/installation.md#pin-an-open-graph)

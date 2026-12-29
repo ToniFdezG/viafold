@@ -35,10 +35,14 @@ impl Admission {
         }
     }
 
+    pub(super) fn try_enter(&self) -> Option<OwnedSemaphorePermit> {
+        self.active.clone().try_acquire_owned().ok()
+    }
+
     /// Keep the uncontended path timer-free. When busy, hold a waiting
     /// permit only until admission, timeout or request cancellation.
     pub(super) async fn enter(&self) -> Option<OwnedSemaphorePermit> {
-        if let Ok(permit) = self.active.clone().try_acquire_owned() {
+        if let Some(permit) = self.try_enter() {
             return Some(permit);
         }
         let queue = self.queue.as_ref()?;

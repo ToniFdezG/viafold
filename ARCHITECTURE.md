@@ -68,6 +68,43 @@ apply to byte slices, regular files and [open descriptors](crates/kernel/src/sav
 A revision describes the published bytes. Validation of the section
 tables and checksum still happens during loading.
 
+### Independent networks on one listener
+
+The [selector](src/bin/viafold/http/selection.rs) looks up an opaque
+ID in the immutable [manifest](src/bin/viafold/http/graphs/manifest.rs).
+Only the operator supplies paths. Admission precedes body reads. Each
+[admitted call](src/bin/viafold/http/graphs/mod.rs) runs on a blocking
+worker, decodes the query, then reserves the selected graph's scratch
+space. Under the directory mutex it takes one of three paths.
+
+| Slot | Reservation | Next step after releasing the mutex |
+| --- | --- | --- |
+| Resident | Query | Read the pinned view after checking freshness |
+| Loading | Query | Wait for that [load result](src/bin/viafold/http/graphs/flight.rs) and check disconnection every 5 ms |
+| Cold | Query, resident and load | Open the file once, validate, publish and wake the waiters |
+
+The [memory ledger](src/bin/viafold/http/graphs/memory.rs) reclaims
+only idle revisions. Under pressure it first checks whether the sum
+of their reservations covers the shortfall. In order of least recent
+use it moves whole reservations to the new caller. Only the remaining
+shortfall comes from the free pool. Concurrent readers can still spend
+the other free bytes. After releasing the lock the caller drops the
+retired graphs, returns any surplus from those reservations and
+only then starts work. The last reader of a replaced revision releases
+its reservation after dropping the engine. A search never holds the
+directory lock.
+
+A [refresh](src/bin/viafold/http/graphs/refresh.rs) pins the old
+revision before opening its replacement. An unchanged header permits
+reusing the static base. A snapshot check reserves temporary space
+without evicting peers. A changed revision reserves both resident
+and temporary space while the previous view is still charged. Publish
+only if the slot still points to the original view and the configured
+source clocks did not regress. Keep the last clocks across eviction.
+[One admission pool](src/bin/viafold/http/refresh.rs) covers loads,
+searches and refreshes. Separate thread budgets and memory limits
+remain the responsibility of an embedded caller.
+
 ## Timetable rows
 
 The [GTFS reader](crates/kernel/src/gtfs/feed/sequences.rs) stores calls
@@ -1344,8 +1381,9 @@ the vehicle selection is unchanged.
   Backpressure limits output accumulation. Callers must bound the number
   of simultaneous library calls themselves. There is no global RSS cap.
 
-- [The HTTP server](src/bin/viafold/http.rs) shares one graph across
-  bounded blocking workers. It uses the same decoder, dispatch functions
+- [The HTTP server](src/bin/viafold/http.rs) shares a fixed graph or
+  [a directory](docs/graphs.md) across bounded blocking workers.
+  It uses the same decoder, dispatch functions
   and response writer as standard I/O. It serves only loopback programs.
   The [listener](src/bin/viafold/http/transport.rs) reserves a connection
   before accepting a socket. This covers idle clients, header parsing and

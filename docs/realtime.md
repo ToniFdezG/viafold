@@ -61,6 +61,10 @@ viafold serve "$GRAPH" --updates "$FEED" "$SERVICE_DATE" "$SNAPSHOT" \
     --max-age-s 90 --refresh-s 15 --workers 2
 ```
 
+With [multiple graphs](graphs.md#replace-a-graph-or-update-a-timetable)
+use each manifest entry's own `updates` and `max_age_s`. The timer
+checks the configured paths for resident graphs only.
+
 1. Acquire and validate files outside Viafold. Match the static timetable
    revision and service day to the provider. Keep credentials outside
    arguments and logs. Write a complete file next to the current file,

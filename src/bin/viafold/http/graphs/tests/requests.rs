@@ -1,0 +1,194 @@
+use super::*;
+use crate::http::{
+    Admission, Networks, Service, routes,
+    tests::{get, post_body, read as response},
+};
+use axum::{
+    body::to_bytes,
+    extract::Request,
+    http::{StatusCode, header},
+};
+use std::time::Duration;
+use tokio::runtime::Builder;
+use tower::ServiceExt;
+
+fn selected(mut request: Request, id: &str) -> Request {
+    request
+        .headers_mut()
+        .append("viafold-graph", id.parse().unwrap());
+    request
+}
+
+fn service(graphs: Arc<Directory>) -> Arc<Service> {
+    Arc::new(Service {
+        networks: Networks::Multiple(graphs),
+        admission: Admission::new(2, None),
+        query_timeout: None,
+    })
+}
+
+fn run(test: impl Future<Output = ()>) {
+    Builder::new_current_thread()
+        .enable_all()
+        .max_blocking_threads(2)
+        .build()
+        .unwrap()
+        .block_on(test);
+}
+
+#[test]
+fn validate_names_before_admission_without_disclosing_paths_or_loading() {
+    run(async {
+        let folder = Folder::new();
+        let graphs = Arc::new(folder.graphs(2 * RESIDENT + EXTRA));
+        let state = service(graphs.clone());
+        let app = routes(state.clone(), 8080);
+        let full = state.admission.reserve_all(2).await.unwrap();
+        for path in ["/healthz", "/readyz"] {
+            response(&app, get(path), StatusCode::OK).await;
+        }
+        let info = || get("/v1/info");
+        let probe = || get("/readyz");
+        let query = || post_body(r#"{"op":"info"}"#);
+        for bad in [
+            info(),
+            selected(info(), "."),
+            selected(info(), ""),
+            selected(info(), "one,two"),
+            selected(selected(info(), "one"), "one"),
+        ] {
+            response(&app, bad, StatusCode::BAD_REQUEST).await;
+        }
+        for request in [info(), probe(), query()] {
+            let got = response(&app, selected(request, "Unknown"), StatusCode::NOT_FOUND).await;
+            assert_eq!(got, br#"{"error":"unknown graph"}"#);
+        }
+        let bad = app
+            .clone()
+            .oneshot(selected(query(), "../../hidden"))
+            .await
+            .unwrap();
+        assert_eq!(bad.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(bad.headers()[header::CONNECTION], "close");
+        assert_eq!(
+            to_bytes(bad.into_body(), 1024).await.unwrap(),
+            &br#"{"error":"invalid graph selection"}"#[..]
+        );
+        response(
+            &app,
+            selected(info(), "one"),
+            StatusCode::SERVICE_UNAVAILABLE,
+        )
+        .await;
+        drop(full);
+        response(
+            &app,
+            selected(probe(), "one"),
+            StatusCode::SERVICE_UNAVAILABLE,
+        )
+        .await;
+        response(
+            &app,
+            selected(post_body("malformed"), "one"),
+            StatusCode::BAD_REQUEST,
+        )
+        .await;
+        assert!(!graphs.ready(A));
+        let first = response(&app, selected(info(), "one"), StatusCode::OK).await;
+        let second = response(&app, selected(query(), "one"), StatusCode::OK).await;
+        assert_eq!(first, second);
+        response(&app, selected(probe(), "one"), StatusCode::OK).await;
+        assert!(!graphs.ready(B));
+        fs::remove_file(folder.path("two")).unwrap();
+        let failed = response(
+            &app,
+            selected(info(), "two"),
+            StatusCode::SERVICE_UNAVAILABLE,
+        )
+        .await;
+        assert_eq!(failed, br#"{"error":"snapshot unavailable"}"#);
+        assert!(graphs.ready(A));
+    })
+}
+
+#[test]
+fn a_reader_holds_one_revision_and_disconnection_returns_memory_and_worker() {
+    run(async {
+        let folder = Folder::new();
+        let graphs = Arc::new(folder.graphs(RESIDENT + EXTRA));
+        let state = service(graphs.clone());
+        let app = routes(state.clone(), 8080);
+        let bulk = json!({"op":"snap","points":vec![[-77.05,38.9];4096]}).to_string();
+        let held = app
+            .clone()
+            .oneshot(selected(post_body(bulk), "one"))
+            .await
+            .unwrap();
+        assert_eq!(held.status(), StatusCode::OK);
+        let free_before = free(&graphs);
+        let refusal = response(
+            &app,
+            selected(get("/v1/info"), "two"),
+            StatusCode::SERVICE_UNAVAILABLE,
+        )
+        .await;
+        assert_eq!(refusal, br#"{"error":"graph capacity unavailable"}"#);
+        assert_eq!(free_before, LOAD);
+        assert_eq!(free(&graphs), free_before);
+        assert!(graphs.ready(A));
+        assert!(!graphs.ready(B));
+        drop(held);
+        let all = tokio::time::timeout(Duration::from_secs(5), state.admission.reserve_all(2))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(free(&graphs), EXTRA);
+        drop(all);
+        response(&app, selected(get("/v1/info"), "two"), StatusCode::OK).await;
+        assert!(!graphs.ready(A));
+        assert!(graphs.ready(B));
+    });
+}
+
+#[test]
+fn single_graph_servers_reject_a_selector_instead_of_routing_on_the_wrong_network() {
+    run(async {
+        let dir = Folder::new();
+        dir.save("one", "first");
+        let engine = crate::live::Graph::load(&dir.path("one"), Default::default()).unwrap();
+        let app = routes(
+            Arc::new(Service {
+                networks: Networks::Single(Arc::new(engine)),
+                admission: Admission::new(1, None),
+                query_timeout: None,
+            }),
+            8080,
+        );
+        for req in [
+            get("/readyz"),
+            get("/v1/info"),
+            post_body(r#"{"op":"info"}"#),
+        ] {
+            response(&app, selected(req, "unknown"), StatusCode::BAD_REQUEST).await;
+        }
+        response(&app, get("/v1/info"), StatusCode::OK).await;
+    })
+}
+
+#[test]
+fn buffer_reservations_grow_with_each_worker_and_each_accepted_connection() {
+    let dir = Folder::new();
+    let config = Config::parse(&[]).unwrap();
+    let file = dir.path("plan");
+    let buffers = 2 * wire::MAX_LINE + 2 * output::CHUNK as u64 + 128 * output::QUEUED_BYTES as u64;
+    let bytes = RESIDENT + EXTRA;
+    let plan = dir.config(bytes + buffers, &["one"]);
+    fs::write(&file, serde_json::to_vec(&plan).unwrap()).unwrap();
+    let graphs = Directory::open(&file, &config).unwrap();
+    assert_eq!(free(&graphs), bytes);
+    assert_eq!(graphs.keys().count(), 1);
+    for (flag, value) in [("--workers", "2"), ("--max-connections", "129")] {
+        let larger = Config::parse(&[flag.into(), value.into()]).unwrap();
+        assert!(Directory::open(&file, &larger).is_err());
+    }
+}
