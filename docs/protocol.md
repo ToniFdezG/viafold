@@ -924,6 +924,57 @@ The response contains `candidates`, possibly empty. For a deadline,
 choices all leave at the latest feasible instant. An earlier departure
 may yield other tradeoffs.
 
+### Sample a journey window
+
+Use `journey_window` when you can leave at several times or have a
+range of acceptable arrival deadlines. Use [`plan`](#compare-alternatives)
+for several tradeoffs at one clock. A window takes the fastest journey
+at each **sampled** clock. It makes no claim about times between samples.
+
+```json
+{"op":"journey_window","query":{"origin":[-77.05,38.9],"destination":[-77.03,38.91],"date":20260715,"at_s":28737,"limits":{"walk_minutes":5,"trip_minutes":60,"rides":2}},"through_s":28739,"step_s":1,"max_results":3}
+```
+
+On the [example graph](first-journey.md), the first two departures
+can catch the same vehicles. The third misses the first bus.
+
+| Sample | Result | Returned itinerary |
+| --- | --- | --- |
+| 07:58:57 | Found, rank 1 | Same rides as the next sample |
+| 07:58:58 | Found, rank 1 | Leave at 07:58:58 and arrive at 08:30:01 |
+| 07:58:59 | Unreachable | None |
+
+All four fields are required. Supply a [route](#detailed-route) as
+`query` without `op`. Start at `query.at_s` and add a positive
+`step_s` in whole seconds until the next sample would exceed
+`through_s`. An unaligned end adds no sample. Both ends must admit
+the full trip budget on the requested [service clock](#overnight-trips).
+Use at most 256 samples and set `max_results` between 1 and 16.
+With `arrive_by: true`, the clocks are increasing arrival deadlines.
+
+The response echoes the grid as `from_s`, `through_s`, `step_s`,
+`arrive_by` and `max_results`. Read `samples` in ascending clock
+order. Each `status` is `found`, `unreachable` or `estimates_required`.
+Only a found sample has a one-based `rank`. The rank refers to the
+entire list of `distinct` winners. If `truncated` is true, ranks above
+`max_results` have no itinerary in this response.
+
+Two samples share a choice when they use the same sequence of vehicles,
+boarding and alighting positions and stay-seated connections. Different
+departures on an exact frequency template count separately. On a
+[headway estimate](#frequency-waits), a different expected boarding
+time on the same template cannot identify another vehicle. Direct
+travel contributes at most one choice.
+
+For departures, rank by earliest arrival then latest departure. For
+deadlines, rank by latest departure then earliest arrival. Break ties
+by boardings, walking seconds and sample order. The first occurrence
+of each sequence in that ordering represents its group. Each entry
+in `choices` has the representative sample's `at_s` and a full
+`candidate`. Use `candidate.departure_s` to replay the trip. It can
+differ from the sample on a deadline. See the [Python example](python.md#compare-departure-times)
+and [cost comparison](measurements.md#compare-journey-windows).
+
 ### Visit a sequence
 
 ```json

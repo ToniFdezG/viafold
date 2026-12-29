@@ -36,10 +36,12 @@ mod clock;
 pub use clock::{ClockInput, ClockReading, ClockRequest, ServiceClock};
 mod journey;
 mod journey_matrix;
+mod journey_window;
 pub use accessibility::{AccessibilityRequest, Decay, Score};
 pub use journey_matrix::{
     DurationRow, JourneyCell, JourneyDuration, JourneyMatrixRequest, JourneyRow,
 };
+pub use journey_window::{JourneyWindowRequest, JourneyWindowResult, WindowChoice, WindowSample};
 mod export;
 pub use export::{ExportSummary, TableFormat, TableRequest};
 mod matrix;
@@ -355,41 +357,15 @@ impl Engine {
         if !(1..=16).contains(&max_options) {
             return Err("max_options must be 1..16".into());
         }
-        q.mode.check(&q.limits)?;
-        q.policy.check_walk(&self.network, q.mode)?;
         let (_, through) = search::window(q.at_s, q.arrive_by, &q.limits)?;
-        let view = self.view(q.mode, q.date, &q.limits, through as u32)?;
-        let origin = location(&q.origin)?;
-        let destination = location(&q.destination)?;
-        let projection = self.timed_projections(
-            &[origin, destination],
-            q.mode,
-            q.limits.walk_kmh,
-            q.policy.walk_intersections,
-        )?;
-        checkpoint(cancel)?;
-        let [Some(a), Some(b)] = projection.as_slice() else {
+        let Some(pair) = self.prepare_pair(q, through as u32, cancel)? else {
             return Ok(Vec::new());
         };
-        if q.limits
-            .max_snap_m
-            .is_some_and(|max| a.gap_m > max || b.gap_m > max)
-        {
-            return Ok(Vec::new());
-        }
-        let options = search::search(
-            &view,
-            origin,
-            destination,
-            q,
-            q.allow_estimates,
-            max_options,
-            cancel,
-        )?;
+        let options = search::search(&pair, q, q.allow_estimates, max_options, cancel)?;
         if options.is_empty()
             && q.mode == TravelMode::Transit
             && !q.allow_estimates
-            && !search::search(&view, origin, destination, q, true, 1, cancel)?.is_empty()
+            && !search::search(&pair, q, true, 1, cancel)?.is_empty()
         {
             return Err("only estimated or conditional journeys found".into());
         }
@@ -397,7 +373,7 @@ impl Engine {
             .into_iter()
             .map(|it| {
                 checkpoint(cancel)?;
-                self.candidate(q, it, [*a, *b], &view)
+                self.candidate(q, it, pair.snaps, &pair.view)
             })
             .collect();
         checkpoint(cancel)?;

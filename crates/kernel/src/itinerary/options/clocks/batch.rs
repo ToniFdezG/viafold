@@ -97,9 +97,9 @@ pub(super) fn run<T: Capture + Send, R: Send>(
     let pair = |i, worker: &mut Worker, initial: &[Correction]| {
         clocks(
             sh,
-            origins[i],
-            destinations[i],
+            (origins[i], destinations[i]),
             schedule.at(i),
+            origins.len() == 1 && schedule.at(i).len() > 1,
             worker,
             initial,
             grid,

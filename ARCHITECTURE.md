@@ -606,6 +606,17 @@ See the [flow example](docs/assignment.md).
   the worker's arena without invalidating the earlier choice. The
   matrix reader captures just a clock and allocates no ride vector.
 
+  A [journey window](src/journey_window.rs) pins one calendar view and
+  two projections. It requests a trace at each sampled clock. Rank all
+  successes, then assign one rank to each ordered sequence of pattern,
+  trip, stop positions and continuation flags. Include the boarding clock
+  only for a known instance. Shifts in an expected wait on one template
+  cannot establish separate runs. Preserve each sample's status and rank,
+  even beyond the response limit. Only the selected representatives need
+  geometry. [Replay](src/search.rs) their winning departures forward under
+  the original deadlines and check both clocks, positions, waits, rides,
+  walking and evidence before exposing any candidate.
+
   The [dense walking path](crates/kernel/src/itinerary/options/clocks/grid.rs)
   prepares one exit per distinct destination and one access tree per
   distinct origin. Before releasing each tree, read all direct walks
@@ -777,8 +788,11 @@ See the [flow example](docs/assignment.md).
   factor. Each [trace](crates/kernel/src/street/p2p/trace.rs) keeps
   shared prefixes once. Forward traces also hold the reached vertex
   IDs for the direct-walk test. Station allowances and timetables are
-  evaluated after lookup. New graphs, scenarios that change streets
-  and journey matrices do not reuse these entries.
+  evaluated after lookup. New graphs and scenarios that change streets
+  start with empty caches. A batch with one pair and multiple clocks
+  can reuse these paths. Other batches keep their own endpoint data.
+  Restored stop paths omit branches of the original walk. Their
+  bounding box cannot exclude a direct trip.
 
   The FIFO holds up to 256 traces or 2 MiB of payload. A trace above
   128 KiB or a search above 65,536 states bypasses storage. After the
@@ -931,7 +945,10 @@ See the [flow example](docs/assignment.md).
   for the two states of a stop, with a reserved value for infinity.
   A finite value outside 0–65,534 or an entry over 256 KiB bypasses
   storage. Keys, active queries and replaced indices can add memory.
-  Journey matrices keep their own per-destination bounds.
+  Batches with many pairs keep their own per-destination bounds.
+  One pair with several deadlines can hold a single reverse table at
+  a time. Drop it before the next deadline. If no table fits, use the
+  full forward search.
 
   [Active period bounds](crates/kernel/src/options/search/periods.rs)
   sort a private list of frequency templates by the first possible

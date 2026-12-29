@@ -180,6 +180,11 @@ fn protocol_examples_work_against_one_loaded_graph() {
                 assert_eq!(results[1]["duration_s"], json!([1863, null]));
             }
             "route" => assert_eq!(first["candidate"]["departure_s"], 28738),
+            "journey_window" => {
+                assert_eq!(first["distinct"], 1);
+                assert_eq!(first["choices"][0]["at_s"], 28_738);
+                assert_eq!(first["samples"][2]["status"], "unreachable");
+            }
             "plan" => assert!(!first["candidates"].as_array().unwrap().is_empty()),
             "clock" => {
                 let times = first["times"].as_array().unwrap();
@@ -258,6 +263,7 @@ fn protocol_examples_work_against_one_loaded_graph() {
         "stop_board",
         "route",
         "plan",
+        "journey_window",
         "via",
         "matrix",
         "journey_matrix",

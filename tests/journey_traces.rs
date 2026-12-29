@@ -68,6 +68,13 @@ fn sparse_pairs_match_the_clock_diagonal_across_workers_and_service_types() {
             let grid = k::journey_times(&net, &origins, &destinations, &windows, &p).unwrap();
             let batch = || k::journey_traces(&net, &origins, &destinations, &windows, &p).unwrap();
             let traces = batch();
+            let series = k::journey_series(&net, A, B, &windows, &p).unwrap();
+            assert_eq!(series.len(), windows.len());
+            for (j, trace) in series.iter().enumerate() {
+                assert_eq!(trace.outcome, grid[0][j]);
+                let separate = k::journey_traces(&net, &[A], &[B], &[windows[j]], &p).unwrap();
+                assert_eq!(trace, &separate[0]);
+            }
             assert_eq!(traces.len(), windows.len());
             p.n_threads = 3;
             assert_eq!(

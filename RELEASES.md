@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+[`journey_window`](docs/protocol.md#sample-a-journey-window) returns
+distinct itineraries across sampled departures or deadlines in Rust,
+Python, the CLI and HTTP. Each clock has an explicit status. Limits
+apply to the number of samples and reconstructed trips. Existing
+graphs are compatible.
+
 Use [`prefer_less_walking`](docs/protocol.md#prefer-less-walking) to
 choose less walking when the arrival and boarding count tie. It is
 off by default. Rust callers constructing `RoutePolicy` or

@@ -36,6 +36,7 @@ SINGLE = {
     "station_path",
     "route",
     "plan",
+    "journey_window",
     "via",
     "reach",
 }

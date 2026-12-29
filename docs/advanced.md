@@ -45,6 +45,15 @@ boarding. The second begins with 180 seconds of on-board dwell.
 Run `cargo test --locked --test journey_traces` to check these cases,
 a repeated stop and mixed windows against the full matrix of pairs and times.
 
+For several clocks on **one** pair, pass the ordered windows to
+`journey_series`. This returns one trace for each clock in input order,
+including duplicates. Keep the same service-day view to compare any
+reconstructed trip with `trace.matches_itinerary(&itinerary)`. This
+checks the vehicle sequence and clocks. Verify street geometry and
+evidence separately. Use [`Engine::journey_window`](protocol.md#sample-a-journey-window)
+for ranked representatives with full legs and a status for every
+sample. See the [replay tests](../tests/journey_window.rs).
+
 ## Reuse a transit query across departure times
 
 When positions, speed and calendar stay fixed, prepare a `TransitBatch`.

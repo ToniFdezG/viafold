@@ -13,6 +13,7 @@ evaluation and network analysis. Pick a question to get started.
 | Can I reach the platform in time? | [Walk to a stop](protocol.md#walk-to-or-from-stops) and [check its board](protocol.md#check-departures-and-arrivals) | Direction, walking seconds, margin and boarding permission |
 | Can I make a connection without stairs? | [Station paths and access profiles](stations.md) | Directional steps, declared accessibility and missing evidence |
 | How late can I leave? | [Departures and deadlines](protocol.md#detailed-route) | The last feasible departure and arrival, including the final walk |
+| When can I catch a different vehicle? | [Journey windows](protocol.md#sample-a-journey-window) | Distinct itineraries across a range of departures or deadlines |
 | What if I prefer fewer changes? | [Compare journeys](protocol.md#compare-alternatives) and [through services](protocol.md#staying-on-board) | Walk, arrival time and actual boardings |
 | Can I keep several appointments? | [Visit an ordered sequence](protocol.md#visit-a-sequence) | Arrival, opening time, stay and final deadline |
 | Did the timetable change? | [GTFS Realtime](realtime.md) | Snapshot date, alerts, cancellations and predicted events |

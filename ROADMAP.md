@@ -157,6 +157,11 @@ still apply to p95, CPU and peak memory.
 
 ### 4. Expand journey planning
 
+- [x] [Sample distinct journeys](docs/protocol.md#sample-a-journey-window)
+  across departures or arrival deadlines with explicit steps and limits.
+  [Check every sample](docs/measurements.md#compare-journey-windows)
+  against an individual query and replay each representative. Routes
+  between samples can still differ.
 - [x] [Prefer less walking](docs/protocol.md#prefer-less-walking) on
   clock and boarding ties when requested. [Measure waiting and search
   cost](docs/measurements.md#measure-walking-ties) on scheduled and

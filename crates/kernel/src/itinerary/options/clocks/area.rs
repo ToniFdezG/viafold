@@ -13,7 +13,9 @@ pub(super) struct WalkArea {
 
 impl WalkArea {
     pub(super) fn from_access(access: &Router, limit: i32) -> Option<Self> {
-        if access.mode != Mode::Walk || access.time_limit <= limit {
+        // A replay contains only paths ending at stops. Their bounding
+        // box can be too small to exclude a direct walk safely.
+        if access.mode != Mode::Walk || access.time_limit <= limit || access.replayed() {
             return None;
         }
         let edge = access.origin_split?.edge;
