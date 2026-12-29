@@ -612,6 +612,10 @@ and compare idle sockets with bursts of active requests.
 [Measure a sustained Python workload](measurements/python-readers.md)
 with abandoned iterators, rejected queries, closed sockets and idle workers.
 
+[Measure matrix walking memory](measurements/matrix-walks.md).
+Separate live allocations from process RSS, then compare local walks,
+long walks and departure windows.
+
 ### Detect performance regressions
 
 Run [the paired HTTP check](../scripts/compare_http.py) on Linux or

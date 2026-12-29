@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+**Matrix memory.** Workers now allocate walking costs in blocks as
+they reach streets during access and egress. This reduces temporary
+memory for local walks on large graphs. A walk that covers the whole
+graph can use slightly more memory for the block index. Existing graph
+files, time limits and result ordering are unchanged.
+
 **HTTP connection limits.** The [loopback server](docs/http.md#limit-connections)
 now accepts up to 128 sockets by default. A request header including
 idle time, or a stalled socket write, has 120 seconds. Set

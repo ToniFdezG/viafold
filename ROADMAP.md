@@ -101,7 +101,8 @@ attributes.
 3. **Profile memory and verify accuracy.** Check [concurrent
    performance](docs/measurements.md#concurrent-requests-across-networks)
    after changing how transfers and service indexes handle different
-   speeds. Measure temporary allocations under sustained load. Add a third
+   speeds. [Track temporary memory](docs/measurements/matrix-walks.md)
+   separately from peak RSS and follow up on slower queries. Add a third
    independent matrix input, then compare weighted
    access and fares before proposing a migration.
 4. **Before publishing packages**, verify the dependency inventory and
@@ -168,6 +169,16 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [x] [Count static boarding bounds by stop](docs/measurements.md#count-boardings-by-stop).
   Compare both stop states with an expanded shortest path search.
   Verify transfers, through vehicles, loops and resource use.
+- [ ] Investigate [wide walks and mixed p95](docs/measurements/matrix-walks.md#compare-the-ordinary-binaries).
+  Compare large and local walks separately. Check the cost of recording
+  every reached vertex for point access. Recheck CPU, peak RSS and p95.
+- [x] [Measure matrix allocations and RSS](docs/measurements/matrix-walks.md)
+  before and after the change. Verify the three graphs across thread
+  counts, wide walks, repeated clocks and the installed Python client.
+- [x] [Allocate point walk labels on first write](crates/kernel/src/transit/walk/labels.rs).
+  Cover both connector states, forward and reverse walks, a partial
+  last block, reuse and the full street graph. Check mixed workloads
+  with one and eight workers.
 - [x] [Check connection limits under load](docs/measurements/concurrent-routing.md#limit-accepted-connections).
   Verify recovery after partial headers and compare all operations
   through 64 simultaneous clients. Measure latency on three networks.

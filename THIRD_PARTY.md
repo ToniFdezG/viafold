@@ -274,6 +274,13 @@ each draw against individual vehicles.
 [Reference tests](tests/reference.rs) compare sampled minutes and
 opportunity weights against the unmodified reference results.
 
+The point searches in [transit/matrix.rs](crates/kernel/src/transit/matrix.rs)
+and [transit/last_mile.rs](crates/kernel/src/transit/last_mile.rs)
+use Viafold's [block storage](crates/kernel/src/transit/walk/labels.rs)
+for the two connector states in the adapted walking search. The
+[walking checks](crates/kernel/src/transit/walk.rs) compare vertices,
+partial streets and times against the edge-based search.
+
 Viafold extracts the [street radix heap](crates/kernel/src/street/router/radix.rs)
 from the street router and carries physical length with a station label.
 A bit mask tracks occupied buckets. Single entries leave directly.
