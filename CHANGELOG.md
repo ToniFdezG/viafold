@@ -2,6 +2,15 @@
 
 ## 2026-12-29
 
+### Use the calling thread for a parallel batch
+
+The four-job test in [the platform helper](crates/kernel/src/sys.rs)
+found that the caller did no work. Run the first job on that thread.
+The test now sees one caller and three additional workers. Check input
+order, empty and single-job batches and unwinding from each position.
+All 194 kernel tests, seven kernel examples and Clippy passed. This
+change does not limit concurrent callers.
+
 ### Check the fare change against individual journeys
 
 Repeat the [priced and unpriced controls](docs/measurements/paired-itineraries.md#advance-a-sampled-frequency-clock)

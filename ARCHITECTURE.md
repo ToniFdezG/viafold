@@ -1328,6 +1328,14 @@ reported geometry. They keep unverified off-street connectors separate.
 A line that cannot be reconciled with an endpoint can be withheld without
 changing any clock. Geometry is insufficient evidence of accessibility.
 
+## Parallel jobs
+
+The [scoped worker helper](crates/kernel/src/sys.rs) counts the calling
+thread as one worker. For a batch of *n* jobs it launches at most *n − 1*
+additional threads, runs the first job on the caller and collects results
+in input order. The scope joins outstanding jobs even on a panic.
+Targets without thread support run the jobs sequentially.
+
 ## Integration boundary
 
 The public stream returns bounded alternatives. Configurable fare

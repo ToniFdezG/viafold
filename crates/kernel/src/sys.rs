@@ -20,26 +20,31 @@ pub(crate) fn cores() -> usize {
     std::thread::available_parallelism().map_or(1, |n| n.get())
 }
 
-/// `work(state)` for every state, each on a scoped thread of its own, and
-/// the results in the order of `states`. A worker's panic is raised again
-/// on the calling thread once every worker has ended. Where no thread can
-/// be started, the workers run one after another on the calling thread
-/// (callers ask for one worker there: see [`cores`]).
+/// Use the caller for the first job and at most one extra thread for
+/// each remaining job. Join in input order. The scope also joins any
+/// outstanding threads if the caller or another worker unwinds.
 pub(crate) fn scoped<S: Send, T: Send>(
     states: impl IntoIterator<Item = S>,
     work: impl Fn(S) -> T + Sync,
 ) -> Vec<T> {
-    let states = states.into_iter();
+    let mut states = states.into_iter();
     if !CAN_SPAWN || matches!(states.size_hint().1, Some(0 | 1)) {
         return states.map(work).collect();
     }
+    let Some(first) = states.next() else {
+        return Vec::new();
+    };
     let work = &work;
     std::thread::scope(|scope| {
         let handles: Vec<_> = states.map(|s| scope.spawn(move || work(s))).collect();
-        handles
-            .into_iter()
-            .map(|h| h.join().unwrap_or_else(|p| std::panic::resume_unwind(p)))
-            .collect()
+        let mut results = Vec::with_capacity(handles.len() + 1);
+        results.push(work(first));
+        results.extend(handles.into_iter().map(|handle| {
+            handle
+                .join()
+                .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+        }));
+        results
     })
 }
 
@@ -64,4 +69,42 @@ pub(crate) fn clock_seed() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_nanos() as i64)
+}
+
+#[cfg(all(test, not(target_family = "wasm")))]
+mod tests {
+    use super::*;
+    use std::{sync::Barrier, thread};
+
+    #[test]
+    fn caller_participates_and_order_does_not_depend_on_completion() {
+        let caller = thread::current().id();
+        let start = Barrier::new(4);
+        let rows = scoped(0..4, |i| {
+            start.wait();
+            (i, thread::current().id())
+        });
+        assert_eq!(rows.iter().map(|r| r.0).collect::<Vec<_>>(), [0, 1, 2, 3]);
+        assert_eq!(rows.iter().filter(|r| r.1 == caller).count(), 1);
+        assert!(scoped(0..0, |_| unreachable!()).is_empty());
+        assert_eq!(scoped([1], |_| thread::current().id()), [caller]);
+    }
+
+    #[test]
+    fn worker_failures_unwind_after_every_sibling_finishes() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        for fail in 0..4 {
+            let finished = AtomicUsize::new(0);
+            let result = std::panic::catch_unwind(|| {
+                scoped(0..4, |i| {
+                    if i == fail {
+                        std::panic::panic_any(i);
+                    }
+                    finished.fetch_add(1, Ordering::Relaxed);
+                })
+            });
+            assert_eq!(result.unwrap_err().downcast_ref::<i32>(), Some(&fail));
+            assert_eq!(finished.load(Ordering::Relaxed), 3);
+        }
+    }
 }
