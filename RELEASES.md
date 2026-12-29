@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+**Frequency assignment.** The native kernel can [split riders across
+suitable lines](docs/frequency-assignment.md) using service counts and
+expected waits. It keeps scheduled continuations in one boarding.
+Outputs describe pooled demand. Existing timetable assignment is
+unchanged.
+
 **Pedestrian direction correction.** Rebuild to honor [escalator and
 moving walkway directions](docs/stations.md#check-the-direction-of-a-moving-stairway)
 and explicit `foot:forward` and `foot:backward` denials. Earlier imports

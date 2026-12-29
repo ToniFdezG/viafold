@@ -8,6 +8,7 @@
 
 mod clocks;
 mod endpoints;
+mod frequency;
 use super::geom::minutes_1dp;
 use super::mc::{RawLeg, RawTrip};
 use super::transfer_paths::TransferPaths;
@@ -30,6 +31,9 @@ pub use clocks::{
 };
 use endpoints::StopPaths;
 pub use endpoints::{stop_walks, StopWalk, StopWalkParams, StopWalks};
+pub use frequency::{
+    frequency_assignment, ExpectedTime, FrequencyDemand, FrequencyResult, FrequencyRide,
+};
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 

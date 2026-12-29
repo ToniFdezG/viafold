@@ -235,8 +235,11 @@ still apply to p95, CPU and peak memory.
 
 ### 3. Extend network analysis and language support
 
-- [ ] Add frequency-weighted [passenger assignment](docs/assignment.md)
-  for riders who board the first suitable line. Verify [expected waits](docs/protocol.md#frequency-waits)
+- [x] Compute [first-arrival strategies](docs/frequency-assignment.md) in
+  the native kernel. Check the choice against every subset on small
+  platforms, including transfer rules and scheduled continuations.
+- [ ] Expose pooled [passenger loads](docs/assignment.md) through Rust,
+  Python and the stream. Check the [expected waits](docs/protocol.md#frequency-waits)
   and conserve demand across lines and transfers.
 - [ ] Reuse [saved graphs](docs/installation.md#your-first-network)
   automatically only when input content, feed names and order, build options

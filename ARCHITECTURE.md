@@ -655,6 +655,38 @@ once. Detailed trip rows expand those same ranges only when requested.
 An expected headway never becomes an identified vehicle in this step.
 See the [flow example](docs/assignment.md).
 
+### Frequency assignment
+
+The [stationary estimator](docs/frequency-assignment.md) shares the
+calendar, transit filters, station paths and walking costs. Its
+[supply pass](crates/kernel/src/itinerary/options/frequency/supply.rs)
+counts exact departures by rank and clips headways without enumerating
+every start. Process one band, then one distinct destination at a time.
+
+For each remaining boarding count, [scan each line backwards](crates/kernel/src/itinerary/options/frequency/strategy.rs).
+At a call, compare staying aboard with leaving for the destination or
+for an earlier round's waiting strategy. A through service keeps the
+same boarding count. Absolute arrival clocks let merged branches share
+one predecessor for reconstruction. Only the previous round needs full
+stop labels. Save the selected rides and indices of their successors.
+
+At one platform, sort boardings by expected time after boarding.
+If the current strategy costs `T` including waiting, another line
+improves it exactly when its onward time is below `T`. The
+[choice scan](crates/kernel/src/itinerary/options/frequency/choice.rs)
+can stop at the first non-improving eligible line. If a
+[transfer rule](crates/kernel/src/itinerary/options/frequency/transfer.rs)
+changes the eligible set, repeat the choice at each distinct readiness
+threshold. Between thresholds only the time spent waiting increases.
+
+[Load the selected strategies](crates/kernel/src/itinerary/options/frequency/load.rs)
+from the highest boarding count down. A successor always has a smaller
+index. Flow can merge without enumerating all paths. The final choice
+receives the residual weight. Verify selected transfers against directed
+walks before accepting a solution. If a lower bound increases, discard
+that destination's provisional flows and solve again. The verified
+cost stays fixed across later solves in the same request.
+
 ## Where resources go
 
 - [Build and load](src/lib.rs) use a single PBF reader and versioned

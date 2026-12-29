@@ -21,6 +21,11 @@ calls and active dates. Set the second argument of `transit_patterns` to
 in a pattern are distinct. A trip can visit a stop more than once.
 Inspect `gtfs_errors` on each trusted ZIP before building a larger region.
 
+## Model shared service
+
+Use [frequency assignment](frequency-assignment.md#inspect-the-kernel)
+for pooled ride intervals and expected times under a first-arrival strategy.
+
 ## Trace sparse journeys
 
 Use [`journey_traces`](../crates/kernel/src/itinerary/options/clocks/traces.rs)

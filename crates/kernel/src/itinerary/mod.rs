@@ -21,7 +21,8 @@ mod wkt;
 
 pub(crate) use hops::{pattern_hops, stop_distances};
 pub use options::{
-    journey_durations, journey_series, journey_times, journey_traces, stop_walks, JourneyDuration,
+    frequency_assignment, journey_durations, journey_series, journey_times, journey_traces,
+    stop_walks, ExpectedTime, FrequencyDemand, FrequencyResult, FrequencyRide, JourneyDuration,
     JourneyOutcome, JourneyRide, JourneyTime, JourneyTrace, JourneyWindow, StopWalk,
     StopWalkParams, StopWalks,
 };

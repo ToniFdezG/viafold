@@ -2,6 +2,23 @@
 
 ## 2026-12-29
 
+### Choose the first suitable service for weighted demand
+
+Add the [stationary kernel](docs/frequency-assignment.md). Count
+scheduled, exact and headway starts in each band. Share one strategy
+per destination, allow directed changes and follow dated through
+trips. The third network exposed an unsupported in-seat connection.
+Keep two [regressions](tests/frequency_assignment.rs) for through
+services, including a branch missed by one second.
+
+The choice tests enumerate every nonempty subset of up to eight
+alternatives. Across three graphs, 288 pairs with four policies agreed
+with individual calls and reversed input. All 472 groups retained
+their weights and travel time within relative tolerance 1e-10 with
+a unit absolute scale floor. Fixture regeneration, Clippy and the
+native tests passed. These are estimates under stationary rates.
+Capacity constraints and timed connections require separate analysis.
+
 ### Charge exact street ends consistently in timed walks
 
 Two deterministic tests reproduced a [partial-edge clock error](docs/measurements.md#time-a-walk-at-an-exact-endpoint).

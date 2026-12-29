@@ -258,10 +258,39 @@ def crowded(folder: Path, base: dict[str, str]) -> None:
             tables["stop_times"] += f"early-{stop},{clock},{clock},{key},{index+1}\n"
     write(folder, "crowded", tables)
 
+def frequency_assignment(folder: Path, base: dict[str, str]) -> None:
+    """Three parallel choices and a scheduled transfer in the same service band."""
+    line = base | {
+        "routes": base["routes"] + "M,ops,M,3\nX,ops,X,3\n",
+        "stops": base["stops"] + "C,Intermediate,38.902,-77.045,0,\n",
+        "trips": base["trips"].replace("L:1,S,A:2,駅", "M,S,medium,駅\nX,S,slow,駅"),
+        "stop_times": base["stop_times"].replace(
+            "A:2,08:02:00,08:02:00,A,1\nA:2,08:12:00,08:12:00,H:1,2",
+            "medium,08:00:00,08:00:00,A,1\n"
+            "medium,08:05:00,08:05:30,C,2\n"
+            "medium,08:11:00,08:11:00,H:1,3\n"
+            "slow,08:00:00,08:00:00,A,1\n"
+            "slow,08:15:00,08:15:00,H:1,2",
+        ),
+        "frequencies": """trip_id,start_time,end_time,headway_secs,exact_times
+A:1,08:00:00,09:00:00,600,0
+medium,08:00:00,09:00:00,300,1
+slow,08:00:00,09:00:00,100,0
+""",
+    }
+    write(folder, "frequency_assignment", line)
+    # The first onward departure is unavailable only after arriving via line M.
+    write(folder, "frequency_change", line | {
+        "transfers": "from_stop_id,to_stop_id,transfer_type,from_route_id,to_trip_id\n"
+                     "H:1,H:1,3,M,B:1\n",
+    })
+
+
 def generate(folder: Path) -> None:
     base = network()
     write(folder, "weekday", base)
     crowded(folder, base)
+    frequency_assignment(folder, base)
     stations(folder, base)
     cross = {k: v for k, v in base.items() if not k.startswith("calendar")}
     cross["trips"] = """route_id,service_id,trip_id,trip_headsign
