@@ -63,6 +63,13 @@ attributes.
   reduced that workload's peak by 38 MiB at a cost in startup time.
   The [engineering log](CHANGELOG.md#2026-12-29) separates the test
   panels and records the baseline for each.
+- [Timed walks](docs/measurements.md#time-limited-pedestrian-access)
+  used 6–28% less CPU for new locations. For repeated locations,
+  [walking extents](docs/measurements.md#replay-a-walking-extent)
+  halved the space occupied by the 24 endpoint walks on two networks
+  and cut it by 49% on the third. [Transfer reuse](docs/measurements.md#reuse-directed-transfers)
+  eliminated 60–78% of the street searches for changes. End-to-end
+  CPU and p95 on the six-feed panel still increased slightly.
 
 ### Where to resume
 
@@ -103,6 +110,9 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [ ] Profile individual routes in both directions. Improve pedestrian
   access indexes, reuse transfer calculations and reduce temporary
   allocations. Speed up reverse searches for the latest departure.
+- [x] [Reuse verified transfers](docs/measurements.md#reuse-directed-transfers)
+  across detailed journeys and single-pair clock queries within the
+  existing walk budget. Verify eviction, policy changes and graph identity.
 - [x] [Bound off-path storage](docs/measurements.md#replay-a-walking-extent)
   at 20 bytes per forward walk. Recheck direct trips inside the extent
   and keep the original paths to platforms.

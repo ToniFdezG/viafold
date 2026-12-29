@@ -2,7 +2,8 @@
 //! and station allowances are applied after lookup. Vehicles, clocks,
 //! fares and complete itineraries are never stored here.
 use super::{Mode, Router, Split, StopLeg, StopPaths};
-use crate::street::p2p::Trace;
+use crate::itinerary::transfer_paths::{TransferPaths, Verified};
+use crate::street::p2p::{Req, Trace};
 use std::collections::VecDeque;
 use std::mem::size_of_val;
 use std::sync::{Arc, Mutex};
@@ -12,27 +13,60 @@ const STARTUP: usize = 256 * 1024;
 const MAX_PAYLOAD: usize = 2 * 1024 * 1024;
 const MAX_ENTRY: usize = 128 * 1024;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct Key {
-    split: Split,
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Path {
+    Endpoint {
+        split: Split,
+        reverse: bool,
+        exclusive_limit: i32,
+    },
+    // The transfer search always uses the same fixed distance budget.
+    Transfer(u32, u32),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Key {
+    path: Path,
     walk: u32,
     stairs: u64,
     rate: crate::transit::station::Rate,
     turns: bool,
-    reverse: bool,
-    exclusive_limit: i32,
 }
 
 impl Key {
-    fn new(split: Split, walk: &Router) -> Self {
+    fn new(path: Path, req: Req) -> Self {
         Self {
-            split,
-            walk: walk.req.walk.to_bits(),
-            stairs: walk.req.stairs_time_factor.to_bits(),
-            rate: walk.req.rate,
-            turns: walk.req.walk_intersections,
-            reverse: walk.reverse,
-            exclusive_limit: walk.time_limit,
+            path,
+            walk: req.walk.to_bits(),
+            stairs: req.stairs_time_factor.to_bits(),
+            rate: req.rate,
+            turns: req.walk_intersections,
+        }
+    }
+
+    fn endpoint(split: Split, walk: &Router) -> Self {
+        Self::new(
+            Path::Endpoint {
+                split,
+                reverse: walk.reverse,
+                exclusive_limit: walk.time_limit,
+            },
+            walk.req,
+        )
+    }
+}
+
+#[derive(Clone)]
+enum Saved {
+    Endpoint(Arc<Entry>),
+    Transfer(Arc<Verified>),
+}
+
+impl Saved {
+    fn bytes(&self) -> usize {
+        match self {
+            Self::Endpoint(e) => e.trace.payload() + size_of_val(e.legs.as_ref()),
+            Self::Transfer(t) => t.bytes(),
         }
     }
 }
@@ -42,25 +76,19 @@ struct Entry {
     legs: Box<[StopLeg]>,
 }
 
-impl Entry {
-    fn bytes(&self) -> usize {
-        self.trace.payload() + size_of_val(self.legs.as_ref())
-    }
-}
-
 #[derive(Default)]
 struct Store {
-    entries: VecDeque<(Key, Arc<Entry>)>,
+    entries: VecDeque<(Key, Saved)>,
     recent: VecDeque<Key>,
     bytes: usize,
 }
 
 impl Store {
-    fn find(&self, key: Key) -> Option<Arc<Entry>> {
+    fn find(&self, key: Key) -> Option<Saved> {
         self.entries
             .iter()
             .find(|(k, _)| *k == key)
-            .map(|(_, e)| Arc::clone(e))
+            .map(|(_, e)| e.clone())
     }
 
     /// One-off points in long streams should not displace a repeated walk.
@@ -77,7 +105,7 @@ impl Store {
         seen
     }
 
-    fn keep(&mut self, key: Key, entry: Entry) {
+    fn keep(&mut self, key: Key, entry: Saved) {
         let bytes = entry.bytes();
         if bytes > MAX_ENTRY || self.find(key).is_some() {
             return;
@@ -90,21 +118,70 @@ impl Store {
             self.bytes -= old.bytes();
         }
         self.bytes += bytes;
-        self.entries.push_back((key, Arc::new(entry)));
+        self.entries.push_back((key, entry));
     }
 }
 
 #[derive(Clone, Default)]
 pub(crate) struct Walks(Arc<Mutex<Store>>);
 
+impl Walks {
+    /// Verify a directed stop pair against the immutable street graph.
+    /// Keep raw time only. The caller adds stop allowances on each probe.
+    pub(in crate::itinerary::options) fn transfer(
+        cache: Option<&Self>,
+        planner: &super::Planner,
+        stops: (u32, u32),
+        traces: Option<&mut TransferPaths>,
+    ) -> i32 {
+        let p = planner.p;
+        let key = Key::new(Path::Transfer(stops.0, stops.1), p.req());
+        let cache = cache.filter(|_| !p.osm_link_ids);
+        let admit = if let Some(mut store) = cache.and_then(|c| c.0.lock().ok()) {
+            if let Some(Saved::Transfer(hit)) = store.find(key) {
+                let time = hit.seconds;
+                if let Some(paths) = traces {
+                    paths.remember(hit);
+                }
+                return time;
+            }
+            store.admit(key)
+        } else {
+            false
+        };
+        // Never hold the store lock across a street search or a drawing.
+        let Some((r, last)) = planner.transfer_path(stops.0, stops.1) else {
+            return i32::MAX;
+        };
+        let time = r.states[last as usize].dur;
+        if p.cancel.is_cancelled() || (!admit && traces.as_ref().is_none_or(|t| t.full())) {
+            return time;
+        }
+        if let Some(saved) = Verified::capture(stops, &r, last) {
+            if let Some(paths) = traces {
+                paths.remember(Arc::clone(&saved));
+            }
+            if let Some(mut store) = cache.filter(|_| admit).and_then(|c| c.0.lock().ok()) {
+                if !p.cancel.is_cancelled() {
+                    store.keep(key, Saved::Transfer(saved));
+                }
+            }
+        }
+        time
+    }
+}
+
 impl StopPaths<'_, '_> {
     pub(super) fn restore(self, split: Option<Split>, walk: &mut Router) -> Option<Vec<StopLeg>> {
         if walk.mode != Mode::Walk {
             return None;
         }
-        let key = Key::new(split?, walk);
-        let hit = self.walks?.0.lock().ok()?.find(key)?;
-        hit.trace.restore(walk, key.split);
+        let split = split?;
+        let key = Key::endpoint(split, walk);
+        let Saved::Endpoint(hit) = self.walks?.0.lock().ok()?.find(key)? else {
+            return None;
+        };
+        hit.trace.restore(walk, split);
         Some(hit.legs.to_vec())
     }
 
@@ -118,7 +195,7 @@ impl StopPaths<'_, '_> {
         let Some(budget) = MAX_ENTRY.checked_sub(size_of_val(legs)) else {
             return;
         };
-        let key = Key::new(split, walk);
+        let key = Key::endpoint(split, walk);
         if !cache.0.lock().is_ok_and(|mut store| store.admit(key)) {
             return;
         }
@@ -134,103 +211,11 @@ impl StopPaths<'_, '_> {
         };
         if let Ok(mut store) = cache.0.lock() {
             if !self.p.cancel.is_cancelled() {
-                store.keep(key, entry);
+                store.keep(key, Saved::Endpoint(Arc::new(entry)));
             }
         }
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::mem::size_of;
-
-    fn key(i: usize) -> Key {
-        Key {
-            split: Split {
-                edge: 2 * i as u32,
-                vertex0: 0,
-                vertex1: 1,
-                distance0_mm: 100,
-                distance1_mm: 200,
-                distance_to_edge_mm: 0,
-                seg: 0,
-                fixed_lat: 0,
-                fixed_lon: 0,
-            },
-            walk: 1_f32.to_bits(),
-            stairs: 1_f64.to_bits(),
-            rate: crate::transit::station::Rate::per_step(1000),
-            turns: false,
-            reverse: false,
-            exclusive_limit: 601,
-        }
-    }
-
-    fn entry(count: usize) -> Entry {
-        Entry {
-            trace: Arc::default(),
-            legs: vec![
-                StopLeg {
-                    stop: 0,
-                    secs: 1,
-                    walk: 1
-                };
-                count
-            ]
-            .into_boxed_slice(),
-        }
-    }
-
-    #[test]
-    fn one_off_points_do_not_keep_replacing_popular_walks() {
-        let mut store = Store::default();
-        assert!(store.admit(key(0)));
-        for i in 0..MAX_ENTRIES {
-            store.keep(key(i), entry(1));
-        }
-        for i in MAX_ENTRIES..2 * MAX_ENTRIES {
-            assert!(!store.admit(key(i)));
-        }
-        assert!(store.admit(key(MAX_ENTRIES)));
-        assert!(store.admit(key(MAX_ENTRIES + 1)));
-        assert_eq!(store.recent.len(), MAX_ENTRIES);
-        assert!(store.find(key(0)).is_some());
-    }
-
-    #[test]
-    fn bounded_fifo_keeps_live_readers_valid_across_replacement() {
-        let mut store = Store::default();
-        for i in 0..MAX_ENTRIES {
-            store.keep(key(i), entry(1));
-        }
-        let reader = store.find(key(0)).unwrap();
-        store.keep(key(0), entry(2));
-        assert_eq!(store.bytes, MAX_ENTRIES * size_of::<StopLeg>());
-        assert!(Arc::ptr_eq(&reader, &store.find(key(0)).unwrap()));
-        store.keep(key(MAX_ENTRIES), entry(1));
-        assert!(store.find(key(0)).is_none());
-        assert_eq!(reader.legs.len(), 1);
-        assert!(store.find(key(1)).is_some());
-        assert_eq!(store.entries.len(), MAX_ENTRIES);
-    }
-
-    #[test]
-    fn reject_oversize_payloads_and_evict_by_bytes_independently_of_count() {
-        let mut store = Store::default();
-        let size = MAX_ENTRY / size_of::<StopLeg>();
-        let fits = MAX_PAYLOAD / (size * size_of::<StopLeg>());
-        for i in 0..fits {
-            store.keep(key(i), entry(size));
-        }
-        store.keep(key(fits), entry(size + 1));
-        assert!(store.find(key(0)).is_some());
-        assert!(store.find(key(fits)).is_none());
-        store.keep(key(fits), entry(size));
-        assert!(store.find(key(0)).is_none());
-        assert!(store.find(key(fits)).is_some());
-        assert_eq!(store.entries.len(), fits);
-        assert_eq!(store.bytes, fits * size * size_of::<StopLeg>());
-        assert!(store.bytes <= MAX_PAYLOAD);
-    }
-}
+mod tests;

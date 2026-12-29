@@ -384,6 +384,7 @@ fn clocks<T: Capture>(
             search.transfer_times.clear();
             search.transfer_times.extend(initial.iter().copied());
             JourneyScan {
+                walks,
                 traces: None,
                 planner,
                 sn,

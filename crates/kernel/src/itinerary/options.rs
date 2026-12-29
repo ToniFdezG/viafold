@@ -630,6 +630,7 @@ struct JourneyScan<'a> {
     direct: Option<(i32, i32)>,
     bounds: &'a crate::options::bounds::Bounds,
     traces: Option<&'a mut TransferPaths>,
+    walks: Option<&'a endpoints::Walks>,
 }
 impl JourneyScan<'_> {
     /// Start with distance lower bounds. Only transfers on a surviving path
@@ -679,15 +680,13 @@ impl JourneyScan<'_> {
                         if let std::collections::hash_map::Entry::Vacant(slot) =
                             search.transfer_times.entry(key)
                         {
-                            let time = planner.transfer_path(key.0, key.1).map_or(
-                                i32::MAX,
-                                |(r, last)| {
-                                    if let Some(paths) = self.traces.as_deref_mut() {
-                                        paths.remember(key, &r, last);
-                                    }
-                                    r.states[last as usize].dur
-                                },
+                            let time = endpoints::Walks::transfer(
+                                self.walks,
+                                planner,
+                                key,
+                                self.traces.as_deref_mut(),
                             );
+                            planner.p.cancel.check()?;
                             slot.insert(time);
                             let actual = sn.transfer_seconds(key.0, key.1, time);
                             changed |= actual > current.time - before.time;
@@ -803,6 +802,7 @@ fn plan_pair(
             };
             search.transfer_times.clear();
             let mut scan = JourneyScan {
+                walks: sh.walks,
                 traces: (p.itineraries && !p.osm_link_ids).then_some(&mut ss.traces),
                 planner,
                 sn,

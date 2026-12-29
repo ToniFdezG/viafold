@@ -148,3 +148,93 @@ fn off_path_walks_keep_the_last_second_and_the_original_drawing() {
         }
     }
 }
+
+#[test]
+fn shared_transfers_keep_their_own_direction_speed_and_indoor_steps() {
+    // The feeds deliberately reuse platform IDs. One change takes
+    // an escalator, the other crosses two fractional corridors.
+    let networks = [
+        include_bytes!("fixtures/station_change.zip").as_slice(),
+        include_bytes!("fixtures/station_clock.zip"),
+    ]
+    .map(|feed| {
+        build_from_bytes(
+            include_bytes!("fixtures/grid.osm.pbf"),
+            &[("line.zip", feed)],
+            &Default::default(),
+        )
+        .unwrap()
+        .to_bytes()
+    });
+
+    let mut base = query(0);
+    base.origin = viafold::Coordinate::new(-77.05, 38.9);
+    base.destination = viafold::Coordinate::new(-77.03, 38.91);
+    base.at_s = 31_207;
+    base.limits.walk_minutes = 5;
+    base.policy.subway_access_s = 0;
+    base.policy.pathway_timing = viafold::PathwayTiming::Otp;
+    base.policy.exact_entrances = true;
+    base.policy.transfer_slack_mode = viafold::TransferSlackMode::AfterMinimum;
+
+    let mut cases = Vec::new();
+    for i in 0..14 {
+        let mut q = base.clone();
+        q.policy.transfer_slack_s = 60;
+        match i {
+            0 => (),
+            1 => q.policy.transfer_slack_s = 61,
+            2 => q.policy.transfer_slack_s = 59,
+            3 => q.policy.walk_intersections = true,
+            4 => q.policy.stairs_time_factor = 2.,
+            5 => q.limits.walk_kmh = 3.5999999999,
+            6 => q.limits.walk_kmh = 5.4,
+            7 => q.policy.pathway_timing = viafold::PathwayTiming::PerStep,
+            8 => q.policy.pathway_timing = viafold::PathwayTiming::WalkSpeed,
+            9 => std::mem::swap(&mut q.origin, &mut q.destination),
+            10 => {
+                q.arrive_by = false;
+                q.at_s = 28500;
+            }
+            11 => q.at_s = 30_606,
+            12 => q.policy.exact_entrances = false,
+            _ => q.allow_estimates = false,
+        }
+        let expected = networks
+            .each_ref()
+            .map(|bytes| result(&load(bytes), &q).unwrap());
+        cases.push((q, expected));
+    }
+    assert_ne!(cases[0].1[0], cases[0].1[1]);
+    assert_ne!(cases[0].1[0], cases[1].1[0]);
+    assert_eq!(cases[9].1[0], b"[]");
+    assert_eq!(cases[11].1[0], b"[]");
+    let a = load(&networks[0]);
+    let b = load(&networks[1]);
+    let shared = [&a, &b];
+    let work = &cases;
+    std::thread::scope(|scope| {
+        for offset in 0..4 {
+            scope.spawn(move || {
+                for i in 0..2 * work.len() {
+                    let (q, expected) = &work[(i + offset) % work.len()];
+                    for (g, net) in shared.into_iter().enumerate() {
+                        assert_eq!(result(net, q).unwrap(), expected[g]);
+                    }
+                }
+            });
+        }
+    });
+    let token = CancelToken::new();
+    token.cancel();
+    assert!(
+        a.plan_with_cancel(&cases[0].0, 4, &token)
+            .unwrap_err()
+            .contains("cancelled")
+    );
+    assert_eq!(result(&a, &cases[0].0).unwrap(), cases[0].1[0]);
+    for (net, bytes) in shared.iter().zip(networks) {
+        assert_eq!(net.network().to_bytes(), bytes);
+        assert_eq!(result(&load(&bytes), &base), result(net, &base));
+    }
+}

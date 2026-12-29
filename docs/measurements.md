@@ -2012,3 +2012,88 @@ Payload fell by 49–59% on these pairs. The smaller walks could
 enter sooner under the same admission policy. On new points both
 builds recorded zero hits. The same 256 KiB admission threshold
 let 18, 19 and 30 first visits enter, up from 7, 11 and 15.
+
+## Reuse directed transfers
+
+A [verified walk](../crates/kernel/src/itinerary/transfer_paths.rs)
+between two stop vertices can be reused in the same direction with
+the same street costs. To check the boundary, run the [store tests](../crates/kernel/src/itinerary/options/endpoints/cache/tests.rs)
+and [concurrent plans](../tests/walk_reuse.rs).
+
+```sh
+cargo test --locked -p viafold-kernel --lib itinerary::options::endpoints::cache
+cargo test --locked --test walk_reuse
+```
+
+Compare the change based on `4ed4329` with that revision, using the
+[same inputs, builds and measurement procedure](#replay-a-walking-extent)
+on 29 December 2026. Binary sizes were 9,188,032 → 9,190,832 bytes.
+Use the same saved graphs. All 10,800 responses in the five pairs
+of processes agreed, including street geometry. CPU and elapsed
+seconds include graph load and the first reply. Median and p95
+latencies exclude the first route.
+
+| Input | CPU s | Elapsed s | Peak MiB | Median ms | p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A repeated | 0.261 → 0.220 | 0.269 → 0.227 | 74.1 → 74.1 | 0.83 → 0.71 | 6.37 → 4.60 |
+| B repeated | 1.275 → 1.310 | 1.292 → 1.326 | 254.9 → 254.9 | 6.99 → 7.23 | 21.60 → 22.24 |
+| C repeated | 1.193 → 1.105 | 1.206 → 1.117 | 275.1 → 275.1 | 1.49 → 0.84 | 15.33 → 11.27 |
+| A new | 0.515 → 0.505 | 0.524 → 0.514 | 74.9 → 74.6 | 3.45 → 3.41 | 10.01 → 9.86 |
+| B new | 1.413 → 1.448 | 1.436 → 1.471 | 255.2 → 255.2 | 8.31 → 8.51 | 26.19 → 27.12 |
+| C new | 1.430 → 1.382 | 1.443 → 1.394 | 275.5 → 275.5 | 4.21 → 3.96 | 20.47 → 18.92 |
+| A shifted | 0.297 → 0.268 | 0.306 → 0.276 | 74.5 → 74.0 | 0.96 → 0.92 | 7.79 → 6.69 |
+| B shifted | 1.290 → 1.289 | 1.307 → 1.306 | 254.8 → 254.8 | 6.88 → 6.86 | 21.31 → 21.70 |
+| C shifted | 1.246 → 1.151 | 1.259 → 1.163 | 275.1 → 275.1 | 2.84 → 2.55 | 14.50 → 12.06 |
+
+For repeated pairs, load through the initial information reply took
+24.4 → 24.2, 89.7 → 89.0 and 108.2 → 107.6 ms. The first journeys
+took 11.9 → 12.0, 25.9 → 27.4 and 372.7 → 372.5 ms. On the separate
+[default-policy panel](#compare-native-journeys) of 96 pairs with
+five repetitions of three passes, warm p95 changed from 1.51 to
+1.56, 9.46 to 9.49 and 3.56 to 2.41 ms.
+
+As a separate check, count successful transfer lookups and calls
+to the directed street search in the two [instrumented builds](#replay-a-walking-extent).
+Compare the same 120 queries once per panel. Include both endpoint
+and transfer data in the peak payload.
+
+| Input | Street searches | Transfer hits | Peak retained bytes |
+| --- | ---: | ---: | ---: |
+| A repeated | 131 → 53 | 78 | 362,780 → 366,832 |
+| B repeated | 97 → 24 | 73 | 327,180 → 328,972 |
+| C repeated | 121 → 27 | 94 | 184,840 → 193,512 |
+| A new | 108 → 94 | 14 | 277,140 → 280,028 |
+| B new | 94 → 86 | 8 | 264,960 → 267,260 |
+| C new | 145 → 93 | 52 | 266,220 → 275,700 |
+
+The repeated and shifted panels kept 210, 211 and 216 endpoint hits.
+The shifted pairs still reused 75, 74 and 90 transfers after changes
+to boarding and transfer policy. In the repeated panel the number of
+transfer searches fell by 60–78%. On B this saved work on the street
+but the full journey still took longer.
+
+Repeat B with seven alternating pairs. On repeated, new and shifted
+inputs CPU seconds changed from 1.048 to 1.063, 1.427 to 1.449 and
+1.281 to 1.294. The corresponding p95s increased from 17.71 to
+18.11, 26.30 to 26.93 and 21.35 to 21.69 ms. Keep that regression
+open. Another 1,440 complete responses matched under the four
+policy variations of the earlier experiment.
+
+Check the [fixed-speed HTTP panel](#concurrent-requests-across-networks)
+in three alternating pairs with one and four clients. Each build
+served 24 serial references and four more passes per process. All
+4,320 replies matched. The table shows medians across the three
+runs. Total process CPU and peak RSS include startup and serial
+references. Warm elapsed time and latency cover the four replays.
+Latency varied substantially. On A with four clients, for example,
+the p95 ranged from 19.7 to 28.5 ms before and 19.9 to 28.9 ms
+after the change.
+
+| Network | Clients | CPU s | Peak MiB | Warm elapsed s | Warm median ms | Warm p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 1 | 0.49 → 0.40 | 76.8 → 76.8 | 0.32 → 0.24 | 1.25 → 1.20 | 19.12 → 8.79 |
+| A | 4 | 0.72 → 0.82 | 92.2 → 91.9 | 0.14 → 0.16 | 4.36 → 4.81 | 23.02 → 26.39 |
+| B | 1 | 1.13 → 1.15 | 256.8 → 256.9 | 0.82 → 0.83 | 7.94 → 8.03 | 20.22 → 20.35 |
+| B | 4 | 1.41 → 1.43 | 264.5 → 265.7 | 0.30 → 0.30 | 10.51 → 10.44 | 23.25 → 23.89 |
+| C | 1 | 1.33 → 1.08 | 273.8 → 274.1 | 0.31 → 0.21 | 1.72 → 1.16 | 10.45 → 6.83 |
+| C | 4 | 1.21 → 1.26 | 281.1 → 281.4 | 0.11 → 0.10 | 2.74 → 3.27 | 11.82 → 10.71 |
