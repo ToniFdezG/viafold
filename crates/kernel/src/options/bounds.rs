@@ -100,19 +100,25 @@ struct Vehicles {
     n_nodes: usize,
 }
 
-/// The walks and destinations belong to one walking policy.
-/// A different speed can keep all the vehicle positions.
+/// Vehicle positions depend on the active timetable. A different
+/// walking policy can also keep the incoming distances if it admits
+/// the same set of walks. Each new policy starts with no destinations.
 pub(crate) struct Graph {
     vehicles: Arc<Vehicles>,
-    /// Per stop, the walks into it: `(from stop, seconds)`.
-    rev_transfers: transfers::Incoming,
+    /// Per stop, the walks into it: `(from stop, millimetres)`.
+    rev_transfers: Arc<transfers::Incoming>,
+    walk_mms: i32,
     destinations: destinations::Destinations,
 }
 
 impl Graph {
     /// Directed transfers into a boarding stop and their optimistic seconds.
-    pub(super) fn incoming_walks(&self, stop: usize) -> &[(u32, i32)] {
-        self.rev_transfers.row(stop)
+    #[inline]
+    pub(super) fn incoming_walks(&self, stop: usize) -> impl Iterator<Item = (u32, i32)> + '_ {
+        self.rev_transfers
+            .row(stop)
+            .iter()
+            .map(|&(from, mm)| (from, mm / self.walk_mms))
     }
 
     /// Payload of the service index. Destination entries have their own budget.
@@ -128,11 +134,20 @@ impl Graph {
             + rows(&v.pos_of_stop)
             + rows(&v.hop)
             + rows(&v.dwell)
+            + size_of::<transfers::Incoming>()
             + self.rev_transfers.payload()
             + (v.base.capacity() + v.owner.capacity()) * size_of::<u32>()
     }
 
     pub(super) fn reprice(&self, net: &Network) -> Option<Graph> {
+        if self.rev_transfers.reusable(net) {
+            return Some(Self {
+                vehicles: Arc::clone(&self.vehicles),
+                rev_transfers: Arc::clone(&self.rev_transfers),
+                walk_mms: net.cfg.walk_mms,
+                destinations: destinations::Destinations::default(),
+            });
+        }
         Self::with_walks(net, Arc::clone(&self.vehicles))
     }
 
@@ -199,7 +214,8 @@ impl Graph {
         let rev_transfers = transfers::Incoming::new(net, &vehicles)?;
         Some(Graph {
             vehicles,
-            rev_transfers,
+            rev_transfers: Arc::new(rev_transfers),
+            walk_mms: net.cfg.walk_mms,
             destinations: destinations::Destinations::default(),
         })
     }
@@ -259,7 +275,7 @@ fn dijkstra(
             // walking from another stop
             let s = node - n;
             push(dist, heap, s, d);
-            for &(from, secs) in g.incoming_walks(s) {
+            for (from, secs) in g.incoming_walks(s) {
                 let w = if k == 1 { 0 } else { i64::from(secs) };
                 push(dist, heap, from as usize, d + w);
             }

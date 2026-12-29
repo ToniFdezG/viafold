@@ -8,6 +8,14 @@ type Edge = (u32, i32);
 pub(super) struct Incoming {
     starts: Box<[usize]>,
     edges: Box<[Edge]>,
+    /// The inclusive largest admitted distance and the first rejected
+    /// distance bound the interval of cutoffs that give this exact array.
+    admitted: i32,
+    excluded: Option<i32>,
+    /// A timed walk can use a shared optimistic distance. A reference
+    /// walk uses the compiled table. Never mix the two sources.
+    alternate: bool,
+    common: bool,
 }
 
 impl Incoming {
@@ -20,17 +28,27 @@ impl Incoming {
             .iter()
             .enumerate()
             .filter(|(_, stops)| !stops.is_empty());
-        let eligible = |source| {
+        let candidates = |source| {
             let row = net.transfers.lower_bound_row(source)?;
-            Some(row.iter().copied().filter(|&(target, mm)| {
-                mm <= net.cfg.max_transfer_mm && !positions[target as usize].is_empty()
-            }))
+            Some(
+                row.iter()
+                    .copied()
+                    .filter(|&(target, _)| !positions[target as usize].is_empty()),
+            )
         };
 
         let mut starts = vec![0usize; positions.len() + 1];
+        let mut admitted = 0;
+        let mut excluded = None;
+        let limit = net.cfg.max_transfer_mm;
         for (source, _) in sources.clone() {
-            for (target, _) in eligible(source)? {
-                starts[target as usize] += 1;
+            for (target, mm) in candidates(source)? {
+                if mm <= limit {
+                    starts[target as usize] += 1;
+                    admitted = admitted.max(mm);
+                } else {
+                    excluded = Some(excluded.unwrap_or(i32::MAX).min(mm));
+                }
             }
         }
         let mut end = 0;
@@ -43,16 +61,28 @@ impl Incoming {
         // from the exclusive ends to the starts. Tied and repeated
         // edges keep their original sequence without a second index.
         for (source, _) in sources.rev() {
-            for (target, mm) in eligible(source)?.rev() {
+            for (target, mm) in candidates(source)?.rev().filter(|&(_, mm)| mm <= limit) {
                 let cursor = &mut starts[target as usize];
                 *cursor -= 1;
-                edges[*cursor] = (source as u32, mm / net.cfg.walk_mms);
+                edges[*cursor] = (source as u32, mm);
             }
         }
         Some(Self {
             starts: starts.into_boxed_slice(),
             edges: edges.into_boxed_slice(),
+            admitted,
+            excluded,
+            alternate: net.transfers.rate().is_some(),
+            common: net.transfers.common_lower_bounds(),
         })
+    }
+
+    pub(super) fn reusable(&self, net: &Network) -> bool {
+        let limit = net.cfg.max_transfer_mm;
+        self.common
+            && self.alternate == net.transfers.rate().is_some()
+            && self.admitted <= limit
+            && self.excluded.is_none_or(|first| limit < first)
     }
 
     #[inline]
@@ -73,6 +103,124 @@ mod tests {
         Criteria,
     };
     use crate::{build_from_bytes, BuildOptions, TimingPolicy};
+    use std::sync::Arc;
+
+    fn config(rate: i32, limit: i32) -> Config {
+        Config {
+            timing: TimingPolicy::default(),
+            max_rides: 2,
+            max_t: 3600,
+            walk_mms: rate,
+            max_transfer_mm: limit,
+            criteria: Criteria {
+                time: true,
+                walk: false,
+                transfers: false,
+                fare: false,
+            },
+            max_fare: i32::MAX,
+        }
+    }
+
+    #[test]
+    fn share_only_distances_with_the_same_eligible_edges() {
+        let line = include_bytes!("../../../../../tests/fixtures/fixture.zip").as_slice();
+        let graph = build_from_bytes(
+            include_bytes!("../../../../../tests/fixtures/grid.osm.pbf"),
+            &[("a.zip", line)],
+            &BuildOptions::default(),
+        )
+        .unwrap();
+        let (layer, _) = graph.transit_parts().unwrap();
+        let mut rows = vec![Vec::new(); layer.n_stops()];
+        let mut served = layer
+            .patterns_for_stop
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| !p.is_empty())
+            .map(|(i, _)| i);
+        let s = served.next().unwrap();
+        let t = served.next().unwrap() as u32;
+        rows[s] = vec![(t, 42_999), (t, 43_001)];
+        let table = rows.into();
+        let active = vec![true; layer.n_services()];
+        let allowed = vec![true; layer.n_patterns()];
+        let cache = Cache::default();
+        let make = |rate, limit| {
+            Network::new(
+                layer,
+                &table,
+                &allowed,
+                &active,
+                None,
+                config(rate, limit),
+                &cache,
+            )
+            .unwrap()
+            .graph
+            .unwrap()
+        };
+        let slow = make(1000, 42_999);
+        let fast = make(1500, 43_000);
+        let walks = |g: &super::super::Graph| g.incoming_walks(t as usize).collect::<Vec<_>>();
+        assert!(Arc::ptr_eq(&slow.rev_transfers, &fast.rev_transfers));
+        assert_eq!(walks(&slow), [(s as u32, 42)]);
+        assert_eq!(walks(&fast), [(s as u32, 28)]);
+        let wider = make(1500, 43_001);
+        assert!(!Arc::ptr_eq(&fast.rev_transfers, &wider.rev_transfers));
+        assert_eq!(walks(&wider), [(s as u32, 28), (s as u32, 28)]);
+        let narrow = make(1000, 42_998);
+        assert!(walks(&narrow).is_empty());
+        assert_eq!(walks(&slow), [(s as u32, 42)]);
+    }
+
+    #[test]
+    fn separate_compiled_rows_from_shared_station_bounds() {
+        use crate::{CancelToken, PathwayTiming};
+        let graph = build_from_bytes(
+            include_bytes!("../../../../../tests/fixtures/grid.osm.pbf"),
+            &[(
+                "station.zip",
+                include_bytes!("../../../../../tests/fixtures/station_change.zip"),
+            )],
+            &BuildOptions::default(),
+        )
+        .unwrap();
+        let (layer, data) = graph.transit_parts().unwrap();
+        let active = vec![true; layer.n_services()];
+        let allowed = vec![true; layer.n_patterns()];
+        let cache = Cache::default();
+        let make = |kmh, timing| {
+            let view = graph
+                .at_pathway_speed(kmh, timing, &CancelToken::new())
+                .unwrap();
+            let table = &view.as_ref().unwrap_or(data).transfers;
+            let rate = table.rate().map_or(1000, |r| r.mms);
+            Network::new(
+                layer,
+                table,
+                &allowed,
+                &active,
+                None,
+                config(rate, i32::MAX),
+                &cache,
+            )
+            .unwrap()
+            .graph
+            .unwrap()
+            .rev_transfers
+            .clone()
+        };
+        let base = make(3.6, PathwayTiming::PerStep);
+        let otp = make(3.6, PathwayTiming::Otp);
+        let other = make(5.4, PathwayTiming::WalkSpeed);
+        let back = make(3.6, PathwayTiming::PerStep);
+        assert!(!Arc::ptr_eq(&base, &otp));
+        assert!(Arc::ptr_eq(&otp, &other));
+        assert!(!Arc::ptr_eq(&other, &back));
+        assert_eq!(base.edges, back.edges);
+        assert_eq!(base.starts, back.starts);
+    }
 
     #[test]
     fn transpose_directed_walks_in_order_without_spare_slots() {
@@ -123,20 +271,7 @@ mod tests {
                             &allowed,
                             &active,
                             None,
-                            Config {
-                                timing: TimingPolicy::default(),
-                                max_rides: 2,
-                                max_t: 3600,
-                                walk_mms: speed,
-                                max_transfer_mm: cap,
-                                criteria: Criteria {
-                                    time: true,
-                                    walk: false,
-                                    transfers: false,
-                                    fare: false,
-                                },
-                                max_fare: i32::MAX,
-                            },
+                            config(speed, cap),
                             &Cache::default(),
                         )
                         .unwrap()
@@ -158,7 +293,7 @@ mod tests {
                                 }
                             }
                         }
-                        assert_eq!(actual.incoming_walks(target), reference);
+                        assert!(actual.incoming_walks(target).eq(reference.iter().copied()));
                         count += reference.len();
                     }
                     assert_eq!(

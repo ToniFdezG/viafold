@@ -1029,16 +1029,26 @@ See the [flow example](docs/assignment.md).
   times depend on the exact active service mask, allowed pattern mask
   and interpolation policy. Changing any of these inputs rebuilds the
   index. A change to walking speed, station clock or transfer distance
-  keeps these vehicle data. Recompute the directed incoming transfers,
-  filtering in millimetres before converting to seconds. Start a new
-  destination store for those costs. [Incoming transfers](crates/kernel/src/options/bounds/transfers.rs)
+  keeps these vehicle data. A different timetable after a prediction,
+  scenario or reload owns a fresh index.
+
+  [Incoming transfers](crates/kernel/src/options/bounds/transfers.rs)
   use one offset per stop, a final offset and one contiguous array of
-  stop and time pairs. Count eligible transfers in a first pass. Fill
-  the array backwards in the second, moving each row's end offset
+  stop and millimetre pairs. Count eligible transfers in a first pass.
+  Fill the array backwards in the second, moving each row's end offset
   towards its start. The two passes read the same immutable rows.
   Reverse insertion preserves the original order of sources and ties.
-  A different timetable after a
-  prediction, scenario or reload owns a fresh index.
+
+  Keep the largest distance admitted and the smallest distance
+  excluded among served stops. Any limit at least as large as the
+  former and strictly below the latter admits exactly the same links.
+  Use zero for an empty selection and no upper limit if all links fit.
+  A new walking policy inside this interval can share distances within
+  the compiled table or within the shared station lower bounds. Never
+  share between those sources. Rebuild if a station row needed exact
+  pricing after the lower bound budget ran out. Each reader divides
+  by its own millimetres per second. A policy change always starts a
+  fresh destination store. See the [clock replay](docs/measurements.md#share-distance-arrays).
 
   Retain one complete index up to 16 MiB per graph. Larger results
   serve the current request without replacing the resident index.

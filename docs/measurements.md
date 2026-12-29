@@ -2844,3 +2844,71 @@ On B the four-client CPU increase did not repeat. On C the change
 in p95 and the extra 7.1 MiB at peak did. Check how often the incoming
 distances can be shared across clock changes before adding a second
 workspace or raising the history limit.
+
+## Share distance arrays
+
+On 29 December 2026 compare `f142f44` with the [incoming distance
+array](../crates/kernel/src/options/bounds/transfers.rs). Use the
+[same host and saved networks](#compare-compact-journey-rows) and
+the [same two series](#retain-recent-station-clocks). The HTTP release
+executables occupy 9,188,016 and 9,190,400 bytes. Exclude compilation.
+Alternate process order within each client count over four pairs.
+Report median whole-process CPU and peak RSS and warm elapsed time,
+median and p95 over 96 requests after the serial pass of 24.
+
+The [boundary case](../crates/kernel/src/options/bounds/transfers.rs)
+has walks of 42,999 and 43,001 mm. A request at 1,000 mm/s with a
+42,999 mm allowance admits just the first. At 1,500 mm/s with a
+43,000 mm allowance it still admits one. The bound changes from 42
+to 28 seconds. The next millimetre admits the second link, even
+though the two times now round down to the same second. Rebuild
+the array at that point. Each policy gets new destination bounds.
+
+### Alternating rates
+
+| Graph | Clients | CPU s | Peak MiB | Warm elapsed s | Warm median ms | Warm p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 1 | 0.410 → 0.402 | 77.3 → 77.3 | 0.251 → 0.245 | 1.28 → 1.21 | 8.09 → 8.07 |
+| A | 4 | 1.113 → 1.049 | 96.5 → 95.9 | 0.225 → 0.210 | 7.53 → 7.15 | 28.47 → 26.93 |
+| B | 1 | 1.225 → 1.143 | 258.1 → 256.5 | 0.893 → 0.828 | 8.82 → 8.12 | 17.47 → 16.54 |
+| B | 4 | 1.731 → 1.710 | 273.3 → 269.2 | 0.352 → 0.348 | 13.12 → 13.15 | 21.55 → 21.49 |
+| C | 1 | 1.286 → 1.202 | 277.0 → 276.9 | 0.325 → 0.269 | 3.09 → 2.58 | 6.69 → 5.91 |
+| C | 4 | 1.550 → 1.489 | 292.4 → 289.4 | 0.143 → 0.126 | 5.10 → 4.36 | 10.35 → 9.09 |
+
+### Unchanged rate
+
+| Graph | Clients | CPU s | Peak MiB | Warm elapsed s | Warm median ms | Warm p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 1 | 0.395 → 0.399 | 76.7 → 76.5 | 0.226 → 0.228 | 1.22 → 1.25 | 7.42 → 7.47 |
+| A | 4 | 0.894 → 0.916 | 95.4 → 93.4 | 0.173 → 0.178 | 5.30 → 5.23 | 26.58 → 28.46 |
+| B | 1 | 1.091 → 1.078 | 255.6 → 255.5 | 0.786 → 0.785 | 7.94 → 7.99 | 13.29 → 12.99 |
+| B | 4 | 1.479 → 1.541 | 267.4 → 268.3 | 0.296 → 0.312 | 11.43 → 11.83 | 18.21 → 19.87 |
+| C | 1 | 0.953 → 0.924 | 274.0 → 274.0 | 0.189 → 0.187 | 1.14 → 1.15 | 4.74 → 4.70 |
+| C | 4 | 1.148 → 1.166 | 281.9 → 282.6 | 0.098 → 0.100 | 3.41 → 3.51 | 9.03 → 9.20 |
+
+All 11,520 responses matched. With changing rates CPU fell in all
+six groups. Four workers used 0.6–4.1 MiB less at peak. On C the
+3 MiB saving recovered part of the [increase after retaining station
+rows](#switch-between-three-station-clocks). At a fixed rate with four
+clients p95 rose on all three graphs, by 0.17–1.88 ms. The division
+now happens when reading an incoming link.
+
+On the [native journey panel](#compare-native-journeys) with 96 pairs
+per graph, three passes and four process pairs CPU rose by 1.6–2.0%.
+Warm p95 changed from 1.628 to 1.630 ms on A, 9.890 to 9.032 ms on B
+and 2.510 to 2.546 ms on C. Peak RSS fell by 0.1–0.2 MiB.
+The additional 120-pair series on B (five process pairs for each
+series, 2,400 replies) changed warm p95 from 13.20 to 12.94 ms with
+new locations and 11.35 to 11.46 ms with repeated locations. Each
+used at most 1% more CPU.
+
+In separate instrumented HTTP runs, all twelve groups built one
+incoming array per server. The first 24 requests were serial. With
+four clients at alternating rates on C the [previous five live
+arrays](#switch-between-three-station-clocks) became one, reducing
+the peak live array payload from 5,328,800 to 1,065,760 bytes.
+Workers may still build different arrays if they start together
+before publication, switch timetables or cross a distance cutoff.
+A request can also use its own exact station row when the shared
+lower bound budget runs out. The [budget tests](../crates/kernel/src/transit/speed/tests.rs)
+force that case.

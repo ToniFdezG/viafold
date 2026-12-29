@@ -59,6 +59,21 @@ impl Transfers {
         Some(&view.bound(at)?.row)
     }
 
+    /// If any marked origin needed an exact row, a new rate must
+    /// rebuild the reverse table. Inspect only after both passes.
+    pub(crate) fn common_lower_bounds(&self) -> bool {
+        let Some(view) = &self.view else {
+            return true;
+        };
+        view.cache.lower.get().is_some_and(|lower| {
+            lower.slots.len() == view.rows.ready.len()
+                && lower
+                    .slots
+                    .iter()
+                    .all(|slot| !matches!(slot.get(), Some(None)))
+        })
+    }
+
     /// A complete superset is a valid lower bound. If retaining a row
     /// would exceed the graph's budget, use the exact row for this speed.
     pub(crate) fn lower_bound_row(&self, stop: usize) -> Option<&Row> {

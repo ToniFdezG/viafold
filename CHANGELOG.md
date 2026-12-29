@@ -2,6 +2,23 @@
 
 ## 2026-12-29
 
+### Reuse incoming distances within an exact interval
+
+A [three-distance check](crates/kernel/src/options/bounds/transfers.rs)
+reproduced the duplicate allocation at a new speed. Cache the admitted
+links in millimetres. Reject reuse at the first excluded distance, with
+a different source or after a station row falls back to exact pricing.
+Recheck all incoming costs, lower bounds and latest departures against
+fresh indexes. The graph format and passenger policy are unchanged.
+
+[Compare with `f142f44`](docs/measurements.md#share-distance-arrays).
+At mixed speeds four clients used 0.6–4.1 MiB less at peak. Fixed-speed
+p95 rose by up to 1.88 ms with four clients and native CPU rose by up
+to 2%. Check the full suite (474 Rust tests), demo, loopback and native
+journey comparisons. Match 11,520 HTTP responses, 2,400 paired CLI
+responses, 1,440 policy checks, 240 passenger requests and 810 held-out
+cases including 430 latest departure checks.
+
 ### Keep recent station transfer rows within a shared allowance
 
 The [reproduction](crates/kernel/src/transit/speed/tests.rs) found

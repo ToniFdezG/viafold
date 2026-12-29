@@ -1,7 +1,7 @@
 // Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! One bounded service index per immutable network. Keep the vehicle
-//! clocks across walking policy changes. Rebuild incoming walk times
-//! and destination bounds for each new policy.
+//! clocks across walking policy changes. Share incoming distances only
+//! within a proven interval. Each new policy gets fresh destination bounds.
 use super::{periods, station_costs, Config, FareModel, Network, PatternRun, Runs, TransitLayer};
 use crate::options::bounds::Graph;
 use std::sync::{Arc, Mutex};

@@ -268,7 +268,7 @@ impl Network<'_> {
                 }
                 improve(&mut latest, &mut marked, s as u32, at, round);
                 let before_walk = at.saturating_sub(self.connection(s as u32));
-                for &(from, secs) in graph.incoming_walks(s) {
+                for (from, secs) in graph.incoming_walks(s) {
                     let leave = before_walk
                         .saturating_sub(secs)
                         .saturating_sub(self.connection(from));

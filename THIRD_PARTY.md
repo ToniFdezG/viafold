@@ -246,7 +246,9 @@ extracts eligibility checks and active trip ordering from
 share immutable vehicle positions across changes of walking policy.
 [Incoming transfer rows](crates/kernel/src/options/bounds/transfers.rs)
 apply the two-pass layout used by the local street adjacency builder
-to the existing eligibility checks.
+to the existing eligibility checks. A local distance interval guards
+reuse by the lower bounds and reverse searches when walking speeds
+change. The compiled table and alternate station costs stay separate.
 [Tests](crates/kernel/src/options/search/index_tests.rs) check full
 index replacement, transfer costs and reverse hints.
 

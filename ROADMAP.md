@@ -155,6 +155,9 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [x] [Retain completed station rows across clock changes](docs/measurements.md#retain-recent-station-clocks).
   Bound the previous clocks by both count and payload. Compare mixed
   and fixed speeds with one and four clients, including cold requests.
+- [x] [Share distances across equivalent walk limits](docs/measurements.md#share-distance-arrays).
+  Check the first excluded millimetre, alternate station clocks,
+  budget exhaustion and results against fresh indexes.
 - [x] [Compare simultaneous requests](docs/measurements.md#concurrent-requests-across-networks)
   with one and four clients, different walking speeds and a grid with
   little coordinate reuse. Track changes in throughput and p95.

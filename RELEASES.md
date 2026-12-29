@@ -9,8 +9,10 @@ leave the input, saved graph and walking rules unchanged.
 
 Changing walking speed, station timing or transfer distance can reuse
 the active vehicles in a detailed search. Walking costs and destination
-bounds are recomputed for the new request. The reverse search stores
-incoming walks in a single array to reduce memory per active index.
+bounds are recomputed for the new request. The reverse search can
+[share incoming distances](docs/measurements.md#share-distance-arrays)
+when a change of speed or distance limit admits the same walks. A
+clock with private station costs keeps its own distances.
 
 Street geometry with little coordinate reuse needs less temporary
 memory during loading. Existing files use the same format, coordinate
