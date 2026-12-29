@@ -2,6 +2,21 @@
 
 ## 2026-12-29
 
+### Leave a share of the routing budget for later arrivals
+
+The first parallel matrix used seven of ten threads, leaving one
+for each of three peers. Divide the free extras across the remaining
+callers. [Configure the caller count and total together](docs/installation.md#share-routing-threads)
+before sharing an engine. The provisional extra-only constructor has
+been replaced ahead of release. Only the two counters are locked.
+
+All 126 focused tests, Clippy, the embedded example and loopback checks
+passed. Verify the 3, 3, 2, 2 split, surplus from a smaller call and
+out-of-order completion. Twelve simultaneous feeds confirmed the
+original 64 MiB validation still applies. Across six matched process
+pairs per graph and client count all 6,912 warm answers agreed. A
+four-worker server can spend longer on a single isolated request.
+
 ### Count refused attempts and tail latency in HTTP comparisons
 
 [Separate the load offered by clients from the admitted work](docs/measurements.md#exercise-excess-demand).

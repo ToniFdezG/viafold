@@ -78,12 +78,12 @@ fn serve_flags_are_bounded_and_unambiguous() {
         parse("--query-timeout-s 40").unwrap().query_timeout,
         Some(Duration::from_secs(40))
     );
-    for (flags, extras) in [
-        ("--routing-threads 8 --workers 8", 0),
-        ("--workers 4 --routing-threads 6", 2),
-        ("--routing-threads 64 --workers 8", 56),
+    for (flags, total) in [
+        ("--routing-threads 8 --workers 8", 8),
+        ("--workers 4 --routing-threads 6", 6),
+        ("--routing-threads 64 --workers 8", 64),
     ] {
-        assert_eq!(parse(flags).unwrap().extra_threads(), extras);
+        assert_eq!(parse(flags).unwrap().total_threads(), total);
     }
     for input in [
         "--routing-threads",
@@ -278,7 +278,7 @@ fn slow_readers_cannot_starve_health_or_keep_all_slots_past_their_deadlines() {
         .build()
         .unwrap()
         .block_on(async {
-            let engine = Arc::new(Graph::from(graph().with_max_extra_threads(0)));
+            let engine = Arc::new(Graph::from(graph().with_routing_threads(8, 8).unwrap()));
             let service = Arc::new(Service {
                 engine,
                 slots: Arc::new(Semaphore::new(8)),

@@ -9,8 +9,9 @@ bodies off the event loop. A full output queue now respects the
 remaining query time. Discard responses missing the final record.
 
 **Embedded concurrency.** [Share spare routing threads](docs/installation.md#share-routing-threads)
-between Rust calls and realtime views with `Engine::with_max_extra_threads`.
-Calling threads participate in parallel work. The embedding application
+between Rust calls and realtime views with `Engine::with_routing_threads`.
+Each parallel query leaves a share for later callers. Calling threads
+participate in parallel work. The embedding application
 still controls how many queries may enter at once.
 
 **Breaking Rust change.** Use [`kernel::trip_options` for paired

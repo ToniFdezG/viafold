@@ -1341,9 +1341,16 @@ in input order. The scope joins outstanding jobs even on a panic.
 Targets without thread support run the jobs sequentially.
 
 The [engine budget](src/parallelism.rs) counts spare workers across
-concurrent analytical and journey queries. A single atomic subtraction
-reserves up to the requested count above one. The reservation lives
-with the prepared query, including retries within a batch. It returns
+concurrent analytical and journey queries. The caller always runs one
+job. Divide the free extras by the number of callers still without
+a reservation, round up, then grant at most the requested extras.
+For ten routing threads and four callers asking for eight threads each,
+the grants including callers are 3, 3, 2 and 2. A smaller request
+leaves more capacity for the next one.
+
+The lock protects only two counters, free extras and active reservations.
+It is released before routing or writing rows. The reservation lives
+with the prepared query, including its row callbacks. It returns
 the workers on success, error or unwind. A facility solver starts a
 new reservation after its cost matrix finishes. Realtime views inherit
 the counter so an update cannot double capacity. No request waits for

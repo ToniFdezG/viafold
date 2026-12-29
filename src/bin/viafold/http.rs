@@ -5,7 +5,7 @@ mod tests;
 
 mod output;
 
-use super::live::Graph;
+use super::live::{Graph, Sources};
 use super::wire;
 use axum::{
     Router,
@@ -22,7 +22,7 @@ use std::net::Ipv4Addr;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, oneshot};
-use viafold::CancelToken;
+use viafold::{CancelToken, Engine};
 
 const READ_TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -36,13 +36,12 @@ pub(super) struct Config {
 }
 
 impl Config {
-    pub(super) fn extra_threads(&self) -> usize {
-        let total = self.routing_threads.unwrap_or_else(|| {
+    fn total_threads(&self) -> usize {
+        self.routing_threads.unwrap_or_else(|| {
             std::thread::available_parallelism()
                 .map_or(1, |n| n.get())
                 .clamp(self.workers, 8 * self.workers)
-        });
-        total - self.workers
+        })
     }
 
     pub(super) fn parse(flags: &[OsString]) -> Result<Self, String> {
@@ -117,7 +116,9 @@ struct Service {
 
 type Shared = Arc<Service>;
 
-pub(super) fn serve(engine: Graph, config: Config) -> Result<(), String> {
+pub(super) fn serve(base: Engine, sources: Sources, config: Config) -> Result<(), String> {
+    let base = base.with_routing_threads(config.workers, config.total_threads())?;
+    let engine = Graph::with_sources(base, sources)?;
     if config.refresh_s.is_some() && !engine.has_sources() {
         return Err("--refresh-s requires --updates".into());
     }

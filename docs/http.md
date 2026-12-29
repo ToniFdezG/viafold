@@ -108,8 +108,10 @@ viafold serve demo.viafold --workers 4 --routing-threads 6 --query-timeout-s 30
 Four calls can run at once. Up to two extra threads are available for
 parallel stages across those calls. Each request still has its own
 `limits.threads` ceiling of 1 through 8, including its calling thread.
-The default request uses one. A matrix can use fewer workers when
-capacity is busy. An active request never waits for a spare thread.
+The default request uses one. A parallel request leaves capacity for
+the remaining workers. In this example the first two parallel calls
+can use two threads each. Further calls use their own workers until
+a reservation ends. This also limits a lone request on an idle server. An active request never waits for a spare thread.
 Current and previous realtime views [share the same budget](installation.md#share-routing-threads).
 
 If omitted, the total uses the parallelism available to the process,

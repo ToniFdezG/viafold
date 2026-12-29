@@ -125,9 +125,7 @@ fn run() -> Result<ExitCode, String> {
         [cmd, file, flags @ ..] if cmd == "serve" => {
             let (sources, remaining) = live::Sources::split(flags)?;
             let config = http::Config::parse(&remaining)?;
-            let base =
-                Engine::load(Path::new(file))?.with_max_extra_threads(config.extra_threads());
-            http::serve(live::Graph::with_sources(base, sources)?, config)
+            http::serve(Engine::load(Path::new(file))?, sources, config)
         }
         _ => Err(usage()),
     }?;

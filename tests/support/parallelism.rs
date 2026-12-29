@@ -2,14 +2,17 @@ use super::*;
 use crate::{CancelToken, JourneyMatrixRequest, MatrixRequest};
 use std::sync::Barrier;
 
-fn engine(extra: usize) -> Engine {
+fn engine(callers: usize, total: usize) -> Engine {
     let source = crate::kernel::build_from_bytes(
         include_bytes!("../fixtures/grid.osm.pbf"),
         &[("city.zip", include_bytes!("../fixtures/fixture.zip"))],
         &Default::default(),
     )
     .unwrap();
-    Engine::new(source).unwrap().with_max_extra_threads(extra)
+    Engine::new(source)
+        .unwrap()
+        .with_routing_threads(callers, total)
+        .unwrap()
 }
 
 fn matrix() -> MatrixRequest {
@@ -34,7 +37,7 @@ fn journeys() -> JourneyMatrixRequest {
 
 #[test]
 fn no_threads_are_reserved_for_an_invalid_query() {
-    let graph = engine(2);
+    let graph = engine(1, 3);
     let mut m = matrix();
     for invalid in [0, 9] {
         m.limits.threads = invalid;
@@ -46,7 +49,7 @@ fn no_threads_are_reserved_for_an_invalid_query() {
 
 #[test]
 fn concurrent_requests_and_snapshots_share_the_same_extras() {
-    let graph = engine(5);
+    let graph = engine(8, 13);
     let next = graph
         .with_realtime(
             "city",
@@ -73,12 +76,13 @@ fn concurrent_requests_and_snapshots_share_the_same_extras() {
         jobs.into_iter().map(|j| j.join().unwrap()).sum::<usize>()
     });
     assert_eq!(total, 8 + 5);
-    assert_eq!(next.parallelism.reserve(8).count(), 6);
+    let spare = [8; 8].map(|n| next.parallelism.reserve(n));
+    assert_eq!(spare.iter().map(Workers::count).sum::<usize>(), 13);
 }
 
 #[test]
 fn exhaustion_changes_parallelism_only_and_unwinding_returns_capacity() {
-    let graph = engine(3);
+    let graph = engine(1, 4);
     let m = matrix();
     let run = || {
         let mut result = Vec::new();
@@ -121,7 +125,7 @@ fn exhaustion_changes_parallelism_only_and_unwinding_returns_capacity() {
 
 #[test]
 fn zero_extras_keep_work_on_the_caller() {
-    let graph = engine(0);
+    let graph = engine(4, 4);
     let matrix = matrix();
     let prepared = graph.prepare(&matrix, matrix.destinations.len()).unwrap();
     assert_eq!(prepared.params.transit.n_threads, 1);
@@ -144,7 +148,7 @@ fn overlapping_streams_match_serial_calls_when_capacity_is_tight() {
         bytes
     }
 
-    let graph = engine(2);
+    let graph = engine(16, 18);
     let mut m = matrix();
     m.cell_budget = m.destinations.len() * 2;
     let mut one = matrix();
@@ -161,5 +165,73 @@ fn overlapping_streams_match_serial_calls_when_capacity_is_tight() {
             });
         }
     });
-    assert_eq!(graph.parallelism.reserve(8).count(), 3);
+    assert_eq!(graph.parallelism.reserve(8).count(), 2);
+}
+
+#[test]
+fn the_first_large_matrix_leaves_capacity_for_other_callers() {
+    let graph = engine(4, 10);
+    let pool = &graph.parallelism;
+    let active = [8, 8, 8, 8].map(|n| pool.reserve(n));
+    assert_eq!(active.each_ref().map(Workers::count), [3, 3, 2, 2]);
+    // Embedded applications can exceed their declared admission. The
+    // extra caller still cannot reserve more than the shared allowance.
+    assert_eq!(pool.reserve(8).count(), 1);
+    drop(active);
+    let active = [2, 8, 8, 8].map(|n| pool.reserve(n));
+    assert_eq!(active.each_ref().map(Workers::count), [2, 3, 3, 2]);
+}
+
+#[test]
+fn the_declared_callers_fit_in_the_total() {
+    assert!(engine(1, 1).with_routing_threads(0, 0).is_err());
+    assert!(engine(1, 1).with_routing_threads(0, 8).is_err());
+    assert!(engine(1, 1).with_routing_threads(2, 1).is_err());
+    let graph = engine(1, usize::MAX);
+    assert_eq!(graph.parallelism.reserve(8).count(), 8);
+}
+
+#[test]
+fn reservations_stay_balanced_when_jobs_finish_in_a_different_order() {
+    let graph = engine(4, 10);
+    let pool = &graph.parallelism;
+    let mut jobs = [8; 4].map(|n| pool.reserve(n));
+    for next in [1, 3, 0, 2, 2, 0, 1, 3] {
+        let released = jobs[next].count();
+        jobs[next] = pool.reserve(1);
+        jobs[next] = pool.reserve(8);
+        assert_eq!(jobs[next].count(), released);
+        assert_eq!(jobs.iter().map(Workers::count).sum::<usize>(), 10);
+    }
+}
+
+#[test]
+fn a_smaller_thread_grant_cannot_bypass_the_stop_clock_limit() {
+    let feed = &include_bytes!("../fixtures/loop_frequencies.zip")[..];
+    let ids = (0..12)
+        .map(|id| format!("feed-{id}.zip"))
+        .collect::<Vec<_>>();
+    let feeds = ids
+        .iter()
+        .map(|name| (name.as_str(), feed))
+        .collect::<Vec<_>>();
+    let source = crate::kernel::build_from_bytes(
+        include_bytes!("../fixtures/grid.osm.pbf"),
+        &feeds,
+        &Default::default(),
+    )
+    .unwrap();
+    let graph = Engine::new(source)
+        .unwrap()
+        .with_routing_threads(4, 4)
+        .unwrap();
+    let mut q = matrix();
+    q.origins.resize(8, q.origins[0]);
+    q.sampling.window_minutes = 180;
+    q.sampling.draws_per_minute = 60;
+    let columns = q.destinations.len();
+    let error = graph.prepare(&q, columns).err().unwrap();
+    assert!(error.contains("64 MiB"), "{error}");
+    q.limits.threads = 1;
+    assert!(graph.prepare(&q, columns).is_ok());
 }
