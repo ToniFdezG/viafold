@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+**HTTP workload comparisons.** Use [`--work-unit` and `--max-work`](docs/measurements.md#limit-the-work-in-flight-at-the-caller)
+in the fixed-rate driver to cap outstanding calls, endpoints or
+pairs. Reports distinguish skipped calls from server refusals and
+track consecutive missed deadlines.
+
 **Queue recovery.** As soon as a queued caller gets a worker, a new
 request can take the vacant waiting place. This prevents a false
 `503` before the newly admitted caller resumes.

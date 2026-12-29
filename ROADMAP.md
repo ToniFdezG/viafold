@@ -194,7 +194,9 @@ See [where to resume](#where-to-resume) for the first experiments.
   [Compare admission with an ordered scan](tests/support/http_admission_model.rs)
   and reuse capacity before a newly admitted caller resumes.
   [Repeat the completed workload](docs/measurements/graph-admission.md#return-a-waiting-place-during-assignment).
-- [ ] Isolate the rise in p95 by measuring admission and routing separately.
+- [x] [Separate admission delay from the rest of the response](docs/measurements/graph-admission.md#separate-admission-from-routing).
+  Compare an inventory control with the same mixed requests.
+  Recheck p95 on other hosts before attributing the earlier increase.
 - [x] [Compare mixed and single-graph arrivals](docs/measurements/graph-admission.md).
   Count responses on time, late, refused and never sent. Check
   [which calls benefit](docs/measurements/graph-admission.md#check-which-calls-benefit)
@@ -243,9 +245,16 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [x] [Detect closed uploads](src/bin/viafold/http/transport/upload.rs)
   in the worker queue. [Replace a disconnected caller](scripts/check_http.py)
   before a worker becomes available. Preserve early body bytes.
-- [ ] Compare admission by requested work with one shared queue.
-  Report rejected routes as well as late matrices and check for
-  starvation, especially when request costs vary over time.
+- [x] [Limit outstanding work at the caller](docs/measurements.md#limit-the-work-in-flight-at-the-caller).
+  [Check charges, refusals and consecutive missed deadlines](scripts/test_http_work.py)
+  in scheduled order, even when calls finish out of order.
+- [x] [Compare admission by requested work](docs/measurements/work-admission.md)
+  with one shared queue. Count rejected routes, late matrices and
+  [consecutive misses](docs/measurements/work-admission.md#check-the-largest-charges).
+  [Vary the share of matrices](docs/measurements/work-admission.md#alternate-the-matrix-share).
+- [ ] Check whether a caller can protect an older large request
+  under a work limit without starving routes. Keep the queue bounded
+  and count waiting time against the original deadline.
 - [x] [Isolate journey latency](docs/measurements/matrix-clocks.md#isolate-journeys-from-sampled-matrices).
   Repeat departures, deadlines and matrices individually and together.
   Check every response on three graphs with the same thread budget.

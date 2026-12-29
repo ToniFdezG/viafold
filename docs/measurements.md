@@ -654,6 +654,7 @@ latencies.
 | `scheduled` | All input lines multiplied by the number of passes |
 | `expired_before_send` | The driver missed the deadline before starting the call |
 | `client_full` | The driver had no free client at dispatch |
+| `work_limited` | The [caller budget](#limit-the-work-in-flight-at-the-caller) could not cover the request |
 | `sent` | Attempts that reached the HTTP client, including explicit refusals |
 | `busy` | Viafold refused admission |
 | `verified` | Complete responses matching the reference |
@@ -678,6 +679,61 @@ graphs and [check recovery](measurements/http-rate.md#sustain-the-load-for-one-m
 after offering 30,720 calls to each process. Repeat with
 [changing locations, request sizes and disconnects](measurements/http-recovery.md)
 and account for memory retained after the last client leaves.
+
+### Limit the work in flight at the caller
+
+Repeat the [fixed schedule](#schedule-arrivals-at-a-fixed-rate).
+Keep the server and offered calls the same. First leave the caller
+limit off. Then add `--work-unit pairs --max-work 16` to hold at most
+16 requested origin–destination pairs across all outstanding calls,
+counting each time separately.
+
+```sh
+uv run --no-project --python 3.13 python -IB scripts/measure_http.py \
+  "$D/transfer.viafold" "$D/mixed.ndjson" --clients 32 --workers 2 \
+  --routing-threads 2 --queue-timeout-ms 100 --max-queued 1 \
+  --passes 48 --rate-hz 500 --budget-ms 1000 \
+  --reference "$D/serial.json" --by-operation \
+  --work-unit pairs --max-work 16
+```
+
+Choose one [counting rule](../scripts/http_work.py).
+
+| Unit | Charge per request |
+| --- | --- |
+| `calls` | One for any supported HTTP query |
+| `endpoints` | Starting points × supplied times |
+| `pairs` | Origins × destinations × supplied times |
+
+For the last two rules, a `route` always counts as one. A `matrix`
+starts at the origins and uses `departures_s`. A `journey_matrix`
+or `journey_durations` request uses `at_s`. It starts at the
+destinations for `arrive_by` and at the origins otherwise.
+Count repeated entries. Use explicit times without sampling. Other
+operations require `calls`. The two options go together. Each
+individual request must fit the limit or the test fails before launch.
+
+For example, the [first deadline matrix](../examples/deadlines.ndjson)
+has two origins, two destinations and three deadlines. It costs
+six starting points or 12 pairs. With a limit of 16 pairs, another
+such matrix must be skipped while the first is outstanding. A
+four-pair matrix can still fit.
+The driver reserves the charge before dispatch and returns it when
+it collects the result, including a refusal. A call that would exceed
+the limit is skipped without waiting. Deadline expiry and the client
+count limit take precedence. No server setting changes.
+
+Compare `peak_work` with `max_work`. Check `largest_request_work`
+and `largest_requests` for all calls tied at the maximum charge.
+A short average wait can hide a long run of missed deadlines.
+Compare `longest_missed_run` overall, by operation and within this
+largest group. It counts consecutive scheduled calls in the group
+that did not return a verified reply in time, including calls skipped
+at the source. It follows scheduled order even when replies arrive
+out of order. An input count alone cannot predict routing cost.
+[Compare the limits on three graphs](measurements/work-admission.md).
+Check the [largest requests](measurements/work-admission.md#check-the-largest-charges)
+before choosing a budget.
 
 ### Measure time to admission
 
