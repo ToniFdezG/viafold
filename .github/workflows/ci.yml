@@ -66,6 +66,9 @@ jobs:
           cat examples/transfer.ndjson examples/deadlines.ndjson > "$RUNNER_TEMP/mixed.ndjson"
           python3 -IB scripts/measure_http.py "$RUNNER_TEMP/demo.viafold" "$RUNNER_TEMP/mixed.ndjson" --binary target/debug/viafold --clients 1 > "$RUNNER_TEMP/serial.json"
           python3 -IB scripts/measure_http.py "$RUNNER_TEMP/demo.viafold" "$RUNNER_TEMP/mixed.ndjson" --binary target/debug/viafold --clients 4 --reference "$RUNNER_TEMP/serial.json"
+          python3 -B scripts/make_spaced_grid.py "$RUNNER_TEMP/spaced" --side 12
+          target/debug/viafold build "$RUNNER_TEMP/spaced" "$RUNNER_TEMP/spaced.viafold"
+          python3 -IB scripts/compare_http.py "$RUNNER_TEMP/spaced.viafold" "$RUNNER_TEMP/spaced/mixed.ndjson" --baseline target/debug/viafold --binary target/debug/viafold --repeats 2
           python3 scripts/compare_journeys.py "$RUNNER_TEMP/demo.viafold" examples/deadlines.ndjson --binary target/debug/viafold --repeats 2
 
   coverage:

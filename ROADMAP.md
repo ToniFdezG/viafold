@@ -82,9 +82,9 @@ attributes.
    test pedestrian area boundaries and tunnel links on synthetic maps.
    Check permissions and disconnected rings before changing the graph.
 3. **Profile memory and verify accuracy.** Check [concurrent
-   performance](docs/measurements.md#compact-street-geometry) on
-   other networks, separating load, first use and repeated requests.
-   Measure temporary allocations under sustained load. Add a third
+   performance](docs/measurements.md#concurrent-requests-across-networks)
+   after changing how transfers and service indexes handle different
+   speeds. Measure temporary allocations under sustained load. Add a third
    independent matrix input, then compare weighted
    access and fares before proposing a migration.
 4. **Before publishing packages**, verify the dependency inventory and
@@ -111,9 +111,12 @@ See [where to resume](#where-to-resume) for the first experiments.
   [New locations](docs/measurements.md#skip-impossible-transfers) and
   [repeated locations](docs/measurements.md#alternate-station-clocks)
   exercise different parts of the transfer cache.
-- [ ] Confirm the concurrent measurements on additional networks.
-  Check throughput when requests overlap at different speeds and
-  the graph contains many distinct coordinate prefixes.
+- [x] [Compare simultaneous requests](docs/measurements.md#concurrent-requests-across-networks)
+  with one and four clients, different walking speeds and a grid with
+  little coordinate reuse. Track changes in throughput and p95.
+- [ ] Reduce the temporary memory peak when many coordinate prefixes
+  differ. Compare graph reloads with [the spaced grid](docs/measurements.md#detect-performance-regressions)
+  and the three transit inputs.
 - [x] Offer [duration-only journey matrices](docs/protocol.md#duration-only).
   [Compare elapsed seconds and missing results](docs/measurements.md#compare-compact-journey-rows)
   against independent detailed trips on three networks.
@@ -185,8 +188,9 @@ still apply to p95, CPU and peak memory.
   Publishing requires separate approval.
 - [ ] Define API and graph compatibility across versions. Publish
   searchable documentation with tested end-to-end integration examples.
-- [ ] Automate regression checks for latency, CPU and peak memory on
-  reproducible workloads. Verify the answers alongside each measurement.
+- [x] [Check regressions in latency, CPU and peak memory](docs/measurements.md#detect-performance-regressions)
+  on reproducible workloads. Require identical answers across binaries
+  and clients. Apply a performance budget on a controlled host.
 
 ## Evidence and next checks
 
@@ -194,7 +198,7 @@ still apply to p95, CPU and peak memory.
 | --- | --- | --- |
 | Explain journey differences | Journeys found in both engines and median absolute gaps were [61/72 and 32 s on A](docs/reference-checks.md#journeys-with-opentripplanner), [64/72 and 69 s on B with full waits](docs/reference-checks.md#journeys-on-a-network-with-headways), and [86/96 and 0 s on C at known entrances](docs/reference-checks.md#compare-exact-entrances). | Trace the [remaining differences](docs/accuracy.md#isolate-the-entrance-and-the-street). The [ride audit](docs/reference-checks.md#vehicle-evidence-across-three-networks) found no mismatches in 966 ride checks. It does not validate street access. |
 | Preserve analysis accuracy | Sampled matrices matched on one scheduled and one multi-feed frequency network. | Compare accessibility totals, fares and cutoff boundaries on a third input. |
-| Lower memory and CPU | [Shared walks](docs/measurements.md#reuse-walks-across-matrix-cells) and [transfer checks](docs/measurements.md#skip-impossible-transfers) reduced repeat work. [Street geometry](docs/measurements.md#compact-street-geometry) reduced load peaks by 8–37 MiB across three graphs. | Check concurrent CPU cost and tail latency across networks. Keep measuring both cold and warm responses. |
+| Lower memory and CPU | [Shared walks](docs/measurements.md#reuse-walks-across-matrix-cells) and [transfer checks](docs/measurements.md#skip-impossible-transfers) reduced repeat work. [Street geometry](docs/measurements.md#compact-street-geometry) reduced load peaks by 8–37 MiB across three graphs. | Reduce the [cost of switching walking speeds](docs/measurements.md#concurrent-requests-across-networks). Check both cold and warm responses. |
 | Discover service | [Stop and line search](docs/catalogue.md) matched three [independent inventories](docs/reference-checks.md#stop-and-line-inventories) after import exclusions. | Verify cross-page reads during snapshot replacement and add station hierarchy lookup. |
 | Distribute the engine | The [source installation](docs/installation.md) supports local builds. CI tests Linux wheels. | Check recovery, upgrades and [binary notices](THIRD_PARTY.md#changes-and-distribution) on each target platform. |
 
