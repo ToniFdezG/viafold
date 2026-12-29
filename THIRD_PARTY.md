@@ -238,6 +238,13 @@ binary heap. The [station tests](crates/kernel/src/transit/walk/station_tests.rs
 enumerate attainable lengths independently and check the transfer
 tables after a change of speed.
 
+The [passenger service index](crates/kernel/src/options/search/index.rs)
+extracts eligibility checks and active trip ordering from
+`options/search.rs`. [Bounds](crates/kernel/src/options/bounds.rs)
+share immutable vehicle positions across changes of walking policy.
+[Tests](crates/kernel/src/options/search/index_tests.rs) check full
+index replacement, transfer costs and reverse hints.
+
 The [scheduled adapters](crates/kernel/src/itinerary/scheduled.rs)
 extract pair planning and fallback from `itinerary/mod.rs`. For
 transfer constraints the Rust API uses the existing passenger search

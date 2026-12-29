@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+Changing walking speed, station timing or transfer distance can reuse
+the active vehicles in a detailed search. Walking costs and destination
+bounds are recomputed for the new request.
+
 Street geometry with little coordinate reuse needs less temporary
 memory during loading. Existing files use the same format, coordinate
 precision and point order. No rebuild is needed.

@@ -2595,3 +2595,65 @@ separate [native comparison](#compare-native-journeys) with four
 pairs per graph and three passes, p95 changed by +0.067, +0.054
 and −0.018 ms on A, B and C. This change addresses the memory
 peak on reload. It leaves the general tail latency target open.
+
+## Change walking policy without reindexing vehicles
+
+On 29 December 2026 compare `a582c6b` with the [split service
+index](../crates/kernel/src/options/search/index.rs). Use the
+[same host and saved files](#compare-compact-journey-rows).
+The HTTP release executables occupy 9,187,536 and 9,185,216
+bytes. Exclude compilation. Use [the mixed and fixed workloads](#concurrent-requests-across-networks)
+with four pairs per graph and client count. Alternate process order
+[within each client count](#control-for-http-run-order). Each process
+serves 24 initial requests followed by 96 timed requests. Report the
+median process CPU and peak RSS and the warm elapsed time and latencies.
+
+In a separate instrumented pass, each series of 24 mixed requests
+used to build 24 vehicle indexes. All three graphs now build one.
+Recompute the incoming transfer rows on every policy change.
+The fixed series builds one index and one set of incoming transfers
+in either version. All route responses matched. The extra heap
+allocation for the shared vehicle data costs 128 payload bytes on
+this host. Index payloads are 936,297, 5,809,604 and 2,717,287
+bytes on A, B and C, excluding destination stores. The 16 MiB
+retention limit is unchanged.
+
+### Alternating walking speeds
+
+| Graph | Clients | CPU s | Peak MiB | Warm elapsed s | Warm median ms | Warm p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 1 | 1.324 → 0.486 | 77.4 → 78.3 | 0.993 → 0.300 | 9.07 → 1.66 | 15.80 → 9.04 |
+| A | 4 | 2.560 → 1.170 | 99.4 → 98.5 | 0.547 → 0.234 | 20.80 → 8.21 | 41.64 → 28.62 |
+| B | 1 | 3.035 → 1.422 | 261.9 → 259.4 | 2.340 → 1.044 | 23.85 → 10.38 | 32.41 → 19.27 |
+| B | 4 | 4.690 → 2.149 | 287.7 → 283.1 | 1.008 → 0.442 | 41.91 → 17.80 | 58.56 → 26.47 |
+| C | 1 | 4.338 → 3.623 | 278.1 → 277.7 | 3.104 → 2.502 | 12.57 → 7.12 | 112.74 → 103.19 |
+| C | 4 | 4.336 → 3.426 | 294.8 → 288.6 | 1.974 → 1.761 | 23.97 → 16.17 | 314.92 → 282.36 |
+
+Across the six groups CPU fell 16–63% and every warm p95 fell.
+Peak RSS rose by 0.9 MiB on A with one client and fell in the other
+five cases. On C the nearest useful boarding platform can change
+with speed. Finding the actual walk still costs more than keeping
+the optimistic transfer bounds.
+
+### Fixed walking speed
+
+Use the same 24 pairs at one speed. This exercises the complete
+index hit path. Changes in this table include process variability.
+
+| Graph | Clients | CPU s | Peak MiB | Warm elapsed s | Warm median ms | Warm p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 1 | 0.340 → 0.339 | 76.9 → 77.0 | 0.194 → 0.194 | 1.07 → 1.07 | 6.29 → 6.28 |
+| A | 4 | 0.882 → 0.862 | 95.4 → 93.4 | 0.174 → 0.167 | 5.19 → 5.22 | 26.44 → 24.92 |
+| B | 1 | 1.125 → 1.116 | 256.9 → 256.8 | 0.808 → 0.812 | 8.23 → 8.24 | 13.45 → 13.65 |
+| B | 4 | 1.496 → 1.561 | 268.0 → 269.1 | 0.299 → 0.312 | 11.61 → 11.97 | 18.51 → 19.50 |
+| C | 1 | 0.943 → 0.934 | 273.9 → 274.0 | 0.190 → 0.189 | 1.15 → 1.15 | 4.68 → 4.70 |
+| C | 4 | 1.153 → 1.161 | 281.3 → 280.9 | 0.099 → 0.097 | 3.58 → 3.51 | 9.03 → 8.80 |
+
+Across both workloads all 11,520 responses matched. At fixed speed
+the largest regression was on B with four clients, with 4.3% more
+CPU and 0.99 ms higher p95. The separate [native comparison](#compare-native-journeys)
+used 96 pairs per network, three passes and four process pairs.
+CPU changed by less than 2% on each network and warm p95 fell
+from 1.63 to 1.61 ms on A, 9.11 to 8.52 ms on B and 2.84 to
+2.59 ms on C. The native run does not measure contention between
+HTTP clients.

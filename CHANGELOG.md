@@ -2,6 +2,20 @@
 
 ## 2026-12-29
 
+### Reuse active vehicles when the walking policy changes
+
+Separate [vehicle and walk dependencies](crates/kernel/src/options/search/index.rs)
+in the passenger index. Keep one bounded entry and pin immutable
+references while repricing outside the lock. Compare every incoming
+row, stop bound and reverse hint with new indexes after speed, clock
+and distance changes. Replace the service index on selection changes.
+
+[Measure 11,520 HTTP responses](docs/measurements.md#change-walking-policy-without-reindexing-vehicles)
+against `a582c6b`. All matched. Mixed speeds used 16–63% less CPU.
+At fixed speed B with four clients used 4.3% more CPU and p95 rose
+by 0.99 ms. Run the full suite (464 Rust tests), demo, loopback,
+three native comparisons and the 240-request passenger panel.
+
 ### Reuse coordinate buffers when prefix sharing saves no space
 
 Two [street column tests](crates/kernel/src/street/columns/tests.rs)
