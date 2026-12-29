@@ -34,7 +34,8 @@ Run `./scripts/check_python` for static checks and follow the
 [installation guide](docs/installation.md) to build the wheel. The
 [installed-package tests](scripts/check_install.py) run the native command
 and Python under isolated mode. The [reader tests](scripts/check_readers.py)
-verify response framing and interrupted reads. Run the
+verify response framing, interrupted reads and graph selection across
+a shared connection pool. Run the
 [offline consumer check](docs/installation.md#verify-an-offline-installation)
 with one wheel, then with a compatible previous build to exercise
 replacement and rollback without a compiler on the consumer PATH.

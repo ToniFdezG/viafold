@@ -9,6 +9,8 @@ computer. It uses the same queries and response records as the
 From Python, [open a pool of local connections](python.md#connect-to-a-running-service)
 with `viafold.HttpNetwork`. To manage the server process in the same
 script use [`viafold.serve`](python.md#share-one-graph-across-threads).
+For [several IDs](python.md#select-independent-graphs), use `HttpGraphs`
+or `serve_graphs` to share a pool across graphs.
 
 Requests cannot supply file paths or write files. Only the operator
 configures the graph and update files. For direct Parquet and CSV

@@ -7,9 +7,17 @@ from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from queue import Empty, Queue
 from threading import Thread
+from typing import TypedDict, TypeVar, Unpack
 
 from ._client import PathLike, _binary
-from ._http import HttpNetwork, _admission_option, _positive, _record_bytes, _seconds
+from ._http import (
+    HttpGraphs,
+    HttpNetwork,
+    _admission_option,
+    _positive,
+    _record_bytes,
+    _seconds,
+)
 from ._wire import ViafoldError
 
 
@@ -65,9 +73,34 @@ def _listen(
             child.stderr.close()
 
 
+class ServerOptions(TypedDict, total=False):
+    """Options shared by serve and serve_graphs. Times use the indicated units."""
+
+    workers: int
+    routing_threads: int | None
+    queue_timeout_ms: int | None
+    max_queued: int | None
+    wait_for_admission: bool
+    query_timeout_s: int | None
+    max_connections: int | None
+    connection_timeout_s: int | None
+    shutdown_timeout_s: int | None
+    timeout_s: float
+    startup_timeout_s: float
+    max_record_bytes: int
+    refresh_s: int | None
+    binary: PathLike | None
+
+
+_Client = TypeVar("_Client", HttpNetwork, HttpGraphs)
+
+
 @contextmanager
-def serve(
-    graph: PathLike,
+def _service(
+    client_type: type[_Client],
+    target: list[PathLike],
+    extras: list[PathLike],
+    /,
     *,
     workers: int = 1,
     routing_threads: int | None = None,
@@ -81,30 +114,9 @@ def serve(
     timeout_s: float = 120,
     startup_timeout_s: float = 120,
     max_record_bytes: int = 64 << 20,
-    updates: Sequence[tuple[str, int, PathLike]] = (),
-    max_age_s: int | None = None,
     refresh_s: int | None = None,
     binary: PathLike | None = None,
-) -> Iterator[HttpNetwork]:
-    """Run one graph on an ephemeral loopback port until context exit.
-
-    Local processes can access the unauthenticated service. Use only on
-    trusted hosts. Join client threads and finish or close row iterators
-    before exiting this context. On POSIX, the child stops accepting
-    connections on exit. Set shutdown_timeout_s to allow extra time
-    for requests in progress. The parent force-stops the child after
-    the requested interval plus three seconds, or after three seconds
-    if no interval is given. Windows termination is immediate.
-
-    queue_timeout_ms enables one waiting request per worker. Use
-    max_queued to change that total without adding routing threads.
-    Set wait_for_admission to withhold each body until the server
-    admits its request. It affects only this client.
-    max_connections limits accepted sockets and can reduce the client
-    pool below the worker and queue capacity. connection_timeout_s
-    bounds a complete header or a stalled write, including idle waits
-    for the next header. Set query_timeout_s separately for routing.
-    """
+) -> Iterator[_Client]:
     if _positive(workers, "workers") > 8:
         raise ValueError("workers must be at most 8")
     if routing_threads is not None and not (
@@ -120,7 +132,7 @@ def serve(
     command: list[PathLike] = [
         _binary(binary),
         "serve",
-        graph,
+        *target,
         "--port",
         "0",
         "--workers",
@@ -141,14 +153,11 @@ def serve(
             if _positive(value, name) > limit:
                 raise ValueError(f"{name} must be at most {limit}")
             command.extend(["--" + name, str(value)])
-    for feed, date, path in updates:
-        command.extend(["--updates", feed, str(date), path])
-    if max_age_s is not None:
-        command.extend(["--max-age-s", str(_positive(max_age_s, "max_age_s"))])
+    command.extend(extras)
     waiting = (max_queued or workers) if queue_timeout_ms is not None else 0
     capacity = min(workers + waiting, max_connections or 128)
     with _listen(command, startup_timeout_s, shutdown_timeout_s) as port:
-        with HttpNetwork(
+        with client_type(
             port,
             max_connections=capacity,
             wait_for_admission=wait_for_admission,
@@ -156,3 +165,54 @@ def serve(
             max_record_bytes=max_record_bytes,
         ) as client:
             yield client
+
+
+@contextmanager
+def serve(
+    graph: PathLike,
+    *,
+    updates: Sequence[tuple[str, int, PathLike]] = (),
+    max_age_s: int | None = None,
+    **options: Unpack[ServerOptions],
+) -> Iterator[HttpNetwork]:
+    """Run one graph on an ephemeral loopback port until context exit.
+
+    Local processes can access the unauthenticated service. Use only on
+    trusted hosts. Join client threads and finish or close row iterators
+    before exiting this context. On POSIX, the child stops accepting
+    connections on exit. Set shutdown_timeout_s to allow extra time
+    for requests in progress. The parent force-stops the child after
+    the requested interval plus three seconds, or after three seconds
+    if no interval is given. Windows termination is immediate.
+
+    queue_timeout_ms enables one waiting request per worker. Use
+    max_queued to change that total without adding routing threads.
+    Set wait_for_admission to withhold each body until the server
+    admits its request. It affects only this client.
+    max_connections limits accepted sockets and can reduce the client
+    pool below the worker and queue capacity. connection_timeout_s
+    bounds a complete header or a stalled write, including idle waits
+    for the next header. Set query_timeout_s separately for routing.
+    """
+    extras: list[PathLike] = []
+    for feed, date, path in updates:
+        extras.extend(["--updates", feed, str(date), path])
+    if max_age_s is not None:
+        extras.extend(["--max-age-s", str(_positive(max_age_s, "max_age_s"))])
+    with _service(HttpNetwork, [graph], extras, **options) as client:
+        yield client
+
+
+@contextmanager
+def serve_graphs(
+    manifest: PathLike, **options: Unpack[ServerOptions]
+) -> Iterator[HttpGraphs]:
+    """Start a loopback service and share one pool across configured IDs.
+
+    Use pool.network(graph_id) to select a graph without opening a socket.
+    Close iterators and join readers before leaving this context. The same
+    server limits and shutdown rules as serve apply. Each graph's files,
+    memory reservations and realtime sources belong in the manifest.
+    """
+    with _service(HttpGraphs, ["--graphs", manifest], [], **options) as pool:
+        yield pool

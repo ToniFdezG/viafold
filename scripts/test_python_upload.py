@@ -31,6 +31,102 @@ def connection(status: int = 503, data: bytes = BUSY) -> MagicMock:
 
 
 class UploadAdmission(unittest.TestCase):
+    def test_check_owner_again_after_encoding_user_input(self) -> None:
+        # The request mapping can run user code. Simulate a child returning
+        # from encoding after the parent reserved a connection slot.
+        with viafold.HttpGraphs() as pool:
+            graph = pool.network("selected")
+            with (
+                patch("os.getpid", side_effect=[pool._owner, -1, -1, -1]),
+                patch.object(pool, "_lock") as lock,
+                patch("http.client.HTTPConnection", side_effect=OSError) as factory,
+                self.assertRaisesRegex(viafold.ViafoldError, "child process"),
+            ):
+                graph.info()
+            lock.__enter__.assert_called_once()
+            factory.assert_not_called()
+
+    def test_only_a_complete_probe_can_return_readiness(self) -> None:
+        for status, data, remaining in (
+            (200, b'{"status":"ready"}', 1),
+            (503, b'{"status":"unavailable"}', 2),
+            (503, BUSY, 0),
+            (404, b'{"error":"unknown graph"}', 3),
+            (200, b'{"status":"unavailable"}', 0),
+        ):
+            conn = connection(status, data)
+            response = conn.getresponse.return_value.__enter__.return_value
+            response.getheader.return_value = "application/json"
+            response.length = remaining
+            with (
+                patch("http.client.HTTPConnection", return_value=conn),
+                viafold.HttpNetwork(graph_id="private") as graph,
+                self.assertRaises(viafold.ViafoldError) as error,
+            ):
+                graph.ready()
+            self.assertIs(type(error.exception), viafold.ViafoldError)
+            self.assertNotIn("private", str(error.exception))
+            conn.close.assert_called_once()
+
+    def test_validate_graph_ids_before_connecting(self) -> None:
+        with patch("http.client.HTTPConnection") as start, viafold.HttpGraphs() as pool:
+            for graph_id in (
+                "",
+                "x/y",
+                "x\n",
+                "a" * 65,
+                "a b",
+                "a:1",
+                "é",
+                "a\r\nX: y",
+            ):
+                with self.assertRaises(ValueError):
+                    pool.network(graph_id)
+                with self.assertRaises(ValueError):
+                    viafold.HttpNetwork(graph_id=graph_id)
+            self.assertEqual(pool.network("A_1-" * 16).graph_id, "A_1-" * 16)
+            start.assert_not_called()
+
+    def test_wrong_graph_is_not_busy_or_a_completed_upload(self) -> None:
+        data = b'{"error":"unknown graph"}'
+        rejection = (
+            b"HTTP/1.1 404 Not Found\r\nConnection: close\r\n"
+            + f"Content-Length: {len(data)}\r\n\r\n".encode()
+            + data
+        )
+        for reply in (rejection, rejection[:-1], rejection + b"x"):
+            conn = connection(404, data)
+            conn.sock.makefile.return_value = io.BytesIO(reply)
+            with (
+                patch("http.client.HTTPConnection", return_value=conn),
+                viafold.HttpNetwork(
+                    graph_id="private", wait_for_admission=True
+                ) as client,
+                self.assertRaises(viafold.ViafoldError) as error,
+            ):
+                client.info()
+            self.assertIs(
+                type(error.exception),
+                viafold.UnknownGraphError
+                if reply == rejection
+                else viafold.ViafoldError,
+            )
+            self.assertNotIn("private", str(error.exception))
+            conn.putheader.assert_any_call("Viafold-Graph", "private")
+            conn.send.assert_not_called()
+            conn.close.assert_called_once()
+
+    def test_graph_capacity_is_distinct_from_queue_pressure(self) -> None:
+        conn = connection(503, b'{"error":"graph capacity unavailable"}')
+        with (
+            patch("http.client.HTTPConnection", return_value=conn),
+            viafold.HttpNetwork(graph_id="selected") as client,
+            self.assertRaises(viafold.GraphCapacityError),
+        ):
+            client.info()
+        self.assertEqual(conn.request.call_args.args[3]["Viafold-Graph"], "selected")
+        conn.close.assert_called_once()
+
     def assert_error(
         self, client: viafold.HttpNetwork, conn: MagicMock, *, refused: bool = False
     ) -> None:

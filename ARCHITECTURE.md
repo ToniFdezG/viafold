@@ -1411,8 +1411,11 @@ the vehicle selection is unchanged.
   [request encoder and response parser](python/viafold/_wire.py).
   The [stream client](python/viafold/_client.py) reserves one child
   for an entire response. A partial read closes that child. The
-  [HTTP client](python/viafold/_http.py) assigns one connection to
-  each reader before encoding a request. Its lock protects the
+  [HTTP client](python/viafold/_http.py) reserves one place per
+  reader before encoding, then takes a socket. Independent graph
+  views borrow from the same pool. Each sends its own selector with
+  every request, including the headers before a confirmed upload.
+  The socket carries no graph selection between calls. A lock protects the
   connection count and idle list. No encoding, socket IO or decoding
   holds that lock. Only complete responses can return their socket
   to the pool. Closing a pool prevents new work while existing

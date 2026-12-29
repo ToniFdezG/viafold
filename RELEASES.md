@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+**Python graph selection.** Use [`serve_graphs` or `HttpGraphs`](docs/python.md#select-independent-graphs)
+for several graph IDs in one connection pool. Pass `graph_id` to
+`HttpNetwork` for a dedicated client. Probe `ready()` without loading
+the graph. Unknown IDs and insufficient graph memory have distinct
+errors. Existing fixed-graph clients keep their arguments. The
+shared server options are now typed by `ServerOptions`.
+
 **Independent networks on one server.** Run
 [`viafold serve --graphs`](docs/graphs.md) with a local manifest.
 Select a graph by ID for each request. The service loads on demand,

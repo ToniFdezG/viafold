@@ -222,7 +222,7 @@ class ClientLimits(unittest.TestCase):
                 with self.assertRaises(viafold.ViafoldError):
                     client.info()
                 conn.close.assert_called_once()
-                self.assertEqual(client._idle, [])
+                self.assertEqual(client._pool._idle, [])
 
     def test_connection_errors_are_redacted_and_release_capacity(self) -> None:
         with (
@@ -238,6 +238,137 @@ class ClientLimits(unittest.TestCase):
                 self.assertNotIn("do not expose", str(failure.exception))
             self.assertEqual(create.call_count, 2)
             self.assertEqual(conn.close.call_count, 2)
+
+
+class Graphs(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(tmp.cleanup)
+        folder = Path(tmp.name)
+        cls.folder = folder
+        cls.manifest = folder / "private directory.json"
+        definitions = []
+        cls.answers = {}
+        cls.calls = [
+            {"op": "clock", "date": 20260715, "times": [{"at_s": 28800}]},
+            *SAMPLE,
+        ]
+        for graph_id, feed in [("early", "weekday"), ("late-1", "mixed_clock")]:
+            source = folder / graph_id
+            source.mkdir()
+            shutil.copyfile(
+                ROOT / "tests/fixtures/grid.osm.pbf", source / "grid.osm.pbf"
+            )
+            shutil.copyfile(ROOT / f"tests/fixtures/{feed}.zip", source / "shared.zip")
+            graph = folder / f"private-{graph_id}.viafold"
+            viafold.build(source, graph)
+            with viafold.Network(graph) as pipe:
+                cls.answers[graph_id] = [list(pipe.records(q)) for q in cls.calls]
+            definitions.append(
+                dict(
+                    id=graph_id,
+                    file=graph.name,
+                    resident_bytes=12 << 20,
+                    load_bytes=4 << 20,
+                    query_bytes=8 << 20,
+                )
+            )
+        definitions.append({**definitions[0], "id": "stale", "file": "private-missing"})
+        cls.manifest.write_text(
+            json.dumps(dict(memory_bytes=128 << 20, graphs=definitions)),
+            encoding="utf-8",
+        )
+
+    def test_graph_selection_survives_socket_reuse_and_handshakes(self) -> None:
+        self.assertNotEqual(self.answers["early"][0], self.answers["late-1"][0])
+        for confirmed in (False, True):
+            with viafold.serve_graphs(
+                self.manifest,
+                workers=4,
+                routing_threads=6,
+                max_connections=12,
+                queue_timeout_ms=5000,
+                wait_for_admission=confirmed,
+                refresh_s=5,
+            ) as pool:
+                views = [pool.network(k) for k in self.answers]
+                first = None
+                for view in views:
+                    self.assertFalse(view.ready())
+                    self.assertFalse(view.ready())
+                    self.assertEqual(
+                        list(view.records(self.calls[0])),
+                        self.answers[view.graph_id][0],
+                    )
+                    self.assertTrue(view.ready())
+                    self.assertEqual(len(pool._idle), 1)
+                    if first is None:
+                        first = pool._idle[0]
+                    self.assertIs(pool._idle[0], first)
+                    self.assertIsNotNone(first.sock)
+                start = Barrier(8, timeout=10)
+
+                def exercise(offset: int) -> None:
+                    start.wait()
+                    for i in range(24):
+                        view = views[(i + offset) % 2]
+                        call = (i // 2 + offset) % len(self.calls)
+                        self.assertEqual(
+                            list(view.records(self.calls[call])),
+                            self.answers[view.graph_id][call],
+                        )
+
+                with ThreadPoolExecutor(8) as clients:
+                    list(clients.map(exercise, range(8)))
+                with viafold.HttpNetwork(
+                    pool.port, graph_id="late-1", wait_for_admission=confirmed
+                ) as other:
+                    self.assertEqual(other.info(), views[1].info())
+                    self.assertEqual(other.graph_id, "late-1")
+                    self.assertTrue(other.ready())
+                unknown = pool.network("private-name")
+                for call in (unknown.info, unknown.ready):
+                    with self.assertRaises(viafold.UnknownGraphError) as err:
+                        call()
+                    self.assertNotIn("private", str(err.exception))
+                with self.assertRaises(viafold.SnapshotUnavailableError):
+                    pool.network("stale").info()
+                self.assertTrue(views[1].ready())
+            self.assertTrue(views[0].closed)
+            with self.assertRaises(viafold.ViafoldError):
+                views[0].info()
+
+    def test_fixed_server_rejects_graph_selection_in_both_upload_modes(self) -> None:
+        with viafold.serve(self.folder / "private-early.viafold") as fixed:
+            for confirmed in (False, True):
+                with viafold.HttpNetwork(
+                    fixed.port, graph_id="early", wait_for_admission=confirmed
+                ) as named:
+                    for call in (named.info, named.ready):
+                        with self.assertRaises(viafold.QueryError):
+                            call()
+            self.assertTrue(fixed.ready())
+            self.assertIsNone(fixed.graph_id)
+
+    def test_graph_views_share_one_limit_and_abort_independently(self) -> None:
+        with viafold.serve_graphs(self.manifest, workers=2) as server:
+            with viafold.HttpGraphs(server.port, max_connections=1) as pool:
+                a = pool.network("early")
+                b = pool.network("late-1")
+                rows = a.matrix(**MATRIX)
+                try:
+                    next(rows)
+                    for call in (b.info, b.ready):
+                        with self.assertRaises(viafold.BusyError) as exc:
+                            call()
+                        self.assertEqual(exc.exception.source, "client")
+                finally:
+                    rows.close()
+                self.assertEqual(b.info(), server.network("late-1").info())
+            self.assertTrue(a.closed)
+            self.assertTrue(b.closed)
+            self.assertTrue(server.network("late-1").ready())
 
 
 class Loopback(unittest.TestCase):
@@ -299,7 +430,7 @@ class Loopback(unittest.TestCase):
                     max_queued=queued,
                     max_connections=connections,
                 ) as client:
-                    self.assertEqual(client._capacity, capacity)
+                    self.assertEqual(client._pool._capacity, capacity)
                     self.assertIsNotNone(client.route(**ROUTE))
 
     def test_inherited_partial_iterators_never_read_another_row(self) -> None:
@@ -315,7 +446,7 @@ class Loopback(unittest.TestCase):
             next(partial)
             with (
                 patch("os.getpid", return_value=-1),
-                patch.object(client, "_lock") as lock,
+                patch.object(client._pool, "_lock") as lock,
                 self.assertRaisesRegex(viafold.ViafoldError, "child process"),
             ):
                 next(partial)
@@ -454,18 +585,18 @@ class Loopback(unittest.TestCase):
     def test_idle_socket_reuse_and_discard_on_abandonment(self) -> None:
         with viafold.serve(self.graph, workers=2) as client:
             client.info()
-            self.assertEqual(len(client._idle), 1)
-            first = client._idle[0]
+            self.assertEqual(len(client._pool._idle), 1)
+            first = client._pool._idle[0]
             self.assertIsNotNone(first.sock)
             client.info()
-            self.assertIs(client._idle[0], first)
+            self.assertIs(client._pool._idle[0], first)
             partial = client.matrix(**MATRIX)
             next(partial)
-            self.assertEqual(client._idle, [])
+            self.assertEqual(client._pool._idle, [])
             partial.close()
             self.assertIsNone(first.sock)
             client.info()
-            second = client._idle[0]
+            second = client._pool._idle[0]
             self.assertIsNot(first, second)
             self.assertIsNotNone(second.sock)
         self.assertIsNone(second.sock)
@@ -475,7 +606,7 @@ class Loopback(unittest.TestCase):
             self.graph, workers=2, max_connections=1, connection_timeout_s=1
         ) as client:
             info = client.info()
-            first = client._idle[0]
+            first = client._pool._idle[0]
             stream = first.sock
             self.assertIsNotNone(stream)
             assert stream is not None
@@ -483,7 +614,7 @@ class Loopback(unittest.TestCase):
             self.assertEqual(stream.recv(1, socket.MSG_PEEK), b"")
             self.assertEqual(client.info(), info)
             self.assertIsNone(first.sock)
-            self.assertIsNot(client._idle[0], first)
+            self.assertIsNot(client._pool._idle[0], first)
             reader = client.matrix(**MATRIX)
             try:
                 next(reader)
