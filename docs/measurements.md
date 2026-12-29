@@ -501,6 +501,28 @@ separately. Repeat with the order reversed before comparing timings.
 The small fixture tests correctness and has too little work to measure
 city-scale throughput.
 
+### Send one request to all clients together
+
+The default rotation lets each client start on a different line. Use
+`--synchronize-clients` to exercise simultaneous requests for the same
+data. One round starts all clients on one line. The next starts when
+all have verified their replies. With four clients and eight passes,
+each line in the file runs in two rounds of four requests.
+
+```sh
+uv run --no-project --python 3.13 python -IB scripts/measure_http.py \
+  "$D/transfer.viafold" "$D/mixed.ndjson" --clients 4 --passes 8 \
+  --synchronize-clients --reference "$D/serial.json"
+```
+
+[Compare two binaries](../scripts/compare_http.py) with the same flag
+to sample this schedule in both. Alternate policies or dates between
+lines to trigger cache misses. The driver reports synchronization in
+the output and checks that both schedules match. The elapsed time
+includes waiting for the slowest client in each round. Individual
+request times exclude the wait for the round to start. A failure
+interrupts the other clients at their next synchronization point.
+
 ### Exercise excess demand
 
 For six matrices per pass on three transit graphs, see

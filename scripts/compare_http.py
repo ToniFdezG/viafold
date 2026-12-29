@@ -41,6 +41,7 @@ CONCURRENCY = (
     "routing_threads",
     "retry_busy",
     "queue_timeout_ms",
+    "synchronize_clients",
 )
 
 
@@ -137,6 +138,11 @@ def main() -> None:
     parser.add_argument(
         "--clients", type=int, nargs="+", default=[1, 4], choices=range(1, 65)
     )
+    parser.add_argument(
+        "--synchronize-clients",
+        action="store_true",
+        help="Send the same request together and wait for every client before advancing",
+    )
     parser.add_argument("--workers", type=int, choices=range(1, 9))
     parser.add_argument("--routing-threads", type=int)
     parser.add_argument("--retry-busy", type=int, default=0)
@@ -160,6 +166,8 @@ def main() -> None:
     if not 0 <= args.retry_busy <= 100:
         parser.error("Use 0..100 retries per request")
     flags = ["--retry-busy", str(args.retry_busy)]
+    if args.synchronize_clients:
+        flags.append("--synchronize-clients")
     capacity = args.workers or 8
     if args.queue_timeout_ms is not None:
         if not 1 <= args.queue_timeout_ms <= 10000:

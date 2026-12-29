@@ -1,6 +1,7 @@
 """Regression decisions require paired observations and identical work."""
 
 from copy import deepcopy
+from threading import Barrier
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -19,6 +20,7 @@ def observations(value: float = 10) -> bench.Record:
         "routing_threads": "server_default",
         "retry_busy": 0,
         "queue_timeout_ms": None,
+        "synchronize_clients": False,
         "warm_attempts": 40,
         "warm_busy_responses": 0,
         "warm_requests_verified": 40,
@@ -28,6 +30,53 @@ def observations(value: float = 10) -> bench.Record:
 
 
 class ComparisonTests(unittest.TestCase):
+    def test_synchronized_clients_finish_each_request_before_the_next(self) -> None:
+        workload = [(b"a", "info"), (b"b", "info"), (b"c", "info")]
+        order: list[bytes] = []
+
+        def observe(
+            connection: object, data: bytes, op: str, retries: int, offset: int
+        ) -> tuple[bytes, int]:
+            order.append(data)
+            return data, 0
+
+        with (
+            patch("measure_http.http.client.HTTPConnection"),
+            patch("measure_http.answer", side_effect=[b"a", b"b", b"c"]),
+            patch("measure_http.request_with_retry", new=observe),
+        ):
+            report = measure_http.measure(
+                0, workload, 4, 8, 5, None, synchronize_clients=True
+            )
+        self.assertEqual(order, ([b"a"] * 4 + [b"b"] * 4 + [b"c"] * 4) * 2)
+        self.assertTrue(report["synchronize_clients"])
+        self.assertEqual(report["warm_requests_verified"], 24)
+
+    def test_a_failed_client_releases_the_next_synchronized_round(self) -> None:
+        phases = Barrier(4, timeout=5)
+
+        def one_failure(
+            connection: object, data: bytes, op: str, retries: int, offset: int
+        ) -> tuple[bytes, int]:
+            if offset == 0:
+                raise RuntimeError("request failed")
+            return data, 0
+
+        with (
+            patch("measure_http.http.client.HTTPConnection"),
+            patch("measure_http.answer", return_value=b"a"),
+            patch("measure_http.request_with_retry", new=one_failure),
+            patch(
+                "measure_http.Barrier",
+                side_effect=[Barrier(5, timeout=5), phases],
+            ),
+            self.assertRaisesRegex(RuntimeError, "request failed"),
+        ):
+            measure_http.measure(
+                0, [(b"a", "info")], 4, 8, 5, None, synchronize_clients=True
+            )
+        self.assertTrue(phases.broken)
+
     def test_only_a_refused_slot_can_be_retried_on_a_fresh_connection(self) -> None:
         conn = MagicMock()
         busy = MagicMock()
@@ -113,15 +162,17 @@ class ComparisonTests(unittest.TestCase):
         )
         self.assertEqual(report["warm_totals"]["candidate"]["warm_attempts"], 120)
         self.assertEqual(report["regressions"], [])
-        for fault in [
+        faults: list[bench.Record] = [
             {"workers": 1},
             {"routing_threads": 6},
             {"retry_busy": 3},
             {"queue_timeout_ms": 1000},
+            {"synchronize_clients": True},
             {"warm_busy_responses": -1, "warm_attempts": 39},
             {"warm_busy_responses": 81, "warm_attempts": 121},
             {"warm_attempts": 41},
-        ]:
+        ]
+        for fault in faults:
             with self.assertRaises(RuntimeError):
                 bench.compare([(before, after | fault)], None)
 

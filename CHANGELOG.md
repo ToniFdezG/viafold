@@ -2,6 +2,19 @@
 
 ## 2026-12-29
 
+### Measure simultaneous requests for the same service data
+
+[Coordinate the clients](docs/measurements.md#send-one-request-to-all-clients-together)
+at every request and release the group after a failed comparison.
+Keep rotation as the default. Report the schedule alongside the worker
+count. Include both schedules in the HTTP checks.
+
+Python lint, formatting, strict typing and 40 script tests passed.
+Verified 40 warm replies on the documented example. Two pairs of runs per group
+with one binary at one, four and eight clients agreed on 3,456 serial and
+warm replies across four workloads. This checks the driver. Timings
+include coordination and cannot predict independent arrivals.
+
 ### Compare calendar cache hits and replacements under load
 
 At `9fd588a` [6,000 HTTP responses](docs/measurements/concurrent-routing.md#read-calendars-during-a-replacement)
