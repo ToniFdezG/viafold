@@ -433,6 +433,9 @@ still apply to p95, CPU and peak memory.
   with the synthetic map, timetable and notices. [Check both departures](scripts/check_install.py)
   and the arrival second in an empty directory. Verify package data
   on [offline installation and rollback](scripts/check_wheel.py).
+- [x] [Trace the example graph](docs/first-journey.md#build-one-graph)
+  from the two input layers. [Check both layouts](scripts/test_diagrams.py)
+  against the stop coordinates and the imported graph.
 - [ ] Verify the installed project description, the illustrated
   transfer and the local-data workflow before any registry release.
 - [x] [Select independent graphs from Python](docs/python.md#select-independent-graphs).

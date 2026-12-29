@@ -2,6 +2,19 @@
 
 ## 2026-12-29
 
+### Trace the transfer example from its inputs
+
+Use the [two layouts](docs/first-journey.md#build-one-graph) to show
+the 121 crossings, two trips and three links between stops and streets.
+Compare both with the graph inventory and the route. Recompute the stop
+positions from GTFS in [independent checks](scripts/test_diagrams.py).
+Verify all 24 diagrams, both palettes, Python formatting and strict
+types. Inspect the wide and narrow figures in a browser. The lines show
+the order of stops. No vehicle shapes are inferred. Run the
+[analysis example](examples/analyze_transfer.py) from a fresh directory
+and check its contours, passenger loads, peak fleet and Parquet rows.
+Keep the matrix example within 33 columns for phone screens.
+
 ### Bundle the Python transfer example
 
 Make the [first matrix](docs/python.md#try-a-matrix-offline) available

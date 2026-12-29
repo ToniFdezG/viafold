@@ -40,6 +40,34 @@ class Diagrams(unittest.TestCase):
                 used.update((page.parent / name).resolve() for name in (source, image))
         self.assertEqual(used, set(ASSETS.glob("*.svg")))
 
+    def test_graph_inputs_place_the_stops_at_their_street_crossings(self) -> None:
+        stops = rows("fixture", "stops")
+        trips = rows("fixture", "trips")
+        for suffix in ("", "-narrow"):
+            diagram = ET.parse(ASSETS / f"inputs{suffix}.svg")
+            graph = diagram.find(".//*[@id='joined']")
+            assert graph is not None
+            self.assertEqual(len(graph.findall(f"{SVG}line")), 22)
+            circles = graph.findall(f"{SVG}circle")
+            self.assertEqual(len(circles), len(stops))
+            x, y = zip(
+                *((int(c.attrib["cx"]), int(c.attrib["cy"])) for c in circles),
+                strict=True,
+            )
+            for index, stop in enumerate(stops):
+                fraction_east = (float(stop["stop_lon"]) + 77.05) / 0.02
+                fraction_north = (float(stop["stop_lat"]) - 38.9) / 0.01
+                self.assertAlmostEqual(
+                    x[index], min(x) + fraction_east * (max(x) - min(x))
+                )
+                self.assertAlmostEqual(
+                    y[index], max(y) - fraction_north * (max(y) - min(y))
+                )
+                self.assertIn(stop["stop_name"], list(graph.itertext()))
+            for trip in trips:
+                self.assertIn(trip["route_id"], list(diagram.getroot().itertext()))
+            self.assertIn("446 directed edges", list(diagram.getroot().itertext()))
+
     def test_reverse_iterator_from_directed_pairs(self) -> None:
         segments = [(0, 1), (1, 2), (1, 3), (1, 1)]
         edges = [edge for u, v in segments for edge in ((u, v), (v, u))]

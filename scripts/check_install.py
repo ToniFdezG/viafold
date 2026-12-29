@@ -94,6 +94,33 @@ class Wheel(unittest.TestCase):
             shutil.copyfile(ROOT / "tests/fixtures" / name, cls.folder / name)
         viafold.build(cls.folder, cls.graph)
 
+    def test_analysis_tutorial(self) -> None:
+        with tempfile.TemporaryDirectory() as work:
+            output = subprocess.check_output(
+                [
+                    sys.executable,
+                    "-IB",
+                    ROOT / "examples/analyze_transfer.py",
+                    self.graph,
+                ],
+                cwd=work,
+                text=True,
+                timeout=30,
+            )
+            self.assertEqual(list(Path(work).iterdir()), [])
+        self.assertEqual(
+            output.splitlines(),
+            [
+                "Contour (min) 40",
+                "Contour (min) 20",
+                "Contour (min) 5",
+                "Passengers R1 12.0",
+                "Passengers R2 12.0",
+                "Vehicles 2 peak 1",
+                "Parquet rows 4 nulls 2",
+            ],
+        )
+
     def test_graph_cache_checks_inputs_before_reuse(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             src = Path(tmp)

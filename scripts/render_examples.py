@@ -114,7 +114,7 @@ def query(binary: Path, graph: Path, op: str, **params: Any) -> list[Record]:
     data = json.dumps({"op": op, **params}) + "\n"
     raw = subprocess.check_output([binary, "stream", graph], input=data, text=True)
     records = [json.loads(line) for line in raw.splitlines()]
-    if op in ("reach", "route", "stop_access"):
+    if op in ("info", "reach", "route", "stop_access"):
         if len(records) != 1 or records[0]["type"] != op:
             raise ValueError(f"{op} did not return one record")
     elif not records or records[-1] != {"type": "end", "rows": len(records) - 1}:
@@ -341,8 +341,8 @@ def access(binary: Path, graph: Path, base: Record, narrow: bool) -> str:
     )
 
 
-def check_execution(binary: Path, graph: Path, base: Record) -> None:
-    """Check both hand-drawn traces against independent CLI calls on the fixture."""
+def check_execution(binary: Path, graph: Path, base: Record) -> list[Record]:
+    """Verify the trace and return its two rides for the stop diagram."""
     start = base["departures_s"][0]
     params = {k: base[k] for k in ("date", "limits")}
     origin, destination = base["origins"][0], base["destinations"][-1]
@@ -421,6 +421,95 @@ def check_execution(binary: Path, graph: Path, base: Record) -> None:
         text = " ".join(svg.getroot().itertext())
         if not all(mark in text for mark in ("34 min", "2101", "Walk, R1, R2, walk")):
             raise ValueError(f"{name}: missing routing result")
+    return [legs[1], legs[2]]
+
+
+def inputs(info: Record, rides: list[Record], narrow: bool) -> str:
+    """Show the two synthetic inputs at the same scale before joining them."""
+    if info["stops"] != info["linked_stops"] or info["patterns"] != len(rides):
+        raise ValueError("review the example stop links and patterns")
+    crossings = info["vertices"] - info["linked_stops"]
+    if crossings != 121 or info["directed_edges"] != 440 + 2 * info["linked_stops"]:
+        raise ValueError("review the 11 by 11 grid and its bidirectional connectors")
+    panels = (
+        [(24, 54, 160), (244, 54, 160), (54, 283, 320)]
+        if narrow
+        else [(26, 76, 242), (364, 76, 242), (692, 76, 242)]
+    )
+    captions = [
+        ("streets", "OSM streets", f"{crossings} crossings"),
+        ("trips", "GTFS trips", f"{len(rides)} trips · {info['stops']} stops"),
+        ("joined", "One graph", f"{info['directed_edges']} directed edges"),
+    ]
+    marks = []
+    flow = (
+        "M104 198V209H324V198 M214 209V224 M207 217L214 224L221 217"
+        if narrow
+        else "M304 154H328 M316 142V166 M630 154H668 M656 142L668 154L656 166"
+    )
+    marks.append(path(flow, "#415568", 2.5))
+    for (x, y, w), (group, heading, legend) in zip(panels, captions, strict=True):
+        # The grid spans .02 degrees east and .01 north, around 38.905 N.
+        h = 2 * round(w / (4 * math.cos(math.radians(38.905))))
+        marks.append(f'<g id="{group}">')
+        marks.append(text(x + w // 2, y - (23 if narrow else 36), heading, "head"))
+        marks.append(text(x + w // 2, y + h + (31 if narrow else 46), legend, "key"))
+        if group != "trips":
+            for step in range(11):
+                u, v = x + round(step * w / 10), y + round(step * h / 10)
+                marks.extend(
+                    [
+                        f'<line x1="{u}" x2="{u}" y1="{y}" y2="{y + h}" stroke="#adc0ce" stroke-width="1.5"/>',
+                        f'<line x1="{x}" x2="{x + w}" y1="{v}" y2="{v}" stroke="#adc0ce" stroke-width="1.5"/>',
+                    ]
+                )
+        if group != "streets":
+            marks.extend(stop_links(rides, x, y, w, h, group == "joined"))
+        marks.append("</g>")
+    return svg(
+        "From OpenStreetMap and GTFS to one graph",
+        "Three stops link to street crossings. R1 connects Alpha to Transfer and R2 continues to Bravo. Both the matrix and the route use the same graph.",
+        428 if narrow else 960,
+        543 if narrow else 304,
+        marks,
+    )
+
+
+def stop_links(
+    rides: list[Record], x: int, y: int, width: int, height: int, joined: bool
+) -> list[str]:
+    """Connect stops in timetable order without inferring vehicle shapes."""
+    stops = [rides[0]["from"], *(ride["to"] for ride in rides)]
+    points = [
+        (
+            x + round((lon + 77.05) * width / 0.02),
+            y + round((38.91 - lat) * height / 0.01),
+        )
+        for lon, lat in (stop["coordinate"] for stop in stops)
+    ]
+    marks = []
+    for i, color in enumerate([TEAL, "#345a7a"]):
+        u, v = points[i]
+        end_x, end_y = points[i + 1]
+        marks.append(path(f"M{u} {v}L{end_x} {end_y}", color, 6))
+        if not joined:
+            marks.append(
+                text(
+                    (u + end_x) // 2 - 12,
+                    (v + end_y) // 2 - 14,
+                    rides[i]["route"]["shortName"],
+                    "label",
+                )
+            )
+    for i, (u, v) in enumerate(points):
+        color = [TEAL, INK, "#345a7a"][i]
+        marks.append(
+            f'<circle cx="{u}" cy="{v}" r="7" stroke="{color}" stroke-width="4" fill="white"/>'
+        )
+        if joined:
+            dx, dy, anchor = [(17, 7, "start"), (-18, 5, "end"), (-17, 7, "end")][i]
+            marks.append(text(u + dx, v + dy, stops[i]["name"], "label", anchor))
+    return marks
 
 
 def window(binary: Path, graph: Path, base: Record, narrow: bool) -> str:
@@ -752,7 +841,10 @@ def main() -> None:
     binary = args.binary.resolve(strict=True)
     with tempfile.TemporaryDirectory() as work:
         graph = example_graph(binary, Path(work) / "transfer", "fixture.zip")
-        check_execution(binary, graph, base)
+        rides = check_execution(binary, graph, base)
+        (info,) = query(binary, graph, "info")
+        for narrow in (False, True):
+            verify_asset("inputs", narrow, args.write, inputs(info, rides, narrow))
         for name, draw in [
             ("access", access),
             ("reach", coverage),
