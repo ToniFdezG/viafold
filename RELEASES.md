@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+**Local packages.** [Check a wheel offline](docs/installation.md#verify-an-offline-installation)
+in a fresh application or use a compatible earlier wheel to rehearse
+replacement and rollback. The Python package and CLI still ship
+together. The check never publishes a package.
+
 **HTTP shutdown.** On a [stop signal](docs/http.md#stop-a-server)
 the standalone server stops accepting connections and gives current
 requests up to 30 seconds in total to finish. Use `--shutdown-timeout-s`

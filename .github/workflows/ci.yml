@@ -136,6 +136,7 @@ jobs:
       - name: Exercise installed copies outside the checkout
         run: |
           for version in 3.11 3.13 3.14; do
+            uv run --no-project --python "$version" python -IB scripts/check_wheel.py dist/*.whl
             uv run --no-project --python "$version" --with dist/*.whl python -IB -W error::ResourceWarning scripts/check_install.py
             uv run --no-project --python "$version" --with dist/*.whl python -IB -W error::ResourceWarning scripts/check_readers.py
           done
