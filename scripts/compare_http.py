@@ -17,6 +17,12 @@ import subprocess
 import sys
 from typing import Any
 
+# Isolated mode omits the entry point's directory. Resolve from the
+# script itself, independent of the working directory.
+if sys.flags.isolated:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+import http_limits
+
 Record = dict[str, Any]
 LIMITED = ("child_cpu_total_s", "child_peak_rss_mib", "warm_p50_ms", "warm_p95_ms")
 LATENCY = ("warm_p50_ms", "warm_p95_ms", "warm_p99_ms")
@@ -43,6 +49,7 @@ CONCURRENCY = (
     "routing_threads",
     "retry_busy",
     "queue_timeout_ms",
+    "max_queued",
     "synchronize_clients",
 )
 
@@ -186,10 +193,7 @@ def main() -> None:
         action="store_true",
         help="Also compare warm latencies and apply the budget to each operation and journey direction",
     )
-    parser.add_argument("--workers", type=int, choices=range(1, 9))
-    parser.add_argument("--routing-threads", type=int)
-    parser.add_argument("--retry-busy", type=int, default=0)
-    parser.add_argument("--queue-timeout-ms", type=int)
+    http_limits.add_limits(parser)
     parser.add_argument("--passes", type=int, default=4)
     parser.add_argument("--repeats", type=int, default=5)
     parser.add_argument(
@@ -206,29 +210,12 @@ def main() -> None:
     if args.passes <= 0 or any(args.passes % c for c in args.clients):
         parser.error("Passes must be a positive multiple of every client count")
 
-    if not 0 <= args.retry_busy <= 100:
-        parser.error("Use 0..100 retries per request")
-    flags = ["--retry-busy", str(args.retry_busy)]
+    flags = http_limits.server_flags(parser, args, args.clients)
+    flags.extend(["--retry-busy", str(args.retry_busy)])
     if args.by_operation:
         flags.append("--by-operation")
     if args.synchronize_clients:
         flags.append("--synchronize-clients")
-    capacity = args.workers or 8
-    if args.queue_timeout_ms is not None:
-        if not 1 <= args.queue_timeout_ms <= 10000:
-            parser.error("Use 1..10000 milliseconds for queued requests")
-        flags.extend(["--queue-timeout-ms", str(args.queue_timeout_ms)])
-        capacity *= 2
-    if max(args.clients) > capacity and not args.retry_busy:
-        parser.error("Use --retry-busy for more clients than active and waiting slots")
-    if args.workers is not None:
-        flags.extend(["--workers", str(args.workers)])
-    if args.routing_threads is not None:
-        for count in args.clients:
-            workers = args.workers or min(count, 8)
-            if not workers <= args.routing_threads <= 8 * workers:
-                parser.error("Invalid routing thread total for a client group")
-        flags.extend(["--routing-threads", str(args.routing_threads)])
 
     def sample(binary: str, clients: int) -> Record:
         command = [

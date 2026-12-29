@@ -21,6 +21,12 @@ from pathlib import Path
 from threading import Barrier
 from typing import Any
 
+# Isolated mode omits the entry point's directory. Resolve from the
+# script itself, independent of the working directory.
+if sys.flags.isolated:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+import http_limits
+
 STREAMS = {
     "matrix": "row",
     "journey_matrix": "journey_row",
@@ -288,10 +294,7 @@ def main() -> None:
         action="store_true",
         help="Also report warm latencies and attempts by operation and journey direction",
     )
-    parser.add_argument("--workers", type=int, choices=range(1, 9))
-    parser.add_argument("--routing-threads", type=int)
-    parser.add_argument("--retry-busy", type=int, default=0)
-    parser.add_argument("--queue-timeout-ms", type=int)
+    http_limits.add_limits(parser)
     parser.add_argument("--passes", type=int, default=8)
     parser.add_argument("--timeout-s", type=int, default=120)
     parser.add_argument(
@@ -304,22 +307,8 @@ def main() -> None:
         parser.error(
             "Use a positive multiple of clients for passes and a positive timeout"
         )
-    workers = args.workers or min(args.clients, 8)
-    if not 0 <= args.retry_busy <= 100:
-        parser.error("Use 0..100 retries per request")
-    flags = []
-    capacity = workers
-    if args.queue_timeout_ms is not None:
-        if not 1 <= args.queue_timeout_ms <= 10000:
-            parser.error("Use 1..10000 milliseconds for queued requests")
-        flags.extend(["--queue-timeout-ms", str(args.queue_timeout_ms)])
-        capacity += workers
-    if args.clients > capacity and not args.retry_busy:
-        parser.error("Use --retry-busy for more clients than active and waiting slots")
-    if args.routing_threads is not None:
-        if not workers <= args.routing_threads <= 8 * workers:
-            parser.error("Use from one to eight routing threads per worker in total")
-        flags.extend(["--routing-threads", str(args.routing_threads)])
+    args.workers = http_limits.workers_for(args.clients, args.workers)
+    flags = http_limits.server_flags(parser, args, [args.clients])
     workload = []
     with args.workload.open("rb") as source:
         for i, line in enumerate(source, 1):
@@ -341,8 +330,6 @@ def main() -> None:
             args.graph,
             "--port",
             "0",
-            "--workers",
-            str(workers),
             *flags,
         ],
         stdin=subprocess.DEVNULL,
@@ -374,9 +361,10 @@ def main() -> None:
     # The server is the sole subprocess in this standalone invocation.
     usage = resource.getrusage(resource.RUSAGE_CHILDREN)
     result.update(
-        workers=workers,
+        workers=args.workers,
         retry_busy=args.retry_busy,
         queue_timeout_ms=args.queue_timeout_ms,
+        max_queued=args.max_queued,
         routing_threads=args.routing_threads
         if args.routing_threads is not None
         else "server_default",

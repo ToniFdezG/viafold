@@ -2,6 +2,21 @@
 
 ## 2026-12-29
 
+### Separate waiting capacity from routing capacity
+
+Add an explicit limit on pending HTTP requests when a queue timeout
+is set. Keep both existing defaults. Share the [measurement
+settings](scripts/http_limits.py) between the two load drivers and
+reject incompatible groups before launching a server.
+
+[Paused-clock tests](tests/support/http_admission.rs) cover queue
+order, cancellation and reuse for wider and narrower queues. The
+[socket check](scripts/check_http.py), installed pool, 610 workspace
+tests, demo, feature builds and Python checks passed. Eight runs of
+the [32-client example](docs/measurements.md#compare-a-bounded-wait-with-immediate-refusal)
+matched all 1,280 warm responses without retries. More waiting
+places can increase latency under sustained demand.
+
 ### Exercise offline wheel replacement and rollback
 
 Added a [consumer check](scripts/check_wheel.py) for a disposable

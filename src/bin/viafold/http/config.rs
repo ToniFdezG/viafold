@@ -1,5 +1,5 @@
 //! Parse loopback server settings without loading a graph.
-use super::{READ_TIMEOUT, transport};
+use super::{READ_TIMEOUT, admission::Waiting, transport};
 use std::ffi::OsString;
 use std::time::Duration;
 
@@ -9,9 +9,17 @@ pub(crate) struct Config {
     pub(super) workers: usize,
     pub(super) routing_threads: Option<usize>,
     pub(super) refresh_s: Option<u64>,
-    pub(super) queue_timeout: Option<Duration>,
+    pub(super) queue: Option<Waiting>,
     pub(super) query_timeout: Option<Duration>,
     pub(super) transport: transport::Limits,
+}
+
+fn positive_count(value: &str, message: &'static str) -> Result<u16, String> {
+    value
+        .parse()
+        .ok()
+        .filter(|n| *n > 0)
+        .ok_or_else(|| message.into())
 }
 
 fn seconds(value: &str, message: &'static str) -> Result<u64, String> {
@@ -37,6 +45,7 @@ impl Config {
         let mut routing_threads = None;
         let mut refresh_s = None;
         let mut queue_timeout = None;
+        let mut max_queued = None;
         let mut query_timeout = None;
         let mut connections = None;
         let mut connection_timeout = None;
@@ -50,13 +59,7 @@ impl Config {
                     port = Some(value.parse().map_err(|_| "use a port from 0 to 65535")?);
                 }
                 Some("--max-connections") if connections.is_none() => {
-                    connections = Some(
-                        value
-                            .parse::<u16>()
-                            .ok()
-                            .filter(|n| *n > 0)
-                            .ok_or("use 1 to 65535 connections")?,
-                    );
+                    connections = Some(positive_count(value, "use 1 to 65535 connections")?);
                 }
                 Some("--connection-timeout-s") if connection_timeout.is_none() => {
                     connection_timeout = Some(seconds(
@@ -86,6 +89,9 @@ impl Config {
                             .ok_or("use a queue timeout of 1..10000 milliseconds")?,
                     );
                 }
+                Some("--max-queued") if max_queued.is_none() => {
+                    max_queued = Some(positive_count(value, "use 1 to 65535 waiting requests")?);
+                }
                 Some("--query-timeout-s") if query_timeout.is_none() => {
                     query_timeout = Some(Duration::from_secs(seconds(
                         value,
@@ -112,6 +118,13 @@ impl Config {
             }
         }
         let workers = workers.unwrap_or(1);
+        if max_queued.is_some() && queue_timeout.is_none() {
+            return Err("--max-queued requires --queue-timeout-ms".into());
+        }
+        let queue = queue_timeout.map(|timeout| Waiting {
+            capacity: max_queued.map_or(workers, usize::from),
+            timeout,
+        });
         if routing_threads.is_some_and(|n| !(workers..=8 * workers).contains(&n)) {
             return Err("routing threads must be between workers and 8 times workers".into());
         }
@@ -120,7 +133,7 @@ impl Config {
             workers,
             routing_threads,
             refresh_s,
-            queue_timeout,
+            queue,
             query_timeout,
             transport: transport::Limits {
                 connections: connections.unwrap_or(128),

@@ -1,5 +1,5 @@
-//! One active permit per request body and producer. Optionally keep at most
-//! one waiting request per worker, without reading its body.
+//! Reserve an active slot before reading a body. Limit both the number
+//! of requests waiting for that slot and how long each may wait.
 
 use std::{sync::Arc, time::Duration};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
@@ -7,6 +7,12 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 #[cfg(test)]
 #[path = "../../../../tests/support/http_admission.rs"]
 mod tests;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Waiting {
+    pub(super) capacity: usize,
+    pub(super) timeout: Duration,
+}
 
 pub(super) struct Admission {
     active: Arc<Semaphore>,
@@ -19,12 +25,12 @@ struct Queue {
 }
 
 impl Admission {
-    pub(super) fn new(workers: usize, wait: Option<Duration>) -> Self {
+    pub(super) fn new(workers: usize, queue: Option<Waiting>) -> Self {
         Self {
             active: Arc::new(Semaphore::new(workers)),
-            queue: wait.map(|wait| Queue {
-                pending: Semaphore::new(workers),
-                wait,
+            queue: queue.map(|limits| Queue {
+                pending: Semaphore::new(limits.capacity),
+                wait: limits.timeout,
             }),
         }
     }

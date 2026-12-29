@@ -594,6 +594,22 @@ slots combined, set a positive retry count. Compare completed work,
 the number of retries and the spread of response times. A lower p99
 can coincide with a higher median.
 
+To vary the number of waiting places independently of the workers,
+set `--max-queued` together with the timeout. The following run admits
+up to eight active requests and 24 waiters. It checks all 160 warm
+responses against the serial run without retrying refusals.
+
+```sh
+uv run --no-project --python 3.13 python -IB scripts/measure_http.py \
+  "$D/transfer.viafold" "$D/mixed.ndjson" --clients 32 --workers 8 \
+  --routing-threads 8 --queue-timeout-ms 10000 --max-queued 24 \
+  --passes 32 --reference "$D/serial.json" --by-operation
+```
+
+When comparing queue sizes, run the single-binary driver twice with
+the same retry allowance. The paired binary comparison requires the
+same settings on both sides.
+
 [Compare 16 and 32 clients](measurements/concurrent-routing.md#hold-one-waiting-request-per-worker)
 on three networks with and without a one-second wait.
 

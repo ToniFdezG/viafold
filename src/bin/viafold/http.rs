@@ -60,7 +60,7 @@ pub(super) fn serve(base: Engine, sources: Sources, config: Config) -> Result<()
         let refresh = config
             .refresh_s
             .map(|seconds| refresh_task(engine.clone(), Duration::from_secs(seconds)));
-        let admission = Admission::new(config.workers, config.queue_timeout);
+        let admission = Admission::new(config.workers, config.queue);
         let app = router(engine, admission, addr.port(), config.query_timeout);
         eprintln!("Listening on http://{addr}");
         transport::serve(listener, app, config.transport, async move {
