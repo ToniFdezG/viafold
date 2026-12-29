@@ -563,6 +563,9 @@ slots combined, set a positive retry count. Compare completed work,
 the number of retries and the spread of response times. A lower p99
 can coincide with a higher median.
 
+[Compare 16 and 32 clients](measurements/concurrent-routing.md#hold-one-waiting-request-per-worker)
+on three networks with and without a one-second wait.
+
 ### Detect performance regressions
 
 Run [the paired HTTP check](../scripts/compare_http.py) on Linux or

@@ -168,6 +168,9 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [x] [Count static boarding bounds by stop](docs/measurements.md#count-boardings-by-stop).
   Compare both stop states with an expanded shortest path search.
   Verify transfers, through vehicles, loops and resource use.
+- [x] [Measure excess demand](docs/measurements/concurrent-routing.md#hold-one-waiting-request-per-worker)
+  with 16 and 32 clients. Waiting reduced p99 and increased median
+  latency in all six groups. Keep waiting opt-in.
 - [x] [Bound the number and duration of HTTP waits](docs/http.md#absorb-a-short-burst).
   Check [queue order and cancellation](tests/support/http_admission.rs)
   and compare completed responses against the immediate refusal policy.

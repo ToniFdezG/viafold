@@ -2,6 +2,18 @@
 
 ## 2026-12-29
 
+### Compare HTTP waiting and immediate refusal
+
+At `68d4d70`, [four paired trials per setting](docs/measurements/concurrent-routing.md#hold-one-waiting-request-per-worker)
+matched 9,216 warm requests and 288 serial replies. With eight workers
+and a one-second wait, rejections fell from 2,840 to zero at 16 clients
+and from 7,425 to 4,606 at 32 clients across three networks. The p99
+fell and the median rose in every group. CPU and peak RSS moved in
+both directions. The largest increase in peak RSS was 12.3 MiB.
+
+Documentation and link checks passed. These are closed-loop comparisons
+with explicit retries. They do not predict an arrival rate guarantee.
+
 ### Bound waiting for local HTTP capacity
 
 Allow [one waiting request per worker](docs/http.md#absorb-a-short-burst)
