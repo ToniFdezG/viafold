@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+Use [`prefer_less_walking`](docs/protocol.md#prefer-less-walking) to
+choose less walking when the arrival and boarding count tie. It is
+off by default. Rust callers constructing `RoutePolicy` or
+`TimingPolicy` with all fields should add `prefer_less_walking: false`
+or use their defaults. No graph migration is needed.
+
 [Deadline journeys](docs/measurements.md#compare-scheduled-scans-for-a-deadline)
 skip scheduled vehicles that cannot reach a usable exit in time.
 Journey selection, transfer rules and the graph format are unchanged.

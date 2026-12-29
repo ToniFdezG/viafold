@@ -155,6 +155,12 @@ use `exact_entrances=True` with `network.stop_access` and
 stop result or `snap.get("at_entrance", False)` on a journey snap to
 identify a walk that skipped the street connector.
 
+Pass `policy={"prefer_less_walking": True}` to a transit route or
+journey matrix to [prefer less walking](protocol.md#prefer-less-walking)
+at the same arrival time and boarding count. Inspect
+`result["journey"]["waitingSeconds"]` on a successful route. The
+alternative can involve a longer wait.
+
 To keep a two-minute margin after the walk and the timetable's
 minimum transfer interval, pass
 `policy={"transfer_slack_s": 120, "transfer_slack_mode": "after_minimum"}`

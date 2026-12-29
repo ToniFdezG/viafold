@@ -821,7 +821,18 @@ See the [flow example](docs/assignment.md).
   list. See the [worker comparison](docs/measurements.md#compare-search-workspace).
 
 - [Routing](src/search.rs) uses one point pair and one worker. Forward
-  search asks for arrival time as the single criterion. Reverse search
+  search asks for arrival time as the single criterion.
+  [Walking ties](docs/protocol.md#prefer-less-walking) retain a later
+  arrival with less walking at a stop and while riding. At the destination
+  they compare boardings and then time on foot only after a clock tie.
+  If a path with fewer boardings already wins on time and transfer
+  eligibility, a shorter walk cannot outrank it at the next boarding.
+  Apply the same ranking to bounds, individual exits and shared sweeps.
+  A common exit adds the same walk to every label at that stop.
+  When comparing exits at different stops, include that walk in both
+  arrival time and the walking total.
+
+  Reverse search
   reuses access, egress, timetable and lower bounds across second-level
   probes. The [reverse timetable scan](crates/kernel/src/options/search/reverse.rs)
   adds one boarding per round. It keeps two integer clocks per stop

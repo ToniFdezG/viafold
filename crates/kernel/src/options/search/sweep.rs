@@ -11,6 +11,7 @@ pub(crate) struct Sweep<'a> {
     pub(crate) search: &'a Search,
     departure: i32,
     limit: i32,
+    walk_ties: bool,
 }
 
 impl Search {
@@ -35,6 +36,7 @@ impl Search {
             search: self,
             departure,
             limit: (deadline - departure).min(net.cfg.max_t),
+            walk_ties: net.cfg.walk_ties(),
         }
     }
 }
@@ -70,10 +72,9 @@ impl Sweep<'_> {
         changed
     }
 
-    /// Time-only ranking uses transfers and then insertion order at
-    /// equal arrival times. A direct trip is inserted first in the
-    /// pair search. Every egress stop has one fastest alighting label
-    /// since adding that stop's walk preserves this ordering.
+    /// Break equal times by boardings, then optionally time on foot,
+    /// then insertion order. Use the same order within each stop and
+    /// include the exit walk when comparing different stops.
     pub(crate) fn fastest(&self, egress: &[StopLeg], direct: Option<i32>) -> Option<Arrival> {
         let mut best = direct.filter(|&t| t <= self.limit).map(|total| Arrival {
             total,
@@ -83,7 +84,14 @@ impl Sweep<'_> {
             label: NONE,
             egress: NONE,
         });
-        let rank = |a: Arrival| (a.total, a.rides, a.label);
+        let rank = |a: Arrival| {
+            (
+                a.total,
+                a.rides,
+                if self.walk_ties { a.walk } else { 0 },
+                a.label,
+            )
+        };
         for (i, leg) in egress.iter().enumerate() {
             let id = self.search.egress_at[leg.stop as usize];
             if id == NONE {

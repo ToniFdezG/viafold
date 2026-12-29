@@ -3,7 +3,15 @@
 import json
 import unittest
 
-from compare_routes import Answer, Case, Record, answer, compare, report
+from compare_routes import (
+    Answer,
+    Case,
+    Record,
+    answer,
+    compare,
+    compare_walking,
+    report,
+)
 
 
 def request(reverse: bool = False) -> Record:
@@ -109,6 +117,53 @@ class ComparisonTests(unittest.TestCase):
         earlier = Case.parse({**request(True), "at_s": 30600})
         with self.assertRaises(ValueError):
             answer(line, earlier)
+
+    def test_compare_walking_keeps_clocks_boardings_and_coverage(self) -> None:
+        case = Case.parse(request())
+        self.assertTrue(
+            json.loads(case.encode(prefer_less_walking=True))["policy"][
+                "prefer_less_walking"
+            ]
+        )
+        self.assertNotIn("prefer_less_walking", json.loads(case.encode())["policy"])
+        with self.assertRaises(ValueError):
+            Case.parse({**request(), "mode": "walk"}).encode(prefer_less_walking=True)
+
+        def reply(walk: int, wait: int, rides: int = 1, duration: int = 600) -> Answer:
+            journey: Record = {
+                "departureTime": "07:55:00",
+                "arrivalTime": "08:05:00" if duration == 600 else "08:05:01",
+                "durationSeconds": duration,
+                "walkingSeconds": walk,
+                "waitingSeconds": wait,
+                "boardings": rides,
+                "legs": [],
+            }
+            line = {
+                "type": "route",
+                "candidate": {"journey": journey, "estimated": False},
+            }
+            return answer(json.dumps(line).encode(), case)
+
+        old = reply(20, 40)
+        miss = Answer(b"missing", None)
+        r = compare_walking(
+            [old, old, old, miss], [reply(10, 55), reply(2, 30), old, miss]
+        )
+        self.assertEqual(
+            r,
+            dict(
+                less_walking=2,
+                walking_saved_s=28,
+                with_extra_wait=1,
+                extra_wait_s=15,
+                waiting_saved_s=10,
+                estimate_status_changes=0,
+            ),
+        )
+        for bad in [miss, reply(21, 40), reply(1, 1, 2), reply(0, 0, 1, 601)]:
+            with self.assertRaises(ValueError):
+                compare_walking([old], [bad])
 
     def test_no_warm_results_when_there_was_one_pass(self) -> None:
         stats = report(

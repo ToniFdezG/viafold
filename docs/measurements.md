@@ -230,6 +230,75 @@ binary must still return identical bytes across its own repetitions.
 Review the changed journeys separately before accepting the change.
 Use the default strict comparison for performance work.
 
+### Measure walking ties
+
+To isolate [the walking preference](protocol.md#prefer-less-walking),
+run the **same binary** twice per pair. Use transit cases only.
+
+```sh
+uv run --no-project --python 3.13 python -IB scripts/compare_routes.py \
+  "$D/transfer.viafold" examples/routes.ndjson --compare-walking
+```
+
+The driver fails if coverage, departure, arrival or boarding count
+changes, or walking increases. The `walking` record totals seconds
+saved on foot, extra waiting and waiting saved for trips with less
+walking. It also counts changes in estimate status across all trips.
+A later boarding on the same vehicle can reduce both walking and
+riding time. Extra waiting can therefore exceed the walking saved.
+
+On 29 December 2026 compare off → on with the preference patch based
+on `c1ce9cd`, the [same host and graphs](#compare-compact-journey-rows)
+and five alternating pairs of fresh processes. Use four passes of
+96 requests, half in each direction. CPU, elapsed and first reply
+include graph loading. Warm latencies pool the last three passes.
+A–C use the [native requests](#measure-entrance-walks).
+
+| Graph | CPU ms | Wall ms | Peak MiB | First ms | Warm p50 ms | Warm p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| L | 8.8 → 8.2 | 18.2 → 17.1 | 5.8 → 5.8 | 2.77 → 2.56 | 0.021 → 0.019 | 0.024 → 0.022 |
+| D | 8.4 → 8.5 | 17.4 → 17.3 | 5.7 → 5.7 | 2.66 → 2.72 | 0.020 → 0.020 | 0.023 → 0.022 |
+| F | 19.1 → 19.2 | 29.5 → 29.8 | 6.0 → 6.0 | 2.46 → 2.66 | 0.058 → 0.057 | 0.065 → 0.064 |
+| A | 597.5 → 601.8 | 622.1 → 626.1 | 77.2 → 77.2 | 31.01 → 31.19 | 0.811 → 0.816 | 3.207 → 3.219 |
+| B | 2548.8 → 2615.3 | 2628.0 → 2693.4 | 256.0 → 256.0 | 101.34 → 102.05 | 6.495 → 6.571 | 8.465 → 9.234 |
+| C | 632.3 → 599.1 | 661.9 → 627.4 | 271.0 → 271.0 | 109.34 → 109.64 | 0.802 → 0.713 | 3.109 → 3.140 |
+
+For L, D and F build `grid.osm.pbf` with the indicated [fixture](../tests/fixtures).
+Use 15 July 2026 and 48 consecutive clocks 11 seconds apart from
+each start. Keep the driver's 20-minute walk, three boardings,
+120-minute trip, zero margins and permission to use estimates.
+
+| Graph | Feed | Origin → destination | Departure start s | Deadline start s |
+| --- | --- | --- | ---: | ---: |
+| L | `loop.zip` | [−77.044, 38.905] → B | 27,000 | 30,001 |
+| D | `dense_frequency.zip` | A → H:1 | 27,000 | 30,600 |
+| F | `loop_frequencies.zip` | A → B | 25,920 | 30,601 |
+
+L saved 732 walking seconds and added 972 waiting seconds on each
+of its 48 forward requests. D has departures every second. F mixes
+several headways. Neither changed any walking total. The larger B
+panel used 2.6% more CPU with the option and warm p95 rose 9.1%.
+These workloads cannot bound the number of labels for other feeds.
+
+Of 267 common journeys on A–C, 30 saved 7,808 walking seconds in
+total. Of those, 28 added 5,526 waiting seconds and two saved 391.
+One journey switched to a qualified clock with estimates enabled.
+With estimates disabled, 15 of 124 published journeys saved walking
+time. All 45 shorter walks matched the full time, transfers and walk
+search. The two policies preserved both clocks and boarding counts.
+A further 195 deadline checks replayed the chosen departure and the
+following second. [Kernel tests](../crates/kernel/src/options/search/sweep/tests.rs)
+include direct walks and compare grouped departures with unpruned
+searches over 13 timetables.
+
+The default remained byte-identical to the build before this option.
+On A, B and C respectively, four process pairs and three passes gave
+0.473 → 0.465, 1.918 → 1.914 and 0.519 → 0.541 CPU s. Elapsed time
+was 0.493 → 0.484, 1.976 → 1.970 and 0.541 → 0.565 s. Peak RSS
+was 77.6 → 77.3, 256.5 → 255.9 and 271.4 → 271.1 MiB. Warm p95
+was 3.19 → 3.16, 8.30 → 8.38 and 3.17 → 3.23 ms. The option
+itself and the change to the default path have separate controls.
+
 ### Read the result
 
 - `coverage` separates missing and shared journeys. For shared ones

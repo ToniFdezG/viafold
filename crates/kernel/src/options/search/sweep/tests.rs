@@ -44,15 +44,20 @@ fn legs(n: usize, draw: &mut impl FnMut(u32) -> u32) -> Vec<StopLeg> {
 
 #[test]
 fn shared_bounds_keep_the_winning_label_on_varied_timetables() {
-    check_bounds(false);
+    check_bounds(false, false);
 }
 
 #[test]
 fn shared_bounds_preserve_steps_around_mixed_margin_cutoffs() {
-    check_bounds(true);
+    check_bounds(true, false);
 }
 
-fn check_bounds(vary_zero_margins: bool) {
+#[test]
+fn walking_ties_match_the_full_frontier_and_direct_walk() {
+    check_bounds(true, true);
+}
+
+fn check_bounds(vary_zero_margins: bool, prefer_less_walking: bool) {
     let cancel = CancelToken::new();
     let mut seed = 0x5ca11_u32;
     let mut draw = |n| {
@@ -90,6 +95,7 @@ fn check_bounds(vary_zero_margins: bool) {
         for i in 0..128 {
             let config = Config {
                 timing: TimingPolicy {
+                    prefer_less_walking,
                     allow_estimates: draw(2) == 0,
                     equal_stops: draw(2) == 0,
                     full_headway: draw(2) == 0,
@@ -121,7 +127,7 @@ fn check_bounds(vary_zero_margins: bool) {
             let allowed = (0..layer.n_patterns())
                 .map(|_| draw(6) != 0)
                 .collect::<Vec<_>>();
-            let sn = Network::new(
+            let mut sn = Network::new(
                 layer,
                 &data.transfers,
                 &allowed,
@@ -162,6 +168,34 @@ fn check_bounds(vary_zero_margins: bool) {
                 );
                 let winner = arrivals.first().map(|&a| read(&single, a));
                 assert_eq!(found, winner);
+                if prefer_less_walking {
+                    // Compute the whole transit tradeoff set without
+                    // bounds. Direct and one-ride trips both have zero
+                    // transfers. Add the direct walk separately to rank
+                    // by actual boardings, including zero.
+                    let saved = sn.cfg;
+                    sn.cfg.timing.prefer_less_walking = false;
+                    sn.cfg.criteria.transfers = true;
+                    sn.cfg.criteria.walk = true;
+                    let alternatives = single.run(
+                        &sn,
+                        Probe {
+                            ceiling: None,
+                            departure: start,
+                            deadline: Some(deadline),
+                        },
+                        &access,
+                        &exit,
+                        None,
+                        &unbounded,
+                        &cancel,
+                    );
+                    sn.cfg = saved;
+                    let transit = alternatives.iter().map(|a| (a.total, a.rides, a.walk));
+                    let walk = direct.filter(|&s| s <= deadline - start).map(|s| (s, 0, s));
+                    let best = transit.chain(walk).min();
+                    assert_eq!(winner.as_ref().map(|p| (p.total, p.rides, p.walk)), best);
+                }
                 let table = sn.departure_table(&exit, start, deadline, &cancel).unwrap();
                 if let Some(table) = table.as_ref() {
                     let hint = table.hint(

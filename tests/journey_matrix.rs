@@ -4,6 +4,9 @@ use viafold::{
     Engine, JourneyCell, JourneyDuration, JourneyMatrixRequest, RouteRequest, TravelMode,
 };
 
+#[path = "journey_matrix/walk_ties.rs"]
+mod walk_ties;
+
 fn network(file: &[u8]) -> Engine {
     let base = k::build_from_bytes(
         include_bytes!("fixtures/grid.osm.pbf"),

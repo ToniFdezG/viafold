@@ -134,6 +134,43 @@ class Wheel(unittest.TestCase):
                     with self.assertRaises(viafold.QueryError):
                         net.route(**query, policy={"transfer_slack_mode": "unknown"})
 
+    def test_walking_preference_is_optional_and_reports_waiting(self) -> None:
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work)
+            for name in ("grid.osm.pbf", "loop.zip"):
+                shutil.copyfile(ROOT / "tests/fixtures" / name, folder / name)
+            graph = folder / "loop.viafold"
+            viafold.build(folder, graph)
+            query = {
+                "origin": [-77.04, 38.905],
+                "destination": [-77.03, 38.91],
+                "date": 20260715,
+                "at_s": 27000,
+                "limits": {"walk_minutes": 30, "trip_minutes": 90},
+            }
+            with viafold.Network(graph) as net:
+                policy: viafold.Policy = {"direct_walk_s": 0, "board_slack_s": 0}
+                default = net.route(**query, policy=policy)
+                self.assertIsNotNone(default)
+                self.assertEqual(default["journey"]["walkingSeconds"], 1426)
+                policy["prefer_less_walking"] = True
+                trip = net.route(**query, policy=policy)
+                self.assertIsNotNone(trip)
+                self.assertEqual(trip["arrival_s"], default["arrival_s"])
+                self.assertEqual(trip["journey"]["walkingSeconds"], 2)
+                self.assertEqual(trip["journey"]["waitingSeconds"], 2039)
+                self.assertEqual(
+                    net.plan(**query, policy=policy, max_options=1), [trip]
+                )
+                lines = (ROOT / "examples/walk-ties.ndjson").read_bytes()
+                via_cli = subprocess.check_output(
+                    [viafold.executable(), "stream", graph], input=lines, timeout=15
+                )
+                replies = [json.loads(row)["candidate"] for row in via_cli.splitlines()]
+                self.assertEqual(replies, [default, trip])
+                with self.assertRaises(viafold.QueryError):
+                    net.route(**query, policy=policy, mode="bike")
+
     def test_wait_policy_applies_only_to_an_estimated_ride(self) -> None:
         with tempfile.TemporaryDirectory() as work:
             folder = Path(work)

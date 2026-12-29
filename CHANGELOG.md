@@ -2,6 +2,25 @@
 
 ## 2026-12-29
 
+### Prefer shorter walks at equal arrival and boarding count
+
+Retain walking choices until a transfer or boarding can no longer
+make them win. The [loop example](examples/walk-ties.ndjson)
+previously kept a 1,426 s walk in both modes. The [opt-in
+policy](docs/protocol.md#prefer-less-walking) now chooses 2 s
+on foot and reports the extra waiting. Keep direct walks ahead
+of a single ride at equal arrival. Multi-option plans retain
+their previous objectives.
+
+[Measure frequency service and three networks](docs/measurements.md#measure-walking-ties).
+The extra label comparisons can cost CPU. Warm p95 rose 9.1% on B
+with the option. Of 267 common journeys with estimates enabled,
+30 saved walking time, 28 added waiting and one changed estimate
+status. Both policies kept boarding counts and both clocks, also
+in strict mode. Matched 45 choices with a full frontier and checked
+195 deadline boundaries. Verified workspace, examples, loopback,
+Python checks and the installed package.
+
 ### Bound scheduled scans by usable exits
 
 [Compare two departure indexes](docs/measurements.md#compare-scheduled-scans-for-a-deadline)

@@ -157,6 +157,11 @@ still apply to p95, CPU and peak memory.
 
 ### 4. Expand journey planning
 
+- [x] [Prefer less walking](docs/protocol.md#prefer-less-walking) on
+  clock and boarding ties when requested. [Measure waiting and search
+  cost](docs/measurements.md#measure-walking-ties) on scheduled and
+  frequent services. Leave the preference off by default.
+
 - [ ] Route GTFS Flex trips with service zones and booking constraints.
   Test pickup and drop-off at the edges of each zone and time window.
 - [ ] Apply published GTFS Fares v1 and v2 rules to selected itineraries.

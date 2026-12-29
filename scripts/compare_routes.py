@@ -85,7 +85,7 @@ class Case:
             turns,
         )
 
-    def encode(self) -> bytes:
+    def encode(self, *, prefer_less_walking: bool = False) -> bytes:
         q: Record = {
             "op": "route",
             "origin": self.origin,
@@ -105,9 +105,23 @@ class Case:
         }
         if self.mode != "transit":
             q["mode"] = self.mode
+        if prefer_less_walking:
+            if self.mode != "transit":
+                raise ValueError("walking ties require transit cases")
+            q["policy"]["prefer_less_walking"] = True
         if self.walk_intersections:
             q["policy"]["walk_intersections"] = True
         return json.dumps(q, separators=(",", ":")).encode() + b"\n"
+
+
+@dataclass(frozen=True)
+class JourneyTimes:
+    departure: int
+    arrival: int
+    boardings: int
+    walking: int
+    waiting: int
+    estimated: bool
 
 
 @dataclass(frozen=True)
@@ -116,6 +130,7 @@ class Answer:
     endpoint: int | None
     legs: int = 0
     shapes: int = 0
+    times: JourneyTimes | None = None
 
 
 def answer(line: bytes, case: Case) -> Answer:
@@ -145,7 +160,55 @@ def answer(line: bytes, case: Case) -> Answer:
     shaped = sum(
         len((leg.get("geometry") or {}).get("coordinates", [])) >= 2 for leg in legs
     )
-    return Answer(digest, a if case.reverse else b, len(legs), shaped)
+    times = None
+    if candidate is not None and "boardings" in journey:
+        values = [
+            journey.get(field)
+            for field in ("boardings", "walkingSeconds", "waitingSeconds")
+        ]
+        if (
+            all(type(x) is int and x >= 0 for x in values)
+            and type(candidate.get("estimated")) is bool
+        ):
+            times = JourneyTimes(
+                a, b, values[0], values[1], values[2], candidate["estimated"]
+            )
+    return Answer(digest, a if case.reverse else b, len(legs), shaped, times)
+
+
+def compare_walking(before: list[Answer], after: list[Answer]) -> Record:
+    """Compare two calls at identical clocks, allowing a different ride."""
+    saved: list[int] = []
+    waiting: list[int] = []
+    estimate_changes = 0
+    for i, (x, y) in enumerate(zip(before, after, strict=True), 1):
+        if x.endpoint is None and y.endpoint is None:
+            continue
+        a, b = x.times, y.times
+        if a is None or b is None:
+            raise ValueError(
+                f"coverage changed or journey times missing at request {i}"
+            )
+        if (a.departure, a.arrival, a.boardings) != (
+            b.departure,
+            b.arrival,
+            b.boardings,
+        ):
+            raise ValueError(f"clock or boarding count changed at request {i}")
+        if b.walking > a.walking:
+            raise ValueError(f"walking increased at request {i}")
+        estimate_changes += a.estimated != b.estimated
+        if a.walking > b.walking:
+            saved.append(a.walking - b.walking)
+            waiting.append(b.waiting - a.waiting)
+    return {
+        "less_walking": len(saved),
+        "walking_saved_s": sum(saved),
+        "with_extra_wait": sum(t > 0 for t in waiting),
+        "extra_wait_s": sum(t for t in waiting if t > 0),
+        "waiting_saved_s": sum(-t for t in waiting if t < 0),
+        "estimate_status_changes": estimate_changes,
+    }
 
 
 def compare(
@@ -186,11 +249,14 @@ def compare(
 class Engine:
     binary: Path
     graph: Path
+    prefer_less_walking: bool = False
 
     def run(self, cases: list[Case], passes: int) -> tuple[list[Answer], Record]:
         cmd: list[str | Path] = [self.binary.resolve(), "stream"]
         cmd.append(self.graph.resolve())
-        payloads = [c.encode() for c in cases]
+        payloads = [
+            c.encode(prefer_less_walking=self.prefer_less_walking) for c in cases
+        ]
         reference: list[Answer] = []
         latencies: list[list[float]] = []
         started = time.perf_counter()
@@ -281,7 +347,7 @@ def measure(
                     f"{name} returned inconsistent results across processes"
                 )
             runs[name].append(sample)
-    return {
+    data: Record = {
         "exact": exact,
         "requests_per_pass": len(cases),
         "passes": passes,
@@ -291,6 +357,9 @@ def measure(
             name: report(samples, results[name]) for name, samples in runs.items()
         },
     }
+    if engines["viafold"].prefer_less_walking:
+        data["walking"] = compare_walking(results["reference"], results["viafold"])
+    return data
 
 
 def main() -> None:
@@ -298,10 +367,15 @@ def main() -> None:
     parser.add_argument("graph", type=Path)
     parser.add_argument("workload", type=Path)
     parser.add_argument("--binary", type=Path, default=Path("target/release/viafold"))
-    parser.add_argument(
+    control = parser.add_mutually_exclusive_group(required=True)
+    control.add_argument(
+        "--compare-walking",
+        action="store_true",
+        help="use one binary and compare the optional walking preference with its default",
+    )
+    control.add_argument(
         "--baseline",
         type=Path,
-        required=True,
         help="another Viafold executable that reads the same graph",
     )
     parser.add_argument(
@@ -327,11 +401,20 @@ def main() -> None:
                 parser.error(f"invalid request at line {i}")
     if not cases:
         parser.error("empty workload")
-    reference = Engine(args.baseline, args.graph)
-    engines = {"reference": reference, "viafold": Engine(args.binary, args.graph)}
+    if args.compare_walking and args.compare_coverage:
+        parser.error("--compare-walking requires identical coverage")
+    reference = Engine(args.baseline or args.binary, args.graph)
+    engines = {
+        "reference": reference,
+        "viafold": Engine(args.binary, args.graph, args.compare_walking),
+    }
     try:
         data = measure(
-            cases, engines, args.repeats, args.passes, not args.compare_coverage
+            cases,
+            engines,
+            args.repeats,
+            args.passes,
+            not (args.compare_coverage or args.compare_walking),
         )
     except (ValueError, RuntimeError) as e:
         parser.error(str(e))

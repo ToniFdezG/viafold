@@ -69,6 +69,7 @@ fn pareto_chains_keep_all_and_only_live_records() {
         limit: 7200,
         bounds: &Bounds::none(n),
         group: false,
+        walk_ties: false,
     };
     let mut search = Search {
         heads: vec![NONE; n],
