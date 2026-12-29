@@ -1,0 +1,183 @@
+# Sharing routing threads
+
+Measure a service that receives several matrices at once. The
+[operator guide](../http.md#capacity-and-privacy) covers admission
+and the [Rust guide](../installation.md#share-routing-threads)
+covers embedded calls. See the [reservation tests](../../tests/support/parallelism.rs)
+for the scheduling rules and the [loopback test](../../scripts/check_http.py)
+for refusals before an upload completes.
+
+## Workload
+
+On 29 December 2026 use Rust 1.97.1, Python 3.13, macOS ARM64, ten
+logical CPUs and 24 GiB. Keep the same [three graphs](../measurements.md#compare-compact-journey-rows)
+throughout. They occupy 50.0, 168.3 and 216.1 MiB. Compile the release
+CLI with HTTP and without file exports before starting each comparison.
+
+Use the first 48 pairs of the [paired workload](paired-itineraries.md)
+on each network. Split the pairs into six groups of eight. Each call
+uses the eight origins and eight destinations in one group, including
+the off-diagonal cells. Use the first six corresponding service clocks
+from the [HTTP panel](../measurements.md#concurrent-requests-across-networks).
+Request eight threads per call, seed 91, three rides, a 20-minute walk
+limit, 4.5 km/h and a two-hour trip limit.
+
+| Calls per pass | Operation | Report |
+| ---: | --- | --- |
+| 4 | `matrix` | One departure and one median in minutes |
+| 1 | `journey_durations` | Elapsed seconds for a departure |
+| 1 | `journey_durations` | Elapsed seconds for a latest feasible departure |
+
+Allow estimated service on the detailed calls and keep the status of
+each cell. Before comparing performance, run all six calls through
+the stream interface with eight threads on the earlier release
+and one on the candidate. Verify every response byte. The 1,152
+positions include 40 nulls on A, none on B and 17 on C.
+
+Use [the HTTP workload driver](../measurements.md#exercise-excess-demand)
+to repeat the six calls on a fresh process for every observation.
+Verify the ordered replies against both the initial serial pass and
+the original release. Keep the number of clients fixed through a group
+and alternate which binary runs first. Report the median of each
+column. CPU and peak RSS cover the whole server process, including
+startup, the reference and the warm requests. Warm wall time covers all
+clients together. Each process computes its own nearest-rank percentiles
+from completed end-to-end requests. Keep the raw inputs and results
+outside the repository.
+
+## Divide the extra workers
+
+Compare `f7d92f5` (9,524,656 bytes) with `abc8c6d` (9,522,592 bytes).
+Keep the total at ten routing threads in both versions. Admit one
+request per client. On the first version a single matrix can claim
+every available extra worker. The second version divides the remaining
+extras over the remaining callers.
+
+Use six process pairs and 16 warm passes per process. Discard a separate
+run interrupted by host sleep. All 6,912 warm requests and 432 serial
+requests matched. No retries were enabled.
+
+| Graph | Clients | CPU s | Peak MiB | Warm s | Requests/s | p95 ms | p99 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 4 | 2.758 → 2.965 | 131.9 → 133.6 | 0.416 → 0.355 | 230.9 → 270.8 | 54.38 → 36.38 | 76.23 → 46.71 |
+| A | 8 | 2.411 → 2.455 | 133.8 → 130.6 | 0.284 → 0.269 | 338.2 → 356.4 | 61.93 → 60.18 | 72.45 → 73.31 |
+| B | 4 | 12.707 → 13.345 | 382.2 → 381.8 | 2.157 → 1.754 | 44.5 → 54.7 | 185.19 → 116.66 | 227.40 → 140.59 |
+| B | 8 | 13.229 → 13.298 | 382.1 → 381.6 | 1.667 → 1.612 | 57.6 → 59.6 | 249.21 → 240.94 | 283.63 → 283.90 |
+| C | 4 | 7.821 → 7.933 | 437.4 → 434.6 | 1.086 → 0.873 | 88.4 → 110.0 | 147.63 → 98.16 | 191.99 → 116.55 |
+| C | 8 | 7.032 → 6.951 | 412.4 → 410.4 | 0.716 → 0.697 | 134.1 → 137.7 | 202.40 → 189.72 | 224.10 → 227.37 |
+
+With four clients the more even split reduced p95 and p99 on all three
+graphs. It also used more CPU. On B the median request rose from
+37.89 to 58.10 ms while the slowest requests improved. With eight
+clients, p99 rose by up to 3.27 ms. One pass contains only six
+different requests. The values above describe this mixture.
+
+A single query on a server configured for four workers cannot take
+all ten threads. On B the initial six sequential calls took 199.2 ms
+before the split and 254.8 ms afterwards. Choose fewer admitted calls
+when most matrices will arrive one at a time.
+
+## Compare the server defaults
+
+Compare the earlier release at `9dc0d02` (9,420,016 bytes) with
+`abc8c6d` using six new pairs, 32 warm passes and one, four or
+eight clients. Keep one slot per client. Leave `--routing-threads`
+unspecified. The first server allows each query to request its full
+complement independently. The second uses up to eight routing threads
+at one slot and ten in total at four or eight slots.
+
+Every process handled six serial and 192 warm requests. Verify
+21,384 replies across 108 processes before comparing resource use.
+Include startup and the cost of serving the six serial calls separately.
+A service configured for eight simultaneous callers reserves most
+of its routing capacity for potential peers even when just one
+request is active.
+
+| Graph | Clients | CPU s | Peak MiB | Warm s | Requests/s | p95 ms | p99 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 1 | 6.293 → 6.180 | 117.8 → 118.4 | 1.291 → 1.275 | 148.7 → 150.6 | 15.27 → 15.25 | 15.49 → 16.29 |
+| A | 4 | 6.494 → 5.996 | 149.9 → 133.7 | 0.725 → 0.738 | 264.8 → 260.1 | 38.30 → 40.39 | 46.86 → 49.98 |
+| A | 8 | 5.892 → 5.016 | 164.3 → 136.7 | 0.618 → 0.574 | 310.5 → 335.1 | 58.99 → 65.16 | 84.48 → 85.72 |
+| B | 1 | 26.229 → 26.049 | 343.1 → 344.7 | 5.089 → 4.995 | 37.7 → 38.4 | 42.96 → 42.62 | 50.33 → 46.05 |
+| B | 4 | 28.821 → 26.836 | 481.1 → 381.6 | 3.466 → 3.599 | 55.4 → 53.3 | 127.59 → 124.50 | 158.25 → 151.06 |
+| B | 8 | 28.819 → 27.360 | 541.0 → 384.4 | 3.444 → 3.513 | 55.7 → 54.7 | 276.24 → 268.05 | 343.55 → 322.45 |
+| C | 1 | 17.583 → 17.670 | 401.3 → 401.9 | 3.380 → 3.387 | 56.8 → 56.7 | 46.18 → 46.28 | 46.93 → 47.36 |
+| C | 4 | 19.212 → 15.801 | 522.3 → 439.0 | 2.198 → 2.011 | 87.4 → 95.5 | 122.26 → 111.40 | 159.15 → 135.38 |
+| C | 8 | 18.881 → 13.803 | 647.8 → 414.7 | 2.095 → 1.599 | 91.7 → 120.0 | 257.53 → 212.63 | 332.48 → 248.63 |
+
+| Graph | Clients | Launch ms | Serial pass ms | Warm p50 ms |
+| --- | ---: | ---: | ---: | ---: |
+| A | 1 | 47.6 → 46.0 | 78.1 → 77.8 | 3.69 → 3.67 |
+| A | 4 | 51.8 → 53.0 | 84.4 → 114.7 | 8.62 → 8.68 |
+| A | 8 | 55.7 → 54.2 | 85.4 → 130.5 | 18.80 → 14.26 |
+| B | 1 | 157.6 → 153.1 | 185.1 → 182.8 | 23.48 → 22.93 |
+| B | 4 | 147.2 → 164.6 | 167.8 → 259.9 | 63.75 → 60.95 |
+| B | 8 | 158.7 → 172.1 | 170.5 → 338.3 | 124.67 → 118.88 |
+| C | 1 | 185.1 → 181.8 | 905.5 → 900.8 | 7.57 → 7.47 |
+| C | 4 | 203.3 → 199.6 | 913.1 → 913.3 | 26.36 → 15.05 |
+| C | 8 | 207.2 → 205.3 | 925.5 → 951.4 | 36.47 → 20.16 |
+
+Compute the candidate-to-baseline ratio within each pair, then take
+the median of those ratios. With eight callers, CPU fell 15.2%, 5.4%
+and 27.5% on A, B and C respectively. Peak RSS fell 18.2%, 28.6%
+and 35.3%. The median of ratios can differ from a ratio of column
+medians.
+
+The warm p95 on A rose by 7.7% with four clients and 10.2% with eight.
+On B throughput fell by 3.9% and 2.0% respectively while the first
+pass cost more. On C with eight clients, throughput rose by 29.7% and
+p95 fell by 19%. At one client, the peak increased slightly on every
+network. There is no universal latency improvement.
+
+## Send twice as many clients as slots
+
+Repeat the default comparison with 16 clients, eight admitted requests,
+four pairs per network, 32 passes per process and at most 100 retries per
+warm request. Both versions use the same retry protocol. Include waiting
+and reconnecting. All 4,608 warm responses and 144 serial replies matched.
+
+| Graph | CPU s | Peak MiB | Warm s | Requests/s | p50 ms | p95 ms | p99 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 5.865 → 5.065 | 177.2 → 137.5 | 0.611 → 0.634 | 314.4 → 303.4 | 26.46 → 15.12 | 111.81 → 86.09 | 287.72 → 304.00 |
+| B | 29.026 → 27.638 | 571.0 → 398.6 | 3.497 → 3.602 | 54.9 → 53.3 | 131.85 → 134.90 | 783.72 → 918.63 | 2140.17 → 1740.58 |
+| C | 19.539 → 14.390 | 570.5 → 412.8 | 2.230 → 1.821 | 86.1 → 105.6 | 59.90 → 29.01 | 473.80 → 349.86 | 1214.97 → 774.86 |
+
+Count admission refusals separately across the four runs per version.
+For example, B required 768 + 1,696 attempts to finish the 768
+requests on the second version.
+
+| Graph | Warm completions per version | Refused attempts |
+| --- | ---: | ---: |
+| A | 768 | 640 → 490 |
+| B | 768 | 1436 → 1696 |
+| C | 768 | 1096 → 894 |
+
+Under excess demand the peak fell across all three workloads. The
+warm p95 rose on B and p99 rose on A. The 16 clients made progress
+with bounded retries. The test does not imply a bound on total client
+latency.
+
+## Observe the process
+
+On B repeat the six calls from four clients with four passes per
+client, then eight clients with three passes per client. Verify
+the 96 and 144 warm replies in each configuration against their
+original digests. Leave realtime refresh off. In a separate process,
+sample the server's thread count with `ps -M` on macOS, with a 5 ms
+delay between calls. Include the event loop, blocking workers and any
+temporary routing workers. This observer can disturb timings. Use these
+runs only for thread counts.
+
+| Clients | Server | Observations | Median threads | Highest observed |
+| ---: | --- | ---: | ---: | ---: |
+| 4 | Previous | 37 | 13 | 26 |
+| 4 | Shared default | 84 | 9 | 11 |
+| 4 | Four total | 225 | 5 | 5 |
+| 8 | Previous | 67 | 24 | 41 |
+| 8 | Shared default | 120 | 11 | 11 |
+| 8 | Eight total | 110 | 9 | 9 |
+
+All six processes had one thread before the first request. Sampling
+can miss a short-lived thread. The scheduling bound follows from the
+[scoped jobs and reservation rules](../../ARCHITECTURE.md#parallel-jobs).
+It does not cover the event loop or optional realtime refresh.

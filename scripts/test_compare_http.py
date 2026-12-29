@@ -2,7 +2,7 @@
 
 from copy import deepcopy
 import unittest
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import measure_http
 
@@ -15,6 +15,11 @@ def observations(value: float = 10) -> bench.Record:
         "reference_sha256": "def",
         "requests_per_pass": 5,
         "clients": 4,
+        "workers": 4,
+        "routing_threads": "server_default",
+        "retry_busy": 0,
+        "warm_attempts": 40,
+        "warm_busy_responses": 0,
         "warm_requests_verified": 40,
         "graph_file_bytes": 100,
         **dict.fromkeys(bench.METRICS, value),
@@ -22,6 +27,52 @@ def observations(value: float = 10) -> bench.Record:
 
 
 class ComparisonTests(unittest.TestCase):
+    def test_only_a_refused_slot_can_be_retried_on_a_fresh_connection(self) -> None:
+        conn = MagicMock()
+        busy = MagicMock()
+        rejected = busy.__enter__.return_value
+        rejected.status = 503
+        rejected.read.return_value = b'{"error":"all query slots busy"}'
+        ready = MagicMock()
+        accepted = ready.__enter__.return_value
+        accepted.status = 200
+        accepted.getheader.return_value = "application/x-ndjson"
+        accepted.__iter__.return_value = [b'{"type":"info"}\n']
+        conn.getresponse.side_effect = [busy, ready]
+        with patch("measure_http.time.sleep") as backoff:
+            digest, attempts = measure_http.request_with_retry(
+                conn, b"{}", "info", 1, 0
+            )
+        self.assertEqual(len(digest), 32)
+        self.assertEqual(attempts, 1)
+        self.assertEqual(conn.request.call_count, 2)
+        conn.close.assert_called_once()
+        backoff.assert_called_once()
+        self.assertGreater(backoff.call_args.args[0], 0)
+        self.assertLessEqual(backoff.call_args.args[0], 0.001)
+
+        for budget in (0, 1, 3):
+            conn.reset_mock()
+            conn.getresponse.side_effect = [busy] * (budget + 1)
+            with self.assertRaises(measure_http.Busy), patch("measure_http.time.sleep"):
+                measure_http.request_with_retry(conn, b"{}", "info", budget, 7)
+            self.assertEqual(conn.request.call_count, budget + 1)
+        for error in (
+            b'{"error":"snapshot unavailable"}',
+            b'{"error":"all query slots',
+        ):
+            conn.reset_mock()
+            rejected.read.return_value = error
+            conn.getresponse.side_effect = [busy, ready]
+            with self.assertRaisesRegex(RuntimeError, "503"):
+                measure_http.request_with_retry(conn, b"{}", "info", 3, 0)
+            conn.request.assert_called_once()
+        conn.reset_mock()
+        conn.getresponse.side_effect = [BrokenPipeError(), ready]
+        with self.assertRaises(BrokenPipeError):
+            measure_http.request_with_retry(conn, b"{}", "info", 3, 0)
+        conn.request.assert_called_once()
+
     def test_assignment_requires_a_final_summary_and_matching_count(self) -> None:
         conn = MagicMock()
         response = conn.getresponse.return_value.__enter__.return_value
@@ -42,6 +93,35 @@ class ComparisonTests(unittest.TestCase):
                 response.__iter__.return_value = invalid
                 with self.assertRaises(RuntimeError):
                     measure_http.answer(conn, b"{}", op)
+
+    def test_separate_busy_totals_from_the_accepted_responses(self) -> None:
+        before = observations() | {
+            "retry_busy": 2,
+            "warm_attempts": 44,
+            "warm_busy_responses": 4,
+        }
+        after = observations() | {"retry_busy": 2}
+        report = bench.compare([(before, after)] * 3, 0)
+        self.assertEqual(
+            report["warm_totals"]["baseline"],
+            {
+                "warm_attempts": 132,
+                "warm_busy_responses": 12,
+                "warm_requests_verified": 120,
+            },
+        )
+        self.assertEqual(report["warm_totals"]["candidate"]["warm_attempts"], 120)
+        self.assertEqual(report["regressions"], [])
+        for fault in [
+            {"workers": 1},
+            {"routing_threads": 6},
+            {"retry_busy": 3},
+            {"warm_busy_responses": -1, "warm_attempts": 39},
+            {"warm_busy_responses": 81, "warm_attempts": 121},
+            {"warm_attempts": 41},
+        ]:
+            with self.assertRaises(RuntimeError):
+                bench.compare([(before, after | fault)], None)
 
     def test_compare_ratios_within_each_pair_and_keep_slow_tails(self) -> None:
         pairs = [(observations(v), observations(v)) for v in (1, 10, 100)]

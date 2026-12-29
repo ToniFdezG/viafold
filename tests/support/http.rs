@@ -1,7 +1,11 @@
 //! Drive the real router over in-memory requests, including backpressure.
 use super::*;
+use axum::body::Body;
 use serde_json::{Value, json};
+use std::io;
 use tokio::runtime::Builder;
+use tokio::sync::mpsc;
+use tokio_stream::wrappers::ReceiverStream;
 use tower::ServiceExt;
 use viafold::Engine;
 use viafold::kernel::{BuildOptions, build_from_bytes};
@@ -55,6 +59,7 @@ fn serve_flags_are_bounded_and_unambiguous() {
         Config {
             port: 8787,
             workers: 1,
+            routing_threads: None,
             refresh_s: None,
             query_timeout: None,
         }
@@ -64,6 +69,7 @@ fn serve_flags_are_bounded_and_unambiguous() {
         Config {
             port: 0,
             workers: 8,
+            routing_threads: None,
             refresh_s: None,
             query_timeout: None,
         }
@@ -72,7 +78,20 @@ fn serve_flags_are_bounded_and_unambiguous() {
         parse("--query-timeout-s 40").unwrap().query_timeout,
         Some(Duration::from_secs(40))
     );
+    for (flags, total) in [
+        ("--routing-threads 8 --workers 8", 8),
+        ("--workers 4 --routing-threads 6", 6),
+        ("--routing-threads 64 --workers 8", 64),
+    ] {
+        assert_eq!(parse(flags).unwrap().total_threads(), total);
+    }
     for input in [
+        "--routing-threads",
+        "--routing-threads 0",
+        "--routing-threads 1 --workers 2",
+        "--routing-threads 9",
+        "--workers 8 --routing-threads 65",
+        "--routing-threads 1 --routing-threads 1",
         "--query-timeout-s",
         "--query-timeout-s 0",
         "--query-timeout-s 86401",
@@ -129,7 +148,7 @@ fn single_and_streamed_output_agree_with_the_cli() {
             );
             let body = json!({"op":"snap","points":vec![[-77.05,38.9];4096]}).to_string();
             let big = read(&app, post_body(body), StatusCode::OK).await;
-            assert!(big.len() > 4 * CHUNK);
+            assert!(big.len() > 4 * output::CHUNK);
             assert_eq!(
                 serde_json::from_slice::<Value>(&big).unwrap()["projections"]
                     .as_array()
@@ -158,10 +177,9 @@ fn reservations_precede_body_reads_and_interrupted_outputs_release_slots() {
                 info(state.clone()).await.status(),
                 StatusCode::SERVICE_UNAVAILABLE
             );
-            assert_eq!(
-                query(state.clone(), post_body("{}")).await.status(),
-                StatusCode::SERVICE_UNAVAILABLE
-            );
+            let refused = query(state.clone(), post_body("{}")).await;
+            assert_eq!(refused.status(), StatusCode::SERVICE_UNAVAILABLE);
+            assert_eq!(refused.headers()[header::CONNECTION], "close");
             drop(slot);
             let data = json!({"op":"snap","points":vec![[-77.05,38.9];4096]}).to_string();
             let reply = query(state.clone(), post_body(data)).await;
@@ -224,19 +242,6 @@ fn reject_browser_hosts_oversize_malformed_and_slow_bodies() {
 }
 
 #[test]
-fn abandoning_an_empty_body_signals_the_producer_before_the_first_write() {
-    let (writer, reader) = mpsc::channel(4);
-    let cancel = CancelToken::new();
-    let body = Body::from_stream(Results {
-        reader: ReceiverStream::new(reader),
-        cancel: cancel.clone(),
-    });
-    assert!(!cancel.is_cancelled() && !writer.is_closed());
-    drop(body);
-    assert!(cancel.is_cancelled() && writer.is_closed());
-}
-
-#[test]
 fn an_expired_search_returns_one_error_and_releases_capacity() {
     Builder::new_current_thread()
         .enable_all()
@@ -262,5 +267,51 @@ fn an_expired_search_returns_one_error_and_releases_capacity() {
                 serde_json::from_slice::<Value>(&health).unwrap(),
                 json!({"status":"ok"})
             );
+        });
+}
+
+#[test]
+fn slow_readers_cannot_starve_health_or_keep_all_slots_past_their_deadlines() {
+    Builder::new_current_thread()
+        .enable_all()
+        .max_blocking_threads(8)
+        .build()
+        .unwrap()
+        .block_on(async {
+            let engine = Arc::new(Graph::from(graph().with_routing_threads(8, 8).unwrap()));
+            let service = Arc::new(Service {
+                engine,
+                slots: Arc::new(Semaphore::new(8)),
+                query_timeout: Some(Duration::from_millis(200)),
+            });
+            let app = routes(service.clone(), 8080);
+
+            let request = json!({"op":"snap","points":vec![[-77.05,38.9];4096]}).to_string();
+            let mut stalled = Vec::new();
+            for _ in 0..8 {
+                let response = app
+                    .clone()
+                    .oneshot(post_body(request.clone()))
+                    .await
+                    .unwrap();
+                assert_eq!(response.status(), StatusCode::OK);
+                stalled.push(response);
+            }
+            read(&app, get("/healthz"), StatusCode::OK).await;
+            // Keep the response handles alive. A request deadline must
+            // free capacity even if no receiver ever reads or disconnects.
+            let permits =
+                tokio::time::timeout(Duration::from_secs(5), service.slots.acquire_many(8))
+                    .await
+                    .unwrap()
+                    .unwrap();
+            drop(permits);
+            read(&app, get("/v1/info"), StatusCode::OK).await;
+
+            for response in stalled {
+                let partial = to_bytes(response.into_body(), 1 << 20).await.unwrap();
+                assert!(partial.len() <= 4 * output::CHUNK);
+                assert!(serde_json::from_slice::<Value>(&partial).is_err());
+            }
         });
 }

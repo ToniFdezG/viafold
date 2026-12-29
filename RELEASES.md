@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+**HTTP concurrency.** [Set a shared routing limit](docs/http.md#capacity-and-privacy)
+with `viafold serve --routing-threads`. By default all workers share
+the available parallelism with one thread guaranteed to each. Decode
+bodies off the event loop. A full output queue now respects the
+remaining query time. Discard responses missing the final record.
+
+**Embedded concurrency.** [Share spare routing threads](docs/installation.md#share-routing-threads)
+between Rust calls and realtime views with `Engine::with_routing_threads`.
+Each parallel query leaves a share for later callers. Calling threads
+participate in parallel work. The embedding application
+still controls how many queries may enter at once.
+
 **Breaking Rust change.** Use [`kernel::trip_options` for paired
 journeys](docs/advanced.md#choose-the-rust-itinerary-search).
 The kernel no longer exports `detailed_itineraries`,

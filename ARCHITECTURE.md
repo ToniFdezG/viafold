@@ -1257,6 +1257,10 @@ the vehicle selection is unchanged.
 - [The HTTP server](src/bin/viafold/http.rs) shares one graph across
   bounded blocking workers. It uses the same decoder, dispatch functions
   and response writer as standard I/O. It serves only loopback programs.
+  A slot covers body reads, decoding, graph selection and production.
+  A worker sends the status separately before streaming records through
+  the [bounded queue](src/bin/viafold/http/output.rs). The worker releases
+  the slot before a normal end of stream. Health checks bypass the slots.
   See [HTTP and backpressure](docs/http.md) for admission limits.
 
 ## Accuracy contract
@@ -1327,6 +1331,31 @@ trim a full access edge at the network's own snap when it lies on the
 reported geometry. They keep unverified off-street connectors separate.
 A line that cannot be reconciled with an endpoint can be withheld without
 changing any clock. Geometry is insufficient evidence of accessibility.
+
+## Parallel jobs
+
+The [scoped worker helper](crates/kernel/src/sys.rs) counts the calling
+thread as one worker. For a batch of *n* jobs it launches at most *n − 1*
+additional threads, runs the first job on the caller and collects results
+in input order. The scope joins outstanding jobs even on a panic.
+Targets without thread support run the jobs sequentially.
+
+The [engine budget](src/parallelism.rs) counts spare workers across
+concurrent analytical and journey queries. The caller always runs one
+job. Divide the free extras by the number of callers still without
+a reservation, round up, then grant at most the requested extras.
+For ten routing threads and four callers asking for eight threads each,
+the grants including callers are 3, 3, 2 and 2. A smaller request
+leaves more capacity for the next one.
+
+The lock protects only two counters, free extras and active reservations.
+It is released before routing or writing rows. The reservation lives
+with the prepared query, including its row callbacks. It returns
+the workers on success, error or unwind. A facility solver starts a
+new reservation after its cost matrix finishes. Realtime views inherit
+the counter so an update cannot double capacity. No request waits for
+a spare worker or changes its sampling plan to fit. See the
+[concurrency tests](tests/support/parallelism.rs).
 
 ## Integration boundary
 

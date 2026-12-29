@@ -56,6 +56,7 @@ pub type MatrixMode = TravelMode;
 /// Advanced Rust operations on the same network.
 pub use viafold_kernel as kernel;
 pub use viafold_kernel::{AccessProfile, CancelToken};
+mod parallelism;
 mod policy;
 pub use policy::{FrequencyWait, Interpolation, PathwayTiming, RoutePolicy, TransferSlackMode};
 mod realtime;
@@ -221,6 +222,7 @@ pub struct Engine {
     network: Network,
     snapshots: Vec<SnapshotInfo>,
     calendar: calendar::Cache,
+    parallelism: parallelism::Parallelism,
 }
 
 fn checkpoint(cancel: &CancelToken) -> Result<(), String> {
@@ -276,28 +278,24 @@ impl Engine {
     /// Take ownership of an existing network without serializing or cloning it.
     pub fn new(network: Network) -> Result<Self, String> {
         let snapshots = realtime::installed(&network)?;
-        let Some(layer) = network.transit() else {
-            return Ok(Self {
-                network,
-                snapshots,
-                calendar: Default::default(),
-            });
-        };
-        if layer.n_linked_stops() == 0 || layer.n_patterns() == 0 {
-            return Err("no transit patterns or no stops linked to streets".into());
-        }
-        let mut feeds = HashSet::new();
-        if layer
-            .feed_ids()
-            .iter()
-            .any(|id| id.trim().is_empty() || id.contains(':') || !feeds.insert(id))
-        {
-            return Err("feed IDs must be unique, nonempty and free of colons".into());
+        if let Some(layer) = network.transit() {
+            if layer.n_linked_stops() == 0 || layer.n_patterns() == 0 {
+                return Err("no transit patterns or no stops linked to streets".into());
+            }
+            let mut feeds = HashSet::new();
+            if layer
+                .feed_ids()
+                .iter()
+                .any(|id| id.trim().is_empty() || id.contains(':') || !feeds.insert(id))
+            {
+                return Err("feed IDs must be unique, nonempty and free of colons".into());
+            }
         }
         Ok(Self {
             network,
             snapshots,
             calendar: Default::default(),
+            parallelism: Default::default(),
         })
     }
 

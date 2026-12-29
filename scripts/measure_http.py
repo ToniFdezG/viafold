@@ -44,6 +44,13 @@ SINGLE = {
 }
 
 
+BUSY_RESPONSE = b'{"error":"all query slots busy"}'
+
+
+class Busy(RuntimeError):
+    """The local server explicitly rejected admission."""
+
+
 def answer(conn: http.client.HTTPConnection, request: bytes, op: str) -> bytes:
     """Return one digest. Fail on missing, extra or out-of-order frames."""
     conn.request("POST", "/v1/query", request, {"Content-Type": "application/json"})
@@ -52,6 +59,11 @@ def answer(conn: http.client.HTTPConnection, request: bytes, op: str) -> bytes:
     complete = False
     summary = False
     with conn.getresponse() as response:
+        if (
+            response.status == 503
+            and response.read(len(BUSY_RESPONSE) + 1) == BUSY_RESPONSE
+        ):
+            raise Busy("All query slots are busy")
         if (
             response.status != 200
             or response.getheader("Content-Type") != "application/x-ndjson"
@@ -79,6 +91,31 @@ def answer(conn: http.client.HTTPConnection, request: bytes, op: str) -> bytes:
     return digest.digest()
 
 
+def request_with_retry(
+    conn: http.client.HTTPConnection,
+    request: bytes,
+    op: str,
+    retries: int,
+    client: int,
+) -> tuple[bytes, int]:
+    """Retry explicit admission failures only. Include backoff in the latency."""
+    busy = 0
+    while True:
+        try:
+            return answer(conn, request, op), busy
+        except Busy:
+            # The server can decline admission before consuming the upload.
+            # A fresh connection avoids reusing a closing HTTP/1 stream.
+            conn.close()
+            if busy >= retries:
+                raise
+            # Deterministically stagger retries without changing the workload.
+            cap_ms = 1 << min(busy, 6)
+            fraction = ((client + 1) * 37 + busy * 13) % 101 / 100
+            time.sleep(cap_ms * (0.5 + 0.5 * fraction) / 1000)
+            busy += 1
+
+
 def listening(child: subprocess.Popen[bytes], timeout: float) -> int:
     assert child.stderr is not None
     with selectors.DefaultSelector() as selector:
@@ -100,6 +137,7 @@ def measure(
     passes: int,
     timeout: float,
     reference: Path | None,
+    retries: int = 0,
 ) -> dict[str, int | float | str]:
     def connection() -> http.client.HTTPConnection:
         return http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
@@ -123,28 +161,32 @@ def measure(
     # independent loads do not always hit the same cache entry at once.
     ready = Barrier(clients + 1, timeout=timeout)
 
-    def worker(offset: int) -> list[float]:
+    def worker(offset: int) -> tuple[list[float], int]:
         conn = connection()
         latencies = []
+        busy = 0
         try:
             ready.wait()
             for step in range(len(workload) * (passes // clients)):
                 i = (step + offset) % len(workload)
                 data, op = workload[i]
                 start = time.perf_counter()
-                actual = answer(conn, data, op)
+                actual, refused = request_with_retry(conn, data, op, retries, offset)
+                busy += refused
                 latencies.append(time.perf_counter() - start)
                 if actual != expected[i]:
                     raise RuntimeError(f"Response changed for workload line {i + 1}")
         finally:
             conn.close()
-        return latencies
+        return latencies, busy
 
     with ThreadPoolExecutor(max_workers=clients) as pool:
         tasks = [pool.submit(worker, i) for i in range(clients)]
         warm = time.perf_counter()
         ready.wait()
-        times = [duration for task in tasks for duration in task.result()]
+        results = [task.result() for task in tasks]
+        times = [duration for values, _ in results for duration in values]
+        busy = sum(refused for _, refused in results)
         elapsed = time.perf_counter() - warm
     times.sort()
     if len(times) != passes * len(workload):
@@ -156,10 +198,13 @@ def measure(
         "reference_sha256": response_id,
         "workload_sha256": request_id,
         "warm_requests_verified": len(times),
+        "warm_busy_responses": busy,
+        "warm_attempts": len(times) + busy,
         "warm_elapsed_s": round(elapsed, 6),
         "warm_requests_per_s": round(len(times) / elapsed, 3),
         "warm_p50_ms": round(times[math.ceil(0.50 * len(times)) - 1] * 1000, 3),
         "warm_p95_ms": round(times[math.ceil(0.95 * len(times)) - 1] * 1000, 3),
+        "warm_p99_ms": round(times[math.ceil(0.99 * len(times)) - 1] * 1000, 3),
     }
 
 
@@ -168,7 +213,10 @@ def main() -> None:
     parser.add_argument("graph", type=Path)
     parser.add_argument("workload", type=Path)
     parser.add_argument("--binary", type=Path, default=Path("target/release/viafold"))
-    parser.add_argument("--clients", type=int, default=1, choices=range(1, 9))
+    parser.add_argument("--clients", type=int, default=1, choices=range(1, 65))
+    parser.add_argument("--workers", type=int, choices=range(1, 9))
+    parser.add_argument("--routing-threads", type=int)
+    parser.add_argument("--retry-busy", type=int, default=0)
     parser.add_argument("--passes", type=int, default=8)
     parser.add_argument("--timeout-s", type=int, default=120)
     parser.add_argument(
@@ -181,6 +229,16 @@ def main() -> None:
         parser.error(
             "Use a positive multiple of clients for passes and a positive timeout"
         )
+    workers = args.workers or min(args.clients, 8)
+    if not 0 <= args.retry_busy <= 100:
+        parser.error("Use 0..100 retries per request")
+    if args.clients > workers and not args.retry_busy:
+        parser.error("Use --retry-busy to run more clients than workers")
+    flags = []
+    if args.routing_threads is not None:
+        if not workers <= args.routing_threads <= 8 * workers:
+            parser.error("Use from one to eight routing threads per worker in total")
+        flags.extend(["--routing-threads", str(args.routing_threads)])
     workload = []
     with args.workload.open("rb") as source:
         for i, line in enumerate(source, 1):
@@ -203,7 +261,8 @@ def main() -> None:
             "--port",
             "0",
             "--workers",
-            str(args.clients),
+            str(workers),
+            *flags,
         ],
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
@@ -219,6 +278,7 @@ def main() -> None:
                 args.passes,
                 args.timeout_s,
                 args.reference,
+                args.retry_busy,
             )
         finally:
             child.terminate()
@@ -231,6 +291,11 @@ def main() -> None:
     # The server is the sole subprocess in this standalone invocation.
     usage = resource.getrusage(resource.RUSAGE_CHILDREN)
     result.update(
+        workers=workers,
+        retry_busy=args.retry_busy,
+        routing_threads=args.routing_threads
+        if args.routing_threads is not None
+        else "server_default",
         launch_to_listening_ms=round(launch * 1000, 3),
         child_cpu_total_s=round(usage.ru_utime + usage.ru_stime, 6),
         child_peak_rss_mib=round(

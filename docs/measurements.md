@@ -472,8 +472,8 @@ itself and the change to the default path have separate controls.
 ## Compare one client with four
 
 The [HTTP workload tool](../scripts/measure_http.py) starts its own
-loopback server with one worker per client. Keep the graph, inputs
-and total number of requests fixed. Use the same `D` as above.
+loopback server. By default it assigns one worker per client, up to
+eight. Keep the graph, inputs and total number of requests fixed. Use the same `D` as above.
 
 ```sh
 cat examples/transfer.ndjson examples/deadlines.ndjson > "$D/mixed.ndjson"
@@ -493,13 +493,55 @@ Use non-sensitive inputs and keep the reports private.
 Use `--passes` to change the total number of warm passes. Choose a
 positive multiple of the client count. Each client rotates through
 the same lines, reusing its HTTP connection. End-to-end times include
-connection setup, reading and decoding on the client. The p50 and
-p95 are nearest-rank percentiles across warm requests. CPU, page
+connection setup, reading and decoding on the client. The p50,
+p95 and p99 are nearest-rank percentiles across warm requests. CPU, page
 faults and peak RSS cover the server's whole lifetime, including
 graph loading and the serial reference. Measure steady-state memory
 separately. Repeat with the order reversed before comparing timings.
 The small fixture tests correctness and has too little work to measure
 city-scale throughput.
+
+### Exercise excess demand
+
+For six matrices per pass on three transit graphs, see
+[sharing routing threads](measurements/concurrent-routing.md).
+The comparison varies the number of callers independently of
+the routing threads available to all clients.
+
+Use `--clients` for 1 to 64 simultaneous callers and `--workers` for
+1 to 8 admitted requests. To hold the number of routing threads
+constant, specify [a total including workers](http.md#capacity-and-privacy).
+For example, continue with the same five input lines and serial report.
+
+```sh
+uv run --no-project --python 3.13 python -IB scripts/measure_http.py \
+  "$D/transfer.viafold" "$D/mixed.ndjson" --clients 16 --workers 4 \
+  --routing-threads 4 --passes 16 --retry-busy 100 --reference "$D/serial.json"
+```
+
+The example verifies 80 completed warm requests. The number of
+attempts can be higher. A successful response must match the serial
+bytes, including the final frame. By default any 503 fails the run.
+With more clients than workers, set a positive `--retry-busy` count
+up to 100 per request. The client recognizes only the exact admission
+refusal, reconnects and waits between half and all of a delay which
+doubles from 1 to 64 ms. Stagger delays by client. After the last
+allowed retry a refusal fails the run. Snapshot errors, interrupted
+uploads and incomplete responses always fail.
+
+`warm_requests_verified` counts completions. Add
+`warm_busy_responses` to obtain `warm_attempts`. Latencies include
+backoff and reconnection. These are closed-loop clients. Each waits
+for an answer before sending its next request. To study overload,
+report refusals alongside p95 and p99. A low latency observed only
+on the admitted attempts would hide the time a caller spends waiting.
+
+The paired driver below accepts the same options. Choose settings
+supported by both binaries. Omit `--routing-threads` to compare their
+server defaults. The driver checks the same worker, retry and thread
+settings within each client group and adds the counts over all process
+pairs in `warm_totals`. The tail and admission counts are diagnostic.
+The optional regression budget still tests CPU, peak RSS, p50 and p95.
 
 ### Detect performance regressions
 

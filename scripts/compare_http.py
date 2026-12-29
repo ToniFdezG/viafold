@@ -20,6 +20,7 @@ from typing import Any
 Record = dict[str, Any]
 LIMITED = ("child_cpu_total_s", "child_peak_rss_mib", "warm_p50_ms", "warm_p95_ms")
 METRICS = LIMITED + (
+    "warm_p99_ms",
     "launch_to_listening_ms",
     "serial_reference_ms",
     "warm_elapsed_s",
@@ -34,15 +35,25 @@ IDENTITY = (
 )
 
 
+CONCURRENCY = ("clients", "workers", "routing_threads", "retry_busy")
+
+
 def compare(pairs: list[tuple[Record, Record]], budget: float | None) -> Record:
     """Compare like for like. The caller chooses any regression budget."""
     first = pairs[0][0]
     for pair in pairs:
         for report in pair:
-            if any(report[k] != first[k] for k in (*IDENTITY, "clients")):
+            if any(report[k] != first[k] for k in (*IDENTITY, *CONCURRENCY)):
                 raise RuntimeError(
-                    "workload, graph size or answers changed between runs"
+                    "workload, concurrency or answers changed between runs"
                 )
+            verified = report["warm_requests_verified"]
+            busy = report["warm_busy_responses"]
+            if (
+                not 0 <= busy <= verified * report["retry_busy"]
+                or report["warm_attempts"] != verified + busy
+            ):
+                raise RuntimeError("inconsistent attempt count")
     metrics = {}
     failures = []
     for key in METRICS:
@@ -60,7 +71,18 @@ def compare(pairs: list[tuple[Record, Record]], budget: float | None) -> Record:
             "change_pct": round(100 * (ratio - 1), 4),
         }
     return {
-        **{k: first[k] for k in (*IDENTITY, "clients")},
+        **{k: first[k] for k in (*IDENTITY, *CONCURRENCY)},
+        "warm_totals": {
+            name: {
+                key: sum(pair[i][key] for pair in pairs)
+                for key in (
+                    "warm_requests_verified",
+                    "warm_busy_responses",
+                    "warm_attempts",
+                )
+            }
+            for i, name in enumerate(("baseline", "candidate"))
+        },
         "metrics": metrics,
         "regressions": failures,
     }
@@ -107,8 +129,11 @@ def main() -> None:
     parser.add_argument("--baseline", type=Path, required=True)
     parser.add_argument("--binary", type=Path, default=Path("target/release/viafold"))
     parser.add_argument(
-        "--clients", type=int, nargs="+", default=[1, 4], choices=range(1, 9)
+        "--clients", type=int, nargs="+", default=[1, 4], choices=range(1, 65)
     )
+    parser.add_argument("--workers", type=int, choices=range(1, 9))
+    parser.add_argument("--routing-threads", type=int)
+    parser.add_argument("--retry-busy", type=int, default=0)
     parser.add_argument("--passes", type=int, default=4)
     parser.add_argument("--repeats", type=int, default=5)
     parser.add_argument(
@@ -125,6 +150,20 @@ def main() -> None:
     if args.passes <= 0 or any(args.passes % c for c in args.clients):
         parser.error("Passes must be a positive multiple of every client count")
 
+    if not 0 <= args.retry_busy <= 100:
+        parser.error("Use 0..100 retries per request")
+    if max(args.clients) > (args.workers or 8) and not args.retry_busy:
+        parser.error("Use --retry-busy for more clients than workers")
+    flags = ["--retry-busy", str(args.retry_busy)]
+    if args.workers is not None:
+        flags.extend(["--workers", str(args.workers)])
+    if args.routing_threads is not None:
+        for count in args.clients:
+            workers = args.workers or min(count, 8)
+            if not workers <= args.routing_threads <= 8 * workers:
+                parser.error("Invalid routing thread total for a client group")
+        flags.extend(["--routing-threads", str(args.routing_threads)])
+
     def sample(binary: str, clients: int) -> Record:
         command = [
             sys.executable,
@@ -138,6 +177,7 @@ def main() -> None:
             str(clients),
             "--passes",
             str(args.passes),
+            *flags,
         ]
         proc = subprocess.run(command, capture_output=True)
         if proc.returncode:

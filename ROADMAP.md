@@ -168,6 +168,25 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [x] [Count static boarding bounds by stop](docs/measurements.md#count-boardings-by-stop).
   Compare both stop states with an expanded shortest path search.
   Verify transfers, through vehicles, loops and resource use.
+- [x] [Compare the split under load](docs/measurements/concurrent-routing.md).
+  Keep the cost of serving a single request separate from saturated
+  throughput. Report p95 and p99 alongside CPU and memory.
+- [x] Divide available workers between [overlapping matrices](tests/support/parallelism.rs).
+  Preserve the caller's requested memory checks when granting fewer threads.
+  Verify simultaneous views and out-of-order completion.
+- [x] [Exercise more clients than slots](docs/measurements.md#exercise-excess-demand)
+  against serial responses. Record retry attempts and p99 including
+  backoff. Reject incomplete replies and unexpected failures.
+- [x] [Signal an unread upload](scripts/check_http.py) when rejecting an
+  HTTP request before the client finishes sending it.
+- [x] [Bound routing threads in the HTTP service](docs/http.md#capacity-and-privacy).
+  Keep health checks available when queries fill the [output queues](tests/support/http.rs).
+  Limit [blocked writes](tests/support/http_output.rs) by the request deadline.
+- [x] [Share spare routing threads](docs/installation.md#share-routing-threads)
+  across requests and realtime snapshots. [Check cancellation, sink failures
+  and overlapping streams](tests/support/parallelism.rs).
+- [x] [Use the calling thread](ARCHITECTURE.md#parallel-jobs) for one
+  job in each parallel stage. Keep input order and join all workers.
 - [x] [Compare simultaneous requests](docs/measurements.md#concurrent-requests-across-networks)
   with one and four clients, different walking speeds and a grid with
   little coordinate reuse. Track changes in throughput and p95.

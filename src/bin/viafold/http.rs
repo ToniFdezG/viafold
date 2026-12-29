@@ -3,11 +3,13 @@
 #[path = "../../../tests/support/http.rs"]
 mod tests;
 
-use super::live::Graph;
+mod output;
+
+use super::live::{Graph, Sources};
 use super::wire;
 use axum::{
     Router,
-    body::{Body, Bytes, to_bytes},
+    body::{Bytes, to_bytes},
     extract::{Request, State},
     http::{HeaderMap, StatusCode, header},
     middleware::{self, Next},
@@ -15,33 +17,37 @@ use axum::{
     routing::{get, post},
 };
 use std::ffi::OsString;
-use std::io::{self, BufWriter, Write};
+use std::io::Write;
 use std::net::Ipv4Addr;
-use std::pin::Pin;
 use std::sync::Arc;
-use std::task::{Context, Poll};
 use std::time::{Duration, Instant};
-use tokio::sync::{Semaphore, mpsc};
-use tokio_stream::Stream;
-use tokio_stream::wrappers::ReceiverStream;
-use viafold::CancelToken;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore, oneshot};
+use viafold::{CancelToken, Engine};
 
-const CHUNK: usize = 16 * 1024;
 const READ_TIMEOUT: Duration = Duration::from_secs(10);
-const SEND_TIMEOUT: Duration = Duration::from_secs(30);
 
 #[derive(Debug, PartialEq)]
 pub(super) struct Config {
     port: u16,
     workers: usize,
+    routing_threads: Option<usize>,
     refresh_s: Option<u64>,
     query_timeout: Option<Duration>,
 }
 
 impl Config {
+    fn total_threads(&self) -> usize {
+        self.routing_threads.unwrap_or_else(|| {
+            std::thread::available_parallelism()
+                .map_or(1, |n| n.get())
+                .clamp(self.workers, 8 * self.workers)
+        })
+    }
+
     pub(super) fn parse(flags: &[OsString]) -> Result<Self, String> {
         let mut port = None;
         let mut workers = None;
+        let mut routing_threads = None;
         let mut refresh_s = None;
         let mut query_timeout = None;
         for pair in flags.chunks(2) {
@@ -69,6 +75,13 @@ impl Config {
                         .ok_or("use a query timeout of 1..86400 seconds")?;
                     query_timeout = Some(Duration::from_secs(seconds));
                 }
+                Some("--routing-threads") if routing_threads.is_none() => {
+                    routing_threads = Some(
+                        value
+                            .parse::<usize>()
+                            .map_err(|_| "invalid routing thread count")?,
+                    );
+                }
                 Some("--workers") if workers.is_none() => {
                     workers = Some(
                         value
@@ -81,9 +94,14 @@ impl Config {
                 _ => return Err("unknown or repeated serve option".into()),
             }
         }
+        let workers = workers.unwrap_or(1);
+        if routing_threads.is_some_and(|n| !(workers..=8 * workers).contains(&n)) {
+            return Err("routing threads must be between workers and 8 times workers".into());
+        }
         Ok(Self {
             port: port.unwrap_or(8787),
-            workers: workers.unwrap_or(1),
+            workers,
+            routing_threads,
             refresh_s,
             query_timeout,
         })
@@ -98,7 +116,9 @@ struct Service {
 
 type Shared = Arc<Service>;
 
-pub(super) fn serve(engine: Graph, config: Config) -> Result<(), String> {
+pub(super) fn serve(base: Engine, sources: Sources, config: Config) -> Result<(), String> {
+    let base = base.with_routing_threads(config.workers, config.total_threads())?;
+    let engine = Graph::with_sources(base, sources)?;
     if config.refresh_s.is_some() && !engine.has_sources() {
         return Err("--refresh-s requires --updates".into());
     }
@@ -145,6 +165,10 @@ fn router(
         slots: Arc::new(Semaphore::new(workers)),
         query_timeout,
     });
+    routes(state, port)
+}
+
+fn routes(state: Shared, port: u16) -> Router {
     Router::new()
         .route(
             "/healthz",
@@ -189,6 +213,16 @@ async fn local_only(State(port): State<u16>, request: Request, next: Next) -> Re
     response
 }
 
+/// A rejected or unfinished upload can leave HTTP/1 bytes in flight.
+/// Tell clients to start a fresh connection for their next request.
+fn unread_body(mut response: Response) -> Response {
+    response.headers_mut().insert(
+        header::CONNECTION,
+        header::HeaderValue::from_static("close"),
+    );
+    response
+}
+
 fn busy() -> Response {
     json(
         StatusCode::SERVICE_UNAVAILABLE,
@@ -200,7 +234,7 @@ async fn info(State(service): State<Shared>) -> Response {
     let Ok(slot) = service.slots.clone().try_acquire_owned() else {
         return busy();
     };
-    respond(service, slot, wire::Query::info(), "application/json")
+    respond(service, slot, Input::Info).await
 }
 
 async fn query(State(service): State<Shared>, request: Request) -> Response {
@@ -211,14 +245,14 @@ async fn query(State(service): State<Shared>, request: Request) -> Response {
         .and_then(|s| s.split(';').next())
         .is_some_and(|s| s.trim().eq_ignore_ascii_case("application/json"));
     if !is_json || request.headers().contains_key(header::CONTENT_ENCODING) {
-        return json(
+        return unread_body(json(
             StatusCode::UNSUPPORTED_MEDIA_TYPE,
             r#"{"error":"send uncompressed application/json"}"#,
-        );
+        ));
     }
     // Reserve capacity before reading or decoding a body. No unbounded job queue.
     let Ok(slot) = service.slots.clone().try_acquire_owned() else {
-        return busy();
+        return unread_body(busy());
     };
     let bytes = match tokio::time::timeout(
         READ_TIMEOUT,
@@ -228,99 +262,89 @@ async fn query(State(service): State<Shared>, request: Request) -> Response {
     {
         Ok(Ok(bytes)) => bytes,
         Ok(Err(_)) => {
-            return json(
+            return unread_body(json(
                 StatusCode::PAYLOAD_TOO_LARGE,
                 r#"{"error":"unreadable body or size exceeds 1 MiB"}"#,
-            );
+            ));
         }
-        Err(_) => return json(StatusCode::REQUEST_TIMEOUT, r#"{"error":"body timed out"}"#),
+        Err(_) => {
+            return unread_body(json(
+                StatusCode::REQUEST_TIMEOUT,
+                r#"{"error":"body timed out"}"#,
+            ));
+        }
     };
-    let Ok(q) = wire::decode(&bytes) else {
-        return json(
+    respond(service, slot, Input::Query(bytes)).await
+}
+
+enum Input {
+    Info,
+    Query(Bytes),
+}
+
+impl Input {
+    fn decode(self) -> Result<(wire::Query, &'static str), &'static str> {
+        match self {
+            Self::Info => Ok((wire::Query::info(), "application/json")),
+            Self::Query(bytes) => wire::decode(&bytes).map(|q| (q, "application/x-ndjson")),
+        }
+    }
+}
+
+/// Keep decoding, graph selection and production on one admitted worker.
+/// The status travels separately so malformed requests still receive 400.
+async fn respond(service: Shared, slot: OwnedSemaphorePermit, input: Input) -> Response {
+    let (reply, response) = oneshot::channel();
+    tokio::task::spawn_blocking(move || produce(service, slot, input, reply));
+    response.await.unwrap_or_else(|_| {
+        json(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            r#"{"error":"request worker unavailable"}"#,
+        )
+    })
+}
+
+fn produce(
+    service: Shared,
+    slot: OwnedSemaphorePermit,
+    input: Input,
+    reply: oneshot::Sender<Response>,
+) {
+    if reply.is_closed() {
+        return;
+    }
+    let Ok((q, mime)) = input.decode() else {
+        drop(slot);
+        let _ = reply.send(json(
             StatusCode::BAD_REQUEST,
             r#"{"error":"invalid request or unknown field"}"#,
-        );
+        ));
+        return;
     };
-    respond(service, slot, q, "application/x-ndjson")
-}
-
-fn respond(
-    service: Shared,
-    slot: tokio::sync::OwnedSemaphorePermit,
-    q: wire::Query,
-    mime: &'static str,
-) -> Response {
-    // One in-flight response pins exactly one revision, even across a refresh.
     let Ok(view) = service.engine.read() else {
-        return json(
+        drop(slot);
+        let _ = reply.send(json(
             StatusCode::SERVICE_UNAVAILABLE,
             r#"{"error":"snapshot unavailable"}"#,
-        );
+        ));
+        return;
     };
-    let cancel = service
-        .query_timeout
-        .map_or_else(CancelToken::new, |limit| {
-            CancelToken::with_deadline(Instant::now() + limit)
-        });
-    let (writer, reader) = mpsc::channel(4);
-    let response = Results {
-        reader: ReceiverStream::new(reader),
-        cancel: cancel.clone(),
-    };
-    tokio::task::spawn_blocking(move || {
-        let mut out = BufWriter::with_capacity(CHUNK, Channel(writer));
-        // A dropped or stalled reader causes the next buffered write to fail.
-        // Never synthesize a final success marker for an interrupted stream.
-        if wire::dispatch(&view, q, &cancel, &mut out).is_ok() {
-            let _ = out.flush();
-        }
-        // Release capacity before EOF can wake the next sequential client.
-        let (sender, _) = out.into_parts();
-        drop(slot);
-        drop(sender);
-    });
-    let body = Body::from_stream(response);
-    ([(header::CONTENT_TYPE, mime)], body).into_response()
-}
-
-/// Cancelling the producer must not depend on filling the channel.
-/// A client can disappear before even the first row is ready.
-struct Results {
-    reader: ReceiverStream<io::Result<Bytes>>,
-    cancel: CancelToken,
-}
-
-impl Stream for Results {
-    type Item = io::Result<Bytes>;
-
-    fn poll_next(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
-        Pin::new(&mut self.reader).poll_next(cx)
+    let deadline = service.query_timeout.map(|limit| Instant::now() + limit);
+    let cancel = deadline.map_or_else(CancelToken::new, CancelToken::with_deadline);
+    let (body, mut out) = output::stream(&cancel, deadline);
+    if reply
+        .send(([(header::CONTENT_TYPE, mime)], body).into_response())
+        .is_err()
+    {
+        return;
     }
-}
-
-impl Drop for Results {
-    fn drop(&mut self) {
-        self.cancel.cancel();
+    if wire::dispatch(&view, q, &cancel, &mut out).is_ok() {
+        let _ = out.flush();
     }
-}
-
-struct Channel(mpsc::Sender<io::Result<Bytes>>);
-
-impl Write for Channel {
-    fn write(&mut self, data: &[u8]) -> io::Result<usize> {
-        if data.is_empty() {
-            return Ok(0);
-        }
-        let n = data.len().min(CHUNK);
-        let chunk = Bytes::copy_from_slice(&data[..n]);
-        // Only used on a blocking worker, never on a Tokio event loop.
-        tokio::runtime::Handle::current()
-            .block_on(self.0.send_timeout(Ok(chunk), SEND_TIMEOUT))
-            .map_err(|_| io::Error::from(io::ErrorKind::BrokenPipe))?;
-        Ok(n)
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
+    // Do not retry a failed write or publish a success marker on drop.
+    // Free the query slot before EOF can wake the next sequential client.
+    let (channel, _) = out.into_parts();
+    drop(view);
+    drop(slot);
+    drop(channel);
 }

@@ -2,6 +2,112 @@
 
 ## 2026-12-29
 
+### Compare bounded and independent routing workers
+
+The [concurrent matrix panel](docs/measurements/concurrent-routing.md)
+compares `9dc0d02` with `abc8c6d`. All 21,384 replies matched at one,
+four and eight clients. With eight, the median paired CPU reduction
+ranged from 5.4 to 27.5% and the peak RSS reduction from 18.2 to 35.3%.
+The warm p95 rose on A. The six serial calls on the eight-worker
+server took nearly twice as long on B. In a separate 16-client run
+the p95 rose on B and p99 rose on A. Keep these costs open.
+
+All 563 workspace tests, Clippy, documentation checks and demo passed.
+Verified 38 Python script tests, 31 installed wheel tests and loopback service.
+Compared 810 held-out journeys, 1,440 walking-policy requests and 240 reference
+cases. No output changed, including the previous one-second difference
+in a latest departure. The routing limit excludes refresh and transport.
+The server continues to admit only local trusted clients.
+
+### Leave a share of the routing budget for later arrivals
+
+The first parallel matrix used seven of ten threads, leaving one
+for each of three peers. Divide the free extras across the remaining
+callers. [Configure the caller count and total together](docs/installation.md#share-routing-threads)
+before sharing an engine. The provisional extra-only constructor has
+been replaced ahead of release. Only the two counters are locked.
+
+All 126 focused tests, Clippy, the embedded example and loopback checks
+passed. Verify the 3, 3, 2, 2 split, surplus from a smaller call and
+out-of-order completion. Twelve simultaneous feeds confirmed the
+original 64 MiB validation still applies. Across six matched process
+pairs per graph and client count all 6,912 warm answers agreed. A
+four-worker server can spend longer on a single isolated request.
+
+### Count refused attempts and tail latency in HTTP comparisons
+
+[Separate the load offered by clients from the admitted work](docs/measurements.md#exercise-excess-demand).
+Compare up to 64 clients and eight workers. Count only complete
+matching replies toward throughput. Include waits for busy responses
+in the latency sample. Report p99 and the total attempts alongside
+the existing checks. Retry only an explicit busy response, with a
+finite opt-in limit. Add the 16-client example to CI.
+
+All 38 Python script tests, formatting and strict type checks passed.
+On `f7d92f5` the loopback example verified 80 completions. Four
+self-comparison pairs at each of 4, 16 and 64 clients with four
+workers verified 7,680 warm requests and recorded 2,819 additional
+refused attempts. The small fixture checks correctness and the
+accounting of retries. Its throughput does not predict production
+capacity.
+
+### Close a rejected HTTP upload explicitly
+
+A load run reused a connection after an admission refusal and failed
+with a broken pipe. The server had skipped the request body without
+declaring the connection closed. [Signal closure](docs/http.md#handle-failures)
+on these paths. A client can reconnect after a confirmed busy response.
+
+The header regression failed before the fix. All ten binary tests,
+Clippy and the [real socket check](scripts/check_http.py) passed.
+The latter withholds the upload until the server confirms admission.
+Replayed the synthetic mixed workload with 64 clients and eight
+workers. All 320 warm replies matched the serial reference with
+bounded retries of explicit refusals. Other transport failures
+remain errors.
+
+### Bound concurrent HTTP routing and stalled writes
+
+Add [a shared thread limit](docs/http.md#capacity-and-privacy)
+and keep the JSON decoder off the event loop. The producer owns one
+slot until it stops writing. Preserve 400 for malformed requests and
+503 for expired snapshots. A 50 ms deadline used to leave a full queue
+blocked for over two seconds in the [regression test](tests/support/http_output.rs).
+Use the remaining deadline for backpressure and keep cancellation
+records deliverable when the queue has room.
+
+All ten binary tests passed, including health, release of eight
+simultaneously stalled readers and rejection of partial output.
+The [loopback test](scripts/check_http.py) held both slots with
+incomplete uploads, verified overload and recovered on the first
+completion. The release service, CLI, embedded build, Clippy and
+Python checks passed. The service remains for trusted local programs.
+The routing limit does not bound open sockets or total memory.
+
+### Limit parallel work across Rust queries
+
+[Share extra workers](docs/installation.md#share-routing-threads) by
+reserving them once per prepared query. Keep the requested maximum
+for memory validation. Apply the same budget to analytical and detailed
+matrices, facility selection and derived realtime views. Use one
+initialization path for street and transit graphs.
+
+All 112 targeted tests passed. [Eight simultaneous readers](tests/support/parallelism.rs)
+on two snapshots reserved five spare workers between them. Sixteen
+concurrent readers reproduced serial and differently chunked matrix
+output over four passes. Cancellation, sink failure and unwind returned
+the reservation. Clippy and the embedded Rust example passed. Callers
+still have to bound admission and raw kernel use.
+
+### Use the calling thread for a parallel batch
+
+The four-job test in [the platform helper](crates/kernel/src/sys.rs)
+found that the caller did no work. Run the first job on that thread.
+The test now sees one caller and three additional workers. Check input
+order, empty and single-job batches and unwinding from each position.
+All 194 kernel tests, seven kernel examples and Clippy passed. This
+change does not limit concurrent callers.
+
 ### Check the fare change against individual journeys
 
 Repeat the [priced and unpriced controls](docs/measurements/paired-itineraries.md#advance-a-sampled-frequency-clock)

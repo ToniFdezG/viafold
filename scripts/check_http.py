@@ -6,12 +6,57 @@ import json
 import re
 import selectors
 import shutil
+import socket
 import subprocess
 import tempfile
 import time
+from collections.abc import Callable
+from contextlib import ExitStack
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def check_admission(
+    port: int, inventory: bytes, probe: Callable[[str, int], bytes]
+) -> None:
+    """Hold each slot before its body and keep a health probe independent."""
+    body = b'{"op":"info"}'
+    headers = (
+        f"POST /v1/query HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n"
+        f"Content-Type: application/json\r\nContent-Length: {len(body)}\r\n"
+        "Expect: 100-continue\r\n\r\n"
+    ).encode()
+
+    with ExitStack() as stack:
+        pending = []
+        for _ in range(2):
+            client = stack.enter_context(
+                socket.create_connection(("127.0.0.1", port), timeout=5)
+            )
+            client.sendall(headers)
+            # The server polls a body only after taking a slot.
+            with client.makefile("rb") as stream:
+                assert stream.readline(1024).startswith(b"HTTP/1.1 100 ")
+                assert stream.readline(1024) == b"\r\n"
+            pending.append(client)
+        with socket.create_connection(("127.0.0.1", port), timeout=5) as rejected:
+            rejected.sendall(headers)
+            with http.client.HTTPResponse(rejected) as response:
+                response.begin()
+                assert response.status == 503
+                assert response.getheader("Connection") == "close"
+                assert json.loads(response.read()) == {"error": "all query slots busy"}
+        assert json.loads(probe("/v1/info", 503)) == {"error": "all query slots busy"}
+        assert json.loads(probe("/healthz", 200)) == {"status": "ok"}
+        pending[0].sendall(body)
+        with http.client.HTTPResponse(pending[0]) as response:
+            response.begin()
+            assert response.status == 200 and response.read() == inventory
+        # The second client still occupies a slot.
+        assert probe("/v1/info", 200) == inventory
+        pending[1].close()
+    assert probe("/v1/info", 200) == inventory
 
 
 def verify(binary: Path, graph: Path, port: int, updates: Path | None) -> None:
@@ -38,6 +83,10 @@ def verify(binary: Path, graph: Path, port: int, updates: Path | None) -> None:
     health = request("GET", "/healthz")
     assert json.loads(health) == {"status": "ok"}
     inventory = request("GET", "/v1/info")
+    if updates is None:
+        check_admission(
+            port, inventory, lambda path, status: request("GET", path, status=status)
+        )
     assert json.loads(inventory)["linked_stops"] > 0
     assert json.loads(inventory)["dropped_trips"][0]["feed"] == "fixture"
     assert inventory == request("POST", url, b'{"op":"info"}', **content)
@@ -246,6 +295,8 @@ def exercise(binary: Path, graph: Path, updates: Path | None = None) -> None:
             "--port",
             "0",
             "--workers",
+            "2",
+            "--routing-threads",
             "2",
             "--query-timeout-s",
             "60",

@@ -76,8 +76,13 @@ the search found no journey under the supplied limits.
   returns 403. The body read deadline is 10 seconds (408). A request
   above 1 MiB or an unreadable body returns 413. Send uncompressed
   `application/json` (415 for other formats).
-- A full worker pool returns 503 immediately. Retry with bounded backoff.
-  Limit the total work in your application.
+- A full worker pool returns 503 with `{"error":"all query slots busy"}`.
+  Only retry that refusal with a bounded delay and a finite attempt
+  count. A stale snapshot also returns 503 and requires a fresh update.
+  The server can reject an upload before reading the body. It signals
+  `Connection: close` for busy, unsupported, oversized and timed-out
+  uploads. Start a fresh connection for the next request. If the upload
+  itself fails, do not assume the server rejected it before execution.
 - After decoding, the response can already have started. The HTTP status
   is 200 even if validation or routing produces an error record. Inspect
   the records before accepting the result. A connection failure can
@@ -85,18 +90,44 @@ the search found no journey under the supplied limits.
 
 ## Capacity and privacy
 
-Set `--workers` from 1 to 8. The default admits one query at a time,
-including its body read. Each active query has separate scratch space.
-A matrix can use up to `limits.threads` routing threads within a worker.
-Use one thread per request to start. Measure peak memory and CPU before
-increasing either setting.
+Set `--workers` from 1 to 8. The default admits one query at a time.
+Admission covers the body read, decoding, graph selection, search and
+output production. Each active query has separate scratch space.
+The server rejects overload before buffering another request body.
+A worker decodes the JSON while the event loop continues serving
+connections and health checks.
 
-The adapter buffers one 16 KiB block plus a queue of up to four blocks
-per producer, in addition to the graph, request, query results and
-transport buffers. Dropping the HTTP response signals its producer even
-before the first write. A queue blocked for 30 seconds fails the write.
-The slot stays reserved until the producer exits. Only health checks
-bypass the query slots.
+Set `--routing-threads` to cap the total number of threads available to
+route admitted queries. Include the workers themselves. With four
+workers the valid range is 4 through 32. For example, start with
+
+```sh
+viafold serve demo.viafold --workers 4 --routing-threads 6 --query-timeout-s 30
+```
+
+Four calls can run at once. Up to two extra threads are available for
+parallel stages across those calls. Each request still has its own
+`limits.threads` ceiling of 1 through 8, including its calling thread.
+The default request uses one. A parallel request leaves capacity for
+the remaining workers. In this example the first two parallel calls
+can use two threads each. Further calls use their own workers until
+a reservation ends. This also limits a lone request on an idle server. An active request never waits for a spare thread.
+Current and previous realtime views [share the same budget](installation.md#share-routing-threads).
+
+If omitted, the total uses the parallelism available to the process,
+clamped between `workers` and `8 × workers`. If detection fails, each
+worker runs on its own. The count excludes the event loop, graph
+loading and realtime refresh. It does not bound process memory or
+the number of open TCP connections. Measure CPU, resident memory and
+tail latency using representative requests before increasing concurrency.
+
+The producer uses a 16 KiB buffer and queues at most four 16 KiB blocks.
+Allow for another block during a send, plus the graph, request, query
+results and transport buffers. Dropping the HTTP response signals its
+producer even before the first write. A full queue waits at most
+30 seconds per write or the remaining query time, whichever is shorter.
+The slot stays reserved until the producer exits. A stalled stream can
+end without a terminal record. Only health checks bypass the query slots.
 
 Use `--query-timeout-s` to bound routing work per request. Supply 1 to
 86,400 seconds. By default searches have no server time limit. The timer
@@ -115,7 +146,7 @@ computing the new one. The service never publishes a partial table.
 
 Cancellation is cooperative. A setup step such as preparing the service
 calendar or building an index can finish before the next check. A long
-geometry operation or a blocked write can outlast the timer. A consumer
+geometry operation can outlast the timer. A consumer
 should also set a connection timeout.
 
 Use a literal `127.0.0.1:PORT` or `localhost:PORT` Host header. Browser

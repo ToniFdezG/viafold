@@ -76,6 +76,7 @@ impl Default for Sampling {
 }
 
 pub(crate) struct Analysis<'a> {
+    _workers: crate::parallelism::Workers<'a>,
     pub(crate) view: crate::calendar::View<'a>,
     pub(crate) transit: TransitParams,
     pub(crate) street: RouteParams,
@@ -179,7 +180,9 @@ impl Engine {
         p.max_walk_time = limits.walk_minutes as i32;
         p.max_trip_duration = limits.trip_minutes as i32;
         p.max_rides = limits.rides as usize;
-        p.n_threads = limits.threads;
+        // Validate the requested memory bound before sharing spare workers.
+        let reservation = self.parallelism.reserve(limits.threads);
+        p.n_threads = reservation.count();
         let mut street = RouteParams::default();
         street.walk_speed = p.walk_speed;
         street.max_trip_duration = if mode == MatrixMode::Walk {
@@ -193,6 +196,7 @@ impl Engine {
         // Avoid retaining a separate contraction hierarchy per walking speed.
         street.engine = StreetEngine::Search;
         Ok(Analysis {
+            _workers: reservation,
             view,
             transit: p,
             street,
