@@ -2,6 +2,16 @@
 
 ## 2026-12-29
 
+### Compare the cost of sharing destination preparation
+
+[Compared `4524d02` with `cf7bba1`](docs/measurements/destination-builds.md).
+All 117,600 HTTP and 6,912 native replies matched. The 31 installed
+package tests and loopback check passed. At eight simultaneous requests
+for the same key on a fixed service, paired CPU time fell by 4.6–16.6%
+and peak RSS changed by less than 0.5%. Independent requests saw much
+smaller changes. On A the four-client paired p95 rose by 3.4% and
+remained 1.7% higher in a longer comparison.
+
 ### Correct the attribution of an earlier departure change
 
 [Checked three records for the same deadline](docs/reference-checks.md#separate-a-change-in-viafold-from-an-otp-clock-gap).
