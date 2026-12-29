@@ -1,10 +1,30 @@
 """Verify the installed framing rules and the loopback client."""
 
+import http.client
 import json
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from threading import Barrier
+from unittest.mock import patch
 import unittest
 
 import viafold
 from viafold._wire import Reply
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SAMPLE = [
+    json.loads(line)
+    for line in (ROOT / "examples/transfer.ndjson").read_bytes().splitlines()
+]
+MATRIX, ROUTE = [
+    {key: value for key, value in query.items() if key != "op"} for query in SAMPLE[:2]
+]
 
 
 class Framing(unittest.TestCase):
@@ -61,6 +81,344 @@ class Framing(unittest.TestCase):
         self.assertTrue(state.complete)
         with self.assertRaises(viafold.ViafoldError):
             state.read(data)
+
+
+class ClientLimits(unittest.TestCase):
+    def test_limit_validation_precedes_socket_creation(self) -> None:
+        with patch("http.client.HTTPConnection") as factory:
+            for values in (
+                {"port": True},
+                {"port": 0},
+                {"port": 65536},
+                {"port": "example.invalid"},
+                {"timeout_s": 0},
+                {"timeout_s": float("nan")},
+                {"timeout_s": float("inf")},
+                {"max_connections": 0},
+                {"max_connections": 1.5},
+                {"max_connections": True},
+                {"max_record_bytes": 0},
+                {"max_record_bytes": sys.maxsize},
+            ):
+                with self.assertRaises(ValueError):
+                    viafold.HttpNetwork(**values)
+            with viafold.HttpNetwork() as client:
+                for request in (
+                    {"op": "export", "file": "x"},
+                    {"op": "refresh"},
+                    {"op": "info", "v": float("nan")},
+                    {"op": "info", "v": "x" * (1 << 20)},
+                ):
+                    with self.assertRaises(viafold.QueryError):
+                        list(client.records(request))
+            factory.assert_not_called()
+        with patch("viafold._server.subprocess.Popen") as launch:
+            for options in (
+                {"workers": 0},
+                {"workers": 9},
+                {"max_record_bytes": sys.maxsize},
+                {"workers": 2, "routing_threads": 1},
+                {"routing_threads": 9},
+                {"query_timeout_s": 0},
+                {"query_timeout_s": 86401},
+                {"queue_timeout_ms": 0},
+                {"queue_timeout_ms": 10001},
+                {"startup_timeout_s": False},
+                {"refresh_s": 0},
+                {"max_age_s": -1},
+            ):
+                with self.assertRaises(ValueError):
+                    with viafold.serve("unused.viafold", **options):
+                        self.fail("invalid options")
+            launch.assert_not_called()
+
+    def test_transport_status_is_not_a_null_journey_or_an_implicit_retry(self) -> None:
+        for status, body, error in (
+            (
+                503,
+                b'{"error":"snapshot unavailable"}',
+                viafold.SnapshotUnavailableError,
+            ),
+            (503, b'{"error":"request worker unavailable"}', viafold.ViafoldError),
+            (503, b'{"error":"all query slots busy"}', viafold.BusyError),
+            (503, b'{"error":"all query slots busy"} extra', viafold.ViafoldError),
+            (400, b'{"error":"sensitive"}', viafold.QueryError),
+            (413, b'{"error":"sensitive"}', viafold.QueryError),
+            (408, b"", viafold.ViafoldError),
+            (302, b"", viafold.ViafoldError),
+        ):
+            with (
+                self.subTest(status=status),
+                patch("http.client.HTTPConnection") as create,
+            ):
+                conn = create.return_value
+                response = conn.getresponse.return_value.__enter__.return_value
+                response.status = status
+                response.read.return_value = body
+                response.length = 0
+                with (
+                    viafold.HttpNetwork() as client,
+                    self.assertRaises(error) as failure,
+                ):
+                    client.info()
+                self.assertIs(type(failure.exception), error)
+                self.assertNotIn("sensitive", str(failure.exception))
+                self.assertEqual(conn.request.call_count, 1)
+                conn.close.assert_called_once()
+
+    def test_a_short_refusal_is_a_transport_failure(self) -> None:
+        with (
+            patch("http.client.HTTPConnection") as create,
+            viafold.HttpNetwork() as client,
+        ):
+            conn = create.return_value
+            response = conn.getresponse.return_value.__enter__.return_value
+            response.status = 503
+            response.read.return_value = b'{"error":"all query slots busy"}'
+            response.length = 1
+            with self.assertRaises(viafold.ViafoldError) as failure:
+                client.info()
+            self.assertIs(type(failure.exception), viafold.ViafoldError)
+            conn.request.assert_called_once()
+            conn.close.assert_called_once()
+
+    def test_bad_framing_discards_the_connection(self) -> None:
+        for line, tail, length in (
+            (b"", b"", None),
+            (b'{"type":"route"}\n', b"", None),
+            (b'{"type":"info"}\n', b"x", None),
+            (b'{"type":"info"}\n', b"", 3),
+        ):
+            with (
+                patch("http.client.HTTPConnection") as create,
+                viafold.HttpNetwork() as client,
+            ):
+                conn = create.return_value
+                response = conn.getresponse.return_value.__enter__.return_value
+                response.status = 200
+                response.getheader.return_value = "application/x-ndjson"
+                response.readline.return_value = line
+                response.read.return_value = tail
+                response.length = length
+                with self.assertRaises(viafold.ViafoldError):
+                    client.info()
+                conn.close.assert_called_once()
+                self.assertEqual(client._idle, [])
+
+    def test_connection_errors_are_redacted_and_release_capacity(self) -> None:
+        with (
+            patch("http.client.HTTPConnection") as create,
+            viafold.HttpNetwork(max_connections=1) as client,
+        ):
+            conn = create.return_value
+            conn.request.side_effect = TimeoutError("do not expose")
+            for _ in range(2):
+                with self.assertRaises(viafold.ViafoldError) as failure:
+                    client.info()
+                self.assertIs(type(failure.exception), viafold.ViafoldError)
+                self.assertNotIn("do not expose", str(failure.exception))
+            self.assertEqual(create.call_count, 2)
+            self.assertEqual(conn.close.call_count, 2)
+
+
+class Loopback(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(tmp.cleanup)
+        cls.folder = Path(tmp.name)
+        cls.graph = cls.folder / "transit example.viafold"
+        for name in ("grid.osm.pbf", "fixture.zip"):
+            shutil.copyfile(ROOT / "tests/fixtures" / name, cls.folder / name)
+        viafold.build(cls.folder, cls.graph)
+
+    def test_independent_readers_share_one_graph(self) -> None:
+        with viafold.Network(self.graph) as pipe:
+            expected = [list(pipe.records(item)) for item in SAMPLE]
+        with viafold.serve(
+            self.graph,
+            workers=4,
+            routing_threads=6,
+            queue_timeout_ms=5000,
+            query_timeout_s=10,
+        ) as client:
+            start = Barrier(8, timeout=10)
+
+            def repeat(offset: int) -> None:
+                start.wait()
+                for step in range(24):
+                    i = (step + offset) % len(SAMPLE)
+                    self.assertEqual(list(client.records(SAMPLE[i])), expected[i])
+
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                list(pool.map(repeat, range(8)))
+            self.assertFalse(client.closed)
+            with viafold.HttpNetwork(client.port) as second:
+                self.assertEqual(second.info(), client.info())
+                self.assertEqual(second.route(**ROUTE), client.route(**ROUTE))
+        self.assertTrue(client.closed)
+        self.assertTrue(second.closed)
+        with self.assertRaises(viafold.ViafoldError):
+            client.info()
+
+    def test_inherited_partial_iterators_never_read_another_row(self) -> None:
+        # Simulate the child PID without forking a multithreaded process.
+        with viafold.Network(self.graph) as pipe:
+            partial = pipe.matrix(**MATRIX)
+            next(partial)
+            with patch("os.getpid", return_value=-1):
+                with self.assertRaisesRegex(viafold.ViafoldError, "child process"):
+                    next(partial)
+        with viafold.serve(self.graph) as client:
+            partial = client.matrix(**MATRIX)
+            next(partial)
+            with (
+                patch("os.getpid", return_value=-1),
+                patch.object(client, "_lock") as lock,
+                self.assertRaisesRegex(viafold.ViafoldError, "child process"),
+            ):
+                next(partial)
+            lock.__enter__.assert_not_called()
+
+    def test_partial_iterator_releases_only_its_own_connection(self) -> None:
+        with viafold.serve(self.graph, workers=2) as client:
+            a = client.matrix(**MATRIX)
+            b = client.matrix(**MATRIX)
+            try:
+                self.assertEqual(next(a), next(b))
+                with (
+                    patch("viafold._http.encode") as encode,
+                    self.assertRaises(viafold.BusyError) as busy,
+                ):
+                    client.info()
+                encode.assert_not_called()
+                self.assertEqual(busy.exception.source, "client")
+                a.close()
+                self.assertEqual(client.route(**ROUTE)["arrival_s"], 30601)
+                client.close()
+                with self.assertRaises(viafold.ViafoldError):
+                    client.info()
+                self.assertEqual([row["minutes"] for row in b], [[None, None]])
+            finally:
+                a.close()
+                b.close()
+
+    def test_bounded_admission_and_no_implicit_retry(self) -> None:
+        with viafold.serve(self.graph) as client:
+            with socket.create_connection(
+                ("127.0.0.1", client.port), timeout=5
+            ) as hold:
+                hold.sendall(
+                    b"POST /v1/query HTTP/1.1\r\n"
+                    + f"Host: 127.0.0.1:{client.port}\r\n".encode()
+                    + b"Content-Type: application/json\r\nContent-Length: 13\r\nExpect: 100-continue\r\n\r\n"
+                )
+                with hold.makefile("rb") as stream:
+                    self.assertTrue(stream.readline(512).startswith(b"HTTP/1.1 100 "))
+                    self.assertEqual(stream.readline(512), b"\r\n")
+                with self.assertRaises(viafold.BusyError) as busy:
+                    client.info()
+                self.assertEqual(busy.exception.source, "server")
+                hold.sendall(b'{"op":"info"}')
+                with http.client.HTTPResponse(hold) as response:
+                    response.begin()
+                    self.assertEqual(response.status, 200)
+                    expected = json.loads(response.read())
+            self.assertEqual(client.info(), expected)
+
+    def test_missing_graph_and_interrupted_start_leave_no_child(self) -> None:
+        with self.assertRaises(viafold.ViafoldError) as error:
+            with viafold.serve(self.folder / "private-name.viafold"):
+                self.fail("A failed startup must not yield a handle")
+        self.assertNotIn("private-name", str(error.exception))
+        with (
+            patch("viafold._server._read_port") as receiver,
+            self.assertRaisesRegex(viafold.ViafoldError, "Timed out"),
+        ):
+            with viafold.serve(self.graph, startup_timeout_s=0.05):
+                self.fail("No listening address was reported")
+        child = receiver.call_args.args[0]
+        self.assertIsNotNone(child.poll())
+        self.assertTrue(child.stderr.closed)
+
+    def test_read_only_surface_and_recovery(self) -> None:
+        with viafold.serve(self.graph) as client:
+            with self.assertRaises(viafold.QueryError):
+                client.route(**{**ROUTE, "at_s": -1})
+            with self.assertRaises(viafold.QueryError) as error:
+                list(client.records({"op": "info", "private_field": 123}))
+            self.assertNotIn("private_field", str(error.exception))
+            for op in ("export", "refresh", "unknown"):
+                self.assertFalse(hasattr(client, op))
+                with self.assertRaises(viafold.QueryError):
+                    list(client.records({"op": op}))
+            self.assertFalse(hasattr(client, "export_matrix"))
+            original = client.info()
+            with patch("os.getpid", return_value=-1):
+                with self.assertRaisesRegex(viafold.ViafoldError, "child process"):
+                    client.info()
+            self.assertEqual(client.info(), original)
+            with viafold.HttpNetwork(client.port, max_record_bytes=8) as small:
+                with self.assertRaisesRegex(viafold.ViafoldError, "max_record_bytes"):
+                    small.info()
+            self.assertEqual(client.info(), original)
+
+    def test_operator_updates_remain_read_only(self) -> None:
+        updates = [("fixture", 20260715, ROOT / "tests/fixtures/delayed.pb")]
+        with viafold.serve(self.graph, updates=updates, refresh_s=5) as client:
+            self.assertEqual(client.info()["snapshots"][0]["changed"], 1)
+            self.assertEqual(client.alerts()[0]["alert"]["header"][0]["text"], "Obras")
+            with self.assertRaises(viafold.QueryError):
+                client.route(**ROUTE)
+            trip = client.route(**ROUTE, allow_estimates=True)
+            self.assertEqual(trip["arrival_s"], 30721)
+
+    def test_idle_socket_reuse_and_discard_on_abandonment(self) -> None:
+        with viafold.serve(self.graph, workers=2) as client:
+            client.info()
+            self.assertEqual(len(client._idle), 1)
+            first = client._idle[0]
+            self.assertIsNotNone(first.sock)
+            client.info()
+            self.assertIs(client._idle[0], first)
+            partial = client.matrix(**MATRIX)
+            next(partial)
+            self.assertEqual(client._idle, [])
+            partial.close()
+            self.assertIsNone(first.sock)
+            client.info()
+            second = client._idle[0]
+            self.assertIsNot(first, second)
+            self.assertIsNotNone(second.sock)
+        self.assertIsNone(second.sock)
+
+    def test_public_concurrent_example(self) -> None:
+        result = subprocess.run(
+            [sys.executable, "-IB", ROOT / "examples/parallel_queries.py", self.graph],
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=30,
+        )
+        with viafold.Network(self.graph) as pipe:
+            expected = []
+            for at in (28500, 28738, 28739, 28800):
+                trip = pipe.route(**{**ROUTE, "at_s": at})
+                arrival = None if trip is None else trip["arrival_s"]
+                expected.append(f"{at} {arrival}")
+        self.assertEqual(result.stdout.splitlines(), expected)
+        self.assertEqual(result.stderr, "")
+
+    def test_protocol_examples_match_the_stream(self) -> None:
+        manual = (ROOT / "docs/protocol.md").read_text(encoding="utf-8")
+        with viafold.serve(self.graph) as client, viafold.Network(self.graph) as pipe:
+            for block in manual.split("```json\n")[1:]:
+                for line in block.split("```", 1)[0].splitlines():
+                    request = json.loads(line)
+                    if "op" in request:
+                        self.assertEqual(
+                            list(client.records(request)), list(pipe.records(request))
+                        )
 
 
 if __name__ == "__main__":

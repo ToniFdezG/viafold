@@ -258,14 +258,18 @@ class Network(Queries):
                 record = reply.read(self._child.stdout.readline())
                 if record is not None:
                     yield record
+                    self._check_owner()
         except OSError:
             raise ViafoldError("Cannot communicate with Viafold") from None
         finally:
-            try:
-                if not reply.complete:
-                    self.close()
-            finally:
-                self._active.release()
+            # A fork can happen while user code owns a row. The child
+            # must leave the parent process and its lock alone.
+            if os.getpid() == self._owner:
+                try:
+                    if not reply.complete:
+                        self.close()
+                finally:
+                    self._active.release()
 
     def refresh(self) -> list[Record]:
         """Replace configured GTFS-Realtime snapshots together. Keep the old view on failure."""

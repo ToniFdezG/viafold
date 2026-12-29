@@ -5,6 +5,10 @@ one trusted computer. It uses the same queries and response records as the
 [stream protocol](protocol.md). This API has no authentication. Use
 `stream` when you only need one client or want to avoid a listening port.
 
+From Python, [open a pool of local connections](python.md#connect-to-a-running-service)
+with `viafold.HttpNetwork`. To manage the server process in the same
+script use [`viafold.serve`](python.md#share-one-graph-across-threads).
+
 Requests cannot create or read files. For direct Parquet and CSV writes
 use the [local exporter](export.md).
 

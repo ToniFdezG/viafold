@@ -327,6 +327,9 @@ still apply to p95, CPU and peak memory.
   while reading every byte. Check old and new graph identities.
 - [ ] Reduce peak memory when refreshing a managed graph. Compare
   against plain imports with the same source files.
+- [x] [Share one graph from Python](docs/python.md#share-one-graph-across-threads).
+  Check admission, cancellation and server lifetime with concurrent
+  readers from an installed wheel.
 - [x] [Verify Python response framing](scripts/check_readers.py) for
   single replies, streamed row counts, errors and assignment summaries.
 - [ ] Expose [advanced Rust operations](docs/advanced.md) through Python

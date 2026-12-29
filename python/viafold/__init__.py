@@ -42,6 +42,8 @@ from ._client import (
     executable,
     validate_gtfs,
 )
+from ._http import BusyError, HttpNetwork, SnapshotUnavailableError
+from ._server import serve
 from ._wire import QueryError, ViafoldError
 from ._types import (
     AccessibleStop,
@@ -181,7 +183,10 @@ __all__ = [
     "MatrixQuery",
     "MatrixRow",
     "Mode",
+    "BusyError",
+    "HttpNetwork",
     "Network",
+    "SnapshotUnavailableError",
     "Point",
     "Policy",
     "Projection",
@@ -214,5 +219,6 @@ __all__ = [
     "build",
     "build_cached",
     "executable",
+    "serve",
     "validate_gtfs",
 ]

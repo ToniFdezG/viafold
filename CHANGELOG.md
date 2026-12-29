@@ -2,6 +2,21 @@
 
 ## 2026-12-29
 
+### Let Python threads share a resident graph
+
+[Start a child or connect to a loopback service](docs/python.md#share-one-graph-across-threads).
+Reserve capacity before encoding, verify the entire terminal response
+and return only complete connections to the pool. Closing a partial
+read discards one connection. Reject inherited iterators on both
+transports. A full pool and an explicit server refusal have separate
+sources. The caller decides whether to retry a known refusal.
+
+All 50 installed tests passed on Python 3.11, 3.13 and 3.14. A separate
+fork check confirmed that the parent completed both reads and reused
+its handles. Ran the examples, real loopback transport, Ruff, strict
+type checks, 587 workspace tests, documentation checks and demo. The
+service is unauthenticated and requires a trusted local machine.
+
 ### Validate Python frames before reusing a stream
 
 [Two installed-client checks](scripts/check_install.py) accepted a

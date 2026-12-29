@@ -1,9 +1,10 @@
 # Viafold for Python
 
 [Install a wheel](installation.md) to use the typed `viafold` module.
-One `Network` owns one child process running the native Rust stream.
-Open it outside your loop and use a context manager. A server, background
-daemon or Python extension toolchain is unnecessary.
+Open the graph outside your loop and use a context manager. Choose
+`Network` for a single stream, exports and manual snapshot refresh.
+Choose [`serve` or `HttpNetwork`](#share-one-graph-across-threads) for
+read-only queries from several threads.
 
 ## Checking feeds
 
@@ -71,6 +72,95 @@ with viafold.Network("example.viafold") as network:
 
 Review build warnings before using a graph. They can identify your input
 files. For detailed diagnostics on trusted inputs run the CLI locally.
+
+## Share one graph across threads
+
+Use `viafold.serve` on a trusted machine when several Python threads
+need independent queries. The context manager starts one Rust process
+and asks the OS for an available port on `127.0.0.1`. Every thread
+shares the same graph. Other local users can access this service.
+Read the [operating boundary](../SECURITY.md) before starting it.
+
+Try the [complete example](../examples/parallel_queries.py) with
+the graph from [Your first network](installation.md#your-first-network).
+
+```sh
+uv run --no-project --python 3.13 --with ./dist/*.whl python -IB examples/parallel_queries.py "$D/demo.viafold"
+```
+
+A pool of threads can submit different queries to one client. Use
+`map` to consume the answers in input order. Join the threads and
+finish or close each iterator before leaving the service context.
+
+```python
+from concurrent.futures import ThreadPoolExecutor
+
+import viafold
+
+with viafold.serve("demo.viafold", workers=4, routing_threads=4) as client:
+    def arrival(at_s: int) -> int | None:
+        trip = client.route(
+            date=20260715, at_s=at_s,
+            origin=(-77.05, 38.9), destination=(-77.03, 38.91),
+            limits={"walk_minutes": 5, "trip_minutes": 60, "rides": 2},
+        )
+        return None if trip is None else trip["arrival_s"]
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        print(list(pool.map(arrival, [28500, 28738, 28739, 28800])))
+```
+
+### Connect to a running service
+
+Start [the server](http.md#start-a-server) separately when more than
+one program needs it. `HttpNetwork` accepts a port number on IPv4
+loopback. The first call opens a connection. Leaving this context
+closes the client pool and keeps the separate server running.
+
+```python
+import viafold
+
+with viafold.HttpNetwork(8787, max_connections=4, timeout_s=30) as client:
+    print(client.info()["type"])
+```
+
+Both forms expose the same [read-only operations](#methods).
+Only `Network` can refresh an operator's snapshots or export to local
+files. For [live schedules](http.md#live-schedules), pass `updates`,
+`max_age_s` and `refresh_s` to `serve`. An active query pins its own
+revision. Successive calls can use different revisions.
+
+### Capacity and failures
+
+- `serve` uses one worker by default. Choose 1–8 workers, a shared
+  [routing thread limit](http.md#capacity-and-privacy) and an optional
+  `query_timeout_s` from 1 to 86,400. The client can hold one connection
+  per worker. Setting [`queue_timeout_ms`](http.md#absorb-a-short-burst)
+  from 1 to 10,000 allows one additional connection per worker.
+  `HttpNetwork` defaults to eight connections. Set `max_connections`
+  to the number of readers that should run together.
+- The socket timeout `timeout_s` and the child startup limit
+  `startup_timeout_s` default to 120 seconds. Set a positive number
+  up to 86,400. The socket timeout applies to individual blocking
+  operations. Set the server's query limit separately.
+- A row iterator holds its connection from the first read through
+  the final count. Close an abandoned iterator to release its place.
+  This discards just that connection. A client closed with live
+  iterators lets them finish, but exiting `serve` stops the server.
+  Open a new handle after a fork. Both clients reject attempts to
+  resume an inherited iterator in a child process.
+- `BusyError.source` is `"client"` for a full pool or `"server"` for
+  an explicit refusal. The client never retries. Apply a bounded retry
+  policy only for a known refusal. A transmission failure cannot tell
+  you whether the server ran the query.
+- `SnapshotUnavailableError` means the operator must refresh the
+  service data. `QueryError` covers rejected queries. All three
+  exceptions inherit from `ViafoldError`. A malformed reply, timeout
+  or transport failure raises `ViafoldError`. Discard partial results.
+- Requests are limited to 1 MiB. Each HTTP response line including its
+  newline defaults to at most 64 MiB. Set `max_record_bytes` to adjust
+  this limit. A large record can require additional memory for decoded
+  Python objects. Use smaller chunks when many readers run together.
 
 ## Reuse the import between runs
 
@@ -450,6 +540,9 @@ For a complete example, [compare access to jobs before and after a closure](firs
 
 ## Methods
 
+All three entry points support the read-only methods below. Use
+`Network` for `refresh` and the `export_*` methods.
+
 All query parameters use the [protocol's units, defaults and limits](protocol.md).
 Coordinates are longitude first. The package ships a `py.typed` marker
 and [typed request and result fields](../python/viafold/_types.py).
@@ -494,7 +587,8 @@ actual service date and, if different, its offset in seconds.
 
 ## Streams, errors and cancellation
 
-Consume a row iterator to completion before sending another query.
+With `Network`, consume a row iterator to completion before sending
+another query. With `HttpNetwork`, each iterator uses one connection.
 The wrapper validates the final row count. For passenger assignment
 it also requires a single summary after all other rows. Keep partial
 output in a temporary location until the iterator finishes successfully.
@@ -505,9 +599,10 @@ from an exception during the calculation.
   accept a corrected query.
 - `ViafoldError` also covers process and framing failures. Close the
   network and open a fresh one if the child has failed.
-- `rows.close()` during a partial matrix cancels the stream by terminating
-  its child. This closes the whole network. Reopen it before further use.
-- A live handle accepts one operation at a time. Never share an inherited
+- With `Network`, calling `rows.close()` before a matrix finishes
+  terminates the child. Reopen the network before further use.
+  With `HttpNetwork` this closes only the corresponding connection.
+- A `Network` accepts one operation at a time. Never share an inherited
   handle after `fork`. For concurrent programs use the [local HTTP service](http.md).
 - `viafold.executable()` returns the binary belonging to the installed
   distribution. Only use the optional `binary=` override with a trusted,

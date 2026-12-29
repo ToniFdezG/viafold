@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+**Concurrent Python queries.** [Share one local graph](docs/python.md#share-one-graph-across-threads)
+with `viafold.serve` or connect to a running service with
+`viafold.HttpNetwork`. Both expose read-only typed queries. Each reader
+has its own connection and can close a partial iterator independently.
+`BusyError.source` identifies where admission failed. No automatic
+retries. Keep the existing `Network` for exports and manual refresh.
+
 **Python response checks.** Passenger assignment readers now require
 exactly one summary as the last data row before the final count. A
 missing or misplaced summary raises `ViafoldError`. Discard partial
