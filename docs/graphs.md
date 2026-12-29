@@ -151,6 +151,11 @@ one ID can delay another. There is no per-ID fairness guarantee. Queue
 and upload limits apply before graph access. The query timeout starts
 after selection and loading. Budget for these steps at the caller.
 
+[Compare three deployments](measurements/independent-graphs.md) before
+choosing a layout. In the three-graph test, the shared process reduced
+the total warm wall time but used more CPU and increased p95 latency
+on two of the three graphs.
+
 ## Replace a graph or update a timetable
 
 Publish immutable files by atomic replacement in a private directory.

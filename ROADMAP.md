@@ -182,10 +182,13 @@ See [where to resume](#where-to-resume) for the first experiments.
   Keep free capacity available during destruction and
   [verify concurrent credit returns](src/bin/viafold/http/graphs/tests/mod.rs).
   Enforce configured reservations and measure process RSS separately.
-- [ ] Compare independent services and a shared listener under the
-  same concurrent load. Measure cold and warm queries, peak combined
-  RSS, CPU and throughput. Include an equivalent merged graph where
-  the clocks and topology allow one.
+- [x] [Compare separate, shared and merged deployments](docs/measurements/independent-graphs.md).
+  Verify every reply against the same graph revision. [Hold readers
+  across replacement](docs/measurements/independent-graphs.md#replace-a-graph-with-readers-in-flight)
+  and compare idle eviction and refusal with the same reservations.
+- [ ] Reduce the [extra CPU and wait on smaller jobs](docs/measurements/independent-graphs.md#check-each-graphs-wait)
+  when sharing capacity. Compare equal arrival rates, overload,
+  queue fairness, graph churn and deadlines across request mixes.
 - [x] [Share auxiliary routing threads](docs/installation.md#share-capacity-across-networks)
   between independent Rust engines and their realtime revisions.
   [Check concurrent reservations](tests/support/parallelism.rs) and

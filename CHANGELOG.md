@@ -2,6 +2,22 @@
 
 ## 2026-12-29
 
+### Compare concurrent deployments and isolate rebuild differences
+
+[Measure independent, shared and merged graphs](docs/measurements/independent-graphs.md)
+at `6da4287`. Check 61,440 warm and 540 initial responses against
+serial references. Separate a network-wide frequency indicator from
+the cell results. On three graphs, pooling improved throughput and
+combined peak RSS. CPU rose 13.9% and two graphs had a higher p95.
+
+Trace rebuild differences through four earlier importers, using the
+same query binary. The direction and landing changes explain all 108
+changed responses. Check 2,560 further warm replies at `74f8a94`.
+In four paired eviction trials, unexpected cold IDs fell from 68
+to zero. Repeat cancellation and replacement with three pinned
+matrices, checking each against the original file. Keep per-graph
+waits and sustained arrival rates open.
+
 ### Preserve spare capacity during graph eviction
 
 A constrained three-graph replay exposed a refusal during concurrent
