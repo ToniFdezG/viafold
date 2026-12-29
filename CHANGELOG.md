@@ -2,6 +2,23 @@
 
 ## 2026-12-29
 
+### Count refused attempts and tail latency in HTTP comparisons
+
+[Separate the load offered by clients from the admitted work](docs/measurements.md#exercise-excess-demand).
+Compare up to 64 clients and eight workers. Count only complete
+matching replies toward throughput. Include waits for busy responses
+in the latency sample. Report p99 and the total attempts alongside
+the existing checks. Retry only an explicit busy response, with a
+finite opt-in limit. Add the 16-client example to CI.
+
+All 38 Python script tests, formatting and strict type checks passed.
+On `f7d92f5` the loopback example verified 80 completions. Four
+self-comparison pairs at each of 4, 16 and 64 clients with four
+workers verified 7,680 warm requests and recorded 2,819 additional
+refused attempts. The small fixture checks correctness and the
+accounting of retries. Its throughput does not predict production
+capacity.
+
 ### Close a rejected HTTP upload explicitly
 
 A load run reused a connection after an admission refusal and failed
