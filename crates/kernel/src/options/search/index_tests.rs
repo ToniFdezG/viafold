@@ -5,7 +5,7 @@ use crate::options::{bounds::Bounds, Criteria};
 use crate::{build_from_bytes, CancelToken, PathwayTiming};
 use std::sync::Arc;
 
-fn config() -> Config {
+pub(super) fn config() -> Config {
     Config {
         timing: Default::default(),
         max_rides: 3,
@@ -49,7 +49,7 @@ fn keep_vehicles_but_reprice_walks_and_destination_bounds() {
             &active,
             None,
             config(),
-            &cache,
+            cache.reader(&crate::CancelToken::new()),
         )
         .unwrap();
         let old_graph = old.graph.as_ref().unwrap();
@@ -78,7 +78,7 @@ fn keep_vehicles_but_reprice_walks_and_destination_bounds() {
                         max_transfer_mm: limit,
                         ..config()
                     },
-                    cache,
+                    cache.reader(&crate::CancelToken::new()),
                 )
                 .unwrap()
             };
@@ -138,7 +138,7 @@ fn keep_vehicles_but_reprice_walks_and_destination_bounds() {
                 &active,
                 None,
                 config(),
-                &cache,
+                cache.reader(&crate::CancelToken::new()),
             )
             .unwrap();
             let other = Network::new(
@@ -148,7 +148,7 @@ fn keep_vehicles_but_reprice_walks_and_destination_bounds() {
                 &services,
                 None,
                 cfg,
-                &cache,
+                cache.reader(&crate::CancelToken::new()),
             )
             .unwrap();
             assert!(!Arc::ptr_eq(&base.runs, &other.runs));
@@ -177,7 +177,15 @@ fn frequency_assignment_keeps_journey_bounds_lazy_and_reusable() {
         let allowed = vec![true; layer.n_patterns()];
         let active = vec![true; layer.n_services()];
         let rates = |allowed: &[bool], cfg| {
-            Network::for_rates(layer, &data.transfers, allowed, &active, cfg, &cache).unwrap()
+            Network::for_rates(
+                layer,
+                &data.transfers,
+                allowed,
+                &active,
+                cfg,
+                cache.reader(&crate::CancelToken::new()),
+            )
+            .unwrap()
         };
         let journey = |cache: &Cache| {
             Network::new(
@@ -187,7 +195,7 @@ fn frequency_assignment_keeps_journey_bounds_lazy_and_reusable() {
                 &active,
                 None,
                 config(),
-                cache,
+                cache.reader(&crate::CancelToken::new()),
             )
             .unwrap()
         };
@@ -228,4 +236,50 @@ fn frequency_assignment_keeps_journey_bounds_lazy_and_reusable() {
         assert!(!Arc::ptr_eq(&restored.runs, &filtered.runs));
         assert!(scheduled.runs[0].is_some());
     }
+}
+
+#[test]
+fn simultaneous_misses_share_runs_links_and_walking_bounds() {
+    use std::sync::Barrier;
+    let graph = build_from_bytes(
+        include_bytes!("../../../../../tests/fixtures/grid.osm.pbf"),
+        &[(
+            "service",
+            include_bytes!("../../../../../tests/fixtures/through.zip"),
+        )],
+        &Default::default(),
+    )
+    .unwrap();
+    let (layer, data) = graph.transit_parts().unwrap();
+    let allowed = vec![true; layer.n_patterns()];
+    let active = vec![true; layer.n_services()];
+    let cache = Cache::default();
+    let start = Barrier::new(16);
+
+    std::thread::scope(|scope| {
+        let jobs = std::array::from_fn::<_, 16, _>(|_| {
+            scope.spawn(|| {
+                start.wait();
+                Network::new(
+                    layer,
+                    &data.transfers,
+                    &allowed,
+                    &active,
+                    None,
+                    config(),
+                    cache.reader(&crate::CancelToken::new()),
+                )
+                .unwrap()
+            })
+        });
+        let views = jobs.map(|job| job.join().unwrap());
+        for v in &views {
+            assert!(Arc::ptr_eq(&views[0].runs, &v.runs));
+            assert!(Arc::ptr_eq(&views[0].links, &v.links));
+            assert!(Arc::ptr_eq(
+                views[0].graph.as_ref().unwrap(),
+                v.graph.as_ref().unwrap()
+            ));
+        }
+    })
 }

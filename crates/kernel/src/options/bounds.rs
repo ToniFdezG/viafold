@@ -395,7 +395,7 @@ mod tests {
                     &active,
                     None,
                     cfg,
-                    &Cache::default(),
+                    Cache::default().reader(&crate::CancelToken::new()),
                 )
                 .unwrap();
                 let g = net.graph.as_ref().unwrap();
@@ -472,7 +472,7 @@ mod tests {
                         &vec![true; layer.n_services()],
                         None,
                         config,
-                        &cache,
+                        cache.reader(&crate::CancelToken::new()),
                     )
                     .unwrap();
                     for d in 0..n {
@@ -573,7 +573,7 @@ mod tests {
                     },
                     max_fare: i32::MAX,
                 },
-                &Cache::default(),
+                Cache::default().reader(&crate::CancelToken::new()),
             )
             .unwrap();
             let solve = |bounds: &Bounds| {
@@ -667,7 +667,7 @@ mod tests {
                 },
                 max_fare: i32::MAX,
             },
-            &Cache::default(),
+            Cache::default().reader(&crate::CancelToken::new()),
         )
         .unwrap();
         let bounds = Bounds::new(&sn, &egress);
@@ -761,7 +761,7 @@ mod tests {
                 &vec![true; layer.n_services()],
                 None,
                 config,
-                &Cache::default(),
+                Cache::default().reader(&crate::CancelToken::new()),
             )
             .unwrap();
             let graph = net.graph.take().unwrap();

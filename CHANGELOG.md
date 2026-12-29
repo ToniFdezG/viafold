@@ -2,6 +2,25 @@
 
 ## 2026-12-29
 
+### Share service indexes across simultaneous passenger searches
+
+[Sixteen cold callers](crates/kernel/src/options/search/index_tests.rs)
+used different copies of the running vehicles. Coordinate one build
+per matching service, interpolation and walking policy. The directory
+tracks up to eight keys and 16 MiB of masks. Further unmatched work
+runs privately. Keep one resident entry up to 16 MiB. A larger result
+can serve callers already waiting for it. A failed builder allows the
+remaining readers to retry. Check the original token even when no
+alternate transfer table is present.
+
+All 576 workspace tests, Clippy, documentation checks and demo passed.
+[Controlled interleavings](crates/kernel/src/options/search/index/cache/tests.rs)
+cover cancellation, takeover, unwind, eviction, capacity and rates
+finishing after journeys. Compared 810 held-out journeys, 1,440 walking
+policy requests and 240 saved reference cases. No answer changed. One
+latest departure still differs from the reference by one second.
+Cancellation can still wait for the vehicle graph to finish.
+
 ### Measure simultaneous requests for the same service data
 
 [Coordinate the clients](docs/measurements.md#send-one-request-to-all-clients-together)

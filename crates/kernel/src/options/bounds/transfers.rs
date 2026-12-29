@@ -154,7 +154,7 @@ mod tests {
                 &active,
                 None,
                 config(rate, limit),
-                &cache,
+                cache.reader(&crate::CancelToken::new()),
             )
             .unwrap()
             .graph
@@ -203,7 +203,7 @@ mod tests {
                 &active,
                 None,
                 config(rate, i32::MAX),
-                &cache,
+                cache.reader(&crate::CancelToken::new()),
             )
             .unwrap()
             .graph
@@ -272,7 +272,7 @@ mod tests {
                             &active,
                             None,
                             config(speed, cap),
-                            &Cache::default(),
+                            Cache::default().reader(&crate::CancelToken::new()),
                         )
                         .unwrap()
                         .graph

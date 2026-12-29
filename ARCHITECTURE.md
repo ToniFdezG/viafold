@@ -1177,11 +1177,27 @@ the vehicle selection is unchanged.
   by its own millimetres per second. A policy change always starts a
   fresh destination store. See the [clock replay](docs/measurements.md#share-distance-arrays).
 
-  Retain one complete index up to 16 MiB per graph. Larger results
-  serve the current request without replacing the resident index.
-  Readers take references under the lock and perform street searches
-  outside it. Concurrent misses can repeat work. A replacement leaves
-  in-flight readers on their original vehicle and walking data.
+  Retain one complete index up to 16 MiB per graph. The
+  [directory](crates/kernel/src/options/search/index/cache.rs) also
+  coordinates up to eight pending builds. All pending pattern and
+  service masks together may occupy at most another 16 MiB. This
+  counts the full lengths even when two builds share a mask. These
+  limits cover retention and registered keys. They exclude temporary
+  copies, construction, destination bounds and pinned readers.
+
+  A miss can join a pending build only with identical masks,
+  interpolation, transfer rate, walking speed and transfer limit.
+  Rates-only requests can reuse a finished journey index but never
+  wait for a walking graph. Different keys can proceed independently.
+  When registration is full, an unmatched request works privately.
+  It cannot evict the resident entry. Prepare masks and indexes
+  outside the lock and release displaced indexes there too.
+
+  Each waiting reader checks its own cancellation token every five
+  milliseconds while asleep. If the owner fails or cancels, wake the
+  remaining readers to retry. Once complete, even an oversized index
+  can serve the callers already waiting for it. Replacement does not
+  revoke their references. See the [failure and capacity tests](crates/kernel/src/options/search/index/cache/tests.rs).
   [Index tests](crates/kernel/src/options/search/index_tests.rs)
   compare the incoming rows, stop bounds and reverse departure hints
   with independently prepared indexes.

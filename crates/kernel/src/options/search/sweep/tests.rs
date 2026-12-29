@@ -136,7 +136,7 @@ fn check_bounds(vary_zero_margins: bool, prefer_less_walking: bool) {
                 &vec![true; layer.n_services()],
                 None,
                 config,
-                &cache,
+                cache.reader(&crate::CancelToken::new()),
             )
             .unwrap();
             let start = 27_000 + draw(2400) as i32;

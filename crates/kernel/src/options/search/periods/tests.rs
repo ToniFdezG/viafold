@@ -237,7 +237,7 @@ fn connect<'a>(graph: &'a crate::Network, layer: &'a TransitLayer, cfg: Config) 
         &vec![true; layer.n_services()],
         None,
         cfg,
-        &Cache::default(),
+        Cache::default().reader(&crate::CancelToken::new()),
     )
     .unwrap()
 }

@@ -176,9 +176,18 @@ computing the new one. The service never publishes a partial table.
 
 For [overnight trips](protocol.md#overnight-trips) a client can cancel
 while waiting for a replacement timetable or during trip projection.
-Other clients can still use the current timetable. Cancellation is
-cooperative. Validation, cloning a schedule, preparing an index or
-building geometry can outlast the timer. Set a client timeout too.
+Other clients can still use the current timetable.
+
+Several clients requesting the same active services, interpolation and
+walking policy can [share service index preparation](../crates/kernel/src/options/search/index/cache.rs).
+A waiting client can leave independently. If the builder stops, a
+remaining client can take over. Each query retains its own deadline.
+Changing policies frequently may require multiple builds. Allow for
+their temporary memory when choosing the worker count.
+
+Cancellation is cooperative. Validation, copying a schedule, preparing
+vehicle positions or building geometry can outlast the timer. Set a
+client timeout too.
 
 Use a literal `127.0.0.1:PORT` or `localhost:PORT` Host header. Browser
 Origin headers and URL query strings are rejected. There is no CORS,

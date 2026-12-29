@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+**Simultaneous journeys.** Calls with matching service and walking
+policies can [share a cold service index](docs/http.md#bound-output-and-query-time).
+A waiting request can cancel independently. An interrupted builder
+leaves the previous index available. Search criteria, output and
+saved graphs are unchanged.
+
 **Overnight queries.** [Adjacent dates](docs/protocol.md#overnight-trips)
 can reuse the current timetable while a replacement is prepared. A
 request can cancel independently while waiting or projecting trips.

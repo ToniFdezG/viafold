@@ -168,6 +168,9 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [x] [Count static boarding bounds by stop](docs/measurements.md#count-boardings-by-stop).
   Compare both stop states with an expanded shortest path search.
   Verify transfers, through vehicles, loops and resource use.
+- [x] [Share simultaneous service index builds](crates/kernel/src/options/search/index/cache.rs)
+  for matching requests. Verify [independent cancellation, retry and
+  eviction](crates/kernel/src/options/search/index/cache/tests.rs).
 - [x] [Synchronize clients on identical requests](docs/measurements.md#send-one-request-to-all-clients-together).
   Compare alternating service policies under simultaneous and independent arrivals.
 - [x] [Verify overnight calendars under concurrent load](docs/measurements/concurrent-routing.md#read-calendars-during-a-replacement).

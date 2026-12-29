@@ -446,7 +446,7 @@ mod tests {
                             &vec![true; layer.n_services()],
                             None,
                             config,
-                            &Cache::default(),
+                            Cache::default().reader(&crate::CancelToken::new()),
                         )
                         .unwrap()
                     };
