@@ -1120,9 +1120,8 @@ impl Ctx<'_, '_> {
         // Remove just that first charge from the path to the exit.
         let after = self
             .bounds
-            .on
-            .get(stop as usize)
-            .map_or(0, |&[time, _, _]| {
+            .row(stop as usize, false)
+            .map_or(0, |[time, _, _]| {
                 (time - self.net.cfg.boarding_delay_bound()).max(0)
             });
         self.horizon.min(
@@ -1135,8 +1134,8 @@ impl Ctx<'_, '_> {
     /// Could an ordinary alighting reach any exit with the rides left?
     /// Through continuations are checked separately by scan_linked.
     fn can_finish(&self, stop: u32, rides: u32) -> bool {
-        let Some(&[_, min, _]) = self.bounds.off.get(stop as usize) else {
-            debug_assert!(self.bounds.off.is_empty());
+        let Some([_, min, _]) = self.bounds.row(stop as usize, true) else {
+            debug_assert!(self.bounds.uses_ceiling());
             return self
                 .ceiling
                 .is_none_or(|row| row.can_alight(stop, self.departure, self.rides_left(rides)));
@@ -1356,13 +1355,9 @@ impl Ctx<'_, '_> {
     /// Lower bounds of what label `l` can become at the destination.
     /// `None` when `l` cannot reach the destination within the limits.
     fn bound(&self, l: &Label) -> Option<Bound> {
-        let values = if l.is_ride() {
-            &self.bounds.off
-        } else {
-            &self.bounds.on
-        };
-        debug_assert!(values.is_empty() || (l.stop as usize) < values.len());
-        let b = values.get(l.stop as usize).copied().unwrap_or([0; 3]);
+        let row = self.bounds.row(l.stop as usize, l.is_ride());
+        debug_assert!(self.bounds.uses_ceiling() || row.is_some());
+        let b = row.unwrap_or([0; 3]);
         if b.contains(&INF) {
             return None;
         }

@@ -595,6 +595,9 @@ on three networks with and without a one-second wait.
 [Measure concurrent calendar replacements](measurements/concurrent-routing.md#read-calendars-during-a-replacement)
 with one anchor, a single change of date and alternating anchors.
 
+[Measure destination reuse](measurements/destination-bounds.md)
+with independent calls, synchronized clients and a changing service.
+
 ### Detect performance regressions
 
 Run [the paired HTTP check](../scripts/compare_http.py) on Linux or

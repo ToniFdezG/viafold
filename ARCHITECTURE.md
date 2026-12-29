@@ -1208,10 +1208,23 @@ the vehicle selection is unchanged.
   through links, walking speed, transfer distance and interpolation.
   A lookup also compares all charged egress legs, the boarding and
   transfer margins, time and ride limits and the walking objective.
-  The clock remains free to change. Each row keeps six integer values
-  for the two states of a stop, with a reserved value for infinity.
-  A finite value outside 0–65,534 or an entry over 256 KiB bypasses
-  storage. Keys, active queries and replaced indices can add memory.
+  The clock remains free to change. Each stop has two rows, one
+  after alighting and one before boarding. Each row stores a lower
+  bound on elapsed seconds, boardings and seconds on foot. Reserve
+  the largest integer in each field for infinity.
+
+  When walking time is outside the objectives and its bounds are
+  zero, a row can use two bytes for time and one for boardings.
+  Finite values must fit 0–65,534 seconds and 0–254 boardings.
+  Otherwise try three unsigned 16-bit integers per row. Skip storage
+  when either the values or the 256 KiB entry limit rule it out.
+  Charge the egress legs and both rows of every stop to the budget.
+  On a hit, each reader pins the same immutable entry. Decode just
+  the requested state outside the lock. Eviction removes the entry
+  from lookup. Its memory is released when the last reader finishes.
+  An unpruned search represents an all-zero bound with a stop count.
+  A reverse probe using a timetable ceiling has no static rows.
+  Keys, active queries and displaced indexes can add memory.
   Batches with many pairs keep their own per-destination bounds.
   One pair with several deadlines can hold a single reverse table at
   a time. Drop it before the next deadline. If no table fits, use the

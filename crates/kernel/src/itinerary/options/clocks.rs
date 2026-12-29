@@ -495,7 +495,7 @@ impl JourneyScan<'_> {
         let table;
         let (hint, ceiling) = match hints {
             Some(rows) => rows.predict(self, w)?,
-            None if self.bounds.off.is_empty() => {
+            None if self.bounds.uses_ceiling() => {
                 // A single pair needs one live row at a time, regardless
                 // of how many deadlines are requested.
                 table = self.sn.departure_table(

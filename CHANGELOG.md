@@ -2,6 +2,35 @@
 
 ## 2026-12-29
 
+### Check repeated destinations across independent and synchronized readers
+
+[Compared `10ad920` and `4524d02`](docs/measurements/destination-bounds.md).
+All 114,720 HTTP and 6,912 native replies matched. With eight independent
+clients on B, paired CPU time fell by 29.4% and p95 fell by 15.4%.
+Median peak RSS rose by 3.7 MiB. On C a 4.6% increase in paired p95
+became a 1.8% decrease in the longer repeat. The serial stream's replay
+p95 rose on A and B. All 31 installed package tests and the loopback
+service passed. Check whether simultaneous misses repeat the reverse
+search before the first result enters the store.
+
+### Read shared destination bounds without expanding each hit
+
+[Repeated destinations](crates/kernel/src/options/bounds/destinations.rs)
+share the two states of each stop. A time and boarding search can
+store both states in six bytes when each value fits exactly. Retain
+the wider form for a walking objective or larger boarding counts.
+Keep the same limits on egress legs and rows. No graph migration.
+
+The old cache copied two arrays for every reader and could not hold
+even one destination on a 22,000-stop fixture. [Tests](crates/kernel/src/options/bounds/destinations/tests.rs)
+check the last row that fits, sentinel values, the two states of
+every stop and eight independent readers across eviction. All 581
+workspace tests, Clippy, documentation checks and the demo passed.
+Across three networks, 810 stress cases, 1,440 policy checks and 240
+saved reference cases retained the same answers, including a known
+one-second departure difference. Simultaneous misses can still
+compute the same rows.
+
 ### Check service index sharing under bursts and independent arrivals
 
 [Compared `9fd588a` with `10ad920`](docs/measurements/service-index.md).

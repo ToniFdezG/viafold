@@ -286,6 +286,12 @@ The [passenger service index](crates/kernel/src/options/search/index.rs)
 extracts eligibility checks and active trip ordering from
 `options/search.rs`. [Bounds](crates/kernel/src/options/bounds.rs)
 share immutable vehicle positions across changes of walking policy.
+Viafold stores the resulting [destination bounds](crates/kernel/src/options/bounds/destinations.rs)
+for repeated requests. The compact row omits walking only when all
+walking bounds are zero and walking is outside the objectives.
+[Storage tests](crates/kernel/src/options/bounds/destinations/tests.rs)
+check exact decoding and concurrent reads across eviction. [Search tests](crates/kernel/src/options/bounds.rs)
+compare the resulting frontier with an unpruned search.
 [Incoming transfer rows](crates/kernel/src/options/bounds/transfers.rs)
 apply the two-pass layout used by the local street adjacency builder
 to the existing eligibility checks. A local distance interval guards

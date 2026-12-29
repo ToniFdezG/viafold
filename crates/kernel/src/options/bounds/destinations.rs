@@ -1,7 +1,7 @@
 //! Exact lower bounds for destinations reached through a repeated street
 //! walk. The owning Graph fixes all services, vehicles, through links,
 //! transfer distances, interpolation and walking speed.
-use super::{Bounds, Network, StopLeg, INF};
+use super::{Bounds, Network, StopLeg, StopRows, Storage, INF};
 use crate::options::search::Config;
 use std::collections::VecDeque;
 use std::mem::{size_of, size_of_val};
@@ -36,54 +36,135 @@ impl From<&Config> for Limits {
 
 type Row = [u16; 3];
 
-/// The reserved value is only for missing paths. Never round a valid
-/// duration down to fit, even on requests that would later exceed a cap.
-fn pack(values: [i32; 3]) -> Option<Row> {
-    let mut row = [u16::MAX; 3];
-    for (out, x) in row.iter_mut().zip(values) {
-        if x != INF {
-            *out = u16::try_from(x).ok().filter(|&v| v < u16::MAX)?;
-        }
+/// Keep both states of each stop together. The maximum in each column
+/// is reserved for infinity. Every finite bound must fit exactly.
+fn narrow(x: i32) -> Option<u16> {
+    if x == INF {
+        Some(u16::MAX)
+    } else {
+        u16::try_from(x).ok().filter(|&v| v < u16::MAX)
     }
-    Some(row)
+}
+
+fn widen(x: u16) -> i32 {
+    if x == u16::MAX {
+        INF
+    } else {
+        i32::from(x)
+    }
+}
+
+fn pack([time, rides, walk]: [i32; 3]) -> Option<Row> {
+    Some([narrow(time)?, narrow(rides)?, narrow(walk)?])
 }
 
 fn unpack(row: &Row) -> [i32; 3] {
-    row.map(|v| if v == u16::MAX { INF } else { i32::from(v) })
+    row.map(widen)
 }
 
-struct Entry {
+/// For a search without a walking objective the two walking bounds
+/// are both zero. Check the property at the point of compression.
+struct TimeBounds {
+    seconds: [u16; 2],
+    rides: [u8; 2],
+}
+
+impl TimeBounds {
+    fn pack(off: [i32; 3], on: [i32; 3]) -> Option<Self> {
+        fn count(x: i32) -> Option<u8> {
+            if x == INF {
+                Some(u8::MAX)
+            } else {
+                u8::try_from(x).ok().filter(|&n| n < u8::MAX)
+            }
+        }
+        let [a, b, 0] = off else { return None };
+        let [c, d, 0] = on else { return None };
+        Some(Self {
+            seconds: [narrow(a)?, narrow(c)?],
+            rides: [count(b)?, count(d)?],
+        })
+    }
+
+    #[inline]
+    fn row(&self, state: usize) -> [i32; 3] {
+        let rides = self.rides[state];
+        [
+            widen(self.seconds[state]),
+            if rides == u8::MAX {
+                INF
+            } else {
+                i32::from(rides)
+            },
+            0,
+        ]
+    }
+}
+
+enum Rows {
+    Time(Box<[TimeBounds]>),
+    Full(Box<[[Row; 2]]>),
+}
+
+fn encode<T>(
+    rows: &StopRows,
+    budget: usize,
+    encode_pair: impl Fn([i32; 3], [i32; 3]) -> Option<T>,
+) -> Option<Box<[T]>> {
+    let count = rows.off.len();
+    if count > budget / size_of::<T>() {
+        return None;
+    }
+    let mut result = Vec::with_capacity(count);
+    for (&off, &on) in rows.off.iter().zip(&rows.on) {
+        result.push(encode_pair(off, on)?);
+    }
+    Some(result.into_boxed_slice())
+}
+
+pub(super) struct Entry {
     limits: Limits,
     egress: Box<[StopLeg]>,
-    rows: Box<[Row]>,
+    rows: Rows,
 }
 
 impl Entry {
     fn bytes(&self) -> usize {
-        size_of_val(self.egress.as_ref()) + size_of_val(self.rows.as_ref())
+        let bytes = match &self.rows {
+            Rows::Time(rows) => size_of_val(rows.as_ref()),
+            Rows::Full(rows) => size_of_val(rows.as_ref()),
+        };
+        size_of_val(self.egress.as_ref()) + bytes
     }
 
-    fn from_bounds(limits: Limits, egress: &[StopLeg], b: &Bounds) -> Option<Self> {
-        let n = b.off.len();
-        if size_of_val(egress) + 2 * n * size_of::<Row>() > MAX_ENTRY {
-            return None;
-        }
-        let mut rows = Vec::with_capacity(n * 2);
-        for &values in b.off.iter().chain(&b.on) {
-            rows.push(pack(values)?);
-        }
+    fn from_bounds(limits: Limits, egress: &[StopLeg], b: &StopRows) -> Option<Self> {
+        let budget = MAX_ENTRY.checked_sub(size_of_val(egress))?;
+        let times = if limits.walk {
+            None
+        } else {
+            encode(b, budget, TimeBounds::pack)
+        };
+        let rows = match times {
+            Some(times) => Rows::Time(times),
+            None => Rows::Full(encode(b, budget, |off, on| Some([pack(off)?, pack(on)?]))?),
+        };
         Some(Self {
             limits,
             egress: egress.into(),
-            rows: rows.into_boxed_slice(),
+            rows,
         })
     }
 
-    fn restore(&self) -> Bounds {
-        let (off, on) = self.rows.split_at(self.rows.len() / 2);
-        Bounds {
-            off: off.iter().map(unpack).collect(),
-            on: on.iter().map(unpack).collect(),
+    fn into_bounds(self: Arc<Self>) -> Bounds {
+        Bounds(Storage::Shared(self))
+    }
+
+    #[inline]
+    pub(super) fn row(&self, stop: usize, after_ride: bool) -> Option<[i32; 3]> {
+        let state = usize::from(!after_ride);
+        match &self.rows {
+            Rows::Time(rows) => rows.get(stop).map(|p| p.row(state)),
+            Rows::Full(rows) => rows.get(stop).map(|p| unpack(&p[state])),
         }
     }
 }
@@ -124,7 +205,7 @@ pub(super) struct Destinations(Mutex<Store>);
 
 impl Bounds {
     /// A miss on a new point does not allocate a destination entry.
-    /// Pack and unpack outside the lock. Races may repeat a calculation.
+    /// A hit pins the packed entry. Only accessed rows are decoded.
     pub(crate) fn for_pair(net: &Network, egress: &[StopLeg], repeated: bool) -> Self {
         let Some(graph) = net.graph.as_ref().filter(|_| repeated) else {
             return Self::new(net, egress);
@@ -133,10 +214,13 @@ impl Bounds {
         let store = &graph.destinations.0;
         let hit = store.lock().ok().and_then(|s| s.find(limits, egress));
         if let Some(entry) = hit {
-            return entry.restore();
+            return entry.into_bounds();
         }
         let bounds = Self::new(net, egress);
-        if let Some(entry) = Entry::from_bounds(limits, egress, &bounds) {
+        let Storage::Computed(rows) = &bounds.0 else {
+            return bounds;
+        };
+        if let Some(entry) = Entry::from_bounds(limits, egress, rows) {
             if let Ok(mut guard) = store.lock() {
                 guard.keep(entry);
             }
@@ -146,100 +230,4 @@ impl Bounds {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    const LIMITS: Limits = Limits {
-        max_t: 1800,
-        max_rides: 3,
-        board: 60,
-        transfer: 90,
-        walk: true,
-    };
-    const END: StopLeg = StopLeg {
-        stop: 0,
-        secs: 45,
-        walk: 45,
-    };
-
-    #[test]
-    fn only_exactly_representable_bounds_enter_the_store() {
-        for x in [0, 1, 1800, 65_534, INF] {
-            let triple = [x, 2, INF];
-            assert_eq!(unpack(&pack(triple).unwrap()), triple);
-        }
-        for x in [-1, 65_535, 65_536, INF - 1] {
-            assert!(pack([0, x, 0]).is_none());
-        }
-        let mut b = Bounds::none(2);
-        b.off[0][1] = 65_535;
-        assert!(Entry::from_bounds(LIMITS, &[END], &b).is_none());
-        let b = Bounds::none(MAX_ENTRY / (2 * size_of::<Row>()));
-        assert!(Entry::from_bounds(LIMITS, &[END], &b).is_none());
-    }
-
-    #[test]
-    fn lookup_checks_every_limit_and_every_charged_leg() {
-        let mut store = Store::default();
-        let b = Bounds {
-            off: vec![[345, 1, 10]],
-            on: vec![[INF, INF, 80]],
-        };
-        let e = || Entry::from_bounds(LIMITS, &[END], &b).unwrap();
-        store.keep(e());
-        store.keep(e());
-        assert_eq!(store.entries.len(), 1);
-        let hit = store.find(LIMITS, &[END]).unwrap().restore();
-        assert_eq!(hit.off, b.off);
-        assert_eq!(hit.on, b.on);
-        for change in [
-            Limits {
-                max_t: 1801,
-                ..LIMITS
-            },
-            Limits {
-                max_rides: 2,
-                ..LIMITS
-            },
-            Limits { board: 0, ..LIMITS },
-            Limits {
-                transfer: 0,
-                ..LIMITS
-            },
-            Limits {
-                walk: false,
-                ..LIMITS
-            },
-        ] {
-            assert!(store.find(change, &[END]).is_none());
-        }
-        for alternative in [
-            StopLeg { stop: 1, ..END },
-            StopLeg { secs: 44, ..END },
-            StopLeg { walk: 44, ..END },
-        ] {
-            assert!(store.find(LIMITS, &[alternative]).is_none());
-        }
-        assert!(store.find(LIMITS, &[END, END]).is_none());
-    }
-
-    #[test]
-    fn capacity_and_payload_have_independent_limits() {
-        for n in [1, 20_000] {
-            let b = Bounds::none(n);
-            let mut store = Store::default();
-            let bytes = Entry::from_bounds(LIMITS, &[END], &b).unwrap().bytes();
-            let fits = (MAX_PAYLOAD / bytes).min(MAX_ENTRIES);
-            for stop in 0..=fits {
-                let legs = [StopLeg {
-                    stop: stop as u32,
-                    ..END
-                }];
-                store.keep(Entry::from_bounds(LIMITS, &legs, &b).unwrap());
-            }
-            assert_eq!(store.entries.len(), fits);
-            assert!(store.find(LIMITS, &[END]).is_none());
-            assert!(store.bytes <= MAX_PAYLOAD);
-        }
-    }
-}
+mod tests;

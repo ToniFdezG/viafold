@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+**Repeated destinations.** Searches without a walking objective
+can retain [destination bounds](crates/kernel/src/options/bounds/destinations.rs)
+in six bytes per stop when the values fit exactly. Readers share
+both compact and full entries across queries. The existing cache
+limits and saved graph format are unchanged.
+
 **Simultaneous journeys.** Calls with matching service and walking
 policies can [share a cold service index](docs/http.md#bound-output-and-query-time).
 A waiting request can cancel independently. An interrupted builder

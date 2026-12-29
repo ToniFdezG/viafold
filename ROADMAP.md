@@ -168,6 +168,10 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [x] [Count static boarding bounds by stop](docs/measurements.md#count-boardings-by-stop).
   Compare both stop states with an expanded shortest path search.
   Verify transfers, through vehicles, loops and resource use.
+- [x] [Compact time and boarding bounds](docs/measurements/destination-bounds.md)
+  within the existing destination budget. Verify exact fallback,
+  unreachable states and active readers across eviction. Measure
+  simultaneous misses separately from repeated hits.
 - [x] [Compare simultaneous service changes with independent requests](docs/measurements/service-index.md).
   With eight synchronized clients alternating interpolation rules, CPU
   fell by 34–56%. Fixed-service results varied. Investigate [destination
