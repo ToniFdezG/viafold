@@ -523,6 +523,10 @@ includes waiting for the slowest client in each round. Individual
 request times exclude the wait for the round to start. A failure
 interrupts the other clients at their next synchronization point.
 
+[Compare shared service indexes](measurements/service-index.md)
+with changing service dates, interpolation rules and walking speeds.
+Keep independent arrivals as a control.
+
 ### Exercise excess demand
 
 For six matrices per pass on three transit graphs, see

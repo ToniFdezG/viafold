@@ -2,6 +2,19 @@
 
 ## 2026-12-29
 
+### Check service index sharing under bursts and independent arrivals
+
+[Compared `9fd588a` with `10ad920`](docs/measurements/service-index.md).
+All 73,776 HTTP and 6,912 native replies matched. With eight synchronized
+clients alternating interpolation rules, paired CPU time fell by 34–56%,
+peak RSS by 5–11% and p95 by 16–31%. Independent four-client calls
+alternating overnight dates used 8–35% less CPU.
+
+The fixed-service control gave mixed results. With one client the longer
+run still showed a higher median p95 on two graphs. First native replies
+took longer on all three. Link checks and 31 installed package tests
+passed. Verify the cost of unpacking cached destinations separately.
+
 ### Share service indexes across simultaneous passenger searches
 
 [Sixteen cold callers](crates/kernel/src/options/search/index_tests.rs)
