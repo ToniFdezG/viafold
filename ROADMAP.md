@@ -9,6 +9,8 @@ name, operator, host or benchmark.
 ## Project checkpoint
 
 **29 December 2026 · Development preview.** The latest
+[transfer optimization](docs/measurements.md#skip-impossible-transfers)
+keeps the existing search policy. The
 [station access change](docs/stations.md#start-at-a-known-entrance)
 is opt-in. The [engineering log](CHANGELOG.md#2026-12-29) records
 the baseline and checks.
@@ -45,9 +47,10 @@ attributes.
   [through services](docs/measurements.md#follow-through-services-backwards),
   [path replay](docs/measurements.md#reuse-the-last-verified-journey) and
   [walking speeds](docs/measurements.md#alternate-station-clocks).
-  The last change reduced CPU on alternating profiles. Peak memory
-  rose slightly and new locations at a fixed speed could be slower.
-  The [engineering log](CHANGELOG.md#2026-12-28) separates the test
+  [Skipping impossible transfers](docs/measurements.md#skip-impossible-transfers)
+  reduced CPU at both fixed and alternating speeds. Four concurrent
+  clients switching policies used about 7 MiB more at peak.
+  The [engineering log](CHANGELOG.md#2026-12-29) separates the test
   panels and records the baseline for each.
 
 ### Where to resume
@@ -66,10 +69,10 @@ attributes.
    walking preference. Keep elapsed time separate from route preferences.
    Repeat the comparison with endpoints away from entrances and verify
    both sides of each boarding boundary.
-3. **Repeat the resource and accuracy checks.** Separate cold, newly
-   visited and repeated locations at fixed and changing speeds with
-   one and four clients. Compare p95, CPU and peak RSS with identical
-   replies. Add a third independent matrix input, then compare weighted
+3. **Profile memory and verify accuracy.** Separate graph storage from
+   active requests when [four clients alternate policies](docs/measurements.md#skip-impossible-transfers).
+   Preserve the gains at new locations and repeat the stored-speed
+   control. Add a third independent matrix input, then compare weighted
    access and fares before proposing a migration.
 4. **Before publishing packages**, verify the dependency inventory and
    redistribution notices for each binary, clean installation, upgrades
@@ -83,7 +86,7 @@ attributes.
 | --- | --- | --- |
 | Explain journey differences | Journeys found in both engines and median absolute gaps were [61/72 and 32 s on A](docs/reference-checks.md#journeys-with-opentripplanner), [64/72 and 69 s on B with full waits](docs/reference-checks.md#journeys-on-a-network-with-headways), and [86/96 and 0 s on C at known entrances](docs/reference-checks.md#compare-exact-entrances). | Trace the [remaining differences](docs/accuracy.md#isolate-the-entrance-and-the-street). The [ride audit](docs/reference-checks.md#vehicle-evidence-across-three-networks) found no mismatches in 966 ride checks. It does not validate street access. |
 | Preserve analysis accuracy | Sampled matrices matched on one scheduled and one multi-feed frequency network. | Compare accessibility totals, fares and cutoff boundaries on a third input. |
-| Lower memory and CPU | [Shared deadlines](docs/measurements.md#share-deadline-predictions), [shared walks](docs/measurements.md#reuse-walks-across-matrix-cells) and [station bounds](docs/measurements.md#alternate-station-clocks) reduced repeat work in different workloads. | Measure concurrent requests and the cost of filling caches. Use the same graph for all clients. |
+| Lower memory and CPU | [Shared deadlines](docs/measurements.md#share-deadline-predictions), [shared walks](docs/measurements.md#reuse-walks-across-matrix-cells) and [transfer checks](docs/measurements.md#skip-impossible-transfers) reduced repeat work in different workloads. | Lower peak memory, especially for concurrent requests at different speeds. Keep checking both cold and warm p95. |
 | Discover service | [Stop and line search](docs/catalogue.md) matched three [independent inventories](docs/reference-checks.md#stop-and-line-inventories) after import exclusions. | Verify cross-page reads during snapshot replacement and add station hierarchy lookup. |
 | Distribute the engine | The [source installation](docs/installation.md) supports local builds. CI tests Linux wheels. | Check recovery, upgrades and [binary notices](THIRD_PARTY.md#changes-and-distribution) on each target platform. |
 

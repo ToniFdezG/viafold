@@ -11,27 +11,34 @@ impl Search {
         self.arena[id as usize].next != id
     }
 
-    /// Reject a dominated label, or link it into the stop's live set.
-    pub(super) fn admit(&mut self, ctx: &Ctx, mut l: Label) -> Option<u32> {
-        let s = l.stop as usize;
-        debug_assert_eq!(l.next, NONE);
-        let head = self.heads[s];
-        let mut current = head;
+    /// Read the live set without changing its order or allocating a label.
+    pub(super) fn dominated(&self, ctx: &Ctx, l: &Label) -> bool {
+        let mut current = self.heads[l.stop as usize];
         while current != NONE {
             let other = &self.arena[current as usize];
             debug_assert!(other.next == NONE || other.next < current);
-            if ctx.dominates(other, &l, &self.arena) {
-                return None;
+            if ctx.dominates(other, l, &self.arena) {
+                return true;
             }
             current = other.next;
         }
+        false
+    }
+
+    /// Reject a dominated label, or link it into the stop's live set.
+    pub(super) fn admit(&mut self, ctx: &Ctx, mut l: Label) -> Option<u32> {
+        debug_assert_eq!(l.next, NONE);
+        if self.dominated(ctx, &l) {
+            return None;
+        }
+        let s = l.stop as usize;
         // Never mutate the set until the candidate survives *all*
         // existing labels. Relink only survivors, newest first. Dead
         // labels stay readable by earlier itinerary back pointers.
         let id = self.arena.len() as u32;
         let mut kept = 1u64;
         let mut tail = NONE;
-        current = head;
+        let mut current = self.heads[s];
         while current != NONE {
             let other = &self.arena[current as usize];
             let next = other.next;

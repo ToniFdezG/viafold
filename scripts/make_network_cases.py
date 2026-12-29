@@ -93,6 +93,11 @@ exit,B,O,7,0,8,7,,,1.3,Way out,
         "08:12:00", "07:12:00"
     )
     write(folder, "pathways", line)
+    # The first connection has 300 seconds. A 61-second margin after
+    # the published minimum misses it by exactly one second.
+    write(folder, "station_change", line | {
+        "transfers": "from_stop_id,to_stop_id,transfer_type,min_transfer_time\nH:1,H:2,2,240\n"
+    })
     # Keep the indoor times but place both gates clear of their street
     # projections. Only a passenger at the published point starts inside.
     write(folder, "station_entrances", line | {

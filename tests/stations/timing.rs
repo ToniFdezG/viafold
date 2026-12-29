@@ -2,6 +2,38 @@
 use super::*;
 
 #[test]
+fn station_change_respects_the_last_second_of_a_published_minimum() {
+    use viafold::TransferSlackMode::{AfterMinimum, AfterWalk};
+
+    // Arrive at 08:10. The escalator takes 30 s, the minimum is 240 s
+    // and the next two departures are at 08:15 and 08:25.
+    for (mode, margin, arrival) in [
+        (AfterMinimum, 59, 30608),
+        (AfterMinimum, 60, 30608),
+        (AfterMinimum, 61, 31208),
+        (AfterWalk, 61, 30608),
+    ] {
+        let net = build(include_bytes!("../fixtures/station_change.zip")).unwrap();
+        let mut q = full_ride();
+        q.limits.walk_kmh = 3.6;
+        q.policy.pathway_timing = viafold::PathwayTiming::Otp;
+        q.policy.transfer_slack_mode = mode;
+        q.policy.transfer_slack_s = margin;
+        let trip = net.route(&q).unwrap().unwrap();
+        assert_eq!(trip.arrival_s, arrival, "{mode:?} {margin}");
+        q.arrive_by = true;
+        for at in [arrival - 1, arrival, arrival + 1] {
+            q.at_s = at;
+            assert_eq!(
+                net.route(&q).unwrap().map(|r| r.arrival_s),
+                (at >= arrival).then_some(arrival),
+                "{mode:?} {margin} {at}"
+            );
+        }
+    }
+}
+
+#[test]
 fn keep_fractional_platform_times_until_the_end_of_each_walk() {
     let graph = build(include_bytes!("../fixtures/station_clock.zip")).unwrap();
     let path = |policy: &str| {

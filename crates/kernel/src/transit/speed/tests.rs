@@ -50,6 +50,25 @@ fn cold(table: &Transfers) -> usize {
 }
 
 #[test]
+fn origin_slots_match_a_dense_directory_across_partial_and_empty_blocks() {
+    for len in [0, 1, 31, 32, 33, 63, 64, 65, 98, 1024] {
+        for period in [1, 2, 3, 31, 32, 33, 77, 1025] {
+            let timed: Vec<_> = (0..len).map(|i| (i + 1) % period == 0).collect();
+            let slots = Positions::new(&timed);
+            let mut next = 0;
+            for (i, mark) in timed.into_iter().enumerate() {
+                assert_eq!(slots.get(i), mark.then_some(next));
+                next += usize::from(mark);
+            }
+            assert_eq!(slots.count, next);
+            assert_eq!(slots.get(len), None);
+            assert_eq!(slots.get(usize::MAX), None);
+            assert_eq!(size_of_val(slots.blocks.as_ref()), len.div_ceil(32) * 8);
+        }
+    }
+}
+
+#[test]
 fn materialize_only_requested_origins_and_keep_order_after_reload_and_eviction() {
     let original = source();
     for graph in [
@@ -71,6 +90,10 @@ fn materialize_only_requested_origins_and_keep_order_after_reload_and_eviction()
         let same = rows(graph, 4.4, &token);
         assert_eq!(cold(&same), count - 1);
         let fast = rows(graph, 7.2, &token);
+        assert!(Arc::ptr_eq(
+            &first.view.as_ref().unwrap().rows.positions,
+            &fast.view.as_ref().unwrap().rows.positions,
+        ));
         let expected = fresh(graph, 2000);
         assert_ne!(expected, reference);
         assert_eq!(fast.row(stop), Some(expected[stop].as_slice()));
@@ -210,6 +233,122 @@ fn one_ride_matrix_does_not_prepare_a_station_row() {
     params.max_rides = 2;
     run(&params);
     assert!(cold(&table) < count);
+}
+
+#[test]
+fn terminal_rides_leave_unused_transfer_rows_cold() {
+    let graph = build_from_bytes(
+        include_bytes!("../../../../../tests/fixtures/grid.osm.pbf"),
+        &[(
+            "line.zip",
+            include_bytes!("../../../../../tests/fixtures/pathways.zip"),
+        )],
+        &Default::default(),
+    )
+    .unwrap();
+    let table = rows(&graph, 4.4, &CancelToken::new());
+    let count = cold(&table);
+    let ride = |from, departure_time| {
+        let p = crate::TripOptionsParams {
+            date: 20260715,
+            departure_time,
+            transit_modes: crate::TransitMode::ALL.to_vec(),
+            walk_speed: 4.4,
+            max_walk_time: 5,
+            max_trip_duration: 60,
+            time_window: 1,
+            max_rides: 2,
+            ..Default::default()
+        };
+        let out = crate::trip_options(&graph, &[from], &[(38.91, -77.03)], &p).unwrap();
+        assert_eq!(out[0][0].arrival_s, 30608);
+        out[0][0].transfers
+    };
+    assert_eq!(ride((38.905, -77.04), 29400), 0);
+    assert_eq!(cold(&table), count, "no boarding beyond the last platform");
+    assert_eq!(ride((38.9, -77.05), 28500), 1);
+    assert!(
+        cold(&table) < count,
+        "a real connection still requires its exact row"
+    );
+}
+
+#[test]
+fn cold_transfer_decisions_match_eager_rows_at_both_ends_of_a_journey() {
+    use crate::{
+        journey_times, trip_options, JourneyWindow, PathwayTiming, TimingPolicy, TransitMode,
+        TripOptionsParams,
+    };
+    let from = [(38.9, -77.05), (38.905, -77.04), (38.9, -77.05)];
+    let to = [(38.91, -77.03), (38.91, -77.03), (38.905, -77.04)];
+    let windows: Vec<_> = [30606, 30607, 30608, 30609, 31207, 31208]
+        .into_iter()
+        .flat_map(|deadline_s| {
+            [false, true].map(|arrive_by| JourneyWindow {
+                start_s: 28500,
+                deadline_s,
+                arrive_by,
+            })
+        })
+        .collect();
+    for feed in [
+        include_bytes!("../../../../../tests/fixtures/pathways.zip").as_slice(),
+        include_bytes!("../../../../../tests/fixtures/station_clock.zip"),
+        include_bytes!("../../../../../tests/fixtures/station_change.zip"),
+    ] {
+        let bytes = build_from_bytes(
+            include_bytes!("../../../../../tests/fixtures/grid.osm.pbf"),
+            &[("station.zip", feed)],
+            &Default::default(),
+        )
+        .unwrap()
+        .to_bytes();
+        let eager = Network::from_bytes(&bytes).unwrap();
+        for (rate, speed, gates) in [
+            (PathwayTiming::PerStep, 4.5, false),
+            (PathwayTiming::Otp, 3.6, true),
+            (PathwayTiming::WalkSpeed, 5.4, false),
+        ] {
+            let p = TripOptionsParams {
+                date: 20260715,
+                departure_time: 28500,
+                time_window: 1,
+                transit_modes: TransitMode::ALL.to_vec(),
+                max_walk_time: 5,
+                max_rides: 3,
+                max_trip_duration: 60,
+                n_threads: 2,
+                walk_speed: speed,
+                timing: TimingPolicy {
+                    pathway_timing: rate,
+                    exact_entrances: gates,
+                    walk_intersections: gates,
+                    slack_after_minimum: gates,
+                    ..Default::default()
+                },
+                ..Default::default()
+            };
+            let all = eager
+                .at_pathway_speed(speed, rate, &p.cancel)
+                .unwrap()
+                .unwrap()
+                .transfers;
+            for stop in marked(&all) {
+                assert!(all.row(stop).is_some());
+                assert!(all.unpriced_bounds(stop).is_none());
+            }
+            assert_eq!(cold(&all), 0);
+            let lazy = || Network::from_bytes(&bytes).unwrap();
+            assert_eq!(
+                trip_options(&lazy(), &from, &to, &p).unwrap(),
+                trip_options(&eager, &from, &to, &p).unwrap()
+            );
+            assert_eq!(
+                journey_times(&lazy(), &from, &to, &windows, &p).unwrap(),
+                journey_times(&eager, &from, &to, &windows, &p).unwrap()
+            );
+        }
+    }
 }
 
 #[test]
