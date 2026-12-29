@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+**Native comparisons.** The [comparison driver](docs/measurements.md#compare-native-routers)
+accepts walking and trip limits in minutes and walking speed in km/h.
+Existing workloads keep their previous values.
+
 **HTTP workload comparisons.** Use [`--work-unit` and `--max-work`](docs/measurements.md#limit-the-work-in-flight-at-the-caller)
 in the fixed-rate driver to cap outstanding calls, endpoints or
 pairs. Reports distinguish skipped calls from server refusals and

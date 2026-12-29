@@ -2,6 +2,16 @@
 
 ## 2026-12-30
 
+### Exercise walking limits in the native comparison
+
+Add [a four-thread workload](examples/wide-walks.json) to the
+[comparison procedure](docs/measurements.md#compare-native-routers)
+and CI. Check the original defaults, fares and 120-minute walks on
+the scheduled and frequency fixtures. Compare walking times with
+the edge search on both sides of 65,535 seconds. Test the exclusive
+horizon and repeated origins before changing label storage. These
+fixtures measure correctness. Time larger graphs separately.
+
 ### Check large matrices under changing demand
 
 [Compare the shared queue and three caller limits](docs/measurements/work-admission.md)

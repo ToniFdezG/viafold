@@ -20,6 +20,9 @@ struct Workload {
     // Public coordinates are longitude first. The kernel expects latitude first.
     points: Vec<[f64; 2]>,
     threads: usize,
+    walk_minutes: Option<i32>,
+    trip_minutes: Option<i32>,
+    walk_kmh: Option<f64>,
     time_window: Option<i32>,
     draws_per_minute: Option<i32>,
     percentiles: Option<Vec<i32>>,
@@ -66,10 +69,10 @@ fn params(w: &Workload, net: &kernel::Network) -> Result<kernel::TransitParams> 
         p.fare_structure = Some(std::sync::Arc::new(policy));
         p.max_fare = fare.limit;
     }
-    p.max_walk_time = 20;
-    p.max_trip_duration = 120;
+    p.max_walk_time = w.walk_minutes.unwrap_or(20);
+    p.max_trip_duration = w.trip_minutes.unwrap_or(120);
     p.max_rides = 3;
-    p.walk_speed = 3.6;
+    p.walk_speed = w.walk_kmh.unwrap_or(3.6);
     p.seed = Some(1729);
     p.n_threads = w.threads;
     p.validate()?;

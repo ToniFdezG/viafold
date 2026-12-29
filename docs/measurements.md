@@ -980,6 +980,7 @@ cells.
 cargo build --locked --release --no-default-features --example compare_kernels
 uv run --no-project --python 3.13 python -IB scripts/compare_kernels.py "$D/transfer" examples/kernels.json --repeats 3
 uv run --no-project --python 3.13 python -IB scripts/compare_kernels.py "$D/transfer" examples/fare-matrices.json --repeats 3
+uv run --no-project --python 3.13 python -IB scripts/compare_kernels.py "$D/transfer" examples/wide-walks.json --repeats 3
 ```
 
 For a larger test, point the [driver](../scripts/compare_kernels.py)
@@ -997,6 +998,9 @@ The optional fields below apply to both execution strategies.
 
 | Field | Meaning |
 | --- | --- |
+| `walk_minutes` | Positive walking limit in minutes. Defaults to 20. Access uses the smaller of this and the trip limit. |
+| `trip_minutes` | Positive trip limit in minutes. Defaults to 120. |
+| `walk_kmh` | Walking speed in km/h. Defaults to 3.6. Use at least 1 mm/s. |
 | `time_window` | Positive minutes per call. Defaults to one. |
 | `draws_per_minute` | Positive number of frequency or fare draws. Defaults to one. |
 | `percentiles` | One to five integers in 1–99. Defaults to `[50]`. Results are sorted with duplicates preserved. |
@@ -1010,10 +1014,16 @@ values. The driver checks their order before hashing them. The generic
 policy is created once after loading the graph. CPU and total elapsed
 time include that setup.
 
-Both workloads use seed 1729. The limits are three boardings,
-120 minutes per trip and 20 minutes per walk at 3.6 km/h. Provision
-memory for a full square of results and graph construction. Compilation
-occurs before the measurement.
+The [wide walking example](../examples/wide-walks.json) uses the
+whole 120-minute trip at 12 km/h for access. It checks 432 values
+per process with a repeated point, an unlinked point, adjacent
+departure seconds and a repeated departure. The small fixture checks
+answers. Use larger street networks to measure memory.
+
+All workloads use seed 1729 and a limit of three boardings. The
+[kernel parameters](../crates/kernel/src/transit/matrix.rs) validate
+the speed and clock range. Provision memory for a full square of
+results and graph construction. Compilation occurs before measurement.
 
 1. The driver builds and saves one graph in a temporary directory.
    It reports stop and pattern counts, street vertices and edges, saved
