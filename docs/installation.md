@@ -433,12 +433,55 @@ short and give each caller a deadline. Resource checks still use the
 requested maximum. A busy service cannot bypass a memory check.
 The budget excludes graph construction and calls to the raw kernel.
 
+## Verify the Rust packages
+
+For a preview install, use a checkout or the [standalone command](#build-a-command-archive).
+To inspect a possible Rust distribution, start with a clean clone.
+Use the pinned toolchain and cache the locked dependencies first.
+
+```sh
+. ./scripts/env.sh
+cargo fetch --locked
+D=$(mktemp -d)
+uv run --no-project --python 3.13 python -IB scripts/check_crates.py \
+  --out-dir "$D/crates"
+```
+
+[The check](../scripts/check_crates.py) selects tracked files from the
+two Cargo manifests, copies the shared notices into each package
+and uses Cargo offline. It compares all source files with the staged
+copies and checks the normalized manifests, dependency locks and
+notice inventory before running code. The workspace stays unchanged.
+The optional output directory must be new. Omitting `--out-dir`
+discards the archives after verification. Save the two printed SHA-256
+digests with the source revision.
+
+The kernel library builds separately. Its unit tests use the synthetic
+fixtures from `viafold`. To inspect both packages, extract the main
+crate first, then place the extracted kernel directory at
+`crates/kernel` under that root. The check uses that layout to run the
+two test suites. It installs a debug command into a fresh directory
+and verifies the [transfer example](first-journey.md#compare-a-departure-with-a-deadline)
+with no executables on the search path.
+
+Both preview manifests keep `publish = false`. The normalized dependency
+pins the exact kernel version. The local check patches registry
+resolution to the matching extracted kernel because it is unpublished.
+These packages test source contents, compatibility and installation.
+A registry release will need separate resolution and installation checks
+against the published kernel, including the registry checksum.
+
 ## Platform scope
 
 Regular CI builds and tests the host Linux wheel. The manual
 workflow also builds on a macOS runner. The [platform check](../.github/workflows/platforms.yml)
 builds two compatible revisions on Linux, macOS and Windows. It
-checks local wheels and standalone commands. Platform tags describe
-each build. The check does not qualify every OS version, a universal
-Linux ABI, cross-compilation, signing or registry installs.
+checks local wheels and standalone commands. The
+[integrated check](https://github.com/ToniFdezG/viafold/actions/runs/52597287347)
+at `b5646b3` passed on Ubuntu 24.04, macOS 15 and Windows 2025
+using `5201703` as the earlier build. Both builds have version 0.1.0.
+The test switches offline files and verifies the graph after restoring
+the earlier build. Platform tags describe each build. The check does
+not qualify every OS version, a universal Linux ABI, cross-compilation,
+signing or registry installs.
 Review [privacy and deployment](../SECURITY.md) before serving data.

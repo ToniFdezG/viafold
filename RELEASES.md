@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+**Local Rust packages.** [Verify both preview source archives](docs/installation.md#verify-the-rust-packages)
+outside the checkout. The main crate requires its matching kernel
+version. Publishing remains disabled.
+
 **HTTP timeouts.** If the event loop resumes at or after a deadline,
 a [queued call](docs/http.md#absorb-a-short-burst) now returns 503
 and a late [upload](docs/http.md#handle-failures) returns 408, even

@@ -42,6 +42,12 @@ Check supported interpreters, a missing graph and every protocol
 example. Keep the executable and wrapper at the same revision. Never
 check wheels or command archives into source control.
 
+[Test the two Rust packages](docs/installation.md#verify-the-rust-packages)
+from a clean checkout. Each carries the same notices. Keep the Cargo
+include lists and package inventory tests in sync with any new source,
+example or fixture needed outside the workspace. CI tests the extracted
+pair offline and does not upload the archives.
+
 Build the [standalone archive](docs/installation.md#build-a-command-archive)
 from the same reviewed wheel. Check its checksum, command and
 license list. The [platform workflow](.github/workflows/platforms.yml)

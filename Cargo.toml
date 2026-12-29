@@ -8,6 +8,13 @@ publish = false
 description = "Transit matrices and detailed journeys on a shared network"
 repository = "https://github.com/ToniFdezG/viafold"
 
+# Ship the test inputs and Rust examples used by this crate.
+include = [
+    "src/**", "tests/**", "examples/*.rs", "examples/*.json", "examples/*.ndjson",
+    "docs/computations.md", "docs/protocol.md", "docs/stations.md",
+    "LICENSE", "THIRD_PARTY.md", "licenses/**", "README.md",
+]
+
 [workspace]
 members = ["crates/kernel"]
 resolver = "3"
@@ -37,7 +44,7 @@ hyper = { version = "1", default-features = false, features = ["http1", "server"
 hyper-util = { version = "0.1", default-features = false, features = ["service", "tokio"], optional = true }
 tokio = { version = "1", features = ["macros", "net", "rt", "signal", "sync", "time"], optional = true }
 tokio-stream = { version = "0.1", default-features = false, optional = true }
-viafold-kernel = { path = "crates/kernel" }
+viafold-kernel = { version = "=0.1.0", path = "crates/kernel" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 
