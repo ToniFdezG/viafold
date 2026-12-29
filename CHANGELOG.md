@@ -2,6 +2,17 @@
 
 ## 2026-12-29
 
+### Check repeated destinations across independent and synchronized readers
+
+[Compared `10ad920` and `4524d02`](docs/measurements/destination-bounds.md).
+All 114,720 HTTP and 6,912 native replies matched. With eight independent
+clients on B, paired CPU time fell by 29.4% and p95 fell by 15.4%.
+Median peak RSS rose by 3.7 MiB. On C a 4.6% increase in paired p95
+became a 1.8% decrease in the longer repeat. The serial stream's replay
+p95 rose on A and B. All 31 installed package tests and the loopback
+service passed. Check whether simultaneous misses repeat the reverse
+search before the first result enters the store.
+
 ### Read shared destination bounds without expanding each hit
 
 [Repeated destinations](crates/kernel/src/options/bounds/destinations.rs)
