@@ -2,6 +2,20 @@
 
 ## 2026-12-29
 
+### Trace timetable differences at street addresses
+
+Compared 96 [address requests](docs/reference-checks.md#compare-ordinary-addresses-near-stations)
+on `f100202` with OTP 2.10.0. Checked all 154 rides against GTFS,
+170 platform walks against the journey and 42 latest departures by
+forward replay. Separated [four large clock differences and six
+one-sided results](docs/accuracy.md#trace-ordinary-street-endpoints).
+Two unmatched walks crossed a component linked by pedestrian area
+edges only in the reference graph. Physical access remains unverified.
+
+Added a [regression](tests/stations/entrances.rs) for nonzero
+connectors at the boarding, transfer and deadline thresholds.
+Passed the workspace checks and demo. Routing defaults are unchanged.
+
 ### Prune direct walks and bicycle rides safely
 
 The previous queue could stop at 111 seconds before visiting a

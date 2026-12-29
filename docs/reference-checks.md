@@ -329,6 +329,50 @@ worked on forward replay and failed one second later. See the
 [street and station controls](accuracy.md#isolate-the-entrance-and-the-street)
 and [resource measurements](measurements.md#measure-entrance-walks).
 
+### Compare ordinary addresses near stations
+
+Use Viafold `f100202` and the same OTP 2.10.0 graph, policies, clocks
+and [48 pairs on C](#journeys-through-mapped-stations). For every endpoint
+choose a distinct OSM node with both a street and a house number. Use
+the same replacement on both clock directions. No input is a GTFS
+entrance. These are synthetic pairs using map data, with no passenger
+observations. Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
+Ask for up to 15 itineraries. If no eligible candidate remains and
+an otherwise eligible transit candidate had a walk over 20 minutes,
+retry once with OTP walk reluctance set to 8. Keep the same limits.
+
+To repeat the selection, number the endpoints from zero, alternating
+origin and destination. For index `i`, use the angle `i × π × (3 − √5)`
+and radius `180 + ((149 × i + 23) mod 480)` metres. Project east by
+radius times cosine and north by radius times sine. Convert using
+111,195 m per degree and the cosine of the original latitude. Group addresses into
+0.01° tiles by flooring each coordinate times 100. Search the original
+tile and two neighbours in every direction (5 × 5). Among address points
+100–1,200 m from the original, skip previously selected coordinates
+and take the point closest to the projection. For each distance use a local plane
+at the first point, round to centimetres and break ties by OSM node
+ID. The resulting displacements ranged from 109 to 1,084 m with a
+median of 439 m.
+
+| Request | Both | Only OTP | Only Viafold | Neither | Median absolute gap | p95 | Above 300 s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 48 departures | 41 | 0 | 2 | 5 | 13 s | 120 s | 2 |
+| 48 deadlines | 38 | 0 | 4 | 6 | 21 s | 605 s | 2 |
+| Total | 79 | 0 | 6 | 11 | 16 s | 317 s | 4 |
+
+The last three columns use shared journeys and nearest-rank p95.
+Changing only `exact_entrances` left every reply unchanged. All 154
+rides matched the source timetable. All 1,098 directed station steps
+occurred in the OTP graph. This check compares endpoint pairs, which
+can have parallel edges. Both [platform lookups](protocol.md#walk-to-or-from-stops)
+agreed with the two outdoor legs on all 85 journeys. For each of the
+42 deadline results, departures one second earlier and at the selected
+second met the deadline. Departing one second later failed.
+
+See the [clock and coverage controls](accuracy.md#trace-ordinary-street-endpoints)
+for the four large gaps and six one-sided results, including two cases where asking
+OTP for a longer search window changed which journeys were available.
+
 ### Vehicle evidence across three networks
 
 For a separate [source audit](accuracy.md#audit-the-vehicles-in-a-reply)

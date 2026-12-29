@@ -217,3 +217,77 @@ fn matching_a_gate_does_not_override_its_profile_or_change_direct_walking() {
         serde_json::to_value(usual).unwrap()
     );
 }
+
+/// Keep nonzero connectors when a rider is near a gate. An extra
+/// second of transfer margin can cost ten minutes without changing
+/// the latest possible departure on the first vehicle.
+#[test]
+fn street_addresses_keep_both_walks_at_boarding_transfer_and_exit_boundaries() {
+    use viafold::{PathwayTiming, TransferSlackMode};
+    let net = build(include_bytes!("../fixtures/station_change.zip")).unwrap();
+    let mut q = full_ride();
+    q.origin = Coordinate::new(-77.0496, 38.899877);
+    q.destination = Coordinate::new(-77.03056, 38.9102);
+    q.policy.board_slack_s = 0;
+    q.policy.pathway_timing = PathwayTiming::Otp;
+    q.policy.transfer_slack_mode = TransferSlackMode::AfterMinimum;
+    q.policy.walk_intersections = true;
+    q.limits.walk_kmh = 3.6;
+    for exact in [false, true] {
+        q.policy.exact_entrances = exact;
+        for (point, direction, platform, seconds, connector) in [
+            (q.origin, StopDirection::ToStops, "A", 64, 13_677),
+            (q.destination, StopDirection::FromStops, "B", 78, 22_233),
+        ] {
+            let mut query = StopAccessRequest::new(point);
+            query.walk_intersections = true;
+            query.pathway_timing = PathwayTiming::Otp;
+            query.exact_entrances = exact;
+            query.walk_minutes = 5;
+            query.direction = direction;
+            let access = net.stop_access(&query).unwrap();
+            let snap = access.snap.unwrap();
+            assert!(!snap.at_entrance);
+            assert_eq!(snap.connector_ms, Some(connector));
+            let stop = access.stops.iter().find(|s| s.id == platform).unwrap();
+            assert_eq!(stop.seconds, seconds);
+            assert!(!stop.at_entrance);
+        }
+        // 08:00 minus the access walk. The transfer minimum is 240 s
+        // and there are 300 s to the first connection at 08:15.
+        let latest = 28_800 - 64;
+        for (margin, end) in [(59, 30_678), (60, 30_678), (61, 31_278)] {
+            q.policy.transfer_slack_s = margin;
+            for (arrive_by, at, found) in [
+                (false, latest - 1, true),
+                (false, latest, true),
+                (false, latest + 1, false),
+                (true, end - 1, false),
+                (true, end, true),
+                (true, end + 1, true),
+            ] {
+                q.arrive_by = arrive_by;
+                q.at_s = at;
+                let answer = net.route(&q).unwrap();
+                assert_eq!(
+                    answer.is_some(),
+                    found,
+                    "margin={margin} arrive_by={arrive_by} at={at}"
+                );
+                let Some(answer) = answer else { continue };
+                assert_eq!(answer.departure_s, if arrive_by { latest } else { at });
+                assert_eq!(answer.arrival_s, end);
+                let walks: Vec<_> = answer
+                    .journey
+                    .legs
+                    .iter()
+                    .filter_map(|l| match l {
+                        Leg::Walk(w) => w.duration_seconds,
+                        _ => None,
+                    })
+                    .collect();
+                assert_eq!(walks, [64, 30, 78]);
+            }
+        }
+    }
+}

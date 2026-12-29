@@ -77,8 +77,9 @@ attributes.
    street linking and island removal against the source map. For the
    connected case, isolate the 11 seconds left after changing the reference
    walking preference. Keep elapsed time separate from route preferences.
-   Repeat the comparison with endpoints away from entrances and verify
-   both sides of each boarding boundary.
+   For [ordinary street endpoints](docs/accuracy.md#trace-ordinary-street-endpoints),
+   test pedestrian area boundaries and tunnel links on synthetic maps.
+   Check permissions and disconnected rings before changing the graph.
 3. **Profile memory and verify accuracy.** Check [concurrent
    performance](docs/measurements.md#compact-street-geometry) on
    other networks, separating load, first use and repeated requests.
@@ -123,9 +124,9 @@ still apply to p95, CPU and peak memory.
 
 ### 2. Explain differences in reachability and journey times
 
-- [ ] Extend the [OpenTripPlanner checks](docs/reference-checks.md#journeys-with-opentripplanner)
-  to ordinary street addresses and known entrances. Report journeys
-  found by only one engine separately from time differences on shared trips.
+- [x] Compare [ordinary addresses](docs/reference-checks.md#compare-ordinary-addresses-near-stations)
+  and [known entrances](docs/reference-checks.md#compare-exact-entrances)
+  with OpenTripPlanner. Separate reachability from shared clock gaps.
 - [ ] Trace access, indoor paths, transfers and the final walk in both
   directions. Reproduce each unexplained discrepancy in a small test
   and check the seconds before, at and after the boarding limit.
