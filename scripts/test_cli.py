@@ -1,0 +1,119 @@
+"""Exercise standalone command packages without running the test binaries."""
+
+import csv
+import io
+import os
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+from unittest.mock import patch
+
+import check_cli
+import package_cli
+from package import digest
+
+
+class PlatformArchive(unittest.TestCase):
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.folder = Path(tmp.name)
+        self.tag = "win_amd64" if os.name == "nt" else "linux_x86_64"
+        self.wheel = self.folder / f"viafold-1.2.3-py3-none-{self.tag}.whl"
+
+    def source(self, *, missing: str = "", tag: str | None = None) -> None:
+        prefix = "viafold-1.2.3.dist-info/"
+        binary = f"viafold-1.2.3.data/scripts/{package_cli.COMMAND}"
+        notices = package_cli.notice_paths()
+        payload = {
+            prefix + "WHEEL": f"Tag: py3-none-{tag or self.tag}\n".encode(),
+            prefix + "METADATA": b"Name: viafold\nVersion: 1.2.3\n",
+            prefix + "sboms/viafold.cyclonedx.json": b'{"bomFormat":"CycloneDX"}',
+            binary: b"MZtest",
+            "viafold/__init__.py": b"# must stay out",
+            **{
+                prefix + "licenses/" + name: name.encode()
+                for name in notices
+                if name != missing
+            },
+        }
+        with zipfile.ZipFile(self.wheel, "w") as archive:
+            records = io.StringIO(newline="")
+            table = csv.writer(records, lineterminator="\n")
+            for name, data in payload.items():
+                entry = zipfile.ZipInfo(name)
+                entry.external_attr = (0o755 if name == binary else 0o644) << 16
+                archive.writestr(entry, data)
+                table.writerow([name, digest(data), len(data)])
+            table.writerow([prefix + "RECORD", "", ""])
+            archive.writestr(prefix + "RECORD", records.getvalue().encode())
+
+    def test_only_the_command_inventory_and_notices_ship(self) -> None:
+        self.source()
+        result = package_cli.build(self.wheel)
+        self.assertEqual(result.name, f"viafold-1.2.3-{self.tag}.zip")
+        original = result.read_bytes()
+        self.assertEqual(package_cli.build(self.wheel).read_bytes(), original)
+        with zipfile.ZipFile(result) as archive:
+            expected = {
+                package_cli.COMMAND,
+                "viafold.cyclonedx.json",
+                *package_cli.notice_paths(),
+            }
+            self.assertEqual(set(archive.namelist()), expected)
+            self.assertEqual(archive.read(package_cli.COMMAND), b"MZtest")
+            for name in package_cli.notice_paths():
+                self.assertEqual(archive.read(name), name.encode())
+                self.assertFalse((archive.getinfo(name).external_attr >> 16) & 0o111)
+        exe = check_cli.install(result, self.folder / "consumer")
+        self.assertEqual(exe.read_bytes(), b"MZtest")
+        self.assertTrue(os.access(exe, os.X_OK))
+
+    def test_missing_notice_or_wrong_platform_stops_packaging(self) -> None:
+        self.source(missing="LICENSE")
+        with self.assertRaises((KeyError, ValueError)):
+            package_cli.build(self.wheel)
+        self.source(tag="other_platform")
+        with self.assertRaises(ValueError):
+            package_cli.build(self.wheel)
+        self.assertEqual(list(self.folder.glob("*.zip")), [])
+
+    def test_do_not_silently_drop_a_notice_from_an_older_build(self) -> None:
+        self.source()
+        with patch(
+            "package_cli.notice_paths", return_value=["LICENSE", "THIRD_PARTY.md"]
+        ):
+            with self.assertRaisesRegex(ValueError, "notice"):
+                package_cli.build(self.wheel)
+        self.assertEqual(list(self.folder.glob("*.zip")), [])
+
+    def test_wrong_permissions_prevent_installation(self) -> None:
+        self.source()
+        result = package_cli.build(self.wheel)
+        altered = self.folder / "changed.zip"
+        with (
+            zipfile.ZipFile(result) as source,
+            zipfile.ZipFile(altered, "w") as archive,
+        ):
+            for entry in source.infolist():
+                if entry.filename == package_cli.COMMAND:
+                    entry.external_attr = 0o100644 << 16
+                archive.writestr(entry, source.read(entry.filename))
+        package_cli.write_checksum(altered)
+        with self.assertRaisesRegex(ValueError, "command"):
+            check_cli.install(altered, self.folder / "consumer")
+        self.assertFalse((self.folder / "consumer").exists())
+
+    def test_reject_modified_archives_before_installing(self) -> None:
+        self.source()
+        result = package_cli.build(self.wheel)
+        with zipfile.ZipFile(result, "a") as archive:
+            archive.writestr("../outside", b"data")
+        with self.assertRaisesRegex(ValueError, "checksum"):
+            check_cli.install(result, self.folder / "consumer")
+        package_cli.write_checksum(result)
+        with self.assertRaisesRegex(ValueError, "entries"):
+            check_cli.install(result, self.folder / "consumer")
+        self.assertFalse((self.folder / "outside").exists())
+        self.assertFalse((self.folder / "consumer").exists())

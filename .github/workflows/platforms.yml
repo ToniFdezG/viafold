@@ -1,0 +1,76 @@
+name: Check platform packages
+on:
+  # Only packaging changes need the extra native builds on every host.
+  pull_request:
+    paths:
+      - ".github/workflows/platforms.yml"
+      - "scripts/package.py"
+      - "scripts/package_cli.py"
+      - "scripts/check_cli.py"
+      - "scripts/check_wheel.py"
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/platforms.yml"
+      - "scripts/package.py"
+      - "scripts/package_cli.py"
+      - "scripts/check_cli.py"
+      - "scripts/check_wheel.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: viafold-packages-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  replace:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out the proposed or integrated revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: candidate
+          persist-credentials: false
+      - name: Check out a compatible preview before HTTP queue sizing
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 52017032280e6de88f61bcd7f701c58bfee89650
+          path: previous
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.12.24"
+          enable-cache: false
+      - name: Build each revision on the target OS
+        run: |
+          for project in previous candidate; do
+            (
+              cd "$project"
+              . ./scripts/env.sh
+              uv run --no-project --python 3.13 python -IB scripts/package.py
+            )
+          done
+      - name: Verify the two standalone commands and their notices
+        working-directory: candidate
+        run: |
+          for folder in ../previous/dist dist; do
+            uv run --no-project --python 3.13 python -IB scripts/package_cli.py "$folder"/*.whl
+          done
+          uv run --no-project --python 3.13 python -IB scripts/check_cli.py dist/*.zip
+          uv run --no-project --python 3.13 python -IB scripts/check_cli.py dist/*.zip --previous ../previous/dist/*.zip
+      - name: Install offline, replace and roll back on one graph
+        working-directory: candidate
+        run: |
+          uv run --no-project --python 3.13 python -IB scripts/check_wheel.py dist/*.whl
+          uv run --no-project --python 3.13 python -IB scripts/check_wheel.py dist/*.whl --previous ../previous/dist/*.whl

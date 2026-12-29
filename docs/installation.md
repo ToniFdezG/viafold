@@ -1,8 +1,9 @@
 # Installation
 
 Clone the [public repository](https://github.com/ToniFdezG/viafold)
-and build a wheel for Python and the command line, or use Cargo for the
-Rust library and CLI. There is no release on a package registry.
+and build a wheel for Python and the command line. A wheel can also
+supply a [standalone command](#install-the-standalone-command).
+Use Cargo for the Rust library. There is no release on a registry.
 The [MIT License](../LICENSE) covers original Viafold code. Keep the
 [third-party notices](../THIRD_PARTY.md) with redistributed builds.
 The `publish = false` settings and `Private :: Do Not Upload` classifier
@@ -80,6 +81,69 @@ remain byte-identical. Two previews can have the same version and
 filename. Keep them at distinct paths so the package manager can
 identify the correct hash. This tests local replacement. Registry
 version selection requires a separate check after publication.
+
+## Install the standalone command
+
+Use a trusted Viafold ZIP for your operating system and CPU if you
+only need the command line. The ZIP contains the native executable,
+all license notices and a CycloneDX dependency inventory. Running
+the command requires neither Python nor Rust. During the preview,
+a maintainer can [build the ZIP locally](#build-a-command-archive).
+There is no public binary release yet.
+
+Keep each build in a separate directory. On macOS or Linux, place
+one ZIP and its matching `.zip.sha256` file in `dist`. Compare the
+hash with a trusted source first. A checksum distributed with the
+archive can detect damage but cannot identify its publisher.
+
+```sh
+(cd dist && shasum -a 256 -c ./*.zip.sha256)
+install_dir=$(mktemp -d)
+unzip -q ./dist/*.zip -d "$install_dir"
+"$install_dir/viafold" --version
+```
+
+On Windows use the matching `.exe` bundle, verify its digest with
+`Get-FileHash` and extract into an empty directory. Keep the notices
+with the command. Use the full path to `viafold` or `viafold.exe`
+when [building a graph](#your-first-network) or
+[starting the server](http.md#start-a-server). If you need to roll
+back, select the previous directory. Keep the previous graph too
+if the [release notes](../RELEASES.md) require rebuilding.
+
+### Build a command archive
+
+From a checkout with one [verified wheel](#build-from-source)
+in `dist`, use the packaging interpreter on the same platform.
+
+```sh
+uv run --no-project --python 3.13 python -IB scripts/package_cli.py dist/*.whl
+uv run --no-project --python 3.13 python -IB scripts/check_cli.py dist/*.zip
+```
+
+The [builder](../scripts/package_cli.py) verifies the wheel records,
+version, platform tags and notice list. It copies only the command,
+the inventory and the notices. It compares each file with the wheel
+before replacing the matching ZIP and checksum. Repacking the same
+wheel uses fixed timestamps and modes. A new compilation can change
+the executable or dependency metadata even at the same package version.
+
+The [consumer check](../scripts/check_cli.py) extracts the expected
+files into a temporary directory, empties the command search path,
+builds the [transfer graph](first-journey.md) and checks the matrix,
+stream terminator and two journeys. To switch between builds, put
+a compatible earlier ZIP with a different executable and its
+checksum in `previous`. Use a separate directory even when the file
+names match.
+
+```sh
+uv run --no-project --python 3.13 python -IB scripts/check_cli.py \
+  dist/*.zip --previous previous/*.zip
+```
+
+This runs the previous, candidate and previous commands on a
+byte-identical saved graph. It does not update a running service.
+[Drain outstanding requests](http.md#stop-a-server) before switching.
 
 ## Build from source
 
@@ -372,7 +436,9 @@ The budget excludes graph construction and calls to the raw kernel.
 ## Platform scope
 
 Regular CI builds and tests the host Linux wheel. The manual
-workflow also builds on a macOS runner. Python wheel tags encode each
-platform and architecture. This project has not qualified Windows,
-cross-compiled wheels, a universal Linux ABI, or public publishing.
+workflow also builds on a macOS runner. The [platform check](../.github/workflows/platforms.yml)
+builds two compatible revisions on Linux, macOS and Windows. It
+checks local wheels and standalone commands. Platform tags describe
+each build. The check does not qualify every OS version, a universal
+Linux ABI, cross-compilation, signing or registry installs.
 Review [privacy and deployment](../SECURITY.md) before serving data.

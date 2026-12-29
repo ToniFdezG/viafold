@@ -1,0 +1,110 @@
+"""Run a trusted CLI archive and optionally rehearse a switch and rollback."""
+
+import argparse
+import json
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import zipfile
+from pathlib import Path
+
+if sys.flags.isolated:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+from check_wheel import ROOT, checksum, consumer_env
+from package_cli import COMMAND, INVENTORY, notice_paths
+
+
+def install(path: Path, folder: Path) -> Path:
+    """Check the sidecar and extract only known files into a fresh directory."""
+    expected = f"{checksum(path)}  {path.name}\n"
+    if path.with_suffix(".zip.sha256").read_text(encoding="utf-8") != expected:
+        raise ValueError("Invalid archive checksum")
+    names = {COMMAND, INVENTORY, *notice_paths()}
+    with zipfile.ZipFile(path) as archive:
+        if sorted(archive.namelist()) != sorted(names):
+            raise ValueError("Unexpected or duplicate archive entries")
+        for entry in archive.infolist():
+            mode = entry.external_attr >> 16
+            expected_mode = 0o755 if entry.filename == COMMAND else 0o644
+            if mode != (stat.S_IFREG | expected_mode) or entry.file_size == 0:
+                raise ValueError("Invalid command or notice entry")
+        folder.mkdir()
+        for name in sorted(names):
+            target = folder / name
+            target.parent.mkdir(exist_ok=True, parents=True)
+            with archive.open(name) as source, target.open("xb") as output:
+                shutil.copyfileobj(source, output)
+    command = folder / COMMAND
+    command.chmod(0o755)
+    return command
+
+
+def verify_results(output: bytes) -> None:
+    first, second, end, departure, deadline = [
+        json.loads(line) for line in output.splitlines()
+    ]
+    for row, at, minutes in [(first, 28500, [15, 35]), (second, 28800, [None, None])]:
+        if (row["type"], row["departure_s"], row["minutes"]) != ("row", at, minutes):
+            raise RuntimeError("Unexpected matrix output")
+    if end != {"type": "end", "rows": 2}:
+        raise RuntimeError("Missing or incorrect stream terminator")
+    for route, start in [(departure, 28500), (deadline, 28738)]:
+        trip = route["candidate"]
+        if (
+            route["type"] != "route"
+            or trip["departure_s"] != start
+            or trip["arrival_s"] != 30601
+            or trip["estimated"] is not False
+        ):
+            raise RuntimeError("Unexpected transfer result")
+
+
+def check(archive: Path, previous: Path | None) -> None:
+    with tempfile.TemporaryDirectory(prefix="viafold cli ") as tmp:
+        folder = Path(tmp).resolve()
+        source = folder / "input"
+        source.mkdir()
+        for name in ("grid.osm.pbf", "fixture.zip"):
+            shutil.copyfile(ROOT / "tests/fixtures" / name, source / name)
+        query = (ROOT / "examples/transfer.ndjson").read_bytes()
+        graph = folder / "demo.viafold"
+        env = consumer_env(folder)
+        candidate = install(archive, folder / "candidate")
+        steps = [(archive, candidate)]
+        if previous:
+            prior = install(previous, folder / "previous")
+            if checksum(prior) == checksum(candidate):
+                raise ValueError("Use archives with different commands")
+            steps = [(previous, prior), *steps, (previous, prior)]
+
+        def run(exe: Path, *args: str, data: bytes = b"") -> bytes:
+            return subprocess.check_output(
+                [exe, *args], input=data, env=env, cwd=folder, timeout=60
+            )
+
+        original = None
+        for path, command in steps:
+            version = path.name.split("-")[1]
+            if run(command, "--version").decode().strip() != f"viafold {version}":
+                raise RuntimeError("Unexpected executable version")
+            if original is None:
+                run(command, "build", source.name, graph.name)
+                original = checksum(graph)
+            verify_results(run(command, "stream", graph.name, data=query))
+            if checksum(graph) != original:
+                raise RuntimeError("A query modified the saved graph")
+    print("Verified the installed CLI and the transfer graph with an empty PATH.")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("archive", type=Path)
+    parser.add_argument("--previous", type=Path)
+    args = parser.parse_args()
+    check(args.archive, args.previous)
+
+
+if __name__ == "__main__":
+    main()

@@ -436,6 +436,10 @@ still apply to p95, CPU and peak memory.
   with two local preview builds on macOS ARM64. Test the installed
   command and Python library on the same saved graph with an empty
   executable search path.
+- [x] [Build a standalone CLI archive](docs/installation.md#build-a-command-archive)
+  from the wheel and verify the checksum, inventory, permissions and
+  [complete notice set](scripts/test_cli.py). Check installation and
+  switching between compatible commands on macOS ARM64.
 - [ ] Repeat replacement on Linux and Windows with native binaries.
   Check the [synthetic example](examples/transfer.py) and the CLI
   independently of Python. Keep registry resolution separate.

@@ -2,6 +2,22 @@
 
 ## 2026-12-29
 
+### Package and verify a standalone command
+
+Build a [CLI ZIP](docs/installation.md#build-a-command-archive) from
+the same reviewed wheel. Check all files against their wheel entries
+and keep the license list exact. A regression test caught a missing
+check that could have dropped a notice from another revision. Check
+the checksum and entry list before installing into a fresh directory.
+
+Clean macOS ARM64 builds from `5201703` and `83d3407` passed the
+standalone and offline Python checks, including switching back to the
+earlier build. Both use the same graph with an empty consumer PATH.
+The archive checks, 68 script tests and strict Python passed.
+The [platform workflow](.github/workflows/platforms.yml) repeats
+the checks on three runner images without publishing. Registry
+selection, signing and distribution remain separate.
+
 ### Compare the cost of confirmed uploads
 
 The [installed client measurement](scripts/measure_uploads.py)
