@@ -94,15 +94,48 @@ def directions() -> bytes:
     return grid() + block(b"OSMData", field(1, strings) + field(2, bytes(ways)))
 
 
+def endpoints(direction: str) -> bytes:
+    """Two upper landings on a one-way detour over the top of the grid."""
+    strings = b"".join(
+        field(1, item)
+        for item in (
+            b"",
+            b"highway",
+            b"footway",
+            b"conveying",
+            direction.encode("ascii"),
+        )
+    )
+    nodes, ways = bytearray(), bytearray()
+    for idx, lon in [(201, -770_480_000), (202, -770_460_000)]:
+        node = (
+            field(1, signed(idx))
+            + field(8, signed(389_110_000))
+            + field(9, signed(lon))
+        )
+        nodes.extend(field(1, node))
+    # Draw the top edge first. Both landings select it on a tie, so
+    # sharing a projected edge cannot imply a walk in both directions.
+    for way, start, end in [(401, 201, 202), (402, 112, 201), (403, 202, 113)]:
+        refs = varint(signed(start)) + varint(signed(end - start))
+        tags = field(2, bytes([1, 3])) + field(3, bytes([2, 4]))
+        ways.extend(field(3, field(1, way) + tags + field(8, refs)))
+    data = field(1, strings) + field(2, bytes(nodes)) + field(2, bytes(ways))
+    return grid() + block(b"OSMData", data)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path, help="New .osm.pbf file")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--directions", action="store_true")
+    mode.add_argument("--endpoints", choices=["forward", "backward"])
     mode.add_argument("--approach", choices=["surface", "tunnel", "covered"])
     args = parser.parse_args()
     with args.output.open("xb") as target:
         if args.directions:
             target.write(directions())
+        elif args.endpoints:
+            target.write(endpoints(args.endpoints))
         else:
             target.write(approach(args.approach) if args.approach else islands())

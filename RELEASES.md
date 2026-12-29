@@ -9,6 +9,11 @@ could offer a walk against the indicated direction. A route or matrix
 cell can now take a detour or be unreachable. No file migration is
 required. Previously saved graphs retain their old permissions.
 
+Walking projections can now reach a [one-way landing](docs/stations.md#enter-and-leave-a-one-way-footway)
+even without an adjacent two-way edge. Point queries use the new
+projection with existing graphs. Rebuild to update permanent links
+to stops. Inspect the reported gaps when a point moves to another path.
+
 Build with [pedestrian boundaries](docs/installation.md#walk-around-an-outdoor-pedestrian-area)
 to walk along eligible outer ways of OSM pedestrian multipolygons.
 Use `--pedestrian-boundaries`, Python `pedestrian_boundaries=True` or

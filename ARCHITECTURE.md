@@ -262,6 +262,18 @@ The builder clears bits on the affected edges before component pruning
 and street linking. The same directed flags serve stop access, street
 matrices, transfers and detailed routes.
 
+For a [one-way pedestrian segment](docs/stations.md#enter-and-leave-a-one-way-footway),
+the [linker](crates/kernel/src/street/link.rs) considers the two
+endpoints only. It compares squared distance, prefers an ordinary
+projection on ties, then uses pair order and geometry order. A landing
+occupies a normal split with both vertex slots set to the selected
+vertex and both partial lengths zero. A two-way loop retains its usual
+partial lengths. The predecessor points into the landing on access and
+out of it on egress. This orients the geometry without traversing
+either direction of the edge. Two landings on the same pair can use
+the direct same-edge calculation only at the same vertex. Otherwise
+the [street search](tests/streets/landings.rs) must connect them.
+
 A fixed stairway uses a spare code in the existing one-byte class per
 pair. Splits inherit it. The public road classification stays `OTHER`.
 A saved `viafold.osm_stairs` note distinguishes new builds from older

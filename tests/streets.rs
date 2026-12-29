@@ -3,6 +3,8 @@
 mod baselines;
 #[path = "streets/directions.rs"]
 mod directions;
+#[path = "streets/landings.rs"]
+mod landings;
 use viafold::kernel::{
     self as k, CarSpeeds, LtsChange, LtsLine, Mode, Network, RouteParams, Scenario, SpeedPolygon,
     StreetEngine, StreetMatrix,

@@ -682,6 +682,10 @@ with `--profile step_free` or `--profile wheelchair`.
 Transit projects on foot. Each route also returns both `snaps` even
 if the line cannot be drawn. A connector does not prove that the gap is
 walkable. `max_snap_m` can exclude a whole matrix row or column.
+On a [one-way footway](stations.md#enter-and-leave-a-one-way-footway),
+only the end vertices compete with nearby two-way projections. A
+two-way projection wins an equal-distance tie. Direction still applies
+to the street path between the selected points.
 
 See [how the off-street walk changes a departure](computations.md#link-a-point-to-a-street).
 Timed projections in `route`, `plan`, `via` and `stop_access` also

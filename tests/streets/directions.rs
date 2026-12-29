@@ -108,7 +108,7 @@ fn coordinate(index: usize) -> Coordinate {
     Coordinate::new(lon, lat)
 }
 
-fn request() -> viafold::RouteRequest {
+pub(super) fn request() -> viafold::RouteRequest {
     serde_json::from_str(
         r#"{
         "origin":[-77.05,38.9],"destination":[-77.03,38.91],
@@ -147,7 +147,8 @@ fn the_same_direction_applies_to_stop_access_and_the_two_vehicle_transfer() {
             let mut q = request();
             q.policy.walk_intersections = timed;
             for expected in [true, false] {
-                check_change(&engine, q.clone(), expected);
+                let change = if expected { 205..=207 } else { 283..=291 };
+                check_change(&engine, q.clone(), change);
                 for (reverse, at, within) in [
                     (false, 28798, true),
                     (false, 28799, true),
@@ -171,7 +172,11 @@ fn the_same_direction_applies_to_stop_access_and_the_two_vehicle_transfer() {
     }
 }
 
-fn check_change(engine: &Engine, mut q: viafold::RouteRequest, diagonal: bool) {
+pub(super) fn check_change(
+    engine: &Engine,
+    mut q: viafold::RouteRequest,
+    range: std::ops::RangeInclusive<u16>,
+) {
     // Both vehicles are reachable with no margin. Establish the walk
     // independently of the connection cutoff, then test the last second.
     q.policy.transfer_slack_s = 0;
@@ -180,7 +185,6 @@ fn check_change(engine: &Engine, mut q: viafold::RouteRequest, diagonal: bool) {
         panic!("missing outdoor transfer")
     };
     let seconds = u16::try_from(change.duration_seconds.unwrap()).unwrap();
-    let range = if diagonal { 205..=207 } else { 283..=291 };
     assert!(range.contains(&seconds), "change took {seconds} s");
     let margin = 300 - seconds;
     for arrive_by in [false, true] {

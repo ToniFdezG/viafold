@@ -694,12 +694,13 @@ pub(super) fn start_states(
         },
         Mode::Car => cms_to_ms(net.edge_speed_cms[e]),
     };
-    split_starts(origin, sp.walk_mms, start_speed)
+    split_starts(net, origin, sp.walk_mms, start_speed)
 }
 
 /// Both directions of the origin split, retaining the reference's separate
 /// rounding of the off-street distance and the whole meters along the edge.
 pub(crate) fn split_starts(
+    net: &StreetNetwork,
     origin: &Split,
     walk_mms: i32,
     start_speed: impl Fn(usize) -> f32,
@@ -707,6 +708,11 @@ pub(crate) fn split_starts(
     let fwd = origin.edge as usize;
     let bwd = fwd + 1;
     let off = origin.distance_to_edge_mm / walk_mms;
+    if let Some(edge) = origin.landing(net) {
+        // The hierarchy and the plain search use a two-entry seed
+        // array. Both entries must address the same actual vertex.
+        return [((edge ^ 1) as usize, off); 2];
+    }
     let t1 = ((origin.distance1_mm / 1000) as f32 / start_speed(fwd)) as i32 + off;
     let t0 = ((origin.distance0_mm / 1000) as f32 / start_speed(bwd)) as i32 + off;
     [(bwd, t0), (fwd, t1)]
@@ -982,7 +988,9 @@ pub(crate) fn walk_to_point(
     on: i32,
     time: impl Fn(u32) -> i32,
 ) -> Option<i64> {
-    if dest.edge == origin.edge {
+    // Distinct landings can refer to the same edge with two zero
+    // partial lengths. Only a graph search can cross between them.
+    if dest.edge == origin.edge && dest.vertex0 == origin.vertex0 {
         return Some(same_edge_seconds(origin, dest, on, on));
     }
     let off_t = i64::from(dest.distance_to_edge_mm / on);

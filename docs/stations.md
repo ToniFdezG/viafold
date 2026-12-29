@@ -257,6 +257,25 @@ from OSM. A saved graph keeps the permissions it was built with.
   direction does not trigger a fixed-stair time multiplier or apply an
   operator's GTFS pathway clock.
 
+### Enter and leave a one-way footway
+
+A point can project onto either end of a linkable one-way walking
+segment, even when every path at the junction is one-way. Only graph
+vertices count. A bend in the middle of a moving walkway provides no
+extra entrance. A point midway along the path can still project to a
+landing some distance away. Check the [gap](protocol.md#check-projections)
+or use `max_snap_m` to limit the approach. At equal distance a two-way
+projection wins. A [covered way](#cross-a-street-between-platforms)
+still needs a connection through an eligible street.
+
+On the [landing maps](../tests/streets/landings.rs), both stops use
+the same one-way segment. At 1 m/s the walk across takes about 173 s.
+The return needs a detour of over 390 s. Only the first walk fits
+between a vehicle arriving at 08:10 and a departure at 08:15.
+Reversing the map tag swaps which riders can make the connection.
+
+### Check a timed transfer
+
 In the [test network](../tests/streets/directions.rs) a rider has
 300 seconds to change platforms. A 60-second margin leaves four
 minutes of walking. At 1 m/s the escalator diagonal takes about

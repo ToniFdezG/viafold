@@ -557,6 +557,36 @@ impl<'a> Router<'a> {
         self.queue.offer((s.dur.saturating_add(estimate), id));
     }
 
+    // A one-way footway is accessible at a landing. There is no
+    // partial street to traverse, even when the adjacent edge points
+    // against the search. Use its ID only to record the actual vertex
+    // and orient the geometry. Full edges retain their own permissions.
+    fn start_landing(&mut self, split: &Split, edge: u32) {
+        debug_assert_eq!(self.mode, Mode::Walk);
+        let incoming = if self.reverse { edge } else { edge ^ 1 };
+        let off = split.distance_to_edge_mm;
+        let (dur, credit) = if self.req.walk_intersections {
+            ceiling(walk_ms(off, self.req.walk))
+        } else {
+            (off / ((self.req.walk * 1000.) as i32), 0)
+        };
+        if self.reverse && self.time_limit > 0 && dur >= self.time_limit {
+            return;
+        }
+        let id = self.push_state(St {
+            vertex: split.vertex0,
+            back_edge: incoming as i32,
+            dur,
+            dist: off,
+            credit,
+            mode: Mode::Walk,
+            back: NONE,
+            tr: NONE,
+        });
+        self.offer(id);
+        self.put_at_edge(incoming, id);
+    }
+
     /// `setOrigin(lat, lon)` once the split is found: the two start states,
     /// queued and recorded, without the limit check.
     ///
@@ -566,6 +596,10 @@ impl<'a> Router<'a> {
     /// then `Walk`). R5 rides both parts.
     pub(crate) fn set_origin_split(&mut self, split: Split) {
         self.origin_split = Some(split);
+        if let Some(edge) = split.landing(self.net) {
+            self.start_landing(&split, edge);
+            return;
+        }
         let fwd = split.edge as usize;
         let off = split.distance_to_edge_mm / ((self.req.walk * 1000.0f32) as i32);
         let m1 = self.end_mode(fwd);
@@ -645,6 +679,10 @@ impl<'a> Router<'a> {
     pub(crate) fn set_egress_origin(&mut self, split: Split) -> bool {
         debug_assert!(self.reverse);
         self.origin_split = Some(split);
+        if let Some(edge) = split.landing(self.net) {
+            self.start_landing(&split, edge);
+            return !self.queue.is_empty();
+        }
         self.seed(
             split.vertex0,
             split.edge,
@@ -1304,6 +1342,9 @@ impl<'a> Router<'a> {
             (split.edge, split.vertex0, split.distance0_mm),
             (split.edge + 1, split.vertex1, split.distance1_mm),
         ] {
+            if split.landing(net).is_some_and(|out| edge != out) {
+                continue;
+            }
             for inc in net.in_edges(from_v as usize) {
                 // Turn checks can mutate restriction scratch space, never
                 // the predecessor lists. Copy only the current state ID.
@@ -1407,7 +1448,7 @@ impl<'a> Router<'a> {
     /// edge must allow walking. Like the partial edges of the search's
     /// start and end, the length has no slope cost.
     pub(crate) fn along_segment(&self, o: &Split, d: &Split) -> Option<AlongSegment> {
-        if self.reverse || o.edge != d.edge {
+        if self.reverse || o.edge != d.edge || o.vertex0 != d.vertex0 {
             return None;
         }
         let net = self.net;

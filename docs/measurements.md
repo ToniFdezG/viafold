@@ -3081,6 +3081,7 @@ reply and the first route. All 7,200 replies matched.
 | A repeated | 0.228 → 0.229 | 0.237 → 0.237 | 73.8 → 74.0 | 0.82 → 0.82 | 4.80 → 4.54 | 26.4 → 26.8 | 13.0 → 14.2 |
 | B repeated | 0.996 → 0.954 | 1.013 → 0.970 | 254.0 → 253.9 | 6.91 → 6.27 | 11.51 → 10.92 | 86.0 → 87.5 | 23.4 → 22.2 |
 | C repeated | 0.910 → 0.903 | 0.922 → 0.914 | 275.6 → 273.8 | 0.85 → 0.84 | 10.95 → 10.75 | 108.4 → 110.2 | 343.3 → 345.0 |
+
 ### Enforce pedestrian direction at import
 
 Use the [three build inputs](#build-with-pedestrian-boundaries), the
@@ -3121,3 +3122,66 @@ turns. With only the permission change, 71 of the 522 permitted
 directions lost a result. In every case at least one endpoint had moved
 outside the connector limit. The two-way projection rule excluded
 the one-way segment entirely.
+
+### Project to a one-way landing
+
+On 29 December 2026 compare `aed3523` with the
+[endpoint linker](../crates/kernel/src/street/link.rs) on the same
+host and sources as the [permission test](#enforce-pedestrian-direction-at-import).
+Use the same one-metre connector limit and both clock directions.
+Distinguish two different populations.
+
+- Of the 522 previously walkable graph segments, 396 had a journey at
+  the test radius before the direction correction. Declaring the true
+  direction alone lost 71 of the 396. Using the end vertices recovered
+  52. Two of the remaining 19 came from a permanent split inside a
+  mapped way. A stop link no longer cuts that one-way segment.
+- Read the first and last nodes of each of the 533 ways directly from
+  OSM. This includes ways already excluded from projections or
+  walking. The original graph gave a walk in the permitted direction
+  on 377 pairs. Correcting permissions alone gave 313. Adding landings
+  gave 360. On all 17 remaining losses, component pruning removed
+  some or all of the permitted walking length. Departure and deadline
+  queries agreed on every elapsed time and missing result.
+
+| Network | Source ways | Original journeys | Direction only | With landings |
+| --- | ---: | ---: | ---: | ---: |
+| A | 338 | 284 | 236 | 270 |
+| B | 117 | 21 | 10 | 21 |
+| C | 78 | 72 | 67 | 69 |
+
+The counts measure whole journeys. A nearby link or another street
+may supply a walk in the opposite direction. The separate permission
+audit still found no traversal flag open against the declared direction.
+The 360 general requests and 192 address and entrance replies matched
+the direction-only build, including the three changed arrivals on B.
+
+Isolate query cost on the same saved graphs. Five alternating pairs
+of processes each served 120 new or repeated requests per graph.
+All 7,200 replies matched. The first request follows a graph information
+request. The warm p95 excludes the first route. Each column reports
+the median of the five runs. These files predate the direction change,
+so the test covers ordinary overhead and existing one-way footpaths.
+
+| Input | CPU s | Wall s | Peak MiB | Warm p50 ms | Warm p95 ms | Load ms | First route ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A new | 0.497 → 0.501 | 0.506 → 0.509 | 74.8 → 74.6 | 3.42 → 3.45 | 7.68 → 7.64 | 26.7 → 26.1 | 13.0 → 13.1 |
+| B new | 1.052 → 1.070 | 1.074 → 1.092 | 254.3 → 254.1 | 7.30 → 7.39 | 12.64 → 12.71 | 84.1 → 83.7 | 21.7 → 22.9 |
+| C new | 1.252 → 1.254 | 1.265 → 1.266 | 275.2 → 275.2 | 4.12 → 4.06 | 19.23 → 19.32 | 109.2 → 106.8 | 341.1 → 345.6 |
+| A repeated | 0.229 → 0.229 | 0.238 → 0.238 | 74.1 → 74.1 | 0.82 → 0.84 | 4.41 → 4.57 | 27.0 → 26.3 | 13.0 → 13.4 |
+| B repeated | 0.951 → 0.953 | 0.968 → 0.971 | 254.0 → 254.0 | 6.24 → 6.26 | 11.17 → 11.12 | 88.2 → 87.2 | 23.0 → 23.5 |
+| C repeated | 0.895 → 0.895 | 0.906 → 0.906 | 273.8 → 273.9 | 0.86 → 0.86 | 10.74 → 10.69 | 108.4 → 106.7 | 342.0 → 341.7 |
+
+The [HTTP comparison](#http-and-the-combined-change) used the same
+fixed-speed requests with six alternating pairs. All 8,640 replies
+matched. The largest warm p95 increase was 0.09 ms on C with one
+client. Neither panel establishes a speedup.
+
+| Network | Clients | CPU s | Peak MiB | Warm wall s | p50 ms | p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 1 | 0.337 → 0.338 | 76.6 → 76.8 | 0.193 → 0.194 | 1.02 → 1.03 | 6.28 → 6.27 |
+| A | 4 | 0.868 → 0.849 | 93.5 → 93.7 | 0.168 → 0.165 | 4.98 → 5.12 | 26.43 → 25.35 |
+| B | 1 | 1.043 → 1.029 | 255.6 → 255.4 | 0.751 → 0.741 | 7.49 → 7.36 | 13.21 → 13.00 |
+| B | 4 | 1.426 → 1.415 | 265.3 → 265.5 | 0.284 → 0.283 | 10.86 → 10.84 | 18.27 → 18.33 |
+| C | 1 | 0.937 → 0.936 | 274.1 → 273.9 | 0.185 → 0.187 | 1.17 → 1.19 | 4.56 → 4.65 |
+| C | 4 | 1.138 → 1.142 | 280.6 → 280.4 | 0.093 → 0.094 | 3.35 → 3.31 | 9.04 → 8.87 |

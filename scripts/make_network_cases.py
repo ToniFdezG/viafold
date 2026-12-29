@@ -352,7 +352,7 @@ loop,08:20:00,08:20:00,B,100
     })
     # A and B have service in both directions. Each transfer has five
     # minutes, including the margin, to cross the grid diagonal.
-    write(folder, "walking_transfer", base | {
+    walking = base | {
         "stops": shifted,
         "trips": base["trips"].split("L:1,S,A:2")[0]
         + """L:2,S,B:1,East
@@ -366,6 +366,12 @@ return-B,08:10:00,08:10:00,H:2,2
 return-A,08:15:00,08:15:00,H:1,1
 return-A,08:30:00,08:30:00,A,2
 """,
+    }
+    write(folder, "walking_transfer", walking)
+    # Move the interchange to the two landings in the endpoint maps.
+    write(folder, "landing_transfer", walking | {
+        "stops": shifted.replace("38.905,-77.040", "38.911,-77.048")
+        .replace("38.906,-77.038", "38.911,-77.046")
     })
     # On barriers.osm.pbf the platforms are opposite ends of one fixed
     # stair flight. The early connection leaves only five minutes.

@@ -110,7 +110,8 @@ two islands beside offset entrances. Removing a flight of steps takes
 one island below the size limit. The same generator places a station exit
 over an open, covered or underground footway. Only the tags differ.
 Use `--directions` to add escalators and directional restrictions
-across the grid diagonals. Verify the files in a temporary directory.
+across the grid diagonals. The `--endpoints` maps put the two platforms
+on one-way landings. Verify the files in a temporary directory.
 
 ```sh
 D=$(mktemp -d)
@@ -122,6 +123,11 @@ uv run --no-project --python 3.13 python -B scripts/make_station_streets.py "$D/
 cmp "$D/station_islands.osm.pbf" tests/fixtures/station_islands.osm.pbf
 uv run --no-project --python 3.13 python -B scripts/make_station_streets.py --directions "$D/station_directions.osm.pbf"
 cmp "$D/station_directions.osm.pbf" tests/fixtures/station_directions.osm.pbf
+for direction in forward backward; do
+    file="station_$direction.osm.pbf"
+    uv run --no-project --python 3.13 python -B scripts/make_station_streets.py --endpoints "$direction" "$D/$file"
+    cmp "$D/$file" "tests/fixtures/$file"
+done
 for kind in surface tunnel covered; do
     file="station_$kind.osm.pbf"
     uv run --no-project --python 3.13 python -B scripts/make_station_streets.py --approach "$kind" "$D/$file"

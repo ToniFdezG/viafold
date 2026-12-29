@@ -17,7 +17,8 @@ const METERS_PER_DEGREE_LAT: f64 = 111_111.111;
 pub struct Split {
     /// Forward (even) edge index.
     pub edge: u32,
-    /// From and to vertex of that edge.
+    /// The two vertices a projection can use. For a one-way walking
+    /// endpoint both are the landing itself and both partial lengths are zero.
     pub vertex0: u32,
     pub vertex1: u32,
     /// Distance along the edge from `vertex0` and to `vertex1`, millimetres.
@@ -30,6 +31,23 @@ pub struct Split {
     pub seg: u32,
     pub fixed_lat: i32,
     pub fixed_lon: i32,
+}
+
+impl Split {
+    /// Edge leaving a landing, used only to orient the zero-length
+    /// street part. The actual walk starts or ends at the vertex.
+    /// A loop on a two-way street retains ordinary split semantics.
+    pub(crate) fn landing(&self, net: &StreetNetwork) -> Option<u32> {
+        if self.vertex0 != self.vertex1 {
+            return None;
+        }
+        let k = self.edge as usize / 2;
+        if net.pair_from[k] == net.pair_to[k] {
+            return None;
+        }
+        debug_assert_eq!((self.distance0_mm, self.distance1_mm), (0, 0));
+        Some(self.edge + u32::from(self.vertex0 == net.pair_to[k]))
+    }
 }
 
 /// Uniform grid over forward-edge bounding boxes, in fixed-point degrees,
@@ -369,8 +387,7 @@ pub fn find_split_radius(
             i64::from(fixed_lon) + dx,
             scratch,
         );
-        // Each projection competes by distance, pair and segment. Visiting
-        // a pair more than once cannot change that ordering.
+        // Repeated visits to a pair cannot change the projection order.
         select_split(net, fixed_lat, fixed_lon, cos_lat, dy, mode, scratch)
     };
 
@@ -394,8 +411,8 @@ pub fn find_split_radius(
     scan(radius_lat, radius_lon)
 }
 
-/// The nearest eligible pair among the candidates. Equal distances keep
-/// the lowest pair number, then the earliest segment in the geometry.
+/// The nearest eligible projection. Equal distances prefer a two-way
+/// projection, then the lowest pair and the earliest position in map order.
 fn select_split(
     net: &StreetNetwork,
     fixed_lat: i32,
@@ -410,9 +427,30 @@ fn select_split(
 
     // best: (squared distance, pair, segment, fraction, split lat, split lon)
     let mut best: Option<(i64, usize, usize, f64, i32, i32)> = None;
+    // A one-way walking segment contributes its actual endpoints only.
+    // Prefer a two-way projection on an exact tie. Never use a shape
+    // point along a moving walkway as an extra entrance.
+    let mut landing: Option<(i64, usize, bool)> = None;
     for &k in candidates {
         let k = k as usize;
-        if net.edge_flags[2 * k] & flag != flag || net.edge_flags[2 * k + 1] & flag != flag {
+        let fwd = net.edge_flags[2 * k];
+        let back = net.edge_flags[2 * k + 1];
+        if fwd & back & flag != flag {
+            if mode == super::Mode::Walk
+                && fwd & back & LINKABLE != 0
+                && (fwd | back) & ALLOWS_PEDESTRIAN != 0
+            {
+                for (end, v) in [(false, net.pair_from[k]), (true, net.pair_to[k])] {
+                    let dx =
+                        (f64::from(net.v_lon[v as usize].wrapping_sub(fixed_lon)) * cos_lat) as i64;
+                    let dy = i64::from(net.v_lat[v as usize]) - i64::from(fixed_lat);
+                    let d2 = dx * dx + dy * dy;
+                    let key = (d2, k, end);
+                    if d2 < sq_radius && landing.is_none_or(|old| key < old) {
+                        landing = Some(key);
+                    }
+                }
+            }
             continue;
         }
         let mut prev: Option<(i32, i32)> = None;
@@ -445,6 +483,29 @@ fn select_split(
                     best = Some((d2, k, seg, frac, p_lat, p_lon));
                 }
             }
+        }
+    }
+    if let Some((d2, k, end)) = landing {
+        if best.is_none_or(|b| d2 < b.0) {
+            let v = if end {
+                net.pair_to[k]
+            } else {
+                net.pair_from[k]
+            };
+            let (a, b) = net.pair_geom.get(k);
+            return Some(Split {
+                edge: (2 * k) as u32,
+                vertex0: v,
+                vertex1: v,
+                distance0_mm: 0,
+                distance1_mm: 0,
+                distance_to_edge_mm: java_int(
+                    (d2 as f64).sqrt() / FIXED_FACTOR * METERS_PER_DEGREE_LAT * 1000.0,
+                ),
+                seg: if end { b - a } else { 0 },
+                fixed_lat: net.v_lat[v as usize],
+                fixed_lon: net.v_lon[v as usize],
+            });
         }
     }
     let (d2, k, best_seg, best_frac, split_lat, split_lon) = best?;

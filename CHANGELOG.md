@@ -2,6 +2,21 @@
 
 ## 2026-12-29
 
+### Link the endpoints of one-way footpaths
+
+The [one-way maps](tests/streets/landings.rs) lost both landings under
+the two-way projection rule. Retain the graph vertices as candidates,
+orient their zero-length legs and require a search between distinct
+landings. Check indexed projection against an exhaustive scan, off-street
+costs, stop links, departures and deadlines, transfer margins, sampled
+and journey matrices, hierarchy and reload.
+
+On [three networks](docs/measurements.md#project-to-a-one-way-landing)
+52 of 71 lost walks returned. Separate original end nodes from stop
+splits. All 17 remaining losses at source endpoints involved street
+pruning. The fixed-graph checks matched. Peak RSS stayed within
+0.2 MiB in six CLI groups, with some small latency increases.
+
 ### Respect pedestrian restrictions and conveyor directions
 
 Reproduce unauthorized reverse walks on a [synthetic grid](tests/streets/directions.rs).
