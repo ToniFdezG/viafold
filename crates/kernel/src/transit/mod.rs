@@ -20,6 +20,7 @@ pub(crate) mod pareto;
 pub(crate) mod raptor;
 pub(crate) mod routes;
 pub(crate) mod rules;
+pub(crate) mod sampling;
 pub(crate) mod saved;
 pub(crate) mod speed;
 pub(crate) mod station;

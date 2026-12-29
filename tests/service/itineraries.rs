@@ -263,3 +263,26 @@ fn check_scoped_alternatives(first: &[u8]) {
         assert_eq!(stops, ["early:A", "late:A"]);
     }
 }
+#[test]
+fn the_scheduled_fare_sample_preserves_the_departure_second() {
+    let graph = build(&[("daily.zip", super::WEEK)]).unwrap();
+    let net = graph.network();
+    let mut previous = params();
+    previous.fare_structure = Some(fares(net));
+    let before = k::detailed_itineraries(net, &[A], &[B], &previous).unwrap();
+    let mut p = k::TripOptionsParams::default();
+    p.date = previous.date;
+    p.departure_time = previous.departure_time;
+    p.time_window = previous.time_window;
+    p.transit_modes = previous.transit_modes;
+    p.max_walk_time = previous.max_walk_time;
+    p.max_trip_duration = previous.max_trip_duration;
+    p.max_rides = previous.max_rides;
+    p.fare_structure = previous.fare_structure;
+    p.sampling = k::DepartureSampling::Origin { seed: None };
+    p.criteria = vec![k::Criterion::Time];
+    p.max_options = 1;
+    let after = k::trip_options(net, &[A], &[B], &p).unwrap();
+    assert_eq!(after[0][0].departure_s, before[0][0].departure_s);
+    assert_eq!(after[0][0].itinerary.as_ref().unwrap(), &before[0][0]);
+}

@@ -89,6 +89,24 @@ impl Criteria {
     }
 }
 
+/// Departure clocks used by [`trip_options`]. Frequency wait estimates
+/// are independent of this choice.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum DepartureSampling {
+    /// Start at the requested second and advance by 60 seconds.
+    #[default]
+    Minutes,
+    /// Draw one second per minute of window length, in ascending order.
+    /// Draws can share a minute. Repeat calls use the same origin and
+    /// optional seed, independently of worker count and pair order.
+    /// A window of exactly 200 minutes is unsupported by this sampler.
+    Origin {
+        /// Optional additional seed. The origin alone suffices to replay a draw.
+        seed: Option<i32>,
+    },
+}
+
 /// Event and station rules used only by detailed option searches.
 /// Apply the same rules in forward searches and all deadline probes.
 #[derive(Clone, Copy, Debug)]
@@ -178,8 +196,9 @@ pub struct TripOptionsParams {
     pub date: u32,
     /// First departure, seconds after midnight.
     pub departure_time: i32,
-    /// Departure window in minutes (default 10): the trips are searched
-    /// from each minute `departure_time`, `departure_time + 60`, ...
+    /// Choose the departure clocks independently of the transit wait policy.
+    pub sampling: DepartureSampling,
+    /// Length of the departure window in minutes (default 10).
     pub time_window: i32,
     /// Optional inclusive deadline. With one time sample, find the last
     /// feasible second starting at departure_time. The entire interval
@@ -255,6 +274,7 @@ impl Default for TripOptionsParams {
             date: 0,
             departure_time: 0,
             time_window: 10,
+            sampling: DepartureSampling::Minutes,
             arrive_by_s: None,
             criteria: Vec::new(),
             max_walk_time: 120,
@@ -280,6 +300,38 @@ impl Default for TripOptionsParams {
 }
 
 impl TripOptionsParams {
+    pub(crate) fn require_fixed_clocks(&self) -> Result<(), RouteError> {
+        if self.sampling != DepartureSampling::Minutes {
+            return Err(RouteError::Invalid(
+                "explicit clocks do not support departure sampling".into(),
+            ));
+        }
+        Ok(())
+    }
+
+    /// The ordinary minute grid needs no heap allocation or generator.
+    pub(crate) fn departures(
+        &self,
+        origin: (f64, f64),
+        first: i32,
+    ) -> Result<impl Iterator<Item = i32>, RouteError> {
+        let draws = match self.sampling {
+            DepartureSampling::Minutes => None,
+            DepartureSampling::Origin { seed } => Some(crate::transit::sampling::departures(
+                origin,
+                seed,
+                first..first + self.time_window * 60,
+                self.time_window,
+                &self.cancel,
+            )?),
+        };
+        Ok((0..self.time_window).map(move |i| {
+            draws
+                .as_ref()
+                .map_or_else(|| first + i * 60, |d| d[i as usize])
+        }))
+    }
+
     /// The criteria a call uses: [`TripOptionsParams::criteria`], or its
     /// default; an error for none valid (`Fare` without a fare structure).
     pub fn resolved_criteria(&self) -> Result<Vec<Criterion>, RouteError> {
@@ -382,7 +434,7 @@ impl TripOption {
 /// transfers, time on foot and fare is kept. Of that exact set, the trips
 /// are then compared with total time to a tenth of a minute and walking to
 /// [`TripOptionsParams::walk_resolution`] (a minute by default), and those
-/// beaten in those terms are left out; the values returned are exact. There are no random draws:
+/// beaten in those terms are left out; the values returned are exact. The departure sampler never changes frequency waits:
 /// frequency-based trips use half a headway by default or a full interval
 /// with [`TimingPolicy::full_headway`]. Scheduled frequencies (`exact_times = 1`)
 /// always use `start`, `start + headway`, ... strictly before `end`,

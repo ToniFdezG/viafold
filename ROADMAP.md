@@ -193,6 +193,9 @@ still apply to p95, CPU and peak memory.
 
 ### 2. Explain differences in reachability and journey times
 
+- [x] Share [origin-seeded departures](docs/advanced.md#choose-departure-samples)
+  with paired passenger searches. [Check independent draws](tests/service/sampling.rs),
+  fare limits, parallel requests and cancellation against the former sampler.
 - [x] [Separate scheduled adapters from passenger searches](docs/advanced.md#choose-the-rust-itinerary-search).
   [Test prohibitions, minima and feed identity](tests/service/itineraries.rs)
   with and without fares. [Replay the transfer gaps](docs/accuracy.md#replay-each-change)

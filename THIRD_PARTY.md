@@ -249,6 +249,13 @@ in `transit/mcraptor.rs`. [Preparation tests](crates/kernel/src/transit/raptor/p
 check table counts, excluded headways and invalid scheduled times.
 [Native tests](tests/native.rs) check seeded fare draws across windows.
 
+[Departure draws](crates/kernel/src/transit/sampling.rs) extract the
+origin hash and constrained departure sequence from
+`transit/mcraptor.rs`. Matrix and passenger searches share this code.
+Each call reuses its own draw buffer across retries and checks for
+cancellation. [Clock tests](tests/service/sampling.rs) compare prior
+draws, independent seeds and concurrent readers.
+
 [Transit batches](crates/kernel/src/transit/matrix/batch.rs) reuse the
 destination and origin work from the point matrix across independent
 times. [RAPTOR](crates/kernel/src/transit/raptor.rs) keeps the active

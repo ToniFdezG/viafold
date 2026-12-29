@@ -107,6 +107,7 @@ pub fn frequency_assignment(
     params: &TripOptionsParams,
 ) -> Result<FrequencyResult> {
     params.cancel.check()?;
+    params.require_fixed_clocks()?;
     if !(1..=65536).contains(&demand.len()) || !(1..=172800).contains(&window_s) {
         return Err(invalid("invalid frequency assignment size or window"));
     }

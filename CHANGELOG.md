@@ -2,6 +2,21 @@
 
 ## 2026-12-29
 
+### Share departure samples with paired trip options
+
+An ordinary scheduled fare search selected 28,539 seconds on the
+synthetic network. The minute grid started at 28,500. Add
+[origin-seeded clocks](docs/advanced.md#choose-departure-samples)
+to reproduce the former departure and all legs. Keep the fixed grid
+by default. Reject draws on explicit clocks and arrival deadlines.
+Reuse one buffer per draw sequence and keep headway offsets separate.
+
+The service, native, independent reference and Clippy checks passed.
+[Eight readers](tests/service/sampling.rs) shared a reloaded graph with
+two seeds. All 56 successful queries matched independent searches,
+and eight separate tokens cancelled only their own calls. The window
+of exactly 200 minutes is still unsupported for this sampler.
+
 ### Spend less CPU verifying unchanged sources
 
 Update the [SHA-2 dependency and notices](THIRD_PARTY.md) and share

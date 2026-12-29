@@ -339,7 +339,6 @@ pub(crate) struct McRaptor<'a> {
     /// `patternsNearDestination`: the patterns of the egress stops.
     near_destination: Bits,
     offsets: Offsets,
-    mt: MersenneTwister,
     // per draw
     arena: Vec<McState>,
     /// Parallel to `arena`: with the fare list, the fare variables after
@@ -496,7 +495,6 @@ impl<'a> McRaptor<'a> {
         req: &'a McRequest,
         dom: Dominance<'a>,
         egress: Option<&'a [(u32, i32)]>,
-        departure_seed: i64,
     ) -> Self {
         let n_stops = layer.stop_ids.len();
         let offsets_mt = match req.seed {
@@ -542,7 +540,6 @@ impl<'a> McRaptor<'a> {
             egress_time,
             near_destination,
             offsets: Offsets::with_plan(schedules.draw_plan.clone(), offsets_mt),
-            mt: MersenneTwister::from_long(departure_seed),
             arena: Vec::new(),
             progress: Vec::new(),
             bags: vec![Bag::default(); n_stops],
@@ -567,61 +564,6 @@ impl<'a> McRaptor<'a> {
         }
     }
 
-    /// The seed of the departure-time sample
-    /// (`R5TravelTimeComputer.seedOffsets`): `Objects.hash(fromLat,
-    /// fromLon)` without a seed, `Objects.hash(seed, fromLat, fromLon, 1)`
-    /// with one.
-    pub(crate) fn departure_seed(seed: Option<i32>, (lat, lon): (f64, f64)) -> i64 {
-        let h = match seed {
-            None => objects_hash(&[double_hash(lat), double_hash(lon)]),
-            Some(s) => objects_hash(&[s, double_hash(lat), double_hash(lon), 1]),
-        };
-        i64::from(h)
-    }
-
-    /// `generateDepartureTimesToSample`, repeated until it gives exactly
-    /// `monte_carlo_draws` times, as R5 does (an error rather than R5's
-    /// endless loop when that cannot happen).
-    fn departure_times(&mut self) -> Result<Vec<i32>, String> {
-        let r = self.req;
-        if r.monte_carlo_draws == 200 {
-            return Err(
-                "the multi-criteria router does not accept exactly 200 Monte Carlo draws; \
-                        use a slightly different time window or number of draws per minute"
-                    .into(),
-            );
-        }
-        if r.monte_carlo_draws <= 0 {
-            return Err("the multi-criteria router needs at least one Monte Carlo draw".into());
-        }
-        let mean = (r.to_time - r.from_time) / r.monte_carlo_draws;
-        if mean < 2 {
-            return Err(format!(
-                "the multi-criteria router cannot sample {} departure times in a window of {} s; \
-                 use fewer draws per minute",
-                r.monte_carlo_draws,
-                r.to_time - r.from_time
-            ));
-        }
-        let half = mean / 2;
-        for _ in 0..1_000_000 {
-            let mut v = Vec::new();
-            let mut t = r.from_time + self.mt.next_int(mean);
-            while t < r.to_time {
-                v.push(t);
-                t += self.mt.next_int(mean) + half;
-            }
-            if v.len() == r.monte_carlo_draws as usize {
-                return Ok(v);
-            }
-        }
-        Err(format!(
-            "the multi-criteria router cannot sample exactly {} departure times in this \
-             window; use fewer draws per minute",
-            r.monte_carlo_draws
-        ))
-    }
-
     /// `route()`: every draw in turn, handing `sink(departure, out)` the
     /// draw's result. Errors are R5's exceptions.
     pub(crate) fn route(
@@ -629,9 +571,17 @@ impl<'a> McRaptor<'a> {
         access: &[(u32, i32)],
         cancel: &CancelToken,
         sink: impl FnMut(i32, DrawOut<'_>),
-    ) -> Result<(), String> {
-        let deps = self.departure_times()?;
+    ) -> Result<(), crate::RouteError> {
+        let r = self.req;
+        let deps = super::sampling::departures(
+            r.origin,
+            r.seed,
+            r.from_time..r.to_time,
+            r.monte_carlo_draws,
+            cancel,
+        )?;
         self.route_departures(&deps, access, cancel, sink)
+            .map_err(crate::RouteError::Invalid)
     }
 
     /// [`McRaptor::route`]'s draws from the departure times `deps` (for

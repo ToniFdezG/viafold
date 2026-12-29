@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+**Rust departure samples.** `kernel::trip_options` accepts
+[origin-seeded departure clocks](docs/advanced.md#choose-departure-samples).
+The minute grid remains the default. Estimated headways and sampled
+matrix rules are unchanged.
+
 **Reusable imports.** The CLI flag `build --reuse`,
 [Python's `build_cached`](docs/python.md#reuse-the-import-between-runs)
 and the Rust API

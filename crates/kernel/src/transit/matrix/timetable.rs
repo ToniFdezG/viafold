@@ -109,18 +109,15 @@ impl Query<'_> {
                     &req,
                     Dominance::Fare(&f.calc),
                     None,
-                    McRaptor::departure_seed(p.seed, origin),
                 );
                 stop_times.reset(layer.stop_ids.len(), req.monte_carlo_draws.max(0) as usize);
                 let mut k = 0;
-                router
-                    .route(access, &p.cancel, |_, out| {
-                        if let DrawOut::Times(t) = out {
-                            stop_times.set_iteration(k, t);
-                            k += 1;
-                        }
-                    })
-                    .map_err(RouteError::Invalid)?;
+                router.route(access, &p.cancel, |_, out| {
+                    if let DrawOut::Times(t) = out {
+                        stop_times.set_iteration(k, t);
+                        k += 1;
+                    }
+                })?;
             }
             Timetable::Fast(table) => {
                 let req = RaptorRequest {

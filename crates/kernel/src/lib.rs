@@ -76,8 +76,8 @@ pub use network::{
     transit_travel_time_matrix, transit_travel_time_surface, Network,
 };
 pub use options::{
-    trip_options, write_trip_options_csv, write_trip_options_csv_with, Criterion, TimingPolicy,
-    TripOption, TripOptionsParams,
+    trip_options, write_trip_options_csv, write_trip_options_csv_with, Criterion,
+    DepartureSampling, TimingPolicy, TripOption, TripOptionsParams,
 };
 pub use output::CsvOutput;
 pub use patterns::{

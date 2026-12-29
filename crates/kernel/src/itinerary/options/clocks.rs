@@ -162,6 +162,7 @@ fn dispatch_clocks<T: Capture + Send, R: Send>(
     params: &TripOptionsParams,
     finish: impl Fn(Vec<T>) -> R + Sync,
 ) -> Result<Vec<R>, RouteError> {
+    params.require_fixed_clocks()?;
     let windows = schedule.all();
     if windows.is_empty()
         || windows.iter().any(|w| {

@@ -288,25 +288,22 @@ impl Planner<'_> {
             &req,
             dom,
             Some(&egress_times),
-            McRaptor::departure_seed(None, o),
         );
         // finalStatesByDepartureTime: per draw, its trips and keys
         let mut by_departure: Vec<(i32, Vec<(RawTrip, String)>)> = Vec::new();
         let mut failure = None;
-        router
-            .route(&access_times, &p.cancel, |dep, out| {
-                if let DrawOut::Final(arena, states) = out {
-                    let mut v = Vec::with_capacity(states.len());
-                    for &s in states {
-                        match raw_trip(arena, s, dep, layer) {
-                            Ok(t) => v.push(t),
-                            Err(e) => failure = Some(e),
-                        }
+        router.route(&access_times, &p.cancel, |dep, out| {
+            if let DrawOut::Final(arena, states) = out {
+                let mut v = Vec::with_capacity(states.len());
+                for &s in states {
+                    match raw_trip(arena, s, dep, layer) {
+                        Ok(t) => v.push(t),
+                        Err(e) => failure = Some(e),
                     }
-                    by_departure.push((dep, v));
                 }
-            })
-            .map_err(RouteError::Invalid)?;
+                by_departure.push((dep, v));
+            }
+        })?;
         p.cancel.check()?;
         if let Some(e) = failure {
             return Err(RouteError::Invalid(e));

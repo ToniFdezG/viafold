@@ -171,6 +171,31 @@ can reach the destination via the earlier change in both cases.
 Run `cargo test --locked --test service itineraries::` to check
 the two contracts.
 
+## Choose departure samples
+
+`kernel::trip_options` starts at `departure_time` and advances in
+60-second steps by default. To reproduce the clock draws of a fare
+matrix with one draw per minute, set `TripOptionsParams::sampling`
+to `DepartureSampling::Origin { seed: Some(1729) }` and use the same
+seed, origin, window length and starting second. Use `seed: None` to
+derive the departure sequence from the origin alone.
+
+The sampler draws as many clocks as there are minutes in the window.
+The seconds are ordered and two can fall in the same minute. For
+example, the [four-minute fixture](../tests/service/sampling.rs)
+starting at 28,500 with seed 1729 draws 28,516, 28,558, 28,622 and
+28,704 at its middle stop. `TripOption::departures` contains only the
+clocks at which that option was selected. `totals_s` is aligned with
+these clocks. The representative has the shortest duration and uses
+the earlier departure on a tie.
+
+This setting selects departures only. Passenger options still apply
+transfer restrictions and use expected waits for unscheduled service.
+Matrix headway offsets follow the [sampling rules](protocol.md#calendars-and-transfer-rules).
+The origin sampler rejects a window of exactly 200 minutes. Use the
+minute grid for arrival deadlines, explicit journey clocks and
+frequency assignment.
+
 ## Compare time and fare
 
 Create a `FareStructure` with `setup_fare_structure`. Specify your
@@ -194,7 +219,7 @@ the two trips contributes to ride time. A surcharge for crossing a zone
 or changing lines on the same vehicle needs a different fare policy.
 
 The starting model is a configurable assumption. It does not derive
-a verified local tariff from the service calendar. Fare-aware search
+a verified local tariff from the service calendar. A fare matrix
 samples departure instants within the minute and uses cent-rounded
 cutoffs. Even a one-minute window can differ from a fixed-second query.
 The fixture checks the 2.49 and 2.50 boundaries, enables and removes a

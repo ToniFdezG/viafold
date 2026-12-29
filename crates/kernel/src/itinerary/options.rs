@@ -290,6 +290,7 @@ fn dispatch<R>(
     run: impl FnOnce(&Shared) -> Result<R, RouteError>,
 ) -> Result<R, RouteError> {
     if let Some(end) = p.arrive_by_s {
+        p.require_fixed_clocks()?;
         if p.time_window != 1
             || end < p.departure_time
             || end >= 48 * 3600
@@ -304,6 +305,9 @@ fn dispatch<R>(
     }
     let ip = itinerary_params(p);
     ip.check().map_err(RouteError::Invalid)?;
+    if matches!(p.sampling, crate::DepartureSampling::Origin { .. }) {
+        crate::transit::sampling::check(p.time_window * 60, p.time_window)?;
+    }
     let criteria = Criteria::of(&p.resolved_criteria()?);
     if p.time_resolution < 1 {
         return Err(RouteError::Invalid(
@@ -848,9 +852,8 @@ fn plan_pair(
             } else {
                 (p.departure_time, None)
             };
-            for k in 0..p.time_window {
+            for dep in p.departures(o, first)? {
                 p.cancel.check()?;
-                let dep = first + k * 60;
                 let arrivals = match verified.take() {
                     Some(arrivals) => arrivals,
                     None => scan.arrivals(search, dep, p.arrive_by_s, table.as_ref())?,
@@ -883,16 +886,12 @@ fn plan_pair(
         }
         _ => {
             if let Some((secs, walk)) = direct_values {
-                for k in 0..p.time_window {
-                    let dep = if let Some(deadline) = p.arrive_by_s {
-                        let latest = deadline - secs;
-                        if latest < p.departure_time {
-                            return Ok(Vec::new());
-                        }
-                        latest
-                    } else {
-                        p.departure_time + k * 60
-                    };
+                let first = p.arrive_by_s.map_or(p.departure_time, |t| t - secs);
+                if first < p.departure_time {
+                    return Ok(Vec::new());
+                }
+                for dep in p.departures(o, first)? {
+                    p.cancel.check()?;
                     add(
                         (secs, fare_none, 0, walk),
                         dep,
