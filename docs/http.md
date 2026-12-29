@@ -76,7 +76,8 @@ the search found no journey under the supplied limits.
   returns 403. The body read deadline is 10 seconds (408). A request
   above 1 MiB or an unreadable body returns 413. Send uncompressed
   `application/json` (415 for other formats).
-- A full worker pool returns 503 with `{"error":"all query slots busy"}`.
+- When no worker or [waiting slot](#absorb-a-short-burst) is available,
+  the server returns 503 with `{"error":"all query slots busy"}`.
   Only retry that refusal with a bounded delay and a finite attempt
   count. A stale snapshot also returns 503 and requires a fresh update.
   The server can reject an upload before reading the body. It signals
@@ -94,6 +95,7 @@ Set `--workers` from 1 to 8. The default admits one query at a time.
 Admission covers the body read, decoding, graph selection, search and
 output production. Each active query has separate scratch space.
 The server rejects overload before buffering another request body.
+With the optional queue enabled, waiting requests hold no worker.
 A worker decodes the JSON while the event loop continues serving
 connections and health checks.
 
@@ -120,6 +122,34 @@ worker runs on its own. The count excludes the event loop, graph
 loading and realtime refresh. It does not bound process memory or
 the number of open TCP connections. Measure CPU, resident memory and
 tail latency using representative requests before increasing concurrency.
+
+### Absorb a short burst
+
+By default a request arriving with all slots occupied receives 503.
+To wait for one of the active workers, set `--queue-timeout-ms` from 1
+to 10,000 milliseconds. For example, with four active slots, allow up
+to four more callers to wait for as long as one second.
+
+```sh
+viafold serve demo.viafold --workers 4 --routing-threads 6 --queue-timeout-ms 1000
+```
+
+The same limit covers `GET /v1/info` and `POST /v1/query` together.
+Waiters are admitted in queue order. Each waiting request occupies
+one pending slot. It holds no routing thread, body buffer allocated by
+the application or graph revision. Transport buffers can still hold
+incoming data. The body read deadline starts at admission. The routing
+deadline starts after decoding and graph selection. A realtime update
+during the wait can therefore affect the answer.
+
+A full queue or an expired wait returns the same busy response as an
+immediate refusal. Abandoning a waiting request releases its queue
+space when the request future is dropped. Health checks always bypass
+both limits. The queue bounds a burst. Sustained excess demand still
+requires limiting calls at the source. Budget separately for the
+queue, upload, calculation and response in the client timeout.
+
+### Bound output and query time
 
 The producer uses a 16 KiB buffer and queues at most four 16 KiB blocks.
 Allow for another block during a send, plus the graph, request, query

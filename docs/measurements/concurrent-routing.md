@@ -181,3 +181,48 @@ All six processes had one thread before the first request. Sampling
 can miss a short-lived thread. The scheduling bound follows from the
 [scoped jobs and reservation rules](../../ARCHITECTURE.md#parallel-jobs).
 It does not cover the event loop or optional realtime refresh.
+
+## Hold one waiting request per worker
+
+At `68d4d70` (9,519,232 bytes), repeat the [excess demand workload](#send-twice-as-many-clients-as-slots)
+with the same binary on both sides. Compare immediate refusal with a
+[one-second admission timeout](../http.md#absorb-a-short-burst).
+Keep eight workers across 16 or 32 clients. With the queue enabled
+eight requests can wait in addition to the eight active requests.
+Both runs allow up to 100 retries after an explicit refusal. The
+request sequence, graphs and host are unchanged. Use four pairs and
+32 warm passes per process. All 9,216 warm requests and 288 serial
+replies matched.
+
+| Graph | Clients | CPU s | Peak MiB | Warm s | Requests/s | p50 ms | p95 ms | p99 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 16 | 5.255 → 4.762 | 132.8 → 135.6 | 0.674 → 0.527 | 286.9 → 364.4 | 15.27 → 31.83 | 106.28 → 90.19 | 337.17 → 107.33 |
+| A | 32 | 5.023 → 4.976 | 131.4 → 132.6 | 0.604 → 0.580 | 317.9 → 331.4 | 17.02 → 32.72 | 281.39 → 251.79 | 476.09 → 383.14 |
+| B | 16 | 27.052 → 27.564 | 388.4 → 388.6 | 3.466 → 3.393 | 55.4 → 56.6 | 130.05 → 262.64 | 754.06 → 435.48 | 1684.77 → 496.82 |
+| B | 32 | 27.782 → 27.725 | 394.5 → 406.8 | 3.593 → 3.551 | 53.4 → 54.1 | 145.55 → 277.02 | 1866.46 → 1612.30 | 2841.51 → 2482.65 |
+| C | 16 | 14.709 → 14.096 | 404.8 → 395.0 | 1.735 → 1.599 | 110.7 → 120.1 | 26.27 → 88.49 | 324.53 → 314.14 | 872.73 → 415.57 |
+| C | 32 | 14.234 → 14.313 | 398.5 → 384.6 | 1.691 → 1.646 | 113.6 → 116.7 | 42.75 → 98.72 | 721.14 → 718.83 | 1187.48 → 921.76 |
+
+Each graph and client group completed 768 warm requests per setting.
+Count additional refused attempts across all four runs per setting.
+
+| Graph | Clients | Refused attempts |
+| --- | ---: | ---: |
+| A | 16 | 493 → 0 |
+| A | 32 | 1225 → 721 |
+| B | 16 | 1519 → 0 |
+| B | 32 | 4092 → 2684 |
+| C | 16 | 828 → 0 |
+| C | 32 | 2108 → 1201 |
+
+With 16 clients the waiting slots absorbed every burst. With 32 clients
+refusals fell from 7,425 to 4,606 across the three graphs. The p99
+fell in every group, while the median rose in every group. CPU and
+memory moved in both directions. On B with 32 clients peak RSS rose
+by 12.3 MiB. On C at the same concurrency it fell by 13.9 MiB.
+
+Waiting is opt-in. Prefer immediate refusal when a caller can defer
+work or has a short deadline. Consider a queue for bounded bursts
+when reducing retries and slow completions matters more than the
+median. Do not expect this setting to absorb a sustained excess
+arrival rate.

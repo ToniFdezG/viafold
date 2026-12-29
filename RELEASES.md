@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+**Short bursts.** [Set an HTTP queue timeout](docs/http.md#absorb-a-short-burst)
+to let up to one more request per worker wait before admission. The
+default still rejects excess requests immediately. Query deadlines
+and the routing thread budget remain independent.
+
 **HTTP concurrency.** [Set a shared routing limit](docs/http.md#capacity-and-privacy)
 with `viafold serve --routing-threads`. By default all workers share
 the available parallelism with one thread guaranteed to each. Decode

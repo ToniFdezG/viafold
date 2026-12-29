@@ -522,7 +522,8 @@ uv run --no-project --python 3.13 python -IB scripts/measure_http.py \
 The example verifies 80 completed warm requests. The number of
 attempts can be higher. A successful response must match the serial
 bytes, including the final frame. By default any 503 fails the run.
-With more clients than workers, set a positive `--retry-busy` count
+With more clients than active and waiting slots, set a positive
+`--retry-busy` count
 up to 100 per request. The client recognizes only the exact admission
 refusal, reconnects and waits between half and all of a delay which
 doubles from 1 to 64 ms. Stagger delays by client. After the last
@@ -538,10 +539,32 @@ on the admitted attempts would hide the time a caller spends waiting.
 
 The paired driver below accepts the same options. Choose settings
 supported by both binaries. Omit `--routing-threads` to compare their
-server defaults. The driver checks the same worker, retry and thread
-settings within each client group and adds the counts over all process
+server defaults. The driver checks the same worker, queue, retry and
+thread settings within each client group and adds the counts over all process
 pairs in `warm_totals`. The tail and admission counts are diagnostic.
 The optional regression budget still tests CPU, peak RSS, p50 and p95.
+
+### Compare a bounded wait with immediate refusal
+
+Keep the same server binary, worker count, thread limit, clients and
+retry allowance. Run with the queue disabled, then repeat with
+[`--queue-timeout-ms`](http.md#absorb-a-short-burst). Alternate which
+goes first. In the previous example four extra callers can wait, so
+eight clients can test this configuration without retries.
+
+```sh
+uv run --no-project --python 3.13 python -IB scripts/measure_http.py \
+  "$D/transfer.viafold" "$D/mixed.ndjson" --clients 8 --workers 4 \
+  --routing-threads 4 --queue-timeout-ms 10000 --passes 16 --reference "$D/serial.json"
+```
+
+Any refusal fails this run. For more clients than active and waiting
+slots combined, set a positive retry count. Compare completed work,
+the number of retries and the spread of response times. A lower p99
+can coincide with a higher median.
+
+[Compare 16 and 32 clients](measurements/concurrent-routing.md#hold-one-waiting-request-per-worker)
+on three networks with and without a one-second wait.
 
 ### Detect performance regressions
 

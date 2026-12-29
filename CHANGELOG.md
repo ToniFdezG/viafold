@@ -2,6 +2,34 @@
 
 ## 2026-12-29
 
+### Compare HTTP waiting and immediate refusal
+
+At `68d4d70`, [four paired trials per setting](docs/measurements/concurrent-routing.md#hold-one-waiting-request-per-worker)
+matched 9,216 warm requests and 288 serial replies. With eight workers
+and a one-second wait, rejections fell from 2,840 to zero at 16 clients
+and from 7,425 to 4,606 at 32 clients across three networks. The p99
+fell and the median rose in every group. CPU and peak RSS moved in
+both directions. The largest increase in peak RSS was 12.3 MiB.
+
+Documentation and link checks passed. These are closed-loop comparisons
+with explicit retries. They do not predict an arrival rate guarantee.
+
+### Bound waiting for local HTTP capacity
+
+Allow [one waiting request per worker](docs/http.md#absorb-a-short-burst)
+for up to ten seconds. Acquire a worker before reading the body or
+selecting a snapshot. Release the waiting place on admission, timeout
+or cancellation. Immediate refusal remains the default. Queue time,
+upload and routing have separate limits. This bounds requests waiting
+for routing capacity. It does not bound open sockets.
+
+All 566 workspace tests, Clippy, documentation checks and demo passed.
+Verified 38 Python script tests, 31 installed wheel tests and live HTTP.
+Hold uploads open to test admission, rejection, health and recovery.
+The paused clock covers ordering, cancellation and timeout. Compared
+10,240 warm replies with up to 64 clients and four workers. Every
+completed reply matched the serial result. Retries are explicit.
+
 ### Compare bounded and independent routing workers
 
 The [concurrent matrix panel](docs/measurements/concurrent-routing.md)

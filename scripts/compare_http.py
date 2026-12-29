@@ -35,7 +35,13 @@ IDENTITY = (
 )
 
 
-CONCURRENCY = ("clients", "workers", "routing_threads", "retry_busy")
+CONCURRENCY = (
+    "clients",
+    "workers",
+    "routing_threads",
+    "retry_busy",
+    "queue_timeout_ms",
+)
 
 
 def compare(pairs: list[tuple[Record, Record]], budget: float | None) -> Record:
@@ -134,6 +140,7 @@ def main() -> None:
     parser.add_argument("--workers", type=int, choices=range(1, 9))
     parser.add_argument("--routing-threads", type=int)
     parser.add_argument("--retry-busy", type=int, default=0)
+    parser.add_argument("--queue-timeout-ms", type=int)
     parser.add_argument("--passes", type=int, default=4)
     parser.add_argument("--repeats", type=int, default=5)
     parser.add_argument(
@@ -152,9 +159,15 @@ def main() -> None:
 
     if not 0 <= args.retry_busy <= 100:
         parser.error("Use 0..100 retries per request")
-    if max(args.clients) > (args.workers or 8) and not args.retry_busy:
-        parser.error("Use --retry-busy for more clients than workers")
     flags = ["--retry-busy", str(args.retry_busy)]
+    capacity = args.workers or 8
+    if args.queue_timeout_ms is not None:
+        if not 1 <= args.queue_timeout_ms <= 10000:
+            parser.error("Use 1..10000 milliseconds for queued requests")
+        flags.extend(["--queue-timeout-ms", str(args.queue_timeout_ms)])
+        capacity *= 2
+    if max(args.clients) > capacity and not args.retry_busy:
+        parser.error("Use --retry-busy for more clients than active and waiting slots")
     if args.workers is not None:
         flags.extend(["--workers", str(args.workers)])
     if args.routing_threads is not None:

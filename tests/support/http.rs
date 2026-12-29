@@ -61,6 +61,7 @@ fn serve_flags_are_bounded_and_unambiguous() {
             workers: 1,
             routing_threads: None,
             refresh_s: None,
+            queue_timeout: None,
             query_timeout: None,
         }
     );
@@ -71,6 +72,7 @@ fn serve_flags_are_bounded_and_unambiguous() {
             workers: 8,
             routing_threads: None,
             refresh_s: None,
+            queue_timeout: None,
             query_timeout: None,
         }
     );
@@ -85,7 +87,20 @@ fn serve_flags_are_bounded_and_unambiguous() {
     ] {
         assert_eq!(parse(flags).unwrap().total_threads(), total);
     }
+    for ms in [1, 10000] {
+        assert_eq!(
+            parse(&format!("--queue-timeout-ms {ms}"))
+                .unwrap()
+                .queue_timeout,
+            Some(Duration::from_millis(ms))
+        );
+    }
     for input in [
+        "--queue-timeout-ms",
+        "--queue-timeout-ms 0",
+        "--queue-timeout-ms 10001",
+        "--queue-timeout-ms -1",
+        "--queue-timeout-ms 10 --queue-timeout-ms 20",
         "--routing-threads",
         "--routing-threads 0",
         "--routing-threads 1 --workers 2",
@@ -120,7 +135,12 @@ fn single_and_streamed_output_agree_with_the_cli() {
         .unwrap()
         .block_on(async {
             let engine = Graph::from(graph());
-            let app = router(Arc::new(graph().into()), 1, 8080, None);
+            let app = router(
+                Arc::new(graph().into()),
+                Admission::new(1, None),
+                8080,
+                None,
+            );
             let health = read(&app, get("/healthz"), StatusCode::OK).await;
             assert_eq!(
                 serde_json::from_slice::<Value>(&health).unwrap(),
@@ -168,11 +188,11 @@ fn reservations_precede_body_reads_and_interrupted_outputs_release_slots() {
         .block_on(async {
             let service = Arc::new(Service {
                 engine: Arc::new(graph().into()),
-                slots: Arc::new(Semaphore::new(1)),
+                admission: Admission::new(1, None),
                 query_timeout: None,
             });
             let state = State(service.clone());
-            let slot = service.slots.clone().acquire_owned().await.unwrap();
+            let slot = service.admission.enter().await.unwrap();
             assert_eq!(
                 info(state.clone()).await.status(),
                 StatusCode::SERVICE_UNAVAILABLE
@@ -185,10 +205,11 @@ fn reservations_precede_body_reads_and_interrupted_outputs_release_slots() {
             let reply = query(state.clone(), post_body(data)).await;
             assert_eq!(reply.status(), StatusCode::OK);
             drop(reply);
-            let permit = tokio::time::timeout(Duration::from_secs(5), service.slots.acquire())
-                .await
-                .unwrap()
-                .unwrap();
+            let permit =
+                tokio::time::timeout(Duration::from_secs(5), service.admission.reserve_all(1))
+                    .await
+                    .unwrap()
+                    .unwrap();
             drop(permit);
             assert_eq!(info(state).await.status(), StatusCode::OK);
         })
@@ -202,7 +223,12 @@ fn reject_browser_hosts_oversize_malformed_and_slow_bodies() {
         .build()
         .unwrap()
         .block_on(async {
-            let app = router(Arc::new(graph().into()), 1, 8080, None);
+            let app = router(
+                Arc::new(graph().into()),
+                Admission::new(1, None),
+                8080,
+                None,
+            );
             for host in ["example.org", "127.0.0.1:9999", "localhost", "[::1]:8080"] {
                 let req = Request::get("/healthz")
                     .header("host", host)
@@ -249,8 +275,18 @@ fn an_expired_search_returns_one_error_and_releases_capacity() {
         .unwrap()
         .block_on(async {
             let engine = Arc::new(Graph::from(graph()));
-            let app = router(engine.clone(), 1, 8080, Some(Duration::ZERO));
-            let ordinary = router(engine, 1, 8080, Some(Duration::from_secs(60)));
+            let app = router(
+                engine.clone(),
+                Admission::new(1, None),
+                8080,
+                Some(Duration::ZERO),
+            );
+            let ordinary = router(
+                engine,
+                Admission::new(1, None),
+                8080,
+                Some(Duration::from_secs(60)),
+            );
             for input in include_str!("../../examples/transfer.ndjson")
                 .lines()
                 .chain(include_str!("../../examples/deadlines.ndjson").lines())
@@ -281,7 +317,7 @@ fn slow_readers_cannot_starve_health_or_keep_all_slots_past_their_deadlines() {
             let engine = Arc::new(Graph::from(graph().with_routing_threads(8, 8).unwrap()));
             let service = Arc::new(Service {
                 engine,
-                slots: Arc::new(Semaphore::new(8)),
+                admission: Admission::new(8, None),
                 query_timeout: Some(Duration::from_millis(200)),
             });
             let app = routes(service.clone(), 8080);
@@ -301,7 +337,7 @@ fn slow_readers_cannot_starve_health_or_keep_all_slots_past_their_deadlines() {
             // Keep the response handles alive. A request deadline must
             // free capacity even if no receiver ever reads or disconnects.
             let permits =
-                tokio::time::timeout(Duration::from_secs(5), service.slots.acquire_many(8))
+                tokio::time::timeout(Duration::from_secs(5), service.admission.reserve_all(8))
                     .await
                     .unwrap()
                     .unwrap();
@@ -313,5 +349,43 @@ fn slow_readers_cannot_starve_health_or_keep_all_slots_past_their_deadlines() {
                 assert!(partial.len() <= 4 * output::CHUNK);
                 assert!(serde_json::from_slice::<Value>(&partial).is_err());
             }
+        });
+}
+
+#[test]
+fn queued_uploads_leave_the_body_unread_until_a_worker_is_available() {
+    Builder::new_current_thread()
+        .enable_all()
+        .start_paused(true)
+        .build()
+        .unwrap()
+        .block_on(async {
+            let service = Arc::new(Service {
+                engine: Arc::new(graph().into()),
+                admission: Admission::new(1, Some(Duration::from_millis(100))),
+                query_timeout: None,
+            });
+            let app = routes(service.clone(), 8080);
+            let held = service.admission.enter().await.unwrap();
+            let (sender, receiver) = mpsc::channel::<io::Result<Bytes>>(1);
+            sender
+                .try_send(Ok(Bytes::from_static(br#"{"op":"info"}"#)))
+                .unwrap();
+            let body = Body::from_stream(ReceiverStream::new(receiver));
+            let mut pending = Box::pin(query(State(service.clone()), post_body(body)));
+            let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+            assert!(pending.as_mut().poll(&mut cx).is_pending());
+            assert_eq!(sender.capacity(), 0);
+            read(&app, get("/healthz"), StatusCode::OK).await;
+            let busy = read(&app, get("/v1/info"), StatusCode::SERVICE_UNAVAILABLE).await;
+            assert_eq!(busy, br#"{"error":"all query slots busy"}"#);
+            assert_eq!(sender.capacity(), 0);
+            tokio::time::advance(Duration::from_millis(100)).await;
+            let timeout = pending.await;
+            assert_eq!(timeout.status(), StatusCode::SERVICE_UNAVAILABLE);
+            assert_eq!(timeout.headers()[header::CONNECTION], "close");
+            assert!(sender.is_closed());
+            drop(held);
+            read(&app, get("/v1/info"), StatusCode::OK).await;
         });
 }
