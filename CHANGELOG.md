@@ -2,6 +2,21 @@
 
 ## 2026-12-29
 
+### Verify the full import before reusing a saved graph
+
+Add [explicit graph reuse](docs/installation.md#reuse-a-saved-graph-after-checking-its-inputs)
+in Rust. Bind the input bytes and order, all build options and format
+to a managed graph. A test first reproduced an inherited base identity
+on a changed timetable. Drop only the reserved note on updates,
+calendar projections and scenarios. Keep ordinary saving unchanged.
+
+[Tests](tests/build_cache.rs) match the observed import with independent
+byte builds. [Cache checks](tests/build_cache/reuse.rs) cover same-size
+replacements with identical timestamps, multiple feeds, six callers,
+damaged graphs and failed refreshes. The workspace lints and import,
+scenario, update and stream checks passed. This requires stable trusted
+inputs and cooperating writers on a local filesystem.
+
 ### Reduce initial boarding work and share the service index
 
 [Restrict the final boarding round](docs/measurements.md#limit-the-initial-boarding-choices)

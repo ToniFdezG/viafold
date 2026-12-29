@@ -161,7 +161,7 @@ impl Network {
             street: Arc::clone(&self.street),
             layer,
             data: self.data.clone(),
-            notes: self.notes.clone(),
+            notes: self.derived_notes(),
             scenario,
         }
     }
@@ -189,7 +189,7 @@ impl Network {
             ),
             layer,
             data: Some(Arc::new(data)),
-            notes: self.notes.clone(),
+            notes: self.derived_notes(),
             scenario,
         }
     }
@@ -202,6 +202,16 @@ impl Network {
     /// The summary of the scenarios the network was derived with.
     pub(crate) fn scenario(&self) -> &TransitScenarioSummary {
         &self.scenario
+    }
+
+    // A scenario or update is no longer the base import, even if it
+    // uses every street and stop from its parent.
+    fn derived_notes(&self) -> Vec<(String, String)> {
+        self.notes
+            .iter()
+            .filter(|(key, _)| key != crate::BuildInputs::CACHE_NOTE)
+            .cloned()
+            .collect()
     }
 
     /// The note kept with the network under `key`, if any (see
@@ -356,8 +366,7 @@ pub fn build_network(
 /// does from the same bytes, with the feeds in the directory's order;
 /// errors name the files by their path.
 pub fn build_from_dir(dir: impl AsRef<Path>, opts: &BuildOptions) -> Result<Network, NetworkError> {
-    let (street, layer) = crate::transit::build_from_dir(dir, opts)?;
-    Ok(Network::new(street, layer))
+    crate::BuildInputs::from_dir(dir, opts)?.build_observed(|_, _| {})
 }
 
 /// Build a network from data held in memory: the bytes of an OpenStreetMap

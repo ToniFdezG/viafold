@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+**Reusable imports.** The Rust API
+[`Engine::build_cached`](docs/installation.md#reuse-a-saved-graph-after-checking-its-inputs)
+can maintain one saved graph per path. Changes in sources, feed order or
+options trigger a new import. Existing ordinary graphs are preserved.
+The saved format stays at version 8.
+
 **Frequency assignment.** Use `assign_frequency` from Rust, Python,
 the CLI or HTTP to [split riders across suitable lines](docs/frequency-assignment.md).
 Service counts and waits give estimated loads and travel times without

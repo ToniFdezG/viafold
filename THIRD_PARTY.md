@@ -157,6 +157,13 @@ empty fields without a per-time vector. [Tests](tests/reference.rs)
 compare shared diagnostics and record Viafold's additional checks for
 linked vehicles.
 
+[Source selection](crates/kernel/src/transit/input.rs) moves directory and
+raster handling from `transit/mod.rs` at the routing kernel revision above.
+It now exposes the ordered paths and exact bytes consumed, with a single
+feed archive in memory. The [import cache](src/build_cache.rs) is a new
+implementation. It compares full content and preserves unowned files.
+[Checks](tests/build_cache.rs) cover input order and derived graphs.
+
 The [PBF reader](crates/kernel/src/osm/pbf.rs) accepts node and way
 compilers. [Attribute compilation](crates/kernel/src/street/build/attributes.rs)
 adapts the way and node decisions from `street/build.rs`, using

@@ -501,6 +501,9 @@ fn from_reader(
 }
 
 impl Network {
+    /// Storage format of a new graph made with this importer.
+    pub const CURRENT_FORMAT: u32 = FORMAT;
+
     /// Format this network writes. A network loaded from version 7
     /// preserves that version until rebuilt from the original feeds.
     pub fn graph_format(&self) -> u32 {
