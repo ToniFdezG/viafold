@@ -1,0 +1,2 @@
+{"op":"route","origin":[-77.04,38.905],"destination":[-77.03,38.91],"date":20260715,"at_s":27000,"policy":{"board_slack_s":0,"direct_walk_s":0},"limits":{"walk_minutes":30,"trip_minutes":90}}
+{"op":"route","origin":[-77.04,38.905],"destination":[-77.03,38.91],"date":20260715,"at_s":27000,"policy":{"board_slack_s":0,"direct_walk_s":0,"prefer_less_walking":true},"limits":{"walk_minutes":30,"trip_minutes":90}}

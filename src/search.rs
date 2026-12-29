@@ -1,8 +1,9 @@
 //! Detailed journeys over the same street and timetable data as the matrices.
 //!
-//! The search optimizes arrival time alone. Scheduled rides keep the engine's
-//! boarding margin. Headway-based rides without a timetable use the requested wait policy,
-//! never a seeded sample from the percentile matrix.
+//! A fastest trip can break ties by boardings and time on foot.
+//! Scheduled rides keep the specified boarding margin. Unscheduled
+//! rides use the requested wait policy. The percentile matrix samples
+//! headways separately.
 
 use crate::{Limits, RouteRequest, TravelMode};
 use viafold_kernel::{Criterion, Itinerary, TripOptionsParams, trip_options, validate_date};

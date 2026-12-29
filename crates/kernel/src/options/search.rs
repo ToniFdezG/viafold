@@ -67,6 +67,17 @@ use std::sync::{Arc, Mutex};
 pub(crate) const NONE: u32 = u32::MAX;
 
 impl Config {
+    // A single time optimum can use a secondary ordering. Explicit
+    // multi-criterion searches keep their own Pareto objectives.
+    fn walk_ties(&self) -> bool {
+        self.timing.prefer_less_walking
+            && self.criteria
+                == Criteria {
+                    time: true,
+                    ..Criteria::default()
+                }
+    }
+
     // Scheduled departures must be strictly later than this instant.
     fn earliest(&self, from: &Label) -> i32 {
         let delay = if from.rides == 0 {
@@ -607,7 +618,7 @@ struct Dest {
 /// What a label could at best become at the destination.
 struct Bound {
     total: i64,
-    transfers: i64,
+    rides: i64,
     walk: i64,
     fare: i64,
 }
@@ -723,6 +734,7 @@ impl Search {
             horizon: deadline.map_or(horizon, |d| horizon.min(d.saturating_add(1))),
             bounds,
             group,
+            walk_ties: net.cfg.walk_ties(),
         };
         if let Some((secs, walk)) = direct {
             ctx.add_arrival(
@@ -1187,7 +1199,14 @@ impl Search {
             let slot = &mut self.egress_at[s];
             if *slot == NONE || {
                 let old = self.arena[*slot as usize];
-                (l.time, l.rides) < (old.time, old.rides)
+                let rank = |label: Label| {
+                    (
+                        label.time,
+                        label.rides,
+                        if ctx.walk_ties { label.walk } else { 0 },
+                    )
+                };
+                rank(l) < rank(old)
             } {
                 *slot = id;
             }
@@ -1227,6 +1246,7 @@ struct Ctx<'n, 'a> {
     limit: i32,
     bounds: &'n Bounds,
     group: bool,
+    walk_ties: bool,
 }
 
 impl Ctx<'_, '_> {
@@ -1329,7 +1349,7 @@ impl Ctx<'_, '_> {
             }
         }
         let c = &self.net.cfg.criteria;
-        if c.walk && a.walk > b.walk {
+        if (c.walk || (self.walk_ties && a.rides == b.rides)) && a.walk > b.walk {
             return false;
         }
         match &self.net.fare {
@@ -1354,7 +1374,7 @@ impl Ctx<'_, '_> {
             return false;
         }
         let c = &self.net.cfg.criteria;
-        if c.walk && a.walk > b.walk {
+        if (c.walk || (self.walk_ties && a.rides == b.rides)) && a.walk > b.walk {
             return false;
         }
         match &self.net.fare {
@@ -1371,17 +1391,28 @@ impl Ctx<'_, '_> {
         }
     }
 
-    /// The values a trip is compared on at the destination (the chosen
-    /// criteria; 0 for the others) and the values it is ranked by among
-    /// trips equal on those (every value the search tracks).
-    fn values(&self, a: &Arrival) -> ([i64; 4], [i64; 4]) {
+    /// Destination objectives and the exact ranking within a tie.
+    /// Apply identical rules to actual arrivals and optimistic bounds.
+    fn values(&self, total: i64, rides: i64, walk: i64, fare: i64) -> ([i64; 4], [i64; 4]) {
+        if self.walk_ties {
+            // A direct walk has no boardings. It still beats a single
+            // ride at the same time, even if the ride involves less walking.
+            return (
+                [total, 0, 0, 0],
+                [
+                    total,
+                    rides,
+                    walk,
+                    if self.net.track_fare() { fare } else { 0 },
+                ],
+            );
+        }
         let c = &self.net.cfg.criteria;
-        let fare_tracked = self.net.track_fare();
         let full = [
-            i64::from(a.total),
-            i64::from(a.transfers()),
-            if c.walk { i64::from(a.walk) } else { 0 },
-            if fare_tracked { i64::from(a.fare) } else { 0 },
+            total,
+            (rides - 1).max(0),
+            if c.walk { walk } else { 0 },
+            if self.net.track_fare() { fare } else { 0 },
         ];
         let chosen = [
             if c.time { full[0] } else { 0 },
@@ -1405,7 +1436,7 @@ impl Ctx<'_, '_> {
         if self.net.track_fare() && a.fare > self.net.cfg.max_fare {
             return;
         }
-        let va = self.values(&a);
+        let va = self.values(a.total.into(), a.rides.into(), a.walk.into(), a.fare.into());
         if dest.values.iter().any(|&o| Self::arrival_dominates(o, va)) {
             return;
         }
@@ -1446,7 +1477,7 @@ impl Ctx<'_, '_> {
         };
         Some(Bound {
             total,
-            transfers: (rides - 1).max(0),
+            rides,
             walk: i64::from(l.walk) + i64::from(b[2]),
             fare,
         })
@@ -1461,20 +1492,12 @@ impl Ctx<'_, '_> {
         if dest.trips.is_empty() {
             return false;
         }
-        let c = &self.net.cfg.criteria;
-        let fare_tracked = self.net.track_fare();
-        let full = [
-            b.total,
-            b.transfers,
-            if c.walk { b.walk } else { 0 },
-            if fare_tracked { b.fare } else { 0 },
-        ];
-        let chosen = [
-            if c.time { full[0] } else { 0 },
-            if c.transfers { full[1] } else { 0 },
-            full[2],
-            if c.fare { full[3] } else { 0 },
-        ];
+        let (chosen, full) = self.values(b.total, b.rides, b.walk, b.fare);
+        if self.walk_ties {
+            // Every component is a lower bound. Once a winner beats the
+            // boarding count, a shorter walk cannot rescue the label.
+            return dest.values.iter().any(|&(_, rank)| rank <= full);
+        }
         dest.values.iter().any(|&(dc, df)| {
             (0..4).all(|k| dc[k] <= chosen[k]) && (dc != chosen || (0..4).all(|k| df[k] <= full[k]))
         })

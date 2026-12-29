@@ -83,6 +83,7 @@ class Policy(TypedDict, total=False):
     stairs_time_factor: float
     pathway_timing: PathwayTiming
     exact_entrances: bool
+    prefer_less_walking: bool
     osm_boarding_links: bool
     direct_walk_s: int
 

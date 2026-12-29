@@ -117,6 +117,9 @@ pub struct TimingPolicy {
     pub pathway_timing: crate::PathwayTiming,
     /// Also consider walking directly on mapped pathways at exact GTFS entrance coordinates.
     pub exact_entrances: bool,
+    /// In a fastest transit search, break ties on arrival time and
+    /// boarding count by fewer seconds on foot. Off by default.
+    pub prefer_less_walking: bool,
     /// Optional experiment. Waive station overhead on unambiguous OSM
     /// matches while retaining the actual street-link walking time.
     pub osm_boarding_links: bool,
@@ -144,6 +147,7 @@ impl Default for TimingPolicy {
             stairs_time_factor: 1.0,
             pathway_timing: Default::default(),
             exact_entrances: false,
+            prefer_less_walking: false,
             osm_boarding_links: false,
             direct_walk_s: None,
         }

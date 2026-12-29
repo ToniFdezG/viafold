@@ -795,6 +795,7 @@ The optional route `policy` object changes detailed searches only.
 | `pathway_timing` | `per_step` | Choose a [GTFS station clock](stations.md#choose-how-station-walks-are-timed). The other values are `walk_speed` and `otp`. Use walk or transit mode. |
 | `exact_entrances` | `false` | For transit, also search [direct station walks](stations.md#start-at-a-known-entrance) from or to an exact mapped entrance. Street coverage and snap limits still apply. |
 | `stairs_time_factor` | 1 | Multiply walking time on fixed outdoor or indoor OSM steps by a factor from 1 to 10 inclusive. |
+| `prefer_less_walking` | `false` | [Minimize walking on ties](#prefer-less-walking) after time and boarding count. |
 | `direct_walk_s` | unset | Set an independent direct walk limit in seconds, up to the total journey horizon. Access, transfers and egress keep their own limit. |
 
 A same-stop change does not cross the street.
@@ -881,6 +882,34 @@ Use the same policy for `route`, `plan`, `via`, `journey_matrix`,
 `journey_durations` and the nested `assign` query. Arrival deadlines use repeated forward
 searches under the same policy. This setting leaves the random draws
 of `matrix`, fleet projections and stop boards unchanged.
+
+### Prefer less walking
+
+For a single fastest transit journey, set
+`policy.prefer_less_walking` to `true`. A deadline still maximizes
+departure first. At the selected departure the order is earliest
+arrival, fewest boardings, then fewest seconds on foot. A direct
+walk has zero boardings. A longer wait can replace walking or time
+on the vehicle. Check `journey.waitingSeconds` alongside
+`journey.walkingSeconds`. The timing of each leg remains explicit.
+
+Run the [two requests](../examples/walk-ties.ndjson) on a graph built
+from `grid.osm.pbf` and `loop.zip` in the [fixtures](../tests/fixtures).
+The origin is beside a stop that the vehicle visits after its first
+call. Both journeys leave the origin at 07:30:00.
+
+| Preference | Board at | Walk s | Wait s | Ride s | Arrival |
+| --- | --- | ---: | ---: | ---: | --- |
+| Off | 08:00:00 | 1,426 | 375 | 1,200 | 08:20:01 |
+| On | 08:04:00 | 2 | 2,039 | 960 | 08:20:01 |
+
+The preference applies to `route`, `plan` with one result and the
+[detailed journey matrices](#journey-matrix). Multi-option plans
+already compare walking as a separate objective. Neither option
+relaxes pickup rules or allows estimates on its own. If estimates
+are enabled, a different ride can change the estimate flag. Keeping
+more paths to compare can [increase search cost](measurements.md#measure-walking-ties).
+The setting requires transit mode.
 
 ### Compare alternatives
 
