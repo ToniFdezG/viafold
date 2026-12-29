@@ -1872,3 +1872,78 @@ A, B and C respectively. Peak memory rose by 0.89 MiB on B.
 Absolute times varied between runs. On a separate four-pair check
 of ordinary routes against `7ae61ce`, every response stayed identical,
 but warm p95 on C went from 5.88 to 5.97 ms.
+
+## Time-limited pedestrian access
+
+Run `cargo test --locked -p viafold-kernel --lib street::p2p::foot`.
+The [differential tests](../crates/kernel/src/street/p2p/foot/tests.rs)
+compare the optimized and general street searches in both directions.
+Check every accepted state in order, predecessor, incoming edge,
+partial exit and stop. Include live labels that improve within one
+second, repeated edges at a self-loop, stairs, slopes, signals, synthetic
+links, a reload and the separate distance-limited transfer path.
+
+On 29 December 2026 compare the new [timed search](../crates/kernel/src/street/p2p/timed.rs)
+based on `ab1e080` against the `5473757` executable. The intervening
+commit changed measurement tools and documentation only. The binaries
+occupied 9,186,112 → 9,188,624 bytes. Use the same
+[host, graph files and tool versions](#compare-compact-journey-rows).
+The saved bytes and the graph format are unchanged.
+
+Use one worker, the [mixed policy](#concurrent-requests-across-networks)
+at a constant 3.6 km/h, full geometry and no exact entrance override.
+For 120 pairs on each network, alternate departures from 07:00 to
+08:59:59 and deadlines from 08:00 to 09:59:59. Use the projected
+calendars of 15 July 2027 on A and B and 19 January 2027 on C.
+Draw two distinct sites per pair from the external inventories,
+offset each coordinate independently by up to 0.00055 degrees and
+round to seven decimal places. Use Python seeds 192267 to 192269
+in graph order. The first panel has 240 distinct input points per
+network. To test repeat use, cycle through the first twelve pairs
+and keep all 120 clock and direction choices.
+
+Run five alternating pairs of fresh processes. First send `info` to
+load the graph. CPU and elapsed seconds cover the whole process.
+Peak RSS is in MiB. Latencies are measured on the local stream in
+milliseconds, including the complete itinerary. Use the median and
+nearest-rank p95 of the 119 requests after the first. Report the
+median of each metric across processes.
+
+| Input | CPU s | Elapsed s | Peak MiB | Median ms | p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A new | 0.718 → 0.519 | 0.740 → 0.552 | 75.1 → 74.9 | 5.15 → 3.40 | 11.15 → 10.08 |
+| B new | 1.532 → 1.439 | 1.554 → 1.460 | 255.4 → 255.3 | 9.25 → 8.49 | 27.75 → 26.60 |
+| C new | 1.524 → 1.435 | 1.536 → 1.447 | 276.2 → 275.6 | 5.00 → 4.17 | 21.10 → 20.56 |
+| A repeated | 0.325 → 0.298 | 0.334 → 0.307 | 74.6 → 74.4 | 0.96 → 0.97 | 7.32 → 7.38 |
+| B repeated | 1.313 → 1.289 | 1.330 → 1.306 | 255.0 → 255.1 | 7.24 → 7.23 | 21.91 → 21.77 |
+| C repeated | 1.214 → 1.202 | 1.227 → 1.215 | 275.0 → 275.4 | 1.96 → 1.88 | 15.22 → 15.47 |
+
+The load through the first information reply took 29.9 → 27.9 ms,
+89.2 → 88.8 ms and 110.8 → 108.0 ms on the new panels. The first
+routes took 17.0 → 13.9 ms, 27.7 → 27.2 ms and 374.3 → 372.4 ms.
+All 7,200 route replies matched byte for byte within their panels,
+including 103, 118 and 112 successful journeys per new pass and
+120, 120 and 106 per repeated pass. New points reduced CPU by
+6–28%. Repetition changed peak memory by less than 0.5 MiB. Warm
+p95 increased on two repeated panels.
+
+Repeat a single pair of runs with four variations per network.
+Disable turn costs with either whole-second or fractional station
+times, shift the repeated clocks and vary transfer policy, then use
+the original site coordinates with exact entrance access enabled.
+Compare all 1,440 requests including the complete drawings and any
+missing answers.
+
+As a control, the [native journey comparison](#compare-native-journeys)
+used 96 pairs per graph at default settings for three passes. All
+answers matched. These walks still use the original vertex search.
+Over five pairs of processes the warm p95 rose from 3.28 to 3.33 ms,
+9.39 to 9.96 ms and 3.48 to 3.56 ms. A second run of seven pairs
+gave the following results. The p95 increases on B and C persisted
+at smaller magnitudes. These tests establish no general p95 gain.
+
+| Input | CPU s | Elapsed s | Peak MiB | Load and first reply ms | Warm median ms | Warm p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 0.422 → 0.422 | 0.439 → 0.439 | 77.6 → 77.7 | 30.1 → 29.6 | 0.739 → 0.732 | 2.840 → 2.759 |
+| B | 2.160 → 2.144 | 2.223 → 2.210 | 256.2 → 256.3 | 111.9 → 111.7 | 7.062 → 7.043 | 9.279 → 9.509 |
+| C | 0.562 → 0.571 | 0.586 → 0.596 | 271.3 → 271.2 | 120.4 → 119.5 | 0.782 → 0.785 | 3.529 → 3.553 |

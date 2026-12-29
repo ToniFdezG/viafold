@@ -2,6 +2,23 @@
 
 ## 2026-12-29
 
+### Share timed pedestrian work at each junction
+
+Group [directed labels](crates/kernel/src/street/p2p/timed.rs) by
+junction for walks to and from stops with turn costs or fractional
+station times. Keep the best millisecond arrival on each edge. Preserve
+queue ties, both partial seeds and back pointers. Compare complete
+state sequences and drawings with the general edge search. Transfers
+with a distance limit still use competing time and distance labels.
+
+In [paired releases](docs/measurements.md#time-limited-pedestrian-access)
+the new locations used 6–28% less CPU with lower p95 on three networks.
+The repeated panels had two small p95 increases. Check all 7,200 timed
+and 1,440 additional policy replies, 240 reference cases, another 810
+requests with 430 deadline checks and 360 independent window samples.
+All 434 Rust checks, the demo and loopback service passed.
+The shared performance target remains open.
+
 ### Check concurrent answers and resource regressions
 
 Add a [paired loopback comparison](docs/measurements.md#detect-performance-regressions)

@@ -103,6 +103,9 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [ ] Profile individual routes in both directions. Improve pedestrian
   access indexes, reuse transfer calculations and reduce temporary
   allocations. Speed up reverse searches for the latest departure.
+- [x] [Group pedestrian labels by junction](docs/measurements.md#time-limited-pedestrian-access)
+  for walks with turn costs or fractional station charges. Check every
+  predecessor, stop and queue tie against the general edge search.
 - [x] Check [direct walks and bicycle rides](docs/measurements.md#check-direct-street-searches)
   against an unpruned search. Include faster station passages,
   slopes, distance budgets and the cost of the last partial edge.

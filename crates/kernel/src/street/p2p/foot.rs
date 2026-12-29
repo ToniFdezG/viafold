@@ -1,6 +1,6 @@
-//! Time-limited foot access without turn delays. The queue retains the
-//! original equal-time order and all back pointers. Only the expansions
-//! that could improve an outgoing edge need to run.
+//! Time-limited foot access. Preserve queue order and every predecessor.
+//! Costs that depend on the incoming street or carry fractional seconds
+//! require separate labels per directed edge.
 use super::{EdgeMap, Router, StopIndex, LINK, NONE};
 use std::collections::hash_map::Entry;
 
