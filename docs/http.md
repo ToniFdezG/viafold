@@ -241,6 +241,11 @@ other users. See the [capacity comparison](measurements/http-admission.md)
 for 16 to 64 clients. When callers can wait, a larger queue can reduce
 repeated refusals at the expense of longer waits. With short client
 deadlines, keep the queue small and bound demand before sending.
+[Measure fixed arrivals](measurements.md#schedule-arrivals-at-a-fixed-rate)
+against the fraction of demand that meets the caller deadline.
+Count refused and unsent calls as missed demand. The
+[fixed-rate test](measurements/http-rate.md#vary-both-waiting-time-and-queue-capacity)
+shows how a longer queue can reduce the number of timely replies.
 
 The same limit covers `GET /v1/info` and `POST /v1/query` together.
 Waiters are admitted in queue order. Each waiting request occupies

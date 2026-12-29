@@ -2,6 +2,35 @@
 
 ## 2026-12-29
 
+### Compare HTTP queues at the same arrival rate
+
+[Offer 64 to 512 calls per second](docs/measurements/http-rate.md)
+with 32 clients on three graphs. Across 200 processes, all 213,687
+completed calls and 2,400 serial checks agreed with the reference.
+Of 430,080 scheduled arrivals, 207,009 finished within 250 ms.
+Count unsent calls and explicit refusals separately.
+
+At 256 calls/s, allowing 24 requests to wait one second on B
+produced 127 timely replies out of 6,144, compared with 2,408 with
+immediate refusal. On C, eight places increased timely replies
+from 3,624 to 4,442. Repeat one-minute runs on B after observing
+delayed dispatch. Keep both observations, CPU, peak RSS and recovery
+times. These repeated calls share warm indexes. Keep waiting opt-in.
+
+### Count all HTTP arrivals against a caller deadline
+
+[Schedule requests independently of responses](docs/measurements.md#schedule-arrivals-at-a-fixed-rate).
+Limit outstanding calls to the connection count. Separate late
+dispatch, client saturation, busy replies and late completions.
+Check every answer with the original serial pass and run a fresh
+pass after draining. A caller budget does not cancel in-flight work.
+
+The [tests](scripts/test_http_rate.py) exercise the exact deadline,
+a stalled client, failed transport and a change during recovery.
+Checked strict Python, 76 script tests, the workspace, demo and
+synthetic HTTP runs at 500 and 10,000 scheduled calls per second
+with one to 64 clients. CI checks the answers without a timing gate.
+
 ### Package and verify a standalone command
 
 Build a [CLI ZIP](docs/installation.md#build-a-command-archive) from

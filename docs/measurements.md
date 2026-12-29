@@ -495,10 +495,11 @@ error stops the comparison. A null result is valid and must stay null.
 The two fingerprints cover request lines and ordered response bytes.
 Use non-sensitive inputs and keep the reports private.
 
-Use `--passes` to change the total number of warm passes. Choose a
-positive multiple of the client count. Each client rotates through
-the same lines, reusing its HTTP connection. End-to-end times include
-connection setup, reading and decoding on the client. The p50,
+Use `--passes` to change the total number of warm passes. With the
+default schedule, choose a positive multiple of the client count.
+Each client rotates through the same lines, reusing its HTTP connection.
+End-to-end times include connection setup, reading and decoding on
+the client. The p50,
 p95 and p99 are nearest-rank percentiles across warm requests. CPU, page
 faults and peak RSS cover the server's whole lifetime, including
 graph loading and the serial reference. Measure steady-state memory
@@ -609,6 +610,68 @@ uv run --no-project --python 3.13 python -IB scripts/measure_http.py \
 When comparing queue sizes, run the single-binary driver twice with
 the same retry allowance. The paired binary comparison requires the
 same settings on both sides.
+
+### Schedule arrivals at a fixed rate
+
+A client that waits for each response slows down when the server does.
+To keep offering the same number of queries per second, use the
+[fixed schedule](../scripts/http_rate.py). Run the [serial example](#compare-one-client-with-four)
+first, then try the same file at 500 arrivals per second. Repeat
+without the two queue flags to test immediate refusal.
+
+```sh
+uv run --no-project --python 3.13 python -IB scripts/measure_http.py \
+  "$D/transfer.viafold" "$D/mixed.ndjson" --clients 32 --workers 2 \
+  --routing-threads 2 --queue-timeout-ms 100 --max-queued 1 \
+  --passes 48 --rate-hz 500 --budget-ms 1000 \
+  --reference "$D/serial.json" --by-operation
+```
+
+The driver repeats the input lines in order. Schedule call number
+`i` at `start + i / rate_hz` seconds, starting at zero. Each call
+has until its scheduled time plus `budget_ms`, inclusive. The
+budget measures a caller objective. In-flight requests run through
+verification even if they finish late. The socket timeout and
+server limits still apply. A transport error, changed result or
+incomplete stream fails the run.
+
+Specify both options with integer values, 1 to 1,000,000 arrivals
+per second and 1 to 86,400,000 ms. Use 1 to 64 clients and up to
+250,000 scheduled calls. Each client permits one outstanding call
+on its own connection. Any positive pass count within this limit
+works. Leave retries, synchronization and admission timing off.
+
+Read `arrival_counts` overall and, with `--by-operation`, for each
+operation and journey direction. Check these counts before comparing
+latencies.
+
+| Count | What it includes |
+| --- | --- |
+| `scheduled` | All input lines multiplied by the number of passes |
+| `expired_before_send` | The driver missed the deadline before starting the call |
+| `client_full` | The driver had no free client at dispatch |
+| `sent` | Attempts that reached the HTTP client, including explicit refusals |
+| `busy` | Viafold refused admission |
+| `verified` | Complete responses matching the reference |
+| `on_time` and `late` | Verified responses inside and outside the budget |
+
+Divide `on_time` by `scheduled` for the fraction of demand met.
+The driver never queues excess calls for later. `max_outstanding`
+counts reserved clients, including calls waiting to start.
+`elapsed_s` runs through the final outstanding reply. A fresh
+serial pass checks recovery and reports `recovery_requests_verified`
+and `recovery_ms` separately.
+
+The p50, p95 and p99 use nearest rank in milliseconds. `dispatch`
+measures the delay from schedule to start or drop for every arrival.
+`request` measures from start to verification and `total` from
+schedule to verification for successful calls, including late ones.
+A missing percentile is null. A low p95 with many refused or
+unsent calls can reflect a different mix of completed requests.
+
+[Compare four waiting policies](measurements/http-rate.md) on three
+graphs and [check recovery](measurements/http-rate.md#sustain-the-load-for-one-minute)
+after offering 30,720 calls to each process.
 
 ### Measure time to admission
 
