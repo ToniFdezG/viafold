@@ -330,6 +330,8 @@ still apply to p95, CPU and peak memory.
 - [x] [Share one graph from Python](docs/python.md#share-one-graph-across-threads).
   Check admission, cancellation and server lifetime with concurrent
   readers from an installed wheel.
+- [x] [Measure every documented read-only operation](docs/measurements.md#compare-one-client-with-four).
+  Check empty service bands, malformed counts and truncated refusals.
 - [x] [Verify Python response framing](scripts/check_readers.py) for
   single replies, streamed row counts, errors and assignment summaries.
 - [ ] Expose [advanced Rust operations](docs/advanced.md) through Python

@@ -2,6 +2,16 @@
 
 ## 2026-12-29
 
+### Check all read-only operations in the HTTP workload driver
+
+[Regression tests](scripts/test_compare_http.py) caught seven missing
+operations and retries after a truncated refusal. Check the operation
+lists against the protocol. Require integer row counts and accept a
+[supply band](docs/service.md) without a departure. Replayed all 32
+documented requests and an empty band on the synthetic graph fixture
+with one, four and eight clients. All 891 replies matched. The 43
+script tests, Ruff and strict type checks passed.
+
 ### Let Python threads share a resident graph
 
 [Start a child or connect to a loopback service](docs/python.md#share-one-graph-across-threads).
