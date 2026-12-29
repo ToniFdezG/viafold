@@ -29,6 +29,7 @@ if sys.flags.isolated:
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "python"))
 import http_limits
 import http_rate
+import http_work
 from http_rate import percentiles
 from viafold._admission import BUSY_RESPONSE as BUSY_RESPONSE, admitted, refused, upload
 
@@ -236,6 +237,7 @@ def fixed_arrivals(
     labels: list[str],
     clients: int,
     passes: int,
+    work: http_rate.WorkBudget | None,
 ) -> dict[str, Any]:
     connections = [connection() for _ in range(clients)]
 
@@ -251,7 +253,7 @@ def fixed_arrivals(
         return True
 
     try:
-        counts = http_rate.run(rate, labels, clients, passes, send)
+        counts = http_rate.run(rate, labels, clients, passes, send, work=work)
     finally:
         for conn in connections:
             conn.close()
@@ -280,6 +282,7 @@ def measure(
     by_operation: bool = False,
     measure_admission: bool = False,
     rate: http_rate.Schedule | None = None,
+    work: http_rate.WorkBudget | None = None,
 ) -> dict[str, Any]:
     def connection() -> http.client.HTTPConnection:
         if measure_admission:
@@ -289,6 +292,10 @@ def measure(
     if rate is not None and (retries or synchronize_clients or measure_admission):
         raise ValueError(
             "Fixed arrivals require independent clients without retries or handshakes"
+        )
+    if work and (rate is None or len(work.charges) != len(workload)):
+        raise ValueError(
+            "Work limits require fixed arrivals and one charge per request"
         )
     expected, first_ms = serial_pass(connection, workload)
     response_id = hashlib.sha256(b"".join(expected)).hexdigest()
@@ -311,7 +318,7 @@ def measure(
         return {
             **identity,
             **fixed_arrivals(
-                rate, connection, workload, expected, labels, clients, passes
+                rate, connection, workload, expected, labels, clients, passes, work
             ),
         }
     # Release the clients together. Rotate the first request so that
@@ -406,6 +413,46 @@ def schedule(
         parser.error(str(error))
 
 
+def read_workload(
+    parser: argparse.ArgumentParser,
+    args: argparse.Namespace,
+    rate: http_rate.Schedule | None,
+) -> tuple[Workload, http_rate.WorkBudget | None]:
+    if (args.work_unit is None) != (args.max_work is None):
+        parser.error("Use --work-unit and --max-work together")
+    if args.max_work is not None and rate is None:
+        parser.error("Work limits require --rate-hz and --budget-ms")
+    charges: list[int] = []
+    workload = []
+    with args.workload.open("rb") as source:
+        for i, line in enumerate(iter(lambda: source.readline((1 << 20) + 2), b""), 1):
+            if rate is not None and i * args.passes > http_rate.MAX_SAMPLES:
+                parser.error(f"Schedule at most {http_rate.MAX_SAMPLES} calls")
+            data = line.rstrip(b"\r\n")
+            if not data or len(data) >= 1 << 20:
+                parser.error(f"Expected a request below 1 MiB on line {i}")
+            request = json.loads(data)
+            op = request.get("op") if isinstance(request, dict) else None
+            if not isinstance(op, str) or (op not in SINGLE and op not in STREAMS):
+                parser.error(f"Unsupported HTTP operation on line {i}")
+            if args.work_unit is not None:
+                try:
+                    charges.append(http_work.charge(request, args.work_unit))
+                except ValueError as error:
+                    parser.error(f"Cannot count work on line {i}. {error}")
+            workload.append((data, op))
+    if not workload:
+        parser.error("Empty workload")
+    if args.work_unit is None:
+        return workload, None
+    try:
+        return workload, http_rate.WorkBudget(
+            args.work_unit, args.max_work, tuple(charges)
+        )
+    except ValueError as error:
+        parser.error(str(error))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("graph", type=Path)
@@ -437,6 +484,16 @@ def main() -> None:
         type=int,
         help="Measure the deadline from scheduled arrival to verified reply",
     )
+    parser.add_argument(
+        "--work-unit",
+        choices=http_work.UNITS,
+        help="Count work in calls, search endpoints or pairs at each supplied time",
+    )
+    parser.add_argument(
+        "--max-work",
+        type=int,
+        help="Skip a scheduled call when it would exceed this outstanding work limit",
+    )
     http_limits.add_limits(parser)
     parser.add_argument("--passes", type=int, default=8)
     parser.add_argument("--timeout-s", type=int, default=120)
@@ -455,21 +512,7 @@ def main() -> None:
     flags = http_limits.server_flags(
         parser, args, [args.clients], fixed_rate=rate is not None
     )
-    workload = []
-    with args.workload.open("rb") as source:
-        for i, line in enumerate(iter(lambda: source.readline((1 << 20) + 2), b""), 1):
-            if rate is not None and i * args.passes > http_rate.MAX_SAMPLES:
-                parser.error(f"Schedule at most {http_rate.MAX_SAMPLES} calls")
-            data = line.rstrip(b"\r\n")
-            if not data or len(data) >= 1 << 20:
-                parser.error(f"Expected a request below 1 MiB on line {i}")
-            request = json.loads(data)
-            op = request.get("op") if isinstance(request, dict) else None
-            if not isinstance(op, str) or (op not in SINGLE and op not in STREAMS):
-                parser.error(f"Unsupported HTTP operation on line {i}")
-            workload.append((data, op))
-    if not workload:
-        parser.error("Empty workload")
+    workload, work = read_workload(parser, args, rate)
     start = time.perf_counter()
     with subprocess.Popen(
         [
@@ -499,6 +542,7 @@ def main() -> None:
                 by_operation=args.by_operation,
                 measure_admission=args.measure_admission,
                 rate=rate,
+                work=work,
             )
         finally:
             child.terminate()

@@ -22,8 +22,21 @@ def percentiles(times: list[float], prefix: str) -> dict[str, float]:
 
 
 @dataclass(frozen=True, slots=True)
+class WorkBudget:
+    """One charge per workload entry, repeated unchanged across passes."""
+
+    unit: str
+    limit: int
+    charges: tuple[int, ...]
+
+    def __post_init__(self) -> None:
+        if not self.charges or any(not 1 <= c <= self.limit for c in self.charges):
+            raise ValueError("Every request must have positive work and fit the limit")
+
+
+@dataclass(frozen=True, slots=True)
 class Sample:
-    outcome: Literal["full", "expired", "busy", "on_time", "late"]
+    outcome: Literal["full", "limited", "expired", "busy", "on_time", "late"]
     delay: float
     elapsed: float = 0
 
@@ -61,7 +74,10 @@ class Schedule:
 
 @dataclass
 class Totals:
+    _missed: int = 0
+    longest_missed_run: int = 0
     client_full: int = 0
+    work_limited: int = 0
     expired: int = 0
     busy: int = 0
     late: int = 0
@@ -70,9 +86,13 @@ class Totals:
     total: list[float] = field(default_factory=list)
 
     def add(self, sample: Sample) -> None:
+        self._missed = 0 if sample.outcome == "on_time" else self._missed + 1
+        self.longest_missed_run = max(self.longest_missed_run, self._missed)
         self.dispatch.append(sample.delay)
         if sample.outcome == "full":
             self.client_full += 1
+        elif sample.outcome == "limited":
+            self.work_limited += 1
         elif sample.outcome == "expired":
             self.expired += 1
         elif sample.outcome == "busy":
@@ -85,12 +105,17 @@ class Totals:
     def report(self) -> dict[str, int | float | None]:
         verified = len(self.total)
         sent = verified + self.busy
-        if len(self.dispatch) != self.client_full + self.expired + sent:
+        if (
+            len(self.dispatch)
+            != self.client_full + self.work_limited + self.expired + sent
+        ):
             raise RuntimeError("Incomplete arrival counts")
         report: dict[str, int | float | None] = {
             "scheduled": len(self.dispatch),
+            "longest_missed_run": self.longest_missed_run,
             "sent": sent,
             "client_full": self.client_full,
+            "work_limited": self.work_limited,
             "expired_before_send": self.expired,
             "busy": self.busy,
             "verified": verified,
@@ -110,6 +135,72 @@ class Totals:
         return report
 
 
+class Arrivals:
+    """Keep schedule order even when calls finish in a different order.
+
+    One slot per scheduled call, at most MAX_SAMPLES. Group and sort
+    after timing the last reply so reporting cannot delay dispatch.
+    """
+
+    def __init__(self, labels: list[str], passes: int, work: WorkBudget | None) -> None:
+        count = len(labels) * passes
+        if not 1 <= count <= MAX_SAMPLES:
+            raise ValueError("Use 1..250000 scheduled calls")
+        if work and len(work.charges) != len(labels):
+            raise ValueError("Supply one work charge per request")
+        self.labels = labels
+        self.work = work
+        self.samples: list[Sample | None] = [None] * count
+
+    def record(self, sequence: int, sample: Sample) -> None:
+        if self.samples[sequence] is not None:
+            raise RuntimeError("Duplicate scheduled call")
+        self.samples[sequence] = sample
+
+    def report(self) -> dict[str, Any]:
+        groups: dict[str, list[Sample]] = {
+            name: [] for name in set(self.labels) if name
+        }
+        largest = max(self.work.charges) if self.work else 0
+        largest_requests: list[Sample] = []
+        totals = Totals()
+        for sequence, sample in enumerate(self.samples):
+            if sample is None:
+                raise RuntimeError("Incomplete scheduled workload")
+            index = sequence % len(self.labels)
+            totals.add(sample)
+            if name := self.labels[index]:
+                groups[name].append(sample)
+            if self.work and self.work.charges[index] == largest:
+                largest_requests.append(sample)
+        overall = totals.report()
+        del totals
+
+        # Build timing distributions for one group at a time. A uniform
+        # charge or a single operation can reuse the overall distribution.
+        def summarize(calls: list[Sample]) -> dict[str, int | float | None]:
+            if len(calls) == len(self.samples):
+                return overall.copy()
+            group = Totals()
+            for item in calls:
+                group.add(item)
+            return group.report()
+
+        result: dict[str, Any] = dict(overall)
+        if self.work:
+            result.update(
+                work_unit=self.work.unit,
+                max_work=self.work.limit,
+                largest_request_work=largest,
+                largest_requests=summarize(largest_requests),
+            )
+        if groups:
+            result["by_operation"] = {
+                name: summarize(group) for name, group in sorted(groups.items())
+            }
+        return result
+
+
 def run(
     schedule: Schedule,
     labels: list[str],
@@ -117,6 +208,7 @@ def run(
     passes: int,
     send: Sender,
     *,
+    work: WorkBudget | None = None,
     now: Clock = time.perf_counter,
     pause: Callable[[float], None] = time.sleep,
 ) -> dict[str, Any]:
@@ -126,30 +218,29 @@ def run(
     reserved its slot, including time inside the executor. Drop excess
     arrivals on the client instead of extending the executor queue.
     """
-    count = len(labels) * passes
-    if not 1 <= count <= MAX_SAMPLES or not 1 <= clients <= 64:
-        raise ValueError("Use 1..250000 scheduled calls and 1..64 clients")
-    totals = Totals()
-    groups = {name: Totals() for name in sorted(set(labels)) if name}
+    if not 1 <= clients <= 64:
+        raise ValueError("Use 1..64 clients")
+    arrivals = Arrivals(labels, passes, work)
+    # Only the scheduler changes the balance. A reservation lasts from
+    # dispatch through collection, including time inside the executor.
+    held = peak_work = 0
     free = list(range(clients))
     pending: dict[int, tuple[int, Future[Sample]]] = {}
     peak = 0
 
-    def record(index: int, sample: Sample) -> None:
-        totals.add(sample)
-        if groups:
-            groups[labels[index]].add(sample)
-
     def collect(*, drain: bool = False) -> None:
-        for slot, (index, task) in list(pending.items()):
+        nonlocal held
+        for slot, (sequence, task) in list(pending.items()):
             if drain or task.done():
-                record(index, task.result())
+                arrivals.record(sequence, task.result())
+                if work:
+                    held -= work.charges[sequence % len(labels)]
                 del pending[slot]
                 free.append(slot)
 
     with ThreadPoolExecutor(max_workers=clients) as pool:
         start = now()
-        for sequence in range(count):
+        for sequence in range(len(arrivals.samples)):
             index = sequence % len(labels)
             due = start + sequence / schedule.per_second
             while (remaining := due - now()) > 0:
@@ -157,25 +248,25 @@ def run(
             collect()
             current = now()
             if current > due + schedule.budget_ms / 1000:
-                record(index, Sample("expired", current - due))
+                arrivals.record(sequence, Sample("expired", current - due))
             elif not free:
-                record(index, Sample("full", current - due))
+                arrivals.record(sequence, Sample("full", current - due))
+            elif work and held + work.charges[index] > work.limit:
+                arrivals.record(sequence, Sample("limited", current - due))
             else:
+                if work:
+                    held += work.charges[index]
+                    peak_work = max(held, peak_work)
                 slot = free.pop()
                 task = pool.submit(schedule.deliver, due, slot, index, send, now)
-                pending[slot] = (index, task)
+                pending[slot] = (sequence, task)
                 peak = max(peak, len(pending))
         collect(drain=True)
         elapsed = now() - start
-    if len(totals.dispatch) != count:
-        raise RuntimeError("Incomplete scheduled workload")
-    result: dict[str, Any] = {
-        **totals.report(),
-        "max_outstanding": peak,
-        "elapsed_s": round(elapsed, 6),
-    }
-    if groups:
-        result["by_operation"] = {
-            name: group.report() for name, group in groups.items()
-        }
+    if held:
+        raise RuntimeError("Outstanding work after the last reply")
+    result = arrivals.report()
+    result.update(max_outstanding=peak, elapsed_s=round(elapsed, 6))
+    if work:
+        result["peak_work"] = peak_work
     return result

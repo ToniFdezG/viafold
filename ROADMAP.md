@@ -243,6 +243,9 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [x] [Detect closed uploads](src/bin/viafold/http/transport/upload.rs)
   in the worker queue. [Replace a disconnected caller](scripts/check_http.py)
   before a worker becomes available. Preserve early body bytes.
+- [x] [Limit outstanding work at the caller](docs/measurements.md#limit-the-work-in-flight-at-the-caller).
+  [Check charges, refusals and consecutive missed deadlines](scripts/test_http_work.py)
+  in scheduled order, even when calls finish out of order.
 - [ ] Compare admission by requested work with one shared queue.
   Report rejected routes as well as late matrices and check for
   starvation, especially when request costs vary over time.

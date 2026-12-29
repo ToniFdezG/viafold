@@ -2,6 +2,22 @@
 
 ## 2026-12-29
 
+### Bound submitted work when replaying an HTTP workload
+
+[Count outstanding calls, endpoints or pairs](docs/measurements.md#limit-the-work-in-flight-at-the-caller)
+before sending a fixed-rate workload. Charge each supplied time.
+Reject unsupported shapes and individual charges that exceed the
+budget before launching a server. Track skipped calls separately
+from server refusals and measure consecutive missed deadlines in
+schedule order, including for the largest requests.
+
+[Test out-of-order replies](scripts/test_http_work.py). Check types,
+formatting, serial and recovery references, and the five-line
+loopback example with four limits and an uncapped run. Check the
+250,000-call bound with synthetic samples. Build timing distributions
+one group at a time. The counts describe request sizes. Server limits
+and defaults are unchanged.
+
 ### Compare the cost of the new queue on equal work
 
 [Repeat the paired runs](docs/measurements/graph-admission.md#return-a-waiting-place-during-assignment)
