@@ -366,7 +366,7 @@ fn clocks<T: Capture>(
                 // timetable clocks. The unbounded fallback is exact too.
                 Bounds::without_rows()
             } else {
-                Bounds::for_pair(sn, &legs, replayed)
+                Bounds::for_pair(sn, &legs, replayed, &sh.p.cancel)?
             };
             endpoints.last = Some(Destination {
                 key: key(d),

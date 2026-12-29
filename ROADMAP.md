@@ -168,6 +168,9 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [x] [Count static boarding bounds by stop](docs/measurements.md#count-boardings-by-stop).
   Compare both stop states with an expanded shortest path search.
   Verify transfers, through vehicles, loops and resource use.
+- [x] [Coordinate concurrent destination searches](docs/measurements/destination-builds.md)
+  on the same service index. Verify independent cancellation, failed
+  publication, full capacity and the size of each pending key.
 - [x] [Compact time and boarding bounds](docs/measurements/destination-bounds.md)
   within the existing destination budget. Verify exact fallback,
   unreachable states and active readers across eviction. Measure
@@ -237,6 +240,9 @@ still apply to p95, CPU and peak memory.
 
 ### 2. Explain differences in reachability and journey times
 
+- [x] [Separate Viafold regressions from external clock gaps](docs/reference-checks.md#separate-a-change-in-viafold-from-an-otp-clock-gap).
+  Check both clocks and the transfer before attributing a difference
+  to a vehicle or a walking link.
 - [x] [Trace paired itinerary callers and compare replacements](docs/accuracy.md#migrate-paired-itinerary-callers)
   before retiring the Rust entry points. [Migrate callers](docs/advanced.md#choose-the-rust-itinerary-search)
   and run the [paired example](examples/paired_itineraries.rs) in CI.

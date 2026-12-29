@@ -598,6 +598,9 @@ with one anchor, a single change of date and alternating anchors.
 [Measure destination reuse](measurements/destination-bounds.md)
 with independent calls, synchronized clients and a changing service.
 
+[Measure simultaneous misses](measurements/destination-builds.md)
+when the first search is still preparing its destination.
+
 ### Detect performance regressions
 
 Run [the paired HTTP check](../scripts/compare_http.py) on Linux or

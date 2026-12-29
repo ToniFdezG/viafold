@@ -1,19 +1,25 @@
 use super::*;
 
-const LIMITS: Limits = Limits {
+impl Entry {
+    fn from_bounds(limits: Limits, egress: &[StopLeg], rows: &StopRows) -> Option<Self> {
+        Self::encode(&Key::new(limits, egress), rows)
+    }
+}
+
+pub(super) const LIMITS: Limits = Limits {
     max_t: 1800,
     max_rides: 3,
     board: 60,
     transfer: 90,
     walk: true,
 };
-const END: StopLeg = StopLeg {
+pub(super) const END: StopLeg = StopLeg {
     stop: 0,
     secs: 45,
     walk: 45,
 };
 
-fn zeros(n: usize) -> StopRows {
+pub(super) fn zeros(n: usize) -> StopRows {
     StopRows {
         off: vec![[0; 3]; n],
         on: vec![[0; 3]; n],
@@ -225,4 +231,65 @@ fn capacity_and_payload_have_independent_limits() {
         assert!(store.find(LIMITS, &[END]).is_none());
         assert!(store.bytes <= MAX_PAYLOAD);
     }
+}
+
+#[test]
+fn a_reader_with_its_own_deadline_does_not_duplicate_a_pending_build() {
+    use crate::{CancelToken, RouteError};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::mpsc::channel;
+    use std::time::{Duration, Instant};
+
+    let cache = Destinations::default();
+    let builds = AtomicUsize::new(0);
+    let make = || {
+        builds.fetch_add(1, Ordering::SeqCst);
+        Bounds(Storage::Computed(zeros(3)))
+    };
+    let (start, started) = channel();
+    let (resume, release) = channel();
+    std::thread::scope(|scope| {
+        let request = &cache;
+        let owner = scope.spawn(move || {
+            request.get_or_compute(LIMITS, &[END], 3, &CancelToken::new(), || {
+                start.send(()).unwrap();
+                release.recv_timeout(Duration::from_secs(5)).unwrap();
+                make()
+            })
+        });
+        started.recv_timeout(Duration::from_secs(5)).unwrap();
+        let other = CancelToken::with_deadline(Instant::now() + Duration::from_millis(30));
+        let result = cache.get_or_compute(LIMITS, &[END], 3, &other, make);
+        resume.send(()).unwrap();
+        let first = owner.join().unwrap().unwrap();
+        let next = cache
+            .get_or_compute(LIMITS, &[END], 3, &CancelToken::new(), make)
+            .unwrap();
+        first.assert_same_rows(&next, 3);
+        assert_eq!(builds.load(Ordering::SeqCst), 1);
+        assert!(matches!(result, Err(RouteError::Cancelled)));
+    });
+}
+
+#[test]
+fn the_producer_token_does_not_cancel_or_poison_a_complete_result() {
+    use crate::{CancelToken, RouteError};
+    let cache = Destinations::default();
+    let owner = CancelToken::new();
+    let result = cache.get_or_compute(LIMITS, &[END], 3, &owner, || {
+        let mut rows = zeros(3);
+        rows.on[1] = [333, 2, 75];
+        owner.cancel();
+        Bounds(Storage::Computed(rows))
+    });
+    assert!(matches!(result, Err(RouteError::Cancelled)));
+    let reader = cache
+        .get_or_compute(LIMITS, &[END], 3, &CancelToken::new(), || {
+            panic!("a completed result was lost")
+        })
+        .unwrap();
+    assert_eq!(reader.row(1, false), Some([333, 2, 75]));
+    let cancelled =
+        cache.get_or_compute(LIMITS, &[END], 3, &owner, || panic!("expired caller ran"));
+    assert!(matches!(cancelled, Err(RouteError::Cancelled)));
 }

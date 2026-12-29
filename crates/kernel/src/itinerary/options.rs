@@ -566,7 +566,8 @@ fn plan_pair(
                     sn,
                     &ss.egress_legs,
                     ss.egress.street.replayed(),
-                )
+                    &p.cancel,
+                )?
             };
             search.transfer_times.clear();
             let mut scan = JourneyScan {

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+**Concurrent requests to the same destination.** When a destination
+walk is reused, matching searches can [share the preparation of its
+bounds](ARCHITECTURE.md#where-resources-go). Waiting queries can
+cancel independently. Unrelated destinations can proceed in parallel.
+
 **Repeated destinations.** Searches without a walking objective
 can retain [destination bounds](crates/kernel/src/options/bounds/destinations.rs)
 in six bytes per stop when the values fit exactly. Readers share

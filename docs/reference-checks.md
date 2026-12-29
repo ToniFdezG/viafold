@@ -329,6 +329,44 @@ worked on forward replay and failed one second later. See the
 [street and station controls](accuracy.md#isolate-the-entrance-and-the-street)
 and [resource measurements](measurements.md#measure-entrance-walks).
 
+### Separate a change in Viafold from an OTP clock gap
+
+For each request, keep three records. The regression check compares
+the complete responses from two Viafold revisions. The external
+comparison uses the archived OTP result, first checking coverage and
+the clock requested by the caller. Report the other end separately.
+On a deadline compare departures. On a departure query compare arrivals.
+
+On 29 December 2026 replay 72 requests on A, 72 on B and 96 on C
+with `after_minimum`, `otp` pathway timing and exact entrances on C
+only. Keep the [other settings](#compare-exact-entrances) fixed.
+All 240 Viafold responses on `10ad920` and `4524d02` matched each
+other. Against the stored OTP journeys the results were as follows.
+
+| Network | Both returned a journey | Equal requested clock | Median absolute gap | Maximum absolute gap |
+| --- | ---: | ---: | ---: | ---: |
+| A | 61 | 1 | 32 s | 1,171 s |
+| B | 64 | 0 | 69 s | 958 s |
+| C | 86 | 52 | 0 s | 1,800 s |
+
+A deadline on A shows why these comparisons must stay separate.
+Use the same first boarding as time zero. All three journeys board
+the same two vehicles and leave the last vehicle at +1,800 s.
+
+| Result | Access | Departure | Exit walk | Arrival |
+| --- | ---: | ---: | ---: | ---: |
+| Viafold before the [endpoint correction](measurements.md#time-a-walk-at-an-exact-endpoint) | 739 s | −739 s | 33 s | +1,833 s |
+| Viafold `4524d02` | 740 s | −740 s | 33 s | +1,833 s |
+| Archived OTP | 710 s | −710 s | 2 s | +1,802 s |
+
+Viafold moved its own departure one second earlier. Its gap to OTP
+increased from 29 to 30 seconds. The arrival gap stayed at 31 seconds.
+Viafold changed stops between buses and walked for 146 seconds.
+OTP waited at a common stop. Neither transfer changed the clock of
+the final alighting. Viafold charged a 30,686 ms connector from the
+street to the destination. The recorded OTP itinerary alone cannot
+establish how its street link was charged.
+
 ### Compare ordinary addresses near stations
 
 Use Viafold `f100202` and the same OTP 2.10.0 graph, policies, clocks
