@@ -240,6 +240,9 @@ still apply to p95, CPU and peak memory.
 
 ### 2. Explain differences in reachability and journey times
 
+- [x] [Separate Viafold regressions from external clock gaps](docs/reference-checks.md#separate-a-change-in-viafold-from-an-otp-clock-gap).
+  Check both clocks and the transfer before attributing a difference
+  to a vehicle or a walking link.
 - [x] [Trace paired itinerary callers and compare replacements](docs/accuracy.md#migrate-paired-itinerary-callers)
   before retiring the Rust entry points. [Migrate callers](docs/advanced.md#choose-the-rust-itinerary-search)
   and run the [paired example](examples/paired_itineraries.rs) in CI.

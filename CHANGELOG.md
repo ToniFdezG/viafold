@@ -2,6 +2,15 @@
 
 ## 2026-12-29
 
+### Correct the attribution of an earlier departure change
+
+[Checked three records for the same deadline](docs/reference-checks.md#separate-a-change-in-viafold-from-an-otp-clock-gap).
+The single second in earlier log entries was a shift between Viafold
+versions. OTP departed 30 seconds later and arrived 31 seconds earlier.
+Two subsequent Viafold builds returned identical answers across 240
+requests. The archived OTP clocks still differed on 158 of 211 shared
+journeys. Keep the access and exit clocks separate from the transfer.
+
 ### Coordinate simultaneous reverse searches for one destination
 
 [Holding the first search open](crates/kernel/src/options/bounds/destinations/tests.rs)
@@ -44,8 +53,9 @@ check the last row that fits, sentinel values, the two states of
 every stop and eight independent readers across eviction. All 581
 workspace tests, Clippy, documentation checks and the demo passed.
 Across three networks, 810 stress cases, 1,440 policy checks and 240
-saved reference cases retained the same answers, including a known
-one-second departure difference. Simultaneous misses can still
+archived comparison cases retained the same Viafold answers. An
+[earlier Viafold version](docs/reference-checks.md#separate-a-change-in-viafold-from-an-otp-clock-gap)
+had one different departure. Simultaneous misses can still
 compute the same rows.
 
 ### Check service index sharing under bursts and independent arrivals
@@ -76,8 +86,9 @@ All 576 workspace tests, Clippy, documentation checks and demo passed.
 [Controlled interleavings](crates/kernel/src/options/search/index/cache/tests.rs)
 cover cancellation, takeover, unwind, eviction, capacity and rates
 finishing after journeys. Compared 810 held-out journeys, 1,440 walking
-policy requests and 240 saved reference cases. No answer changed. One
-latest departure still differs from the reference by one second.
+policy requests and 240 archived comparison cases. Viafold answers
+matched the previous build. One historical departure had moved one
+second relative to an earlier Viafold version.
 Cancellation can still wait for the vehicle graph to finish.
 
 ### Measure simultaneous requests for the same service data
@@ -103,8 +114,8 @@ warm elapsed time fell on B and rose on A and C. Peak RSS rose on C by
 
 Verified 31 installed package tests, loopback and documentation checks.
 Compared 810 held-out journeys, 1,440 walking-policy requests and 240
-saved reference cases. No answer changed. One latest departure still
-differs from the reference by one second.
+archived comparisons. No Viafold answer changed. The single second
+in an earlier comparison measured a change between Viafold builds.
 
 ### Let readers use a published calendar during a replacement
 
@@ -163,8 +174,8 @@ the p95 rose on B and p99 rose on A. Keep these costs open.
 All 563 workspace tests, Clippy, documentation checks and demo passed.
 Verified 38 Python script tests, 31 installed wheel tests and loopback service.
 Compared 810 held-out journeys, 1,440 walking-policy requests and 240 reference
-cases. No output changed, including the previous one-second difference
-in a latest departure. The routing limit excludes refresh and transport.
+cases. No output changed. The previous one-second shift was between
+Viafold versions. The routing limit excludes refresh and transport.
 The server continues to admit only local trusted clients.
 
 ### Leave a share of the routing budget for later arrivals
