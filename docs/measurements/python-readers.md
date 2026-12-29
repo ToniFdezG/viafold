@@ -95,3 +95,119 @@ RSS on C remained 151.50 MiB above startup. It dropped by only
 peak but released more memory. Use the [paired comparison](concurrent-routing.md#compare-transport-costs)
 to assess ordinary route costs. A separate allocation profile is
 needed to explain memory that remains after the workers exit.
+
+
+## Confirm large uploads from Python
+
+When an HTTP server refuses admission immediately, the reply can
+arrive while the client is still sending the request. The [Python
+client](../python.md#wait-before-uploading-a-large-request) normally
+sends the entire body. It can also wait for permission.
+
+### Reproduce a refusal
+
+On macOS ARM64 with ten logical CPUs and 24 GiB, use Python 3.13,
+the full release wheel, the [transfer graph](../first-journey.md)
+and one worker without a queue. Follow the [installed
+test](../../scripts/check_readers.py). Hold the only worker after
+it sends HTTP 100 and before the client sends the body. Have each
+of the other clients try once on a separate connection. Complete the
+held upload and verify that both the pool and server are usable.
+
+Run 12 bursts with each payload. Use eight clients for 16 bytes
+and 32 for the others. Pad a valid `info` request with JSON whitespace.
+The table counts explicit busy replies. The remaining calls failed
+at the transport. Every failed attempt closed its connection.
+
+| Bytes | Attempts | Immediate delivery at `2e74c9b` | Immediate delivery at `a1ab0d5` | Wait at `a1ab0d5` |
+| ---: | ---: | ---: | ---: | ---: |
+| 16 | 96 | 96 | 96 | 96 |
+| 65,536 | 384 | 384 | 384 | 384 |
+| 524,288 | 384 | 1 | 384 | 384 |
+| 1,048,575 | 384 | 1 | 384 | 384 |
+
+The earlier client stopped on a broken pipe or connection reset.
+Reading the same socket after that error recovered the complete
+fixed-length refusal in this run. An [incomplete or ambiguous reply](../../scripts/test_python_upload.py)
+still fails. A different host can discard the pending bytes before
+the client reads them. With confirmation enabled the client never
+sends the body of a refused request.
+
+### Measure the cost when every request is accepted
+
+Use the installed wheel at `a1ab0d5` and the [upload driver](../../scripts/measure_uploads.py)
+on the same host on 29 December 2026. Run from a checkout. For
+example, after building the [first network](../installation.md#your-first-network)
+and a wheel in `dist`, run
+
+```sh
+uv run --no-project --python 3.13 --with ./dist/*.whl python -IB \
+  scripts/measure_uploads.py "$D/demo.viafold" --clients 32 --bytes 65536 --calls 1024
+uv run --no-project --python 3.13 --with ./dist/*.whl python -IB \
+  scripts/measure_uploads.py "$D/demo.viafold" --clients 32 --bytes 65536 --calls 1024 \
+  --wait-for-admission
+```
+
+Use eight workers, eight routing threads, a ten-second queue
+timeout and 24 waiting places. Reuse a single immutable encoded
+body across clients. This isolates sending, server decoding, and
+receiving and parsing replies. It excludes the cost of constructing
+large matrices and encoding separate requests in Python.
+
+Use six alternating pairs of fresh processes per group. With both
+one and 32 clients, use 2,048 calls each for 16 and 8,192 bytes,
+1,024 for 65,536 bytes and 256 for 1,048,575 bytes. Validate each
+reply against the initial request. All 129,024 warm checks passed.
+
+Show the median of each column, immediate upload first and confirmed
+upload second. CPU and maximum resident memory include startup and
+the serial request. Warm wall time covers all clients together.
+The server is the only subprocess.
+
+| Clients | Bytes | Server CPU s | Server peak MiB | Warm s |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 16 | 0.048 → 0.059 | 5.6 → 5.6 | 0.137 → 0.173 |
+| 1 | 8,192 | 0.048 → 0.060 | 5.6 → 5.6 | 0.136 → 0.174 |
+| 1 | 65,536 | 0.047 → 0.055 | 6.1 → 5.9 | 0.091 → 0.113 |
+| 1 | 1,048,575 | 0.121 → 0.122 | 10.5 → 9.9 | 0.150 → 0.160 |
+| 32 | 16 | 0.060 → 0.070 | 6.8 → 6.7 | 0.127 → 0.153 |
+| 32 | 8,192 | 0.065 → 0.076 | 7.3 → 7.0 | 0.126 → 0.155 |
+| 32 | 65,536 | 0.057 → 0.062 | 12.2 → 9.2 | 0.067 → 0.080 |
+| 32 | 1,048,575 | 0.156 → 0.141 | 46.7 → 41.4 | 0.036 → 0.039 |
+
+| Clients | Bytes | Client CPU s | Client peak MiB | Start ms | First ms |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 16 | 0.142 → 0.160 | 32.4 → 32.3 | 4.27 → 4.05 | 1.12 → 1.12 |
+| 1 | 8,192 | 0.138 → 0.157 | 32.4 → 32.4 | 4.06 → 3.99 | 1.05 → 1.09 |
+| 1 | 65,536 | 0.095 → 0.104 | 32.3 → 32.4 | 3.99 → 3.98 | 1.05 → 1.11 |
+| 1 | 1,048,575 | 0.075 → 0.078 | 33.2 → 33.3 | 4.03 → 3.99 | 1.16 → 1.20 |
+| 32 | 16 | 0.261 → 0.329 | 35.4 → 35.5 | 4.10 → 3.93 | 1.09 → 1.06 |
+| 32 | 8,192 | 0.262 → 0.331 | 35.4 → 35.5 | 3.97 → 4.08 | 1.06 → 1.10 |
+| 32 | 65,536 | 0.163 → 0.195 | 35.3 → 35.4 | 4.04 → 3.95 | 1.09 → 1.11 |
+| 32 | 1,048,575 | 0.127 → 0.128 | 36.5 → 36.4 | 3.94 → 3.95 | 1.10 → 1.11 |
+
+Nearest-rank percentiles include the complete response. They
+exclude the final comparison against the expected result.
+
+| Clients | Bytes | p50 ms | p95 ms | p99 ms |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 16 | 0.065 → 0.083 | 0.079 → 0.102 | 0.103 → 0.124 |
+| 1 | 8,192 | 0.066 → 0.083 | 0.076 → 0.098 | 0.089 → 0.119 |
+| 1 | 65,536 | 0.086 → 0.108 | 0.100 → 0.124 | 0.122 → 0.150 |
+| 1 | 1,048,575 | 0.591 → 0.638 | 0.620 → 0.681 | 0.691 → 0.760 |
+| 32 | 16 | 1.660 → 2.278 | 4.251 → 3.356 | 5.719 → 4.194 |
+| 32 | 8,192 | 1.645 → 2.304 | 4.226 → 3.364 | 5.813 → 4.115 |
+| 32 | 65,536 | 1.707 → 2.344 | 4.428 → 3.484 | 6.256 → 4.540 |
+| 32 | 1,048,575 | 3.918 → 4.483 | 7.274 → 6.127 | 8.721 → 7.957 |
+
+The median increased in all eight groups. At 32 clients p95 fell
+in all four, including 7.27 to 6.13 ms for the largest body. Peak
+server RSS there fell from 46.7 to 41.4 MiB. Total warm time rose
+from 36 to 39 ms. An earlier diagnostic on this host also found a
+lower p95 (15.09 to 11.85 ms) and a higher median (7.06 to 8.26 ms)
+for the same size and client count. Absolute costs vary between runs.
+
+Keep the permission check optional. It can avoid sending a large
+body to an occupied worker pool. It also adds a round trip when a
+worker is available. These transport measurements cannot predict
+the cost of a routing workload.

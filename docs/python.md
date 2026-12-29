@@ -212,7 +212,8 @@ In that case the client checks the response and reports
 `BusyError("server")`. A partial response, conflicting headers, a
 timeout or an unexpected refusal after permission is a transport
 error. Close the failed request and discard partial output. Neither
-mode resends the request.
+mode resends the request. See the [upload measurements](measurements/python-readers.md#confirm-large-uploads-from-python)
+with one and 32 clients.
 
 ## Reuse the import between runs
 

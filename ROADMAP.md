@@ -181,6 +181,9 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [x] [Compare waiting capacity](docs/measurements/http-admission.md) with
   eight routing threads and 16, 32 and 64 clients. Check retry costs,
   wait before upload, memory, CPU and p50, p95 and p99 by operation.
+- [x] [Compare Python upload costs](docs/measurements/python-readers.md#confirm-large-uploads-from-python).
+  Check one and 32 clients at four payload sizes. Separate server
+  and client peaks and verify delivery at the maximum request size.
 - [x] [Confirm admission for large uploads](docs/python.md#wait-before-uploading-a-large-request).
   Recognize an explicit refusal on a broken write and reject
   [ambiguous responses](scripts/test_python_upload.py). Exercise

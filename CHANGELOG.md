@@ -2,6 +2,16 @@
 
 ## 2026-12-29
 
+### Compare the cost of confirmed uploads
+
+The [installed client measurement](scripts/measure_uploads.py)
+uses fresh processes and one immutable JSON body. On macOS ARM64
+all 129,024 calls matched the serial check. At 32 clients the
+[repeat](docs/measurements/python-readers.md#confirm-large-uploads-from-python)
+showed a higher median and a lower p95 at every size. The check
+excludes Python request encoding and the routing workload.
+Keep confirmation optional. CI checks the 1 MiB boundary.
+
 ### Recognize a refusal during an HTTP upload
 
 An occupied server can close its socket before a large write
