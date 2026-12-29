@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+**Standalone command.** Build a [platform ZIP](docs/installation.md#build-a-command-archive)
+and a SHA-256 checksum from a local wheel. Keep the executable,
+notices and dependency inventory together. A [consumer check](scripts/check_cli.py)
+can switch between compatible builds on a single saved graph.
+No public binary or registry release is included.
+
 **HTTP uploads from Python.** A reset while sending a request can
 leave a complete busy response on the same connection. The client
 now checks that reply and reports a confirmed refusal to the caller.

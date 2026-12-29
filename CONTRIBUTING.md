@@ -40,7 +40,16 @@ with one wheel, then with a compatible previous build to exercise
 replacement and rollback without a compiler on the consumer PATH.
 Check supported interpreters, a missing graph and every protocol
 example. Keep the executable and wrapper at the same revision. Never
-check wheels into source control.
+check wheels or command archives into source control.
+
+Build the [standalone archive](docs/installation.md#build-a-command-archive)
+from the same reviewed wheel. Check its checksum, command and
+license list. The [platform workflow](.github/workflows/platforms.yml)
+runs when the packaging scripts change and can also be started
+manually. It builds a pinned earlier revision in a separate checkout.
+When changing the graph format or license set, select an appropriate
+compatible baseline and test incompatible upgrades separately. Keep
+the earlier revision pinned to a full commit and record the reason.
 
 Each [pull request](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request)
 checks the proposed merge on Linux. A push to `main` checks the integrated
