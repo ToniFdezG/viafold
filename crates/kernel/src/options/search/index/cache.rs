@@ -1,8 +1,8 @@
 //! Share a cold build only with readers asking for the same service
 //! and walking policy. The cache and pending work never own a token.
 use super::{CancelToken, Index, Network, RouteError, Service, WalkKey};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
-use std::time::Duration;
+use crate::options::completion::Completion;
+use std::sync::{Arc, Mutex, MutexGuard};
 
 const INDEX_BYTES: usize = 16 * 1024 * 1024;
 const MAX_PENDING: usize = 8;
@@ -19,10 +19,7 @@ struct State {
 struct Pending {
     service: Arc<Service>,
     walks: Option<WalkKey>,
-    ready: Condvar,
-    // Waiters may still need the finished value after a different key
-    // has replaced it. None means the owner left without a usable result.
-    result: OnceLock<Option<Arc<Index>>>,
+    done: Completion<Index>,
 }
 
 pub(crate) struct Reader<'a> {
@@ -44,6 +41,7 @@ pub(super) enum Action<'a> {
 pub(super) struct Reservation<'a> {
     cache: &'a Cache,
     job: Arc<Pending>,
+    result: Option<Arc<Index>>,
 }
 
 impl Cache {
@@ -97,7 +95,7 @@ impl<'a> Reader<'a> {
                 drop(prior);
                 // A failed owner does not cancel its peers. Retry the lookup
                 // so that one of them can take over.
-                if let Some(index) = job.wait(state, self.cancel)? {
+                if let Some(index) = job.done.wait(state, self.cancel)? {
                     return Ok(Lookup {
                         prior: Some(index),
                         action: Action::Reuse,
@@ -134,13 +132,13 @@ impl<'a> Reader<'a> {
             let job = Arc::new(Pending {
                 service,
                 walks,
-                ready: Condvar::new(),
-                result: OnceLock::new(),
+                done: Completion::new(),
             });
             state.pending.push(job.clone());
             let owner = Reservation {
                 cache: self.cache,
                 job,
+                result: None,
             };
             return Ok(Lookup {
                 prior,
@@ -150,27 +148,8 @@ impl<'a> Reader<'a> {
     }
 }
 
-impl Pending {
-    fn wait(
-        &self,
-        mut state: MutexGuard<'_, State>,
-        cancel: &CancelToken,
-    ) -> Result<Option<Arc<Index>>, RouteError> {
-        loop {
-            cancel.check()?;
-            if let Some(index) = self.result.get() {
-                return Ok(index.clone());
-            }
-            (state, _) = self
-                .ready
-                .wait_timeout(state, Duration::from_millis(5))
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-        }
-    }
-}
-
 impl Reservation<'_> {
-    pub(super) fn publish(self, net: &Network) {
+    pub(super) fn publish(mut self, net: &Network) {
         let index = Arc::new(Index {
             service: self.job.service.clone(),
             walks: self.job.walks,
@@ -195,7 +174,7 @@ impl Reservation<'_> {
         }
         // Larger values can serve the waiting readers without becoming
         // resident. Only this reservation can set the result.
-        let _ = self.job.result.set(Some(index));
+        self.result = Some(index);
     }
 }
 
@@ -203,9 +182,8 @@ impl Drop for Reservation<'_> {
     fn drop(&mut self) {
         let mut state = self.cache.lock();
         state.pending.retain(|p| !Arc::ptr_eq(p, &self.job));
-        self.job.result.get_or_init(|| None);
         drop(state);
-        self.job.ready.notify_all();
+        self.job.done.finish(self.result.take());
     }
 }
 

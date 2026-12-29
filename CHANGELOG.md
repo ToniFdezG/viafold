@@ -2,6 +2,23 @@
 
 ## 2026-12-29
 
+### Coordinate simultaneous reverse searches for one destination
+
+[Holding the first search open](crates/kernel/src/options/bounds/destinations/tests.rs)
+showed two computations for the same key. Allow another caller to
+use the finished entry or stop on its own deadline. Share the
+[completion signal](crates/kernel/src/options/completion.rs) with
+the service index. Keep eight pending keys per index. Bypass the
+directory when the smallest entry would exceed the payload limit.
+
+[Tests](crates/kernel/src/options/bounds/destinations/pending/tests.rs)
+cover readers on both formats, unrelated destinations at capacity,
+retired owners and unrepresentable values. All 587 workspace tests,
+Clippy, documentation checks and the demo passed. Stress, policy and
+reference replays matched on three networks. The OTP panel still has median
+absolute clock gaps of 32, 69 and 0 seconds. A running reverse search
+can finish before the owner's next cancellation check.
+
 ### Check repeated destinations across independent and synchronized readers
 
 [Compared `10ad920` and `4524d02`](docs/measurements/destination-bounds.md).

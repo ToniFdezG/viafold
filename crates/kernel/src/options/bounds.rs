@@ -512,9 +512,9 @@ mod tests {
                     )
                     .unwrap();
                     for d in 0..n {
-                        let direct = Bounds::for_pair(&sn, &[leg(d)], false);
-                        let first = Bounds::for_pair(&sn, &[leg(d)], true);
-                        let b = Bounds::for_pair(&sn, &[leg(d)], true);
+                        let direct = Bounds::for_pair(&sn, &[leg(d)], false, &cancel).unwrap();
+                        let first = Bounds::for_pair(&sn, &[leg(d)], true, &cancel).unwrap();
+                        let b = Bounds::for_pair(&sn, &[leg(d)], true, &cancel).unwrap();
                         for result in [&first, &b] {
                             result.assert_same_rows(&direct, n);
                         }

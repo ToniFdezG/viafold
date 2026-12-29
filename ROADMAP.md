@@ -168,6 +168,9 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [x] [Count static boarding bounds by stop](docs/measurements.md#count-boardings-by-stop).
   Compare both stop states with an expanded shortest path search.
   Verify transfers, through vehicles, loops and resource use.
+- [x] [Coordinate concurrent destination searches](crates/kernel/src/options/bounds/destinations/pending.rs)
+  on the same service index. Verify independent cancellation, failed
+  publication, full capacity and the size of each pending key.
 - [x] [Compact time and boarding bounds](docs/measurements/destination-bounds.md)
   within the existing destination budget. Verify exact fallback,
   unreachable states and active readers across eviction. Measure

@@ -7,6 +7,8 @@ use std::collections::VecDeque;
 use std::mem::{size_of, size_of_val};
 use std::sync::{Arc, Mutex};
 
+mod pending;
+
 const MAX_ENTRIES: usize = 64;
 const MAX_PAYLOAD: usize = 2 * 1024 * 1024;
 const MAX_ENTRY: usize = 256 * 1024;
@@ -122,9 +124,27 @@ fn encode<T>(
     Some(result.into_boxed_slice())
 }
 
-pub(super) struct Entry {
+#[derive(Clone)]
+struct Key {
     limits: Limits,
-    egress: Box<[StopLeg]>,
+    egress: Arc<[StopLeg]>,
+}
+
+impl Key {
+    fn new(limits: Limits, egress: &[StopLeg]) -> Self {
+        Self {
+            limits,
+            egress: egress.into(),
+        }
+    }
+
+    fn matches(&self, limits: Limits, egress: &[StopLeg]) -> bool {
+        self.limits == limits && self.egress.as_ref() == egress
+    }
+}
+
+pub(super) struct Entry {
+    key: Key,
     rows: Rows,
 }
 
@@ -134,12 +154,12 @@ impl Entry {
             Rows::Time(rows) => size_of_val(rows.as_ref()),
             Rows::Full(rows) => size_of_val(rows.as_ref()),
         };
-        size_of_val(self.egress.as_ref()) + bytes
+        size_of_val(self.key.egress.as_ref()) + bytes
     }
 
-    fn from_bounds(limits: Limits, egress: &[StopLeg], b: &StopRows) -> Option<Self> {
-        let budget = MAX_ENTRY.checked_sub(size_of_val(egress))?;
-        let times = if limits.walk {
+    fn encode(key: &Key, b: &StopRows) -> Option<Self> {
+        let budget = MAX_ENTRY.checked_sub(size_of_val(key.egress.as_ref()))?;
+        let times = if key.limits.walk {
             None
         } else {
             encode(b, budget, TimeBounds::pack)
@@ -149,8 +169,7 @@ impl Entry {
             None => Rows::Full(encode(b, budget, |off, on| Some([pack(off)?, pack(on)?]))?),
         };
         Some(Self {
-            limits,
-            egress: egress.into(),
+            key: key.clone(),
             rows,
         })
     }
@@ -172,6 +191,7 @@ impl Entry {
 #[derive(Default)]
 struct Store {
     entries: VecDeque<Arc<Entry>>,
+    pending: Vec<Arc<pending::Pending>>,
     bytes: usize,
 }
 
@@ -179,13 +199,13 @@ impl Store {
     fn find(&self, limits: Limits, egress: &[StopLeg]) -> Option<Arc<Entry>> {
         self.entries
             .iter()
-            .find(|e| e.limits == limits && &*e.egress == egress)
+            .find(|e| e.key.matches(limits, egress))
             .cloned()
     }
 
-    fn keep(&mut self, entry: Entry) {
-        if self.find(entry.limits, &entry.egress).is_some() {
-            return;
+    fn keep(&mut self, entry: Entry) -> Arc<Entry> {
+        if let Some(hit) = self.find(entry.key.limits, &entry.key.egress) {
+            return hit;
         }
         let bytes = entry.bytes();
         while self.entries.len() >= MAX_ENTRIES || self.bytes + bytes > MAX_PAYLOAD {
@@ -196,7 +216,9 @@ impl Store {
             self.bytes -= old.bytes();
         }
         self.bytes += bytes;
-        self.entries.push_back(Arc::new(entry));
+        let saved = Arc::new(entry);
+        self.entries.push_back(saved.clone());
+        saved
     }
 }
 
@@ -206,26 +228,23 @@ pub(super) struct Destinations(Mutex<Store>);
 impl Bounds {
     /// A miss on a new point does not allocate a destination entry.
     /// A hit pins the packed entry. Only accessed rows are decoded.
-    pub(crate) fn for_pair(net: &Network, egress: &[StopLeg], repeated: bool) -> Self {
+    pub(crate) fn for_pair(
+        net: &Network,
+        egress: &[StopLeg],
+        repeated: bool,
+        cancel: &crate::CancelToken,
+    ) -> Result<Self, crate::RouteError> {
         let Some(graph) = net.graph.as_ref().filter(|_| repeated) else {
-            return Self::new(net, egress);
+            cancel.check()?;
+            return Ok(Self::new(net, egress));
         };
-        let limits = Limits::from(&net.cfg);
-        let store = &graph.destinations.0;
-        let hit = store.lock().ok().and_then(|s| s.find(limits, egress));
-        if let Some(entry) = hit {
-            return entry.into_bounds();
-        }
-        let bounds = Self::new(net, egress);
-        let Storage::Computed(rows) = &bounds.0 else {
-            return bounds;
-        };
-        if let Some(entry) = Entry::from_bounds(limits, egress, rows) {
-            if let Ok(mut guard) = store.lock() {
-                guard.keep(entry);
-            }
-        }
-        bounds
+        graph.destinations.get_or_compute(
+            Limits::from(&net.cfg),
+            egress,
+            net.layer.stop_ids.len(),
+            cancel,
+            || Self::new(net, egress),
+        )
     }
 }
 

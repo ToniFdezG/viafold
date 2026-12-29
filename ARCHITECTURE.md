@@ -1225,6 +1225,24 @@ the vehicle selection is unchanged.
   An unpruned search represents an all-zero bound with a stop count.
   A reverse probe using a timetable ceiling has no static rows.
   Keys, active queries and displaced indexes can add memory.
+
+  On a repeated walk with no entry yet, [reserve the computation](crates/kernel/src/options/bounds/destinations/pending.rs)
+  for that exact key. Up to eight distinct preparations can be listed
+  per service index. Check the smallest possible representation and
+  the key size against 256 KiB before copying a key. The listed keys
+  can therefore hold at most 2 MiB of legs in addition to the store.
+  Further misses and entries too large even in principle take the
+  private search path. Key copies awaiting insertion and search
+  scratch are private to each active request.
+
+  A reader joining a reservation releases the directory lock. Its
+  [wait](crates/kernel/src/options/completion.rs) checks its own
+  cancellation flag and deadline at intervals of up to 5 ms, subject
+  to scheduling. A producer can finish a reverse search and publish
+  a complete result before observing its own cancellation. If it
+  leaves without an entry or a value cannot be encoded exactly,
+  waiting readers run independent searches. A new endpoint without
+  a reusable walk skips this directory.
   Batches with many pairs keep their own per-destination bounds.
   One pair with several deadlines can hold a single reverse table at
   a time. Drop it before the next deadline. If no table fits, use the

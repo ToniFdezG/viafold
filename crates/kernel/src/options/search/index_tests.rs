@@ -118,7 +118,7 @@ fn keep_vehicles_but_reprice_walks_and_destination_bounds() {
                     }
                 }
                 for _ in 0..2 {
-                    let actual = Bounds::for_pair(&hit, &exits, true);
+                    let actual = Bounds::for_pair(&hit, &exits, true, &cancel).unwrap();
                     actual.assert_same_rows(&expected, n);
                 }
             }

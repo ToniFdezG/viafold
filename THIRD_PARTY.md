@@ -292,6 +292,10 @@ walking bounds are zero and walking is outside the objectives.
 [Storage tests](crates/kernel/src/options/bounds/destinations/tests.rs)
 check exact decoding and concurrent reads across eviction. [Search tests](crates/kernel/src/options/bounds.rs)
 compare the resulting frontier with an unpruned search.
+[Concurrent misses](crates/kernel/src/options/bounds/destinations/pending.rs)
+coordinate only equal destination keys. The wait and notification
+logic is shared with the service index. [Overlap tests](crates/kernel/src/options/bounds/destinations/pending/tests.rs)
+check independent keys, failure, cancellation and full capacity.
 [Incoming transfer rows](crates/kernel/src/options/bounds/transfers.rs)
 apply the two-pass layout used by the local street adjacency builder
 to the existing eligibility checks. A local distance interval guards

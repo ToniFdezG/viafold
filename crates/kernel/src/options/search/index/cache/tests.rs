@@ -1,7 +1,7 @@
 //! Hold a reservation without a timetable search to force interleavings.
 use super::*;
 use std::thread;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 fn reserve<'a>(
     cache: &'a Cache,
@@ -44,7 +44,7 @@ fn a_waiter_can_cancel_without_an_alternate_transfer_table() {
         cancel.cancel();
         assert!(matches!(waiter.join().unwrap(), Err(RouteError::Cancelled)));
         assert_eq!(cache.lock().pending.len(), 1);
-        assert!(owner.job.result.get().is_none());
+        assert!(!owner.job.done.is_ready());
         assert!(!first.is_cancelled());
     });
     let expired = CancelToken::with_deadline(Instant::now());
@@ -171,7 +171,7 @@ fn waiters_pin_their_own_result_after_eviction_and_oversized_builds() {
     .unwrap();
     assert!(rates.graph.is_none());
     rate.publish(&rates);
-    let pinned = reader.wait(cache.lock(), &cancel).unwrap().unwrap();
+    let pinned = reader.done.wait(cache.lock(), &cancel).unwrap().unwrap();
     assert!(pinned.graph.is_some());
     assert!(Arc::ptr_eq(&pinned, cache.lock().current.as_ref().unwrap()));
 
@@ -179,7 +179,7 @@ fn waiters_pin_their_own_result_after_eviction_and_oversized_builds() {
     let large = reserve(&cache, &cancel, &mask, Some(key));
     let waiting = large.job.clone();
     large.publish(&net);
-    let extra = waiting.wait(cache.lock(), &cancel).unwrap().unwrap();
+    let extra = waiting.done.wait(cache.lock(), &cancel).unwrap().unwrap();
     assert!(extra.payload() > INDEX_BYTES);
     assert!(Arc::ptr_eq(&pinned, cache.lock().current.as_ref().unwrap()));
     reserve(&cache, &cancel, &[false], Some(key)).publish(&net);
@@ -187,6 +187,6 @@ fn waiters_pin_their_own_result_after_eviction_and_oversized_builds() {
         &pinned,
         cache.lock().current.as_ref().unwrap()
     ));
-    let old = reader.wait(cache.lock(), &cancel).unwrap().unwrap();
+    let old = reader.done.wait(cache.lock(), &cancel).unwrap().unwrap();
     assert!(Arc::ptr_eq(&pinned, &old));
 }
