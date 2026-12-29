@@ -177,10 +177,9 @@ fn reservations_precede_body_reads_and_interrupted_outputs_release_slots() {
                 info(state.clone()).await.status(),
                 StatusCode::SERVICE_UNAVAILABLE
             );
-            assert_eq!(
-                query(state.clone(), post_body("{}")).await.status(),
-                StatusCode::SERVICE_UNAVAILABLE
-            );
+            let refused = query(state.clone(), post_body("{}")).await;
+            assert_eq!(refused.status(), StatusCode::SERVICE_UNAVAILABLE);
+            assert_eq!(refused.headers()[header::CONNECTION], "close");
             drop(slot);
             let data = json!({"op":"snap","points":vec![[-77.05,38.9];4096]}).to_string();
             let reply = query(state.clone(), post_body(data)).await;

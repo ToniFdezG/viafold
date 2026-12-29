@@ -212,6 +212,16 @@ async fn local_only(State(port): State<u16>, request: Request, next: Next) -> Re
     response
 }
 
+/// A rejected or unfinished upload can leave HTTP/1 bytes in flight.
+/// Tell clients to start a fresh connection for their next request.
+fn unread_body(mut response: Response) -> Response {
+    response.headers_mut().insert(
+        header::CONNECTION,
+        header::HeaderValue::from_static("close"),
+    );
+    response
+}
+
 fn busy() -> Response {
     json(
         StatusCode::SERVICE_UNAVAILABLE,
@@ -234,14 +244,14 @@ async fn query(State(service): State<Shared>, request: Request) -> Response {
         .and_then(|s| s.split(';').next())
         .is_some_and(|s| s.trim().eq_ignore_ascii_case("application/json"));
     if !is_json || request.headers().contains_key(header::CONTENT_ENCODING) {
-        return json(
+        return unread_body(json(
             StatusCode::UNSUPPORTED_MEDIA_TYPE,
             r#"{"error":"send uncompressed application/json"}"#,
-        );
+        ));
     }
     // Reserve capacity before reading or decoding a body. No unbounded job queue.
     let Ok(slot) = service.slots.clone().try_acquire_owned() else {
-        return busy();
+        return unread_body(busy());
     };
     let bytes = match tokio::time::timeout(
         READ_TIMEOUT,
@@ -251,12 +261,17 @@ async fn query(State(service): State<Shared>, request: Request) -> Response {
     {
         Ok(Ok(bytes)) => bytes,
         Ok(Err(_)) => {
-            return json(
+            return unread_body(json(
                 StatusCode::PAYLOAD_TOO_LARGE,
                 r#"{"error":"unreadable body or size exceeds 1 MiB"}"#,
-            );
+            ));
         }
-        Err(_) => return json(StatusCode::REQUEST_TIMEOUT, r#"{"error":"body timed out"}"#),
+        Err(_) => {
+            return unread_body(json(
+                StatusCode::REQUEST_TIMEOUT,
+                r#"{"error":"body timed out"}"#,
+            ));
+        }
     };
     respond(service, slot, Input::Query(bytes)).await
 }

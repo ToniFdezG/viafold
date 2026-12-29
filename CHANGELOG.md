@@ -2,6 +2,21 @@
 
 ## 2026-12-29
 
+### Close a rejected HTTP upload explicitly
+
+A load run reused a connection after an admission refusal and failed
+with a broken pipe. The server had skipped the request body without
+declaring the connection closed. [Signal closure](docs/http.md#handle-failures)
+on these paths. A client can reconnect after a confirmed busy response.
+
+The header regression failed before the fix. All ten binary tests,
+Clippy and the [real socket check](scripts/check_http.py) passed.
+The latter withholds the upload until the server confirms admission.
+Replayed the synthetic mixed workload with 64 clients and eight
+workers. All 320 warm replies matched the serial reference with
+bounded retries of explicit refusals. Other transport failures
+remain errors.
+
 ### Bound concurrent HTTP routing and stalled writes
 
 Add [a shared thread limit](docs/http.md#capacity-and-privacy)

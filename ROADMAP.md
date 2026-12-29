@@ -168,6 +168,8 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [x] [Count static boarding bounds by stop](docs/measurements.md#count-boardings-by-stop).
   Compare both stop states with an expanded shortest path search.
   Verify transfers, through vehicles, loops and resource use.
+- [x] [Signal an unread upload](scripts/check_http.py) when rejecting an
+  HTTP request before the client finishes sending it.
 - [x] [Bound routing threads in the HTTP service](docs/http.md#capacity-and-privacy).
   Keep health checks available when queries fill the [output queues](tests/support/http.rs).
   Limit [blocked writes](tests/support/http_output.rs) by the request deadline.

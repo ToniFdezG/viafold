@@ -76,8 +76,13 @@ the search found no journey under the supplied limits.
   returns 403. The body read deadline is 10 seconds (408). A request
   above 1 MiB or an unreadable body returns 413. Send uncompressed
   `application/json` (415 for other formats).
-- A full worker pool returns 503 immediately. Retry with bounded backoff.
-  Limit the total work in your application.
+- A full worker pool returns 503 with `{"error":"all query slots busy"}`.
+  Only retry that refusal with a bounded delay and a finite attempt
+  count. A stale snapshot also returns 503 and requires a fresh update.
+  The server can reject an upload before reading the body. It signals
+  `Connection: close` for busy, unsupported, oversized and timed-out
+  uploads. Start a fresh connection for the next request. If the upload
+  itself fails, do not assume the server rejected it before execution.
 - After decoding, the response can already have started. The HTTP status
   is 200 even if validation or routing produces an error record. Inspect
   the records before accepting the result. A connection failure can

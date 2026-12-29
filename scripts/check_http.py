@@ -25,7 +25,7 @@ def check_admission(
     headers = (
         f"POST /v1/query HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n"
         f"Content-Type: application/json\r\nContent-Length: {len(body)}\r\n"
-        "Expect: 100-continue\r\nConnection: close\r\n\r\n"
+        "Expect: 100-continue\r\n\r\n"
     ).encode()
 
     with ExitStack() as stack:
@@ -40,6 +40,13 @@ def check_admission(
                 assert stream.readline(1024).startswith(b"HTTP/1.1 100 ")
                 assert stream.readline(1024) == b"\r\n"
             pending.append(client)
+        with socket.create_connection(("127.0.0.1", port), timeout=5) as rejected:
+            rejected.sendall(headers)
+            with http.client.HTTPResponse(rejected) as response:
+                response.begin()
+                assert response.status == 503
+                assert response.getheader("Connection") == "close"
+                assert json.loads(response.read()) == {"error": "all query slots busy"}
         assert json.loads(probe("/v1/info", 503)) == {"error": "all query slots busy"}
         assert json.loads(probe("/healthz", 200)) == {"status": "ok"}
         pending[0].sendall(body)
