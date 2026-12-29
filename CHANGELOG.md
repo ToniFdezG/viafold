@@ -2,6 +2,18 @@
 
 ## 2026-12-29
 
+### Check matrix memory from the allocator through the installed client
+
+[Compared the same three graphs](docs/measurements/matrix-walks.md)
+with one, four and eight clients. All 24,000 HTTP responses agreed,
+including the longer repeat. In the first series eight-client peak
+RSS fell by 8.6% to 25.8%. On C, p95 rose 3.5% and then 2.7% in
+the repeat. Wide walks used more CPU on all three graphs.
+
+Checked 46,872 additional positions across different thread counts
+and output chunks. Repeated the 256-round Python check with eight
+readers per server. All responses and recovery checks passed.
+
 ### Allocate walking costs as a matrix reaches streets
 
 Reused the [block directory](crates/kernel/src/transit/walk/labels.rs)
