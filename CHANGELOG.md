@@ -2,6 +2,22 @@
 
 ## 2026-12-29
 
+### Enforce HTTP deadlines when the event loop resumes
+
+Reproduce three late successes with a paused clock. Reject an
+[expired wait](tests/support/http_admission.rs) before reading a body
+and a [late upload](tests/support/http.rs) before decoding it. Check a
+[stalled socket](src/bin/viafold/http/transport/tests.rs) before either
+write method can emit bytes. Verify the last millisecond before each
+deadline, equality and one millisecond after it, including the next
+waiter and reuse of the worker.
+
+Pass the workspace checks, 613 tests, the demo, HTTP-only tests,
+a build without default features and the loopback client. Keep
+[build outputs separate](docs/measurements.md) across checkouts
+after detecting reused test binaries during the comparison.
+Timeouts still depend on the event loop to deliver the failure.
+
 ### Compare HTTP queues at the same arrival rate
 
 [Offer 64 to 512 calls per second](docs/measurements/http-rate.md)

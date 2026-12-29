@@ -207,3 +207,39 @@ fn shutdown_does_not_dispatch_a_head_waiting_in_the_socket() {
         assert!(timeout(Duration::ZERO, started.notified()).await.is_err());
     });
 }
+
+#[test]
+fn a_newly_writable_socket_cannot_revive_an_expired_write() {
+    run(async {
+        for vectored in [false, true] {
+            for elapsed in [999, 1000, 1001] {
+                let (out, mut input) = duplex(1);
+                let mut writer = Writer::new(out, SECOND);
+                writer.write_all(b"a").await.unwrap();
+                let mut write = || {
+                    let mut cx = Context::from_waker(std::task::Waker::noop());
+                    let stream = Pin::new(&mut writer);
+                    if vectored {
+                        stream.poll_write_vectored(&mut cx, &[IoSlice::new(b"b")])
+                    } else {
+                        stream.poll_write(&mut cx, b"b")
+                    }
+                };
+                assert!(write().is_pending());
+                tokio::time::advance(Duration::from_millis(elapsed)).await;
+                assert_eq!(input.read_u8().await.unwrap(), b'a');
+                match write() {
+                    Poll::Ready(Ok(1)) if elapsed < 1000 => {}
+                    Poll::Ready(Err(e)) if elapsed >= 1000 => {
+                        assert_eq!(e.kind(), io::ErrorKind::TimedOut);
+                    }
+                    result => panic!("write at {elapsed} ms, vectored={vectored}: {result:?}"),
+                }
+                writer.shutdown().await.unwrap();
+                let mut received = Vec::new();
+                input.read_to_end(&mut received).await.unwrap();
+                assert_eq!(received, if elapsed < 1000 { &b"b"[..] } else { &[] });
+            }
+        }
+    });
+}

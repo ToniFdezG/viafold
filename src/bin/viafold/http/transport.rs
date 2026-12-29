@@ -136,6 +136,19 @@ impl<T> Writer<T> {
         }
     }
 
+    // A socket and its timer can wake together. Check before writing,
+    // since any bytes passed to the transport cannot be taken back.
+    fn check_stall(&self) -> io::Result<()> {
+        if self
+            .stalled
+            .as_ref()
+            .is_some_and(|timer| tokio::time::Instant::now() >= timer.deadline())
+        {
+            return Err(io::ErrorKind::TimedOut.into());
+        }
+        Ok(())
+    }
+
     fn progress(
         &mut self,
         cx: &mut Context<'_>,
@@ -171,6 +184,7 @@ impl<T: AsyncWrite + Unpin> AsyncWrite for Writer<T> {
         cx: &mut Context<'_>,
         buf: &[u8],
     ) -> Poll<io::Result<usize>> {
+        self.check_stall()?;
         let written = Pin::new(&mut self.stream).poll_write(cx, buf);
         self.progress(cx, written)
     }
@@ -184,6 +198,7 @@ impl<T: AsyncWrite + Unpin> AsyncWrite for Writer<T> {
         cx: &mut Context<'_>,
         bufs: &[IoSlice<'_>],
     ) -> Poll<io::Result<usize>> {
+        self.check_stall()?;
         let written = Pin::new(&mut self.stream).poll_write_vectored(cx, bufs);
         self.progress(cx, written)
     }

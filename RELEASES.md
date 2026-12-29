@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+**HTTP timeouts.** If the event loop resumes at or after a deadline,
+a [queued call](docs/http.md#absorb-a-short-burst) now returns 503
+and a late [upload](docs/http.md#handle-failures) returns 408, even
+when a worker or the final bytes are available at that moment.
+A [stalled write](docs/http.md#limit-connections) closes without
+sending more bytes after its deadline.
+
 **Standalone command.** Build a [platform ZIP](docs/installation.md#build-a-command-archive)
 and a SHA-256 checksum from a local wheel. Keep the executable,
 notices and dependency inventory together. A [consumer check](scripts/check_cli.py)

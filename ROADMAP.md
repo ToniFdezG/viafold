@@ -172,6 +172,10 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [ ] Investigate [wide walks and mixed p95](docs/measurements/matrix-walks.md#compare-the-ordinary-binaries).
   Compare large and local walks separately. Check the cost of recording
   every reached vertex for point access. Recheck CPU, peak RSS and p95.
+- [x] [Expire queued calls](tests/support/http_admission.rs) even when a
+  worker becomes available on the same wake-up. Check the last millisecond,
+  the deadline and the next millisecond for [uploads](tests/support/http.rs)
+  and [stalled writes](src/bin/viafold/http/transport/tests.rs).
 - [x] [Size the waiting queue independently](docs/http.md#absorb-a-short-burst)
   of workers and routing threads. Check cancellation, overload,
   queue order and the [Python pool](docs/python.md#share-one-graph-across-threads).

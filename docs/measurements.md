@@ -3,7 +3,11 @@
 Use a release build. Run one child per network and keep it open for
 several passes. The [measurement tool](../scripts/measure.py) requires a
 POSIX host running macOS or Linux and Python 3.13. It uses only the
-standard library. Run from a fresh checkout with uv.
+standard library. Run from a fresh checkout with uv. Use a separate
+Cargo target directory for each checkout, including temporary
+copies of the same version. A shared target can reuse test binaries
+from a different revision. Check the regression test names as well
+as the overall count before comparing binaries.
 
 ```sh
 . ./scripts/env.sh
