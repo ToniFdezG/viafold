@@ -11,6 +11,20 @@ use tower::ServiceExt;
 use viafold::Engine;
 use viafold::kernel::{BuildOptions, build_from_bytes};
 
+fn router(
+    engine: Arc<Graph>,
+    admission: Admission,
+    port: u16,
+    query_timeout: Option<Duration>,
+) -> Router {
+    let state = Arc::new(Service {
+        networks: Networks::Single(engine),
+        admission,
+        query_timeout,
+    });
+    routes(state, port)
+}
+
 fn graph() -> Engine {
     Engine::new(
         build_from_bytes(
@@ -23,14 +37,14 @@ fn graph() -> Engine {
     .unwrap()
 }
 
-fn get(path: &str) -> Request {
+pub(super) fn get(path: &str) -> Request {
     Request::get(path)
         .header("host", "localhost:8080")
         .body(Body::empty())
         .unwrap()
 }
 
-fn post_body(data: impl Into<Body>) -> Request {
+pub(super) fn post_body(data: impl Into<Body>) -> Request {
     Request::post("/v1/query")
         .header("host", "127.0.0.1:8080")
         .header("content-type", "application/json; charset=utf-8")
@@ -38,7 +52,7 @@ fn post_body(data: impl Into<Body>) -> Request {
         .unwrap()
 }
 
-async fn read(app: &Router, req: Request, status: StatusCode) -> Vec<u8> {
+pub(super) async fn read(app: &Router, req: Request, status: StatusCode) -> Vec<u8> {
     let resp = app.clone().oneshot(req).await.unwrap();
     assert_eq!(resp.status(), status);
     assert_eq!(resp.headers()[header::CACHE_CONTROL], "no-store");
@@ -243,14 +257,14 @@ fn reservations_precede_body_reads_and_interrupted_outputs_release_slots() {
         .unwrap()
         .block_on(async {
             let service = Arc::new(Service {
-                engine: Arc::new(graph().into()),
+                networks: Networks::Single(Arc::new(graph().into())),
                 admission: Admission::new(1, None),
                 query_timeout: None,
             });
             let state = State(service.clone());
             let slot = service.admission.enter().await.unwrap();
             assert_eq!(
-                info(state.clone()).await.status(),
+                info(state.clone(), get("/v1/info")).await.status(),
                 StatusCode::SERVICE_UNAVAILABLE
             );
             let refused = query(state.clone(), post_body("{}")).await;
@@ -267,7 +281,7 @@ fn reservations_precede_body_reads_and_interrupted_outputs_release_slots() {
                     .unwrap()
                     .unwrap();
             drop(permit);
-            assert_eq!(info(state).await.status(), StatusCode::OK);
+            assert_eq!(info(state, get("/v1/info")).await.status(), StatusCode::OK);
         })
 }
 
@@ -373,7 +387,7 @@ fn slow_readers_cannot_starve_health_or_keep_all_slots_past_their_deadlines() {
         .block_on(async {
             let engine = Arc::new(Graph::from(graph().with_routing_threads(8, 8).unwrap()));
             let service = Arc::new(Service {
-                engine,
+                networks: Networks::Single(engine),
                 admission: Admission::new(8, None),
                 query_timeout: Some(Duration::from_millis(200)),
             });
@@ -419,7 +433,7 @@ fn queued_uploads_leave_the_body_unread_until_a_worker_is_available() {
         .unwrap()
         .block_on(async {
             let service = Arc::new(Service {
-                engine: Arc::new(graph().into()),
+                networks: Networks::Single(Arc::new(graph().into())),
                 admission: Admission::new(
                     1,
                     Some(admission::Waiting {
@@ -491,7 +505,7 @@ fn a_completed_upload_cannot_revive_an_expired_body_read() {
         .unwrap()
         .block_on(async {
             let service = Arc::new(Service {
-                engine: Arc::new(graph().into()),
+                networks: Networks::Single(Arc::new(graph().into())),
                 admission: Admission::new(1, None),
                 query_timeout: None,
             });

@@ -72,6 +72,7 @@ does not upload them. Use `./scripts/package` for a local copy.
 cargo build --locked
 uv run --no-project --python 3.13 python -IB scripts/render_examples.py target/debug/viafold
 uv run --no-project --python 3.13 python -IB scripts/check_http.py target/debug/viafold
+uv run --no-project --python 3.13 python -IB scripts/check_graphs.py target/debug/viafold
 uv run --no-project --python 3.13 python -IB scripts/compare_clocks.py target/debug/viafold
 cargo check --locked --no-default-features
 ./scripts/demo

@@ -1,7 +1,8 @@
 # Local HTTP API
 
-Use `viafold serve` to share a loaded graph across programs running on
-one trusted computer. It uses the same queries and response records as the
+Use `viafold serve` to share one loaded graph or
+[several independent graphs](graphs.md) across programs on a trusted
+computer. It uses the same queries and response records as the
 [stream protocol](protocol.md). This API has no authentication. Use
 `stream` when you only need one client or want to avoid a listening port.
 
@@ -9,8 +10,9 @@ From Python, [open a pool of local connections](python.md#connect-to-a-running-s
 with `viafold.HttpNetwork`. To manage the server process in the same
 script use [`viafold.serve`](python.md#share-one-graph-across-threads).
 
-Requests cannot create or read files. For direct Parquet and CSV writes
-use the [local exporter](export.md).
+Requests cannot supply file paths or write files. Only the operator
+configures the graph and update files. For direct Parquet and CSV
+writes use the [local exporter](export.md).
 
 ## Start a server
 
@@ -21,8 +23,12 @@ viafold serve demo.viafold --port 8787 --workers 1 --query-timeout-s 60
 The server reads the graph once, binds to IPv4 loopback and writes its
 listening URL to standard error. Use `--port 0` to let the OS choose an
 available port. The default is 8787. Stop the process with Ctrl-C.
-A change of base graph requires a restart. [Let active requests finish](#stop-a-server)
-while routing new work to another process.
+In this mode changing the base graph requires a restart. [Let active
+requests finish](#stop-a-server) while routing new work to another process.
+
+For lazy loading and atomic graph replacement, [start with a manifest](graphs.md#start-with-two-networks).
+Use `Viafold-Graph` on each query and inventory request in that mode.
+The fixed graph command accepts requests without a selector.
 
 ## Stop a server
 
@@ -69,6 +75,10 @@ A successful probe returns 200. If a batch is being published or the
 current view fails that policy, readiness returns 503 with
 `{"status":"unavailable"}`. The process can still be healthy. A failed
 refresh leaves the previous view ready while that view is current.
+
+With `--graphs`, the unqualified readiness probe checks only the
+directory. [Supply an ID](graphs.md#select-a-graph) to check one
+resident graph. This never triggers a load.
 
 Both probes skip the query queue and respect [connection limits](#limit-connections).
 Neither reserves a worker. A ready server can still be busy when the
@@ -149,7 +159,9 @@ the search found no journey under the supplied limits.
 Set `--workers` from 1 to 8. The default admits one query at a time.
 Admission covers the body read, decoding, graph selection, search and
 output production. Each active query has separate scratch space.
-The server rejects overload before buffering another request body.
+The server checks for a free worker before buffering a request body.
+In manifest mode the [graph reservation](graphs.md#size-the-shared-budget)
+can still refuse the decoded request before opening a graph.
 With the optional queue enabled, waiting requests hold no worker.
 A worker decodes the JSON while the event loop continues serving
 connections and health checks.
@@ -174,8 +186,10 @@ Current and previous realtime views [share the same budget](installation.md#shar
 
 If omitted, the total uses the parallelism available to the process,
 clamped between `workers` and `8 × workers`. If detection fails, each
-worker runs on its own. The count excludes the event loop, graph
-loading and realtime refresh. Use a separate [connection limit](#limit-connections).
+worker runs on its own. The count excludes the event loop. In fixed
+graph mode it also excludes startup and realtime refresh. With
+`--graphs`, cold loads and refreshes share the worker limit across
+all networks. Use a separate [connection limit](#limit-connections).
 Measure CPU, resident memory and tail latency using representative
 requests before increasing concurrency.
 

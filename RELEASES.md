@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+**Independent networks on one server.** Run
+[`viafold serve --graphs`](docs/graphs.md) with a local manifest.
+Select a graph by ID for each request. The service loads on demand,
+shares worker and memory reservations, can replace resident files and
+evicts idle graphs first. Keep omitting the selector on fixed graph
+servers. Each connected network still uses a single agency clock.
+
 **Saved graphs.** [Open a graph with a byte limit](docs/installation.md#pin-an-open-graph)
 and keep the same file descriptor through validation. The new
 `GraphFile` API supports both existing file formats.

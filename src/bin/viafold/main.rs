@@ -18,14 +18,19 @@ fn usage() -> String {
     };
     let server = if cfg!(feature = "http") {
         "
-       viafold serve NETWORK.viafold [--port PORT] [--workers N]
+       viafold serve NETWORK.viafold [OPTIONS]
+       viafold serve --graphs MANIFEST.json [OPTIONS]
+
+Server options:
+           [--port PORT] [--workers N]
            [--routing-threads N] [--queue-timeout-ms MS [--max-queued N]]
            [--query-timeout-s SECONDS]
            [--max-connections N] [--connection-timeout-s SECONDS]
            [--shutdown-timeout-s SECONDS] [--refresh-s SECONDS]
 
 Serve listens on 127.0.0.1 only. The port defaults to 8787. Use 0 for an available port.
-Set 1 to 8 simultaneous queries per graph (default 1).
+Use Viafold-Graph to select an ID with --graphs. Configure updates in the manifest.
+Set 1 to 8 simultaneous queries across all graphs (default 1).
 Routing threads include the workers and default to available CPUs within worker limits.
 A queue timeout of 1 to 10000 ms enables waiting (default off).
 Allow 1 to 65535 waiting requests in total (default one per worker).
@@ -33,7 +38,7 @@ A query timeout of 1 to 86400 seconds limits routing work (default off).
 Set 1 to 65535 accepted connections (default 128). Each complete request header
 and stalled socket write has 1 to 86400 seconds (default 120).
 On shutdown allow 1 to 86400 seconds for active requests (default 30).
-Use --refresh-s with --updates to reload every 1 to 86400 seconds."
+Use --refresh-s with --updates or --graphs to reload every 1 to 86400 seconds."
     } else {
         ""
     };
@@ -153,7 +158,11 @@ fn run() -> Result<ExitCode, String> {
             Ok(())
         }
         #[cfg(feature = "http")]
-        [cmd, file, flags @ ..] if cmd == "serve" => {
+        [cmd, key, file, flags @ ..] if cmd == "serve" && key == "--graphs" => {
+            http::serve_graphs(Path::new(file), http::Config::parse(flags)?)
+        }
+        #[cfg(feature = "http")]
+        [cmd, file, flags @ ..] if cmd == "serve" && file != "--graphs" => {
             let (sources, remaining) = live::Sources::split(flags)?;
             let config = http::Config::parse(&remaining)?;
             http::serve(Engine::load(Path::new(file))?, sources, config)
@@ -196,6 +205,7 @@ mod tests {
         assert_eq!(help.contains("TABLE.parquet"), cfg!(feature = "parquet"));
         for option in [
             "viafold serve",
+            "--graphs",
             "--max-connections",
             "--queue-timeout-ms",
             "--max-queued",

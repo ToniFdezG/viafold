@@ -2,6 +2,27 @@
 
 ## 2026-12-29
 
+### Serve independent graphs on a shared listener
+
+[Select a configured graph by ID](docs/graphs.md) before admission.
+Pin one immutable view through the response producer. Coalesce
+cold loads and keep the last valid graph on refresh failure. Share
+routing threads, charge application buffers and reserve query, load
+and resident bytes. Evict idle revisions in order of last use. Keep
+configured prediction clocks across eviction.
+
+Pass 637 workspace tests, the demo, the minimal build, Python checks,
+79 script tests and both loopback checks. Repeat the 15 directory
+and request tests 32 times. [Compare 576 concurrent requests](scripts/check_graphs.py)
+with the isolated servers and CLI on three synthetic networks.
+Exercise two time zones, changed schedules, a broken update,
+cancellation and refusal under pinned readers. Run the operator
+example and verify both UTC dates.
+
+Reservations require workload measurements and external process
+limits. Saturation can delay refresh. A request still uses one graph
+and one agency clock.
+
 ### Pin an open graph through replacement
 
 [Check the size and header](docs/installation.md#pin-an-open-graph)

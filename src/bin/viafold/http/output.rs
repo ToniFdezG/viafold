@@ -14,13 +14,15 @@ use viafold::CancelToken;
 mod tests;
 
 pub(super) const CHUNK: usize = 16 * 1024;
+const QUEUED: usize = 4;
+pub(super) const QUEUED_BYTES: usize = QUEUED * CHUNK;
 const SEND_TIMEOUT: Duration = Duration::from_secs(30);
 
 pub(super) fn stream(
     cancel: &CancelToken,
     deadline: Option<Instant>,
 ) -> (Body, BufWriter<Channel>) {
-    let (sender, reader) = mpsc::channel(4);
+    let (sender, reader) = mpsc::channel(QUEUED);
     let response = Results {
         reader: ReceiverStream::new(reader),
         cancel: cancel.clone(),

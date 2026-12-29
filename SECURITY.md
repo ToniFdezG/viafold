@@ -18,6 +18,10 @@ logs. Keep sensitive details out of issues and pull requests.
   Use process limits and bound the combined size of client pools.
   Never expose it via port forwarding. Use standard I/O or direct library
   calls when other users on the machine cannot be trusted.
+- A [graph manifest](docs/graphs.md) grants every local client access
+  to every configured network. Use private directories and immutable
+  regular files. Apply external resource limits and include simultaneous
+  revisions when measuring memory. Graph IDs do not isolate tenants.
 - Only use trusted OSM, GTFS and saved graph files. Verify input provenance
   independently. A file checksum alone does not authenticate its sender.
 - [Managed graph reuse](docs/installation.md#reuse-a-saved-graph-after-checking-its-inputs)

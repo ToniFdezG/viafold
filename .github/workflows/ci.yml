@@ -32,6 +32,7 @@ jobs:
           cargo check --locked --no-default-features
           cargo build --locked
           python3 -IB scripts/check_http.py target/debug/viafold
+          python3 -IB scripts/check_graphs.py target/debug/viafold
           python3 -IB scripts/compare_clocks.py target/debug/viafold
       - name: Check synthetic street fixture
         run: |

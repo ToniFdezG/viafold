@@ -5,7 +5,11 @@ mod tests;
 
 mod admission;
 mod config;
+mod graphs;
 mod output;
+mod refresh;
+mod selection;
+use selection::{Networks, Selection};
 mod shutdown;
 mod transport;
 use admission::Admission;
@@ -32,7 +36,7 @@ use viafold::{CancelToken, Engine};
 const READ_TIMEOUT: Duration = Duration::from_secs(10);
 
 struct Service {
-    engine: Arc<Graph>,
+    networks: Networks,
     admission: Admission,
     query_timeout: Option<Duration>,
 }
@@ -45,10 +49,24 @@ pub(super) fn serve(base: Engine, sources: Sources, config: Config) -> Result<()
     if config.refresh_s.is_some() && !engine.has_sources() {
         return Err("--refresh-s requires --updates".into());
     }
-    let engine = Arc::new(engine);
+    run(Networks::Single(Arc::new(engine)), config)
+}
+
+pub(super) fn serve_graphs(file: &std::path::Path, config: Config) -> Result<(), String> {
+    let graphs = graphs::Directory::open(file, &config)?;
+    run(Networks::Multiple(Arc::new(graphs)), config)
+}
+
+fn run(networks: Networks, config: Config) -> Result<(), String> {
+    let extra = matches!(networks, Networks::Single(_)) && config.refresh_s.is_some();
+    let service = Arc::new(Service {
+        networks,
+        admission: Admission::new(config.workers, config.queue),
+        query_timeout: config.query_timeout,
+    });
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
-        .max_blocking_threads(config.workers + usize::from(config.refresh_s.is_some()))
+        .max_blocking_threads(config.workers + usize::from(extra))
         .build()
         .map_err(|e| e.to_string())?;
     let result = runtime.block_on(async {
@@ -59,9 +77,8 @@ pub(super) fn serve(base: Engine, sources: Sources, config: Config) -> Result<()
         let stop = shutdown::listen().map_err(|_| "could not install HTTP shutdown handlers")?;
         let refresh = config
             .refresh_s
-            .map(|seconds| refresh_task(engine.clone(), Duration::from_secs(seconds)));
-        let admission = Admission::new(config.workers, config.queue);
-        let app = router(engine, admission, addr.port(), config.query_timeout);
+            .map(|seconds| refresh::start(service.clone(), Duration::from_secs(seconds)));
+        let app = routes(service, addr.port());
         eprintln!("Listening on http://{addr}");
         transport::serve(listener, app, config.transport, async move {
             stop.await;
@@ -71,39 +88,9 @@ pub(super) fn serve(base: Engine, sources: Sources, config: Config) -> Result<()
         })
         .await
     });
-    // This is the CLI's sole runtime. Detached blocking work (for
-    // example, a file read during refresh) must not prevent process exit.
+    // Detached reads during refresh must not prevent this CLI from exiting.
     runtime.shutdown_background();
     result
-}
-
-fn refresh_task(engine: Arc<Graph>, interval: Duration) -> tokio::task::JoinHandle<()> {
-    tokio::spawn(async move {
-        loop {
-            tokio::time::sleep(interval).await;
-            let current = engine.clone();
-            if !matches!(
-                tokio::task::spawn_blocking(move || current.refresh()).await,
-                Ok(Ok(_))
-            ) {
-                eprintln!("GTFS-Realtime refresh failed. Retained previous revision.");
-            }
-        }
-    })
-}
-
-fn router(
-    engine: Arc<Graph>,
-    admission: Admission,
-    port: u16,
-    query_timeout: Option<Duration>,
-) -> Router {
-    let state = Arc::new(Service {
-        engine,
-        admission,
-        query_timeout,
-    });
-    routes(state, port)
 }
 
 fn routes(state: Shared, port: u16) -> Router {
@@ -169,8 +156,12 @@ fn busy() -> Response {
     )
 }
 
-async fn ready(State(service): State<Shared>) -> Response {
-    if service.engine.ready() {
+async fn ready(State(service): State<Shared>, request: Request) -> Response {
+    let ready = match service.networks.ready(request.headers()) {
+        Ok(ready) => ready,
+        Err(error) => return error.response(),
+    };
+    if ready {
         json(StatusCode::OK, r#"{"status":"ready"}"#)
     } else {
         json(
@@ -188,11 +179,15 @@ async fn before_timeout<T>(limit: Duration, job: impl Future<Output = T>) -> Opt
     (tokio::time::Instant::now() < deadline).then_some(value)
 }
 
-async fn info(State(service): State<Shared>) -> Response {
+async fn info(State(service): State<Shared>, request: Request) -> Response {
+    let selected = match service.networks.select(request.headers()) {
+        Ok(selected) => selected,
+        Err(error) => return error.response(),
+    };
     let Some(slot) = service.admission.enter().await else {
         return busy();
     };
-    respond(service, slot, Input::Info).await
+    respond(selected, service.query_timeout, slot, Input::Info).await
 }
 
 async fn query(State(service): State<Shared>, request: Request) -> Response {
@@ -208,6 +203,10 @@ async fn query(State(service): State<Shared>, request: Request) -> Response {
             r#"{"error":"send uncompressed application/json"}"#,
         ));
     }
+    let selected = match service.networks.select(request.headers()) {
+        Ok(selected) => selected,
+        Err(error) => return unread_body(error.response()),
+    };
     // Reserve capacity before reading or decoding a body. No unbounded job queue.
     let Some(slot) = service.admission.enter().await else {
         return unread_body(busy());
@@ -232,7 +231,7 @@ async fn query(State(service): State<Shared>, request: Request) -> Response {
             ));
         }
     };
-    respond(service, slot, Input::Query(bytes)).await
+    respond(selected, service.query_timeout, slot, Input::Query(bytes)).await
 }
 
 enum Input {
@@ -251,9 +250,14 @@ impl Input {
 
 /// Keep decoding, graph selection and production on one admitted worker.
 /// The status travels separately so malformed requests still receive 400.
-async fn respond(service: Shared, slot: OwnedSemaphorePermit, input: Input) -> Response {
+async fn respond(
+    selected: Selection,
+    timeout: Option<Duration>,
+    slot: OwnedSemaphorePermit,
+    input: Input,
+) -> Response {
     let (reply, response) = oneshot::channel();
-    tokio::task::spawn_blocking(move || produce(service, slot, input, reply));
+    tokio::task::spawn_blocking(move || produce(selected, timeout, slot, input, reply));
     response.await.unwrap_or_else(|_| {
         json(
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -263,7 +267,8 @@ async fn respond(service: Shared, slot: OwnedSemaphorePermit, input: Input) -> R
 }
 
 fn produce(
-    service: Shared,
+    selected: Selection,
+    timeout: Option<Duration>,
     slot: OwnedSemaphorePermit,
     input: Input,
     reply: oneshot::Sender<Response>,
@@ -279,15 +284,20 @@ fn produce(
         ));
         return;
     };
-    let Ok(view) = service.engine.read() else {
-        drop(slot);
-        let _ = reply.send(json(
-            StatusCode::SERVICE_UNAVAILABLE,
-            r#"{"error":"snapshot unavailable"}"#,
-        ));
-        return;
+    let view = match selected.read(|| reply.is_closed()) {
+        Ok(view) => view,
+        Err(failure) => {
+            drop(slot);
+            let error = match failure {
+                graphs::Failure::Closed => return,
+                graphs::Failure::Capacity => r#"{"error":"graph capacity unavailable"}"#,
+                graphs::Failure::Unavailable => r#"{"error":"snapshot unavailable"}"#,
+            };
+            let _ = reply.send(json(StatusCode::SERVICE_UNAVAILABLE, error));
+            return;
+        }
     };
-    let deadline = service.query_timeout.map(|limit| Instant::now() + limit);
+    let deadline = timeout.map(|limit| Instant::now() + limit);
     let cancel = deadline.map_or_else(CancelToken::new, CancelToken::with_deadline);
     let (body, mut out) = output::stream(&cancel, deadline);
     if reply
@@ -296,7 +306,7 @@ fn produce(
     {
         return;
     }
-    if wire::dispatch(&view, q, &cancel, &mut out).is_ok() {
+    if wire::dispatch(view.engine(), q, &cancel, &mut out).is_ok() {
         let _ = out.flush();
     }
     // Do not retry a failed write or publish a success marker on drop.

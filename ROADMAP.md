@@ -172,6 +172,18 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [ ] Investigate [wide walks and mixed p95](docs/measurements/matrix-walks.md#compare-the-ordinary-binaries).
   Compare large and local walks separately. Check the cost of recording
   every reached vertex for point access. Recheck CPU, peak RSS and p95.
+- [x] [Serve independent saved graphs](docs/graphs.md) through one
+  loopback listener. Check [selection and cold loads](src/bin/viafold/http/graphs/tests/mod.rs)
+  and compare [three isolated servers](scripts/check_graphs.py) with
+  the shared directory, including calendars and different time zones.
+- [x] [Account for live readers and temporary space](docs/graphs.md#size-the-shared-budget).
+  Test [idle eviction and refusal](src/bin/viafold/http/graphs/tests/mod.rs)
+  and [replace files during reads](src/bin/viafold/http/graphs/tests/refresh.rs).
+  Enforce configured reservations and measure process RSS separately.
+- [ ] Compare independent services and a shared listener under the
+  same concurrent load. Measure cold and warm queries, peak combined
+  RSS, CPU and throughput. Include an equivalent merged graph where
+  the clocks and topology allow one.
 - [x] [Share auxiliary routing threads](docs/installation.md#share-capacity-across-networks)
   between independent Rust engines and their realtime revisions.
   [Check concurrent reservations](tests/support/parallelism.rs) and
