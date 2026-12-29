@@ -2,6 +2,19 @@
 
 ## 2026-12-29
 
+### Allocate walking costs as a matrix reaches streets
+
+Reused the [block directory](crates/kernel/src/transit/walk/labels.rs)
+for forward access and reverse egress. A test exposed the final growth
+past the graph size. Cap it and reset both connector states between
+walks. A worker can retain its largest allocation until the batch ends.
+
+Checked forward and reverse trees against separate searches, scheduled
+and frequency samples, fare matrices, workspace checks, demo and
+loopback. All 1,152 entries from the three mixed workloads agreed
+between the previous eight-thread and new single-thread streams,
+including 57 unreachable cells.
+
 ### Compare socket capacity and response integrity
 
 With [four accepted connections](docs/measurements/concurrent-routing.md#limit-accepted-connections)

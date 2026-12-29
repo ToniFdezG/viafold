@@ -64,9 +64,17 @@ impl IndexMut<usize> for Pages {
     #[inline]
     fn index_mut(&mut self, v: usize) -> &mut Cost {
         let k = v / BLOCK;
+        let total = self.position.len();
         let p = &mut self.position[k];
         if *p == u32::MAX {
-            *p = self.blocks.len() as u32;
+            let len = self.blocks.len();
+            // The final growth can be smaller than a doubling. Only
+            // allocate as many blocks as the whole graph can address.
+            if len == self.blocks.capacity() {
+                let left = total - len;
+                self.blocks.reserve_exact(len.max(1).min(left));
+            }
+            *p = len as u32;
             self.used.push(k as u32);
             self.blocks.push([UNREACHED; BLOCK]);
         }
@@ -77,6 +85,28 @@ impl IndexMut<usize> for Pages {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn filling_the_last_block_keeps_the_allocation_within_the_directory() {
+        // A non-power-of-two block count used to make Vec double the
+        // block storage just to reach one more vertex.
+        for n in [1, BLOCK, BLOCK + 1, 8 * BLOCK + 1, 32 * BLOCK + 7] {
+            let mut labels = Pages::new(n);
+            for offset in [0, 1, 0] {
+                for v in (0..n).rev() {
+                    assert_eq!(labels[v], UNREACHED);
+                    labels[v][offset] = v as i32;
+                }
+                for v in 0..n {
+                    assert_eq!(labels[v][offset], v as i32);
+                    assert_eq!(labels[v][1 - offset], i32::MAX);
+                }
+                assert_eq!(labels.blocks.len(), n.div_ceil(BLOCK));
+                assert!(labels.blocks.capacity() <= labels.position.len());
+                labels.reset(&[]);
+            }
+        }
+    }
+
     #[test]
     fn sparse_labels_never_reuse_an_old_link_state_or_allocate_on_read() {
         let n = BLOCK * 4096 + 1;

@@ -168,6 +168,10 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [x] [Count static boarding bounds by stop](docs/measurements.md#count-boardings-by-stop).
   Compare both stop states with an expanded shortest path search.
   Verify transfers, through vehicles, loops and resource use.
+- [x] [Allocate point walk labels on first write](crates/kernel/src/transit/walk/labels.rs).
+  Cover both connector states, forward and reverse walks, a partial
+  last block, reuse and the full street graph. Check mixed workloads
+  with one and eight workers.
 - [x] [Check connection limits under load](docs/measurements/concurrent-routing.md#limit-accepted-connections).
   Verify recovery after partial headers and compare all operations
   through 64 simultaneous clients. Measure latency on three networks.

@@ -23,12 +23,15 @@ const EGRESS_LIMIT_M: f64 = 2000.0;
 /// R5 `SphericalDistanceLibrary.EARTH_CIRCUMFERENCE_METERS`.
 const EARTH_CIRCUMFERENCE_M: f64 = 40_041.438_5 * 1000.0;
 
-/// Two distances per vertex, one per incoming LINK status. A shorter
-/// arrival over a non-link allows every continuation that a link allows.
-/// Keep the other label only if strictly faster. Forward trees serve
-/// transfers and grids, incoming trees serve point destinations.
+/// Surface propagation reuses a full label array across stop searches.
 pub(super) type WalkScratch = WalkSearch<Vec<[i32; 2]>>;
 
+/// Point access and egress allocate labels in blocks on first write.
+pub(super) type PagedWalk = WalkSearch<Pages>;
+
+/// Keep two distances per vertex, one per incoming LINK status. A shorter
+/// arrival over a non-link allows every continuation that a link allows.
+/// Keep the other label only if strictly faster.
 pub(super) struct WalkSearch<D> {
     best: D,
     touched: Vec<u32>,
@@ -878,7 +881,7 @@ mod access_tests {
                 })
                 .collect();
             points.push(None);
-            let mut compact = WalkScratch::new(&street);
+            let mut compact = PagedWalk::new(&street);
             let mut reference = Search::new(&street);
             let mut actual = Vec::new();
             let mut expected = Vec::new();

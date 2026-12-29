@@ -868,6 +868,16 @@ the vehicle selection is unchanged.
   directional slope and exclusive time limit. Initial and partial edges
   keep their own rounding. Bicycle and car access still use per-edge
   state, turn restrictions and a switch to walking.
+  [Point labels](crates/kernel/src/transit/walk/labels.rs) live in
+  512-byte blocks of 64 vertices. An untouched block reads as
+  unreachable. Only a relaxation that writes a cost needs a block.
+  Each access worker and each reverse destination search owns its
+  scratch space. At reset, clear the used directory entries and reuse
+  the allocation with fresh values. Limit growth to the number of
+  blocks addressable by the graph. The directory uses four bytes per
+  potential block. Dense searches can touch every block and also keep
+  the directory and the list of used blocks. Surface propagation
+  reuses a full label array across stop searches.
 - [Frequency draws](crates/kernel/src/transit/raptor.rs) use a shared
   schedule of headways with one flat draw buffer per worker. Every
   original entry consumes its draw, even when it cannot supply a ride

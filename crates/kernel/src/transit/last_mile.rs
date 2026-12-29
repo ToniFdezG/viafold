@@ -12,7 +12,7 @@
 //! radius. Neither exact input coordinates nor off-street offsets are
 //! needed. The index is in memory only, owned by a single graph.
 
-use super::walk::WalkScratch as Scratch;
+use super::walk::PagedWalk as Scratch;
 use super::walk::{egress_cost, stop_envelope, Envelope, EGRESS_LIMIT_MM};
 use super::TransitLayer;
 #[cfg(test)]
