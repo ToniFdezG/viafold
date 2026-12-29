@@ -309,6 +309,9 @@ revision. It drops point-to-point pruning and path recovery. Viafold
 [passes the boarding charge](crates/kernel/src/transit/mcraptor/through.rs)
 through linked trips. [Tests](tests/linked.rs) check both sides of
 the fare cap and the cumulative charges during concurrent searches.
+The fare search locates the first sampled departure arithmetically
+and retains the vehicle offset for later calls. [Period tests](crates/kernel/src/transit/mcraptor/tests.rs)
+compare each boundary with individual departures.
 
 [Option groups](crates/kernel/src/itinerary/options/groups.rs) move
 path signatures and window aggregation out of `itinerary/options.rs`.

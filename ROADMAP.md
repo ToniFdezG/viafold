@@ -212,6 +212,9 @@ still apply to p95, CPU and peak memory.
   fare limits, parallel requests and cancellation against the former sampler.
 - [x] Retire the separate scheduled itinerary adapter and its fallback.
   [Reconstruct passenger itineraries directly](crates/kernel/src/itinerary/options/reconstruct.rs).
+  [Measure first and repeated batches](docs/measurements/paired-itineraries.md).
+  Preserve the seeded draw order and the inclusive last departure
+  when [advancing a fare matrix clock](crates/kernel/src/transit/mcraptor/tests.rs).
   [Test prohibitions, minima and feed identity](tests/service/itineraries.rs)
   with and without fares. [Replay the transfer gaps](docs/accuracy.md#replay-each-change)
   on three networks. Keep the sampled matrix contract independent.

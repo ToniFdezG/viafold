@@ -2621,6 +2621,11 @@ still goes into routing after preparation.
 
 ## Prepare scheduled itineraries
 
+For the replacement of the earlier Rust entry points, see the
+[paired itinerary migration](measurements/paired-itineraries.md).
+It compares first and repeated batches, alternative grouping and
+the effect on the sampled fare search.
+
 On 29 December 2026 run the [Rust adapter audit](accuracy.md#replay-each-change)
 with release builds on the [matrix host and graphs](#compare-compact-journey-rows).
 Link a kernel driver to each revision. Load once, then run the same

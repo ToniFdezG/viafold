@@ -69,6 +69,12 @@ active trip selected by mode and route has an arrival and a departure
 per stop. The same check applies to frequency templates with and
 without fares, even when the destination list is empty.
 
+For sampled fare matrices, a vehicle can be boarded exactly at the
+minimum boarding time. The last departure of a sampled period can
+fall on its end second, shifted to the boarding stop. This rule
+differs from [published frequency schedules](protocol.md#calendars-and-transfer-rules)
+in a detailed journey.
+
 This example uses the [demo graph](../README.md#try-it).
 
 ```rust

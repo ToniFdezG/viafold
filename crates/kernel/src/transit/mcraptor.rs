@@ -22,6 +22,8 @@
 //! keeps only the last entry of the last trip and so does not ride those
 //! trips before their last period of the day.
 
+#[cfg(test)]
+mod tests;
 mod through;
 use super::events::{EventTimes, Order};
 use super::layer::TransitLayer;
@@ -108,14 +110,30 @@ struct Rider {
     memo: Memo,
 }
 
-/// A state on board a frequency-based trip (see
-/// [`McRaptor::ride_frequencies`]): the trip, where and when it boarded.
+/// First offset departure at or after the boarding limit. The fare
+/// matrix includes a departure exactly at the end of the period.
+/// The caller has validated the headway and generated the offset.
+#[inline]
+fn next_departure(first: i64, last: i64, headway: i32, earliest: i64) -> Option<i32> {
+    let next = if first < earliest {
+        let step = i64::from(headway);
+        first + ((earliest - first + step - 1) / step) * step
+    } else {
+        first
+    };
+    if next > last {
+        return None;
+    }
+    i32::try_from(next).ok()
+}
+
+/// A sampled vehicle and the time shift from its frequency template.
 #[derive(Debug, Clone, Copy)]
 struct FreqRider {
     s: u32,
     s_time: i32,
     trip: u32,
-    board_pos: u32,
+    shift: i32,
     board_time: i32,
     memo: Memo,
 }
@@ -513,7 +531,7 @@ impl<'a> McRaptor<'a> {
 
     /// A boarding has one fare across all its alighting stops.
     /// Walks and through services keep their existing transfer rights.
-    #[inline]
+    #[inline(always)]
     fn charge(&self, from: FareFrom<'_>) -> (FareBounds, FareProgress) {
         match from {
             FareFrom::Access => {
@@ -539,6 +557,9 @@ impl<'a> McRaptor<'a> {
     /// Keep a single copy of the calculator state for both lists. A
     /// rejected arrival consumes no slot. The two insertions must run
     /// independently because transfer walks can dominate only in `best`.
+    // Specialize each source at its call site to avoid materializing
+    // the whole fare transition for every visited stop.
+    #[inline(always)]
     fn add_state(&mut self, stop: u32, time: i32, from: FareFrom<'_>) -> Result<bool, String> {
         if time > self.req.to_time.wrapping_add(self.req.max_trip_s) {
             return Ok(false);
@@ -718,10 +739,8 @@ impl<'a> McRaptor<'a> {
     /// draw's Monte Carlo offset of the entry, `k >= 0`) up to
     /// `end + departures[pos]`, and the state takes the first of them at or
     /// after its time plus the board slack. Each such boarding is its own
-    /// state on board ([`FreqRider`]), with its trip, board position and
-    /// board time, and offers a state at every later stop of the pattern
-    /// (the trip's travel time from the board position added to the board
-    /// time). Several trips of one pattern can have different running
+    /// state on board ([`FreqRider`]). Apply the same shift to every
+    /// subsequent arrival. Several trips of one pattern can have different running
     /// times, so the one that leaves first need not arrive first: every
     /// one is ridden, and the dominating lists keep what is worth keeping.
     /// A state that boards again where the pattern comes back to its stop
@@ -745,11 +764,9 @@ impl<'a> McRaptor<'a> {
             if pattern.dropoffs[pos] {
                 for r in riders.iter_mut() {
                     let t = &pattern.trips[r.trip as usize];
-                    let travel =
-                        t.arrivals()[pos].wrapping_sub(t.departures()[r.board_pos as usize]);
                     let added = self.add_state(
                         stop,
-                        r.board_time.wrapping_add(travel),
+                        t.arrivals()[pos].wrapping_add(r.shift),
                         FareFrom::Ride {
                             prior: (r.s, r.s_time),
                             pattern: pat as i32,
@@ -767,35 +784,23 @@ impl<'a> McRaptor<'a> {
             }
             let (from, to) = self.before_range[stop as usize];
             for &(s, s_time) in &before[from as usize..to as usize] {
-                let earliest = s_time.wrapping_add(BOARD_SLACK);
+                let earliest = i64::from(s_time) + i64::from(BOARD_SLACK);
                 for (ti, t) in pattern.trips.iter().enumerate() {
                     if !self.active[t.service as usize] {
                         continue;
                     }
+                    let local = t.departures()[pos];
                     let mut first: Option<i32> = None;
                     for (e, f) in t.frequencies.iter().enumerate() {
-                        let mut departure = f
-                            .start
-                            .wrapping_add(self.offsets.get(pat, ti, e))
-                            .wrapping_add(t.departures()[pos]);
-                        let latest = f.end.wrapping_add(t.departures()[pos]);
-                        if earliest > latest {
+                        let last = i64::from(f.end) + i64::from(local);
+                        if earliest > last {
                             continue;
                         }
-                        if f.headway <= 0 {
-                            return Err(format!(
-                                "frequency of trip {} has headway {}",
-                                t.trip_id, f.headway
-                            ));
-                        }
-                        while departure < earliest {
-                            departure = departure.wrapping_add(f.headway);
-                        }
-                        if departure > latest {
-                            continue;
-                        }
-                        if first.is_none_or(|d| departure < d) {
-                            first = Some(departure);
+                        let start = i64::from(f.start)
+                            + i64::from(local)
+                            + i64::from(self.offsets.get(pat, ti, e));
+                        if let Some(dep) = next_departure(start, last, f.headway, earliest) {
+                            first = Some(first.map_or(dep, |prior| prior.min(dep)));
                         }
                     }
                     if let Some(board_time) = first {
@@ -803,7 +808,7 @@ impl<'a> McRaptor<'a> {
                             s,
                             s_time,
                             trip: ti as u32,
-                            board_pos: pos as u32,
+                            shift: board_time.wrapping_sub(local),
                             board_time,
                             memo: None,
                         });

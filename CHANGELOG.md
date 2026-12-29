@@ -2,6 +2,22 @@
 
 ## 2026-12-29
 
+### Skip missed headway departures in the fare matrix
+
+The [first comparison](docs/measurements/paired-itineraries.md)
+exposed higher CPU cost on the frequency workload. Specialize the fare
+update for each source and advance to the first possible departure
+arithmetically. Preserve the sampled offset and the inclusive period end.
+[Boundary tests](crates/kernel/src/transit/mcraptor/tests.rs) compare
+individual vehicles on short periods and cover long and overnight clocks.
+
+The full workspace passed 550 tests, Clippy, documentation checks and the
+demo. The native fare comparison passed on scheduled and frequency fixtures.
+In five more process pairs per configuration all 38,880 matrix values
+matched including nulls. On B with four workers, priced CPU fell from
+2.231 to 1.397 s and peak RSS from 297.8 to 290.3 MiB. The paired journey
+migration still increases first-batch cost on A.
+
 ### Validate frequency templates in both matrix searches
 
 [An active template without stop clocks](crates/kernel/src/transit/raptor/preparation.rs)
