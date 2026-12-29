@@ -2,6 +2,20 @@
 
 ## 2026-12-29
 
+### Share routing capacity across Rust engines
+
+[Assign one budget](docs/installation.md#share-capacity-across-networks)
+to independent networks and subsequent realtime views. Preserve the
+per-engine constructor and keep admission with the caller. Three
+concurrent reservations share eight threads in grants of three, three
+and two. Eight callers alternate scheduled and frequency matrices
+without changing any output.
+
+Pass workspace checks, 616 tests and the demo. Repeat the 11
+[reservation tests](tests/support/parallelism.rs) 32 times, including
+cancellation, sink failure and unwinding. File loading and calls
+through the raw kernel remain outside this budget.
+
 ### Check both Rust source packages before distribution
 
 [Build the paired archives](docs/installation.md#verify-the-rust-packages)

@@ -1465,8 +1465,10 @@ It is released before routing or writing rows. The reservation lives
 with the prepared query, including its row callbacks. It returns
 the workers on success, error or unwind. A facility solver starts a
 new reservation after its cost matrix finishes. Realtime views inherit
-the counter so an update cannot double capacity. No request waits for
-a spare worker or changes its sampling plan to fit. See the
+the counter so an update cannot double capacity. Independent engines
+can [join the same budget](docs/installation.md#share-capacity-across-networks).
+The host limits the sum of active callers across them. No request
+waits for a spare worker or changes its sampling plan to fit. See the
 [concurrency tests](tests/support/parallelism.rs).
 
 ## Integration boundary

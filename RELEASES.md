@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+**Shared CPU budgets.** Assign the same [`RoutingBudget`](docs/installation.md#share-capacity-across-networks)
+to independent Rust engines and their realtime views. Continue to
+bound simultaneous application callers separately.
+
 **Local Rust packages.** [Verify both preview source archives](docs/installation.md#verify-the-rust-packages)
 outside the checkout. The main crate requires its matching kernel
 version. Publishing remains disabled.

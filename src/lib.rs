@@ -57,6 +57,7 @@ pub type MatrixMode = TravelMode;
 pub use viafold_kernel as kernel;
 pub use viafold_kernel::{AccessProfile, CancelToken};
 mod parallelism;
+pub use parallelism::RoutingBudget;
 mod policy;
 pub use policy::{FrequencyWait, Interpolation, PathwayTiming, RoutePolicy, TransferSlackMode};
 mod realtime;
