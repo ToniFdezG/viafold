@@ -13,10 +13,11 @@ Transfer minima and prohibitions retain the incoming vehicle identity.
 The public engine, stream, HTTP and Python interfaces and saved graph
 format are unchanged. Sampled matrices retain their existing rules.
 
-**Timetable validation.** Passenger searches reject an active,
-selected trip with missing stop clocks while building the service
-index. Earlier builds could silently leave it out. No graph format
-change is required.
+**Timetable validation.** Passenger searches and sampled matrices
+reject an active, selected trip with missing stop clocks during
+preparation. This includes frequency templates and fare queries.
+Earlier builds could silently skip a trip or accept an incomplete
+template. No graph format change is required.
 
 **Scheduled route margins.** `OptionGrouping::RoutesWithin` keeps
 [distinct route sequences](docs/advanced.md#retain-nearby-scheduled-departures)

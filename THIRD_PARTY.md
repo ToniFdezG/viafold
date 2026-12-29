@@ -246,7 +246,9 @@ extracts preparation and transit calls from `transit/matrix.rs`.
 It builds either the range or the fare timetable. The latter reuses
 the same immutable draw order across origins, with private offsets
 in `transit/mcraptor.rs`. [Preparation tests](crates/kernel/src/transit/raptor/preparation.rs)
-check table counts, excluded headways and invalid scheduled times.
+check table counts, excluded headways and missing stop clocks.
+In `transit/raptor.rs` both matrix searches now validate the dimensions
+of selected frequency templates before indexing them.
 [Native tests](tests/native.rs) check seeded fare draws across windows.
 
 [Departure draws](crates/kernel/src/transit/sampling.rs) extract the

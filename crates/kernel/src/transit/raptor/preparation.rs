@@ -230,3 +230,30 @@ fn check_invalid_schedule(feed: &[u8], frequency: bool) {
     }
     assert!(errors.windows(2).all(|pair| pair[0] == pair[1]));
 }
+
+#[test]
+fn validate_selected_frequency_templates_before_building_either_matrix_layout() {
+    let net = graph(include_bytes!("../../../../../tests/fixtures/headways.zip"));
+    let (layer, data) = net.transit_parts().unwrap();
+    let mut broken = layer.clone();
+    let template = broken
+        .patterns
+        .iter_mut()
+        .flat_map(|p| p.trips.iter_mut())
+        .find(|t| t.is_frequency())
+        .unwrap();
+    template.times = EventTimes::default();
+    let mut p = params(&net);
+    for priced in [true, false] {
+        if !priced {
+            p.fare_structure = None;
+        }
+        let error = Query::new(net.street(), &broken, data, &[], &p).err();
+        assert!(
+            matches!(error, Some(RouteError::Invalid(message)) if message.contains("has 0 times for"))
+        );
+        let mut excluded = p.clone();
+        excluded.transit_modes = vec![TransitMode::Ferry];
+        assert!(Query::new(net.street(), &broken, data, &[], &excluded).is_ok());
+    }
+}

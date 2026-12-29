@@ -429,7 +429,7 @@ pub(crate) fn check_mc_timetable(
     for (pi, p) in layer.patterns.iter().enumerate() {
         if allowed[pi] {
             for trip in p.trips.iter() {
-                if active[trip.service as usize] && !trip.is_frequency() {
+                if active[trip.service as usize] {
                     trip.check_stop_count(p.stops.len())?;
                 }
             }
@@ -468,6 +468,7 @@ impl Filtered {
             let mut freq = Vec::new();
             for (ti, t) in p.trips.iter().enumerate() {
                 if active[t.service as usize] {
+                    t.check_stop_count(p.stops.len())?;
                     if t.is_frequency() {
                         freq.push(Template::new(ti, t));
                     } else {
@@ -482,10 +483,6 @@ impl Filtered {
                     .zip(b.departures())
                     .any(|(x, y)| x > y)
             });
-            for &t in &sched {
-                let trip = &p.trips[t as usize];
-                trip.check_stop_count(p.stops.len())?;
-            }
             f.tables.push(EventTimes::table(p, &sched, Order::Trip));
             let start = f.selected.len();
             f.selected.extend(0..freq.len() as u32);

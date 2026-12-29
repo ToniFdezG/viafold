@@ -64,8 +64,12 @@ sample. See the [replay tests](../tests/journey_window.rs).
 When positions, speed and calendar stay fixed, prepare a `TransitBatch`.
 The CLI and Python APIs do this for [sampled matrices](protocol.md#matrix)
 and [accessibility](protocol.md#accessibility). In Rust the batch also
-lets you control which origins to return. This example uses the
-[demo graph](../README.md#try-it).
+lets you control which origins to return. Preparation checks that every
+active trip selected by mode and route has an arrival and a departure
+per stop. The same check applies to frequency templates with and
+without fares, even when the destination list is empty.
+
+This example uses the [demo graph](../README.md#try-it).
 
 ```rust
 use viafold::kernel::{TransitBatch, TransitParams};

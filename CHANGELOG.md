@@ -2,6 +2,15 @@
 
 ## 2026-12-29
 
+### Validate frequency templates in both matrix searches
+
+[An active template without stop clocks](crates/kernel/src/transit/raptor/preparation.rs)
+passed fare preparation. Check selected trips before constructing the
+frequency or scheduled layout. The selected case now fails cleanly and
+the excluded case succeeds, including an empty destination list.
+The RAPTOR, linked, native and reference tests passed. The change
+preserves the independent draw order and the check on all headways.
+
 ### Retire the duplicate Rust itinerary API
 
 Remove both entry points, the extra parameter and warning types,

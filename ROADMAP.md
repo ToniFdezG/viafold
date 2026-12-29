@@ -199,7 +199,8 @@ still apply to p95, CPU and peak memory.
 
 - [x] [Reject inconsistent timetable rows](crates/kernel/src/transit/raptor/preparation.rs)
   for selected scheduled trips and frequency templates. Avoid allocating
-  matrix tables during passenger queries.
+  matrix tables during passenger queries. Reject incomplete templates
+  before either sampled matrix layout reads their clocks.
 - [x] Retain [bounded scheduled alternatives](docs/advanced.md#retain-nearby-scheduled-departures)
   across a common onward vehicle. [Test](tests/service/alternatives.rs)
   tied arrivals, separate egress stops, walking ties and exhausted label budgets.
