@@ -267,7 +267,9 @@ impl Engine {
             }
             net.set_note(ALERTS, &packed);
         }
-        Self::new(net)
+        let mut next = Self::new(net)?;
+        next.parallelism = self.parallelism.clone();
+        Ok(next)
     }
 
     /// The complete, unfiltered alert evidence across installed snapshots.

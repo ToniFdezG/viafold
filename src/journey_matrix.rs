@@ -268,6 +268,7 @@ fn unique_windows(windows: &mut Vec<JourneyWindow>) -> Vec<usize> {
 /// Both dense clocks and sparse assignment use exactly the same network
 /// snapshot, time budget, event eligibility and projection checks.
 pub(crate) struct Prepared<'a> {
+    _workers: crate::parallelism::Workers<'a>,
     pub(crate) network: crate::calendar::View<'a>,
     pub(crate) windows: Vec<JourneyWindow>,
     pub(crate) origins: Vec<Option<Point>>,
@@ -308,7 +309,6 @@ impl JourneyMatrixRequest {
         )?;
         let (mut params, _) = search::parameters(&q.reference(), q.allow_estimates, 1)?;
         params.routes = network.routes.clone();
-        params.n_threads = q.limits.threads;
         params.cancel = cancel.clone();
         let points = |positions: &[Coordinate]| -> Result<Vec<Option<Point>>, String> {
             let v = positions
@@ -326,7 +326,10 @@ impl JourneyMatrixRequest {
         };
         let origins = points(&q.origins)?;
         let destinations = points(&q.destinations)?;
+        let reservation = engine.parallelism.reserve(q.limits.threads);
+        params.n_threads = reservation.count();
         Ok(Prepared {
+            _workers: reservation,
             network,
             windows,
             origins,

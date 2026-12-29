@@ -2,6 +2,21 @@
 
 ## 2026-12-29
 
+### Limit parallel work across Rust queries
+
+[Share extra workers](docs/installation.md#share-routing-threads) by
+reserving them once per prepared query. Keep the requested maximum
+for memory validation. Apply the same budget to analytical and detailed
+matrices, facility selection and derived realtime views. Use one
+initialization path for street and transit graphs.
+
+All 112 targeted tests passed. [Eight simultaneous readers](tests/support/parallelism.rs)
+on two snapshots reserved five spare workers between them. Sixteen
+concurrent readers reproduced serial and differently chunked matrix
+output over four passes. Cancellation, sink failure and unwind returned
+the reservation. Clippy and the embedded Rust example passed. Callers
+still have to bound admission and raw kernel use.
+
 ### Use the calling thread for a parallel batch
 
 The four-job test in [the platform helper](crates/kernel/src/sys.rs)

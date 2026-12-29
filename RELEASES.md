@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+**Embedded concurrency.** [Share spare routing threads](docs/installation.md#share-routing-threads)
+between Rust calls and realtime views with `Engine::with_max_extra_threads`.
+Calling threads participate in parallel work. The embedding application
+still controls how many queries may enter at once.
+
 **Breaking Rust change.** Use [`kernel::trip_options` for paired
 journeys](docs/advanced.md#choose-the-rust-itinerary-search).
 The kernel no longer exports `detailed_itineraries`,

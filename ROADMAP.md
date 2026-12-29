@@ -168,6 +168,9 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [x] [Count static boarding bounds by stop](docs/measurements.md#count-boardings-by-stop).
   Compare both stop states with an expanded shortest path search.
   Verify transfers, through vehicles, loops and resource use.
+- [x] [Share spare routing threads](docs/installation.md#share-routing-threads)
+  across requests and realtime snapshots. [Check cancellation, sink failures
+  and overlapping streams](tests/support/parallelism.rs).
 - [x] [Use the calling thread](ARCHITECTURE.md#parallel-jobs) for one
   job in each parallel stage. Keep input order and join all workers.
 - [x] [Compare simultaneous requests](docs/measurements.md#concurrent-requests-across-networks)

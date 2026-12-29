@@ -338,8 +338,11 @@ impl Engine {
         cancel: &CancelToken,
     ) -> Result<FacilityPlan, String> {
         checkpoint(cancel)?;
-        let params = q.params(cancel)?;
+        let mut params = q.params(cancel)?;
         let (table, costs) = q.query.evaluate(self, &q.demand, cancel)?;
+        // Matrix construction has released its own reservation.
+        let workers = self.parallelism.reserve(params.n_threads);
+        params.n_threads = workers.count();
         let s = kernel::locate_facilities(&table, &q.demand, &params).map_err(|e| e.to_string())?;
         let finite = |x: f64| x.is_finite().then_some(x);
         Ok(FacilityPlan {

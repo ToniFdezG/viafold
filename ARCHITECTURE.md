@@ -1336,6 +1336,16 @@ additional threads, runs the first job on the caller and collects results
 in input order. The scope joins outstanding jobs even on a panic.
 Targets without thread support run the jobs sequentially.
 
+The [engine budget](src/parallelism.rs) counts spare workers across
+concurrent analytical and journey queries. A single atomic subtraction
+reserves up to the requested count above one. The reservation lives
+with the prepared query, including retries within a batch. It returns
+the workers on success, error or unwind. A facility solver starts a
+new reservation after its cost matrix finishes. Realtime views inherit
+the counter so an update cannot double capacity. No request waits for
+a spare worker or changes its sampling plan to fit. See the
+[concurrency tests](tests/support/parallelism.rs).
+
 ## Integration boundary
 
 The public stream returns bounded alternatives. Configurable fare

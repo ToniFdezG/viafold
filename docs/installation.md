@@ -301,6 +301,34 @@ partial rows. See [the executable examples](../tests/cancellation.rs).
 The lower-level `viafold::kernel` API and `Engine::network()` give
 access to [advanced analysis](advanced.md) on the same graph.
 
+### Share routing threads
+
+Set `Engine::with_max_extra_threads` before sharing the engine or
+applying realtime updates. For example, with four application workers
+and a budget of six routing threads, use
+
+```rust
+use std::{path::Path, sync::Arc};
+use viafold::Engine;
+
+fn shared_graph(path: &Path) -> Result<Arc<Engine>, String> {
+    let graph = Engine::load(path)?.with_max_extra_threads(2);
+    Ok(Arc::new(graph))
+}
+```
+
+Limit the number of callers separately. Each active caller always
+has its own thread. The two spare threads are available across all
+calls and subsequent realtime views, including a request still using
+an older view. A query can run with fewer workers than `limits.threads`.
+Set the spare count to zero for an application with its own fixed
+pool. Without this setting embedded calls retain their per-call limits.
+
+An active matrix can hold its reservation between rows. Keep sinks
+short and give each caller a deadline. Resource checks still use the
+requested maximum. A busy service cannot bypass a memory check.
+The budget excludes graph construction and calls to the raw kernel.
+
 ## Platform scope
 
 Regular CI builds and tests the host Linux wheel. The manual
