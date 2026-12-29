@@ -75,6 +75,7 @@ To build a wheel for the current host install uv, then run
 ```sh
 ./scripts/package
 uv run --no-project --python 3.13 --with ./dist/*.whl python -IB scripts/check_install.py
+uv run --no-project --python 3.13 --with ./dist/*.whl python -IB scripts/check_readers.py
 ```
 
 The packaging script remaps compiler paths, normalizes local file IDs

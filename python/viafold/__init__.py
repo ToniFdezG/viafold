@@ -37,13 +37,12 @@ from ._catalogue import (
 from ._client import (
     CachedBuild,
     Network,
-    QueryError,
-    ViafoldError,
     build,
     build_cached,
     executable,
     validate_gtfs,
 )
+from ._wire import QueryError, ViafoldError
 from ._types import (
     AccessibleStop,
     ExcludedCalls,

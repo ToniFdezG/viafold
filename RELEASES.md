@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+**Python response checks.** Passenger assignment readers now require
+exactly one summary as the last data row before the final count. A
+missing or misplaced summary raises `ViafoldError`. Discard partial
+results if a read fails.
+
 **Concurrent requests to the same destination.** When a destination
 walk is reused, matching searches can [share the preparation of its
 bounds](ARCHITECTURE.md#where-resources-go). Waiting queries can

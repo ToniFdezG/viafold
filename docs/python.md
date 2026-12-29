@@ -495,10 +495,11 @@ actual service date and, if different, its offset in seconds.
 ## Streams, errors and cancellation
 
 Consume a row iterator to completion before sending another query.
-The wrapper validates the final row count. Store partial results in a
-temporary output until the iterator finishes successfully. A `None`
-value for an unreachable destination has a different meaning from an
-exception during the calculation.
+The wrapper validates the final row count. For passenger assignment
+it also requires a single summary after all other rows. Keep partial
+output in a temporary location until the iterator finishes successfully.
+A `None` value for an unreachable destination has a different meaning
+from an exception during the calculation.
 
 - `QueryError` means the input was rejected. The same network can
   accept a corrected query.

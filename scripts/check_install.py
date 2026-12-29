@@ -1018,6 +1018,21 @@ class Wheel(unittest.TestCase):
                 net.info()
             self.assertTrue(net.closed)
 
+    def test_assignment_without_a_summary_closes_the_stream(self) -> None:
+        for op in ("assign", "assign_frequency"):
+            with self.subTest(op=op), patch("subprocess.Popen") as create:
+                child = create.return_value
+                child.stdout.readline.side_effect = [
+                    b'{"type":"info"}\n',
+                    b'{"type":"assignment_row","kind":"pair"}\n',
+                    b'{"type":"end","rows":1}\n',
+                ]
+                with viafold.Network(self.graph) as net:
+                    with self.assertRaises(viafold.ViafoldError):
+                        list(net.records({"op": op}))
+                    self.assertTrue(net.closed)
+                    child.communicate.assert_called_once()
+
     def test_all_manual_requests_match_installed_cli(self) -> None:
         manual = (ROOT / "docs/protocol.md").read_text(encoding="utf-8")
         with viafold.Network(self.graph) as net:

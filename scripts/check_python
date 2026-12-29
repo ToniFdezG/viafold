@@ -9,7 +9,7 @@ exec uv run --no-project --python 3.13 --with mypy==1.19.1 --with ruff==0.14.10 
         scripts/compare_http.py scripts/compare_kernels.py \
         scripts/compare_builds.py scripts/compare_clocks.py
     ruff check python/ scripts/*.py examples/*.py
-    ruff format --check python/ "$@" scripts/check_install.py scripts/check_http.py \
+    ruff format --check python/ "$@" scripts/check_install.py scripts/check_readers.py scripts/check_http.py \
         scripts/package.py scripts/compare_tables.py scripts/coverage.py
     mypy --strict --python-version 3.11 --cache-dir target/mypy python/viafold "$@"
 '

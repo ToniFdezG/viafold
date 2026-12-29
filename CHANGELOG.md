@@ -2,6 +2,19 @@
 
 ## 2026-12-29
 
+### Validate Python frames before reusing a stream
+
+[Two installed-client checks](scripts/check_install.py) accepted a
+passenger assignment with a matching row count and no final summary.
+Check the order, type and count in a [response reader](python/viafold/_wire.py).
+Separate the [typed queries](python/viafold/_queries.py) from the
+[child process](python/viafold/_client.py). Preserve existing methods
+and the distinction between an invalid query and a broken stream.
+
+Ruff, strict type checks, 32 installed tests, three framing tests
+and CLI and HTTP comparisons passed with Python 3.13. The local
+stream still accepts one query at a time.
+
 ### Compare the cost of sharing destination preparation
 
 [Compared `4524d02` with `cf7bba1`](docs/measurements/destination-builds.md).

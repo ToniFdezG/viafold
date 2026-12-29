@@ -327,6 +327,8 @@ still apply to p95, CPU and peak memory.
   while reading every byte. Check old and new graph identities.
 - [ ] Reduce peak memory when refreshing a managed graph. Compare
   against plain imports with the same source files.
+- [x] [Verify Python response framing](scripts/check_readers.py) for
+  single replies, streamed row counts, errors and assignment summaries.
 - [ ] Expose [advanced Rust operations](docs/advanced.md) through Python
   and the CLI, including fare limits, time and fare tradeoffs, scenarios,
   [individual samples](docs/advanced.md#inspect-individual-samples) and facility budgets.
