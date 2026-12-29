@@ -1,0 +1,126 @@
+"""Lifetime of a private child running the local HTTP service."""
+
+import os
+import re
+import subprocess
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
+from queue import Empty, Queue
+from threading import Thread
+
+from ._client import PathLike, _binary
+from ._http import HttpNetwork, _positive, _record_bytes, _seconds
+from ._wire import ViafoldError
+
+
+def _read_port(child: subprocess.Popen[bytes], port: Queue[int]) -> None:
+    """Parse the single startup line and drain later notices without logging data."""
+    assert child.stderr is not None
+    line = child.stderr.readline(128)
+    match = re.fullmatch(rb"Listening on http://127\.0\.0\.1:(\d{1,5})\n", line)
+    port.put(int(match[1]) if match is not None else 0)
+    while child.stderr.read(4096):
+        pass
+
+
+@contextmanager
+def _listen(command: list[PathLike], timeout: float) -> Iterator[int]:
+    owner = os.getpid()
+    port: Queue[int] = Queue(maxsize=1)
+    try:
+        child = subprocess.Popen(
+            command,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+        )
+    except OSError:
+        raise ViafoldError("Could not start the local Viafold server") from None
+    reader = Thread(target=_read_port, args=(child, port), daemon=True)
+    try:
+        reader.start()
+        try:
+            number = port.get(timeout=timeout)
+        except Empty:
+            raise ViafoldError("Timed out starting Viafold") from None
+        if not 1 <= number <= 65_535 or child.poll() is not None:
+            raise ViafoldError("Viafold could not open the graph or start the server")
+        yield number
+    finally:
+        if os.getpid() == owner:
+            if child.poll() is None:
+                child.terminate()
+            try:
+                child.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                child.kill()
+                child.wait()
+            if reader.ident is not None:
+                reader.join()
+            assert child.stderr is not None
+            child.stderr.close()
+
+
+@contextmanager
+def serve(
+    graph: PathLike,
+    *,
+    workers: int = 1,
+    routing_threads: int | None = None,
+    queue_timeout_ms: int | None = None,
+    query_timeout_s: int | None = None,
+    timeout_s: float = 120,
+    startup_timeout_s: float = 120,
+    max_record_bytes: int = 64 << 20,
+    updates: Sequence[tuple[str, int, PathLike]] = (),
+    max_age_s: int | None = None,
+    refresh_s: int | None = None,
+    binary: PathLike | None = None,
+) -> Iterator[HttpNetwork]:
+    """Run one graph on an ephemeral loopback port until context exit.
+
+    Local processes can access the unauthenticated service. Use only on
+    trusted hosts. Join client threads and finish or close row iterators
+    before exiting this context. Exiting terminates the child process.
+    """
+    if _positive(workers, "workers") > 8:
+        raise ValueError("workers must be at most 8")
+    if routing_threads is not None and not (
+        workers <= _positive(routing_threads, "routing_threads") <= workers * 8
+    ):
+        raise ValueError("Use one to eight routing threads per worker in total")
+    _seconds(startup_timeout_s, "startup_timeout_s")
+    _seconds(timeout_s, "timeout_s")
+    _record_bytes(max_record_bytes)
+    command: list[PathLike] = [
+        _binary(binary),
+        "serve",
+        graph,
+        "--port",
+        "0",
+        "--workers",
+        str(workers),
+    ]
+    if routing_threads is not None:
+        command.extend(["--routing-threads", str(routing_threads)])
+    for name, value, limit in (
+        ("queue-timeout-ms", queue_timeout_ms, 10_000),
+        ("query-timeout-s", query_timeout_s, 86_400),
+        ("refresh-s", refresh_s, 86_400),
+    ):
+        if value is not None:
+            if _positive(value, name) > limit:
+                raise ValueError(f"{name} must be at most {limit}")
+            command.extend(["--" + name, str(value)])
+    for feed, date, path in updates:
+        command.extend(["--updates", feed, str(date), path])
+    if max_age_s is not None:
+        command.extend(["--max-age-s", str(_positive(max_age_s, "max_age_s"))])
+    with _listen(command, startup_timeout_s) as port:
+        with HttpNetwork(
+            port,
+            max_connections=workers * (2 if queue_timeout_ms is not None else 1),
+            timeout_s=timeout_s,
+            max_record_bytes=max_record_bytes,
+        ) as client:
+            yield client

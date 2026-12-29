@@ -327,6 +327,16 @@ still apply to p95, CPU and peak memory.
   while reading every byte. Check old and new graph identities.
 - [ ] Reduce peak memory when refreshing a managed graph. Compare
   against plain imports with the same source files.
+- [x] [Check Python clients under sustained load](docs/measurements/python-readers.md).
+  Verify thread and socket counts after closing readers. Separate live
+  cache allocations from allocator retention in a follow-up profile.
+- [x] [Share one graph from Python](docs/python.md#share-one-graph-across-threads).
+  Check admission, cancellation and server lifetime with concurrent
+  readers from an installed wheel.
+- [x] [Measure every documented read-only operation](docs/measurements.md#compare-one-client-with-four).
+  Check empty service bands, malformed counts and truncated refusals.
+- [x] [Verify Python response framing](scripts/check_readers.py) for
+  single replies, streamed row counts, errors and assignment summaries.
 - [ ] Expose [advanced Rust operations](docs/advanced.md) through Python
   and the CLI, including fare limits, time and fare tradeoffs, scenarios,
   [individual samples](docs/advanced.md#inspect-individual-samples) and facility budgets.

@@ -2,6 +2,54 @@
 
 ## 2026-12-29
 
+### Measure a complete read, a cancellation and recovery on the same server
+
+[Exercised the installed client](docs/measurements/python-readers.md)
+on three networks with eight reading threads. All 147,456 routes and
+1,536 complete matrices agreed with the stream. Checked 1,536 partial
+reads, 1,536 expected rejections and a fresh call after idle on each
+server. One thread and one listening socket remained after 12 seconds.
+RSS stayed 73–99 MiB above startup. A single run cannot rule out a
+leak or establish a production memory bound.
+
+### Check all read-only operations in the HTTP workload driver
+
+[Regression tests](scripts/test_compare_http.py) caught seven missing
+operations and retries after a truncated refusal. Check the operation
+lists against the protocol. Require integer row counts and accept a
+[supply band](docs/service.md) without a departure. Replayed all 32
+documented requests and an empty band on the synthetic graph fixture
+with one, four and eight clients. All 891 replies matched. The 43
+script tests, Ruff and strict type checks passed.
+
+### Let Python threads share a resident graph
+
+[Start a child or connect to a loopback service](docs/python.md#share-one-graph-across-threads).
+Reserve capacity before encoding, verify the entire terminal response
+and return only complete connections to the pool. Closing a partial
+read discards one connection. Reject inherited iterators on both
+transports. A full pool and an explicit server refusal have separate
+sources. The caller decides whether to retry a known refusal.
+
+All 50 installed tests passed on Python 3.11, 3.13 and 3.14. A separate
+fork check confirmed that the parent completed both reads and reused
+its handles. Ran the examples, real loopback transport, Ruff, strict
+type checks, 587 workspace tests, documentation checks and demo. The
+service is unauthenticated and requires a trusted local machine.
+
+### Validate Python frames before reusing a stream
+
+[Two installed-client checks](scripts/check_install.py) accepted a
+passenger assignment with a matching row count and no final summary.
+Check the order, type and count in a [response reader](python/viafold/_wire.py).
+Separate the [typed queries](python/viafold/_queries.py) from the
+[child process](python/viafold/_client.py). Preserve existing methods
+and the distinction between an invalid query and a broken stream.
+
+Ruff, strict type checks, 32 installed tests, three framing tests
+and CLI and HTTP comparisons passed with Python 3.13. The local
+stream still accepts one query at a time.
+
 ### Compare the cost of sharing destination preparation
 
 [Compared `4524d02` with `cf7bba1`](docs/measurements/destination-builds.md).

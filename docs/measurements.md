@@ -473,7 +473,12 @@ itself and the change to the default path have separate controls.
 
 The [HTTP workload tool](../scripts/measure_http.py) starts its own
 loopback server. By default it assigns one worker per client, up to
-eight. Keep the graph, inputs and total number of requests fixed. Use the same `D` as above.
+eight. Keep the graph, inputs and total number of requests fixed.
+The driver accepts all [read-only operations](http.md#send-one-query).
+It checks the complete response, including the final count. A supply
+query can legitimately return zero rows when no departure falls in
+the selected band. Manual refresh and file export require the local
+stream. Use the same `D` as above.
 
 ```sh
 cat examples/transfer.ndjson examples/deadlines.ndjson > "$D/mixed.ndjson"
@@ -600,6 +605,9 @@ with independent calls, synchronized clients and a changing service.
 
 [Measure simultaneous misses](measurements/destination-builds.md)
 when the first search is still preparing its destination.
+
+[Measure a sustained Python workload](measurements/python-readers.md)
+with abandoned iterators, rejected queries, closed sockets and idle workers.
 
 ### Detect performance regressions
 

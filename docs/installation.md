@@ -11,13 +11,14 @@ guard against uploading preview builds to package registries.
 | Use case | Entry point | Where the graph lives |
 | --- | --- | --- |
 | Local scripts and notebooks | [Python package](python.md) | One local child per open `Network` |
+| Concurrent Python queries | [`viafold.serve` or `HttpNetwork`](python.md#share-one-graph-across-threads) | One graph shared by the client threads |
 | Batch jobs and clients in any language | [Command-line stream](protocol.md) | One process across requests |
 | Several trusted local programs | [HTTP service](http.md) | One process across clients |
 | A Rust application | [Library example](../examples/transfer.rs) | In your application, no child or HTTP |
 
 Choose one owner for each loaded graph. Starting several independent
-processes also creates several graph copies. A Python handle does
-not attach to an existing HTTP server.
+processes also creates several graph copies. Use `HttpNetwork` to
+connect to an existing server. A `Network` opens its own process.
 
 ## Install from a wheel
 
@@ -75,6 +76,7 @@ To build a wheel for the current host install uv, then run
 ```sh
 ./scripts/package
 uv run --no-project --python 3.13 --with ./dist/*.whl python -IB scripts/check_install.py
+uv run --no-project --python 3.13 --with ./dist/*.whl python -IB scripts/check_readers.py
 ```
 
 The packaging script remaps compiler paths, normalizes local file IDs

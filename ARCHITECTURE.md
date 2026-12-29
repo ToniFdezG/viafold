@@ -1314,6 +1314,18 @@ the vehicle selection is unchanged.
   the slot before a normal end of stream. Health checks bypass the slots.
   See [HTTP and backpressure](docs/http.md) for admission limits.
 
+- [Python query methods](python/viafold/_queries.py) share one
+  [request encoder and response parser](python/viafold/_wire.py).
+  The [stream client](python/viafold/_client.py) reserves one child
+  for an entire response. A partial read closes that child. The
+  [HTTP client](python/viafold/_http.py) assigns one connection to
+  each reader before encoding a request. Its lock protects the
+  connection count and idle list. No encoding, socket IO or decoding
+  holds that lock. Only complete responses can return their socket
+  to the pool. Closing a pool prevents new work while existing
+  readers finish. The [service context](python/viafold/_server.py)
+  owns a Rust child and reaps it on exit, including a failed startup.
+
 ## Accuracy contract
 
 [Paired passenger queries](crates/kernel/src/itinerary/options.rs)

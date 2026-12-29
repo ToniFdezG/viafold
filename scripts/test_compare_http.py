@@ -1,6 +1,8 @@
 """Regression decisions require paired observations and identical work."""
 
+import json
 from copy import deepcopy
+from pathlib import Path
 from threading import Barrier
 import unittest
 from unittest.mock import MagicMock, patch
@@ -82,6 +84,7 @@ class ComparisonTests(unittest.TestCase):
         busy = MagicMock()
         rejected = busy.__enter__.return_value
         rejected.status = 503
+        rejected.length = 0
         rejected.read.return_value = b'{"error":"all query slots busy"}'
         ready = MagicMock()
         accepted = ready.__enter__.return_value
@@ -121,6 +124,55 @@ class ComparisonTests(unittest.TestCase):
         conn.getresponse.side_effect = [BrokenPipeError(), ready]
         with self.assertRaises(BrokenPipeError):
             measure_http.request_with_retry(conn, b"{}", "info", 3, 0)
+        conn.request.assert_called_once()
+
+    def test_driver_covers_all_documented_read_only_queries(self) -> None:
+        manual = (Path(__file__).resolve().parents[1] / "docs/protocol.md").read_text(
+            encoding="utf-8"
+        )
+        operations: set[str] = set()
+        for block in manual.split("```json\n")[1:]:
+            for line in block.split("```", 1)[0].splitlines():
+                request = json.loads(line)
+                if "op" in request:
+                    operations.add(request["op"])
+        self.assertEqual(operations, measure_http.SINGLE.union(measure_http.STREAMS))
+        self.assertTrue(measure_http.SINGLE.isdisjoint(measure_http.STREAMS))
+
+    def test_driver_supports_service_and_catalogue_frames(self) -> None:
+        conn = MagicMock()
+        response = conn.getresponse.return_value.__enter__.return_value
+        response.status = 200
+        response.getheader.return_value = "application/x-ndjson"
+        for op in ("facilities", "catchment", "clock", "routes", "stops"):
+            self.assertIn(op, measure_http.SINGLE)
+            response.__iter__.return_value = [f'{{"type":"{op}"}}\n'.encode()]
+            self.assertTrue(measure_http.answer(conn, b"{}", op))
+        for op in ("fleet", "supply"):
+            row = f'{{"type":"{op}_row"}}\n'.encode()
+            response.__iter__.return_value = [row, b'{"type":"end","rows":1}\n']
+            self.assertTrue(measure_http.answer(conn, b"{}", op))
+            for bad_count in ["true", "1.0", "0"]:
+                response.__iter__.return_value = [
+                    row,
+                    f'{{"type":"end","rows":{bad_count}}}\n'.encode(),
+                ]
+                with self.assertRaises(RuntimeError):
+                    measure_http.answer(conn, b"{}", op)
+        response.__iter__.return_value = [b'{"type":"end","rows":0}\n']
+        self.assertTrue(measure_http.answer(conn, b"{}", "supply"))
+        for op in ("clock", "fleet", "matrix"):
+            with self.assertRaises(RuntimeError):
+                measure_http.answer(conn, b"{}", op)
+
+    def test_truncated_busy_response_is_not_retried(self) -> None:
+        conn = MagicMock()
+        response = conn.getresponse.return_value.__enter__.return_value
+        response.status = 503
+        response.length = 1
+        response.read.return_value = measure_http.BUSY_RESPONSE
+        with self.assertRaisesRegex(RuntimeError, "503"):
+            measure_http.request_with_retry(conn, b"{}", "info", 2, 0)
         conn.request.assert_called_once()
 
     def test_assignment_requires_a_final_summary_and_matching_count(self) -> None:

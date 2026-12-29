@@ -43,7 +43,8 @@ evaluation and network analysis. Pick a question to get started.
    [extended or adjacent days](protocol.md#overnight-trips) for night service.
 2. Open the graph with [Python](python.md), the [command line](protocol.md),
    [Rust](../examples/transfer.rs) or [a local HTTP service](http.md).
-   Each independent process loads a separate copy.
+   Each independent graph owner loads a separate copy. [Python threads](python.md#share-one-graph-across-threads)
+   and separate programs can query the same running service.
 3. [Investigate a discrepancy](accuracy.md), [measure resource use](measurements.md)
    and [check the graph migration notes](../RELEASES.md) before upgrading.
 

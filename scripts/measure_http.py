@@ -27,8 +27,15 @@ STREAMS = {
     "accessibility": "score",
     "assign": "assignment_row",
     "assign_frequency": "assignment_row",
+    "supply": "supply_row",
+    "fleet": "fleet_row",
 }
 SINGLE = {
+    "facilities",
+    "catchment",
+    "clock",
+    "routes",
+    "stops",
     "info",
     "alerts",
     "snap",
@@ -62,6 +69,7 @@ def answer(conn: http.client.HTTPConnection, request: bytes, op: str) -> bytes:
         if (
             response.status == 503
             and response.read(len(BUSY_RESPONSE) + 1) == BUSY_RESPONSE
+            and not response.length
         ):
             raise Busy("All query slots are busy")
         if (
@@ -82,7 +90,13 @@ def answer(conn: http.client.HTTPConnection, request: bytes, op: str) -> bytes:
                     raise RuntimeError("Assignment row after summary")
                 summary = kind == "assignment_row" and frame.get("kind") == "summary"
                 rows += 1
-            elif kind == "end" and rows > 0 and frame["rows"] == rows:
+            elif (
+                kind == "end"
+                and op in STREAMS
+                and (rows > 0 or op == "supply")
+                and type(frame.get("rows")) is int
+                and frame["rows"] == rows
+            ):
                 complete = True
             else:
                 raise RuntimeError("Unexpected frame or failed query")
