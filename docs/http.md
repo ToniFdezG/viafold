@@ -233,7 +233,8 @@ viafold serve demo.viafold --workers 8 --routing-threads 8 --queue-timeout-ms 10
 Adding waiting places does not start more routing threads. Check
 [connection capacity](#limit-connections) too. Every waiting request
 occupies a connection, as do idle clients. Leave room for probes and
-other users. When callers can wait, a larger queue can reduce
+other users. See the [capacity comparison](measurements/http-admission.md)
+for 16 to 64 clients. When callers can wait, a larger queue can reduce
 repeated refusals at the expense of longer waits. With short client
 deadlines, keep the queue small and bound demand before sending.
 

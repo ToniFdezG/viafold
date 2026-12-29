@@ -644,6 +644,10 @@ to measure the cost of the application workload.
 [Compare 16 and 32 clients](measurements/concurrent-routing.md#hold-one-waiting-request-per-worker)
 on three networks with and without a one-second wait.
 
+[Compare waiting capacity](measurements/http-admission.md) with eight
+workers and 16, 32 or 64 callers. Separate the wait before an upload
+from the full response.
+
 [Measure concurrent calendar replacements](measurements/concurrent-routing.md#read-calendars-during-a-replacement)
 with one anchor, a single change of date and alternating anchors.
 

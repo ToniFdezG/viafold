@@ -2,6 +2,20 @@
 
 ## 2026-12-29
 
+### Compare bounded waits at 16, 32 and 64 clients
+
+[Repeat the same six calls](docs/measurements/http-admission.md) on
+three graphs with eight workers. All 78,000 warm and serial HTTP
+replies matched the stream. At 32 clients, 24 waiting places removed
+9,705 refusals and reduced p99 in all groups. The median request
+took about twice as long. At 64 clients, 56 waiting places left
+41 refusals in two runs. Keep waiting off by default.
+
+The [probe](docs/measurements.md#measure-time-to-admission)
+separates time up to permission to upload from total latency on the
+same requests. These clients wait for a reply before sending again.
+Fixed-rate arrivals and large rejected bodies need separate checks.
+
 ### Time admission before sending an HTTP body
 
 Add a [separate measurement](docs/measurements.md#measure-time-to-admission)
