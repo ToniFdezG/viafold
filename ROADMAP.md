@@ -121,6 +121,9 @@ See [where to resume](#where-to-resume) for the first experiments.
   by direction with pair searches. Reuse repeated coordinates and
   clocks inside a matrix block. Keep individual checks on transfer
   walks and latest departures.
+- [x] [Compare sorted departures with the pattern scan](docs/measurements.md#compare-scheduled-scans-for-a-deadline).
+  Keep the cheaper exit limits and forward verification. A reverse
+  path can miss an earlier connection from the same feeder.
 
 For [individual journeys](docs/measurements.md#compare-native-journeys),
 compare warm median latency on equivalent requests and outputs. Where

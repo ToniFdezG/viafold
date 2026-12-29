@@ -297,16 +297,29 @@ impl Round<'_> {
         }
     }
 
-    /// Overtaking and per-trip evidence require checking each vehicle.
+    /// With overtaking or different evidence on each vehicle, inspect
+    /// individual trips. Only the previous round can supply an exit.
     fn general(
         &mut self,
         p: &Pattern,
         run: &PatternRun,
         cancel: &CancelToken,
     ) -> Result<(), RouteError> {
-        let Some(last) = p.stops.len().checked_sub(1) else {
+        // A trip may have to leave at an earlier call even when the last
+        // possible exit is closed on that vehicle. Keep both the furthest
+        // position and the loosest clock across all eligible exits.
+        let mut last = 0;
+        let mut until = UNREACHED;
+        for (j, &s) in p.stops.iter().enumerate().skip(1) {
+            let at = self.latest[s as usize];
+            if at >= self.start && p.dropoffs[j] {
+                last = j;
+                until = until.max(at);
+            }
+        }
+        if last == 0 {
             return Ok(());
-        };
+        }
         let allow = self.timing.allow_estimates;
         let equal = self.timing.equal_stops;
         for (i, &id) in run.sched.iter().enumerate() {
@@ -314,20 +327,26 @@ impl Round<'_> {
                 cancel.check()?;
             }
             let trip = &p.trips[id as usize];
-            if trip.clock(0, true, equal) > self.deadline
-                || trip.clock(last, false, equal) < self.start
-            {
+            // Reverse probes require a graph with nonnegative running
+            // and dwell times for the selected interpolation policy.
+            if trip.clock(0, true, equal) > until || trip.clock(last, false, equal) < self.start {
                 continue;
             }
             let mut usable = false;
-            for (j, &s) in p.stops.iter().enumerate().rev() {
+            for (j, &s) in p.stops[..=last].iter().enumerate().rev() {
                 let s = s as usize;
-                if usable && p.pickups[j] && (allow || trip.published(j, true)) {
-                    self.board[s] = self.board[s].max(trip.clock(j, true, equal));
+                if !usable {
+                    usable = p.dropoffs[j]
+                        && self.latest[s] >= self.start
+                        && self.latest[s] >= trip.clock(j, false, equal)
+                        && (allow || trip.published(j, false));
+                } else if p.pickups[j] && (allow || trip.published(j, true)) {
+                    let time = trip.clock(j, true, equal);
+                    if time < self.start {
+                        break;
+                    }
+                    self.board[s] = self.board[s].max(time);
                 }
-                usable |= p.dropoffs[j]
-                    && self.latest[s] >= trip.clock(j, false, equal)
-                    && (allow || trip.published(j, false));
             }
         }
         Ok(())

@@ -220,3 +220,79 @@ fn cancellation_reaches_the_reverse_probe() {
         .departure_hint(&[leg(0, 0)], &[leg(1, 0)], None, 28000, 31800, &token)
         .is_err());
 }
+
+#[test]
+fn reverse_schedule_matches_all_legal_pairs_within_the_window() {
+    use crate::transit::events::EventTimes;
+    let graph = network(include_bytes!("../../../../../../tests/fixtures/loop.zip"));
+    let net = run(&graph, TimingPolicy::default());
+    let mut pattern = net.layer.patterns[0].clone();
+    assert_eq!(pattern.stops.len(), 4);
+    let mut run = net.runs[0].clone().unwrap();
+    // Two vehicles overtake. The second has a conditional intermediate
+    // pickup and the third needs an estimate to leave at the last stop.
+    let mut second = pattern.trips[0].clone();
+    let mut third = second.clone();
+    pattern.trips[0].times = EventTimes::new(vec![-20, 1, 21, 40], vec![-15, 2, 22, 40]);
+    second.times = EventTimes::new(vec![-10, 0, 7, 29], vec![-8, 2, 8, 29]);
+    second.evidence = vec![0, 8, 0, 0].into();
+    third.times = EventTimes::new(vec![2, 6, 12, 31], vec![3, 10, 16, 31]);
+    third.evidence = vec![0, 0, 0, 1].into();
+    pattern.trips.push(second);
+    pattern.trips.push(third);
+    run.sched = vec![0, 1, 2].into();
+    let token = CancelToken::new();
+    let stops = net.layer.n_stops();
+    for allow_estimates in [false, true] {
+        let timing = TimingPolicy {
+            allow_estimates,
+            ..TimingPolicy::default()
+        };
+        for closed in [false, true] {
+            pattern.pickups = [true, true, !closed, false].into();
+            pattern.dropoffs = [false, true, !closed, true].into();
+            for start in [-16, -15, -14, 1, 2, 3, 7, 8, 9] {
+                for deadline in [20, 21, 22, 28, 29, 30, 31, 32, 40] {
+                    let mut latest = vec![UNREACHED; stops];
+                    latest[pattern.stops[2] as usize] = 21.min(deadline);
+                    latest[pattern.stops[3] as usize] = deadline;
+                    let mut expected = vec![UNREACHED; stops];
+                    for trip in pattern.trips.iter() {
+                        for (i, &from) in pattern.stops.iter().enumerate() {
+                            let leave = trip.departures()[i];
+                            if leave < start
+                                || !pattern.pickups[i]
+                                || (!allow_estimates && !trip.published(i, true))
+                            {
+                                continue;
+                            }
+                            for (j, &to) in pattern.stops.iter().enumerate().skip(i + 1) {
+                                if pattern.dropoffs[j]
+                                    && trip.arrivals()[j] <= latest[to as usize]
+                                    && (allow_estimates || trip.published(j, false))
+                                {
+                                    let cell = &mut expected[from as usize];
+                                    *cell = (*cell).max(leave);
+                                }
+                            }
+                        }
+                    }
+                    let mut board = vec![UNREACHED; stops];
+                    Round {
+                        latest: &latest,
+                        board: &mut board,
+                        timing,
+                        start,
+                        deadline,
+                    }
+                    .general(&pattern, &run, &token)
+                    .unwrap();
+                    assert_eq!(
+                        board, expected,
+                        "{allow_estimates} {closed} {start}..={deadline}"
+                    );
+                }
+            }
+        }
+    }
+}

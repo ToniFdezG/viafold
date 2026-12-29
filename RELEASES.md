@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+[Deadline journeys](docs/measurements.md#compare-scheduled-scans-for-a-deadline)
+skip scheduled vehicles that cannot reach a usable exit in time.
+Journey selection, transfer rules and the graph format are unchanged.
+
 [`journey_matrix`](docs/protocol.md#journey-matrix) and `journey_durations`
 reuse identical inputs within each batch. Duplicate rows and columns,
 their order, all validation limits and per-cell status are preserved.
