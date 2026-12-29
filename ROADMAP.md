@@ -149,9 +149,9 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [x] [Compare simultaneous requests](docs/measurements.md#concurrent-requests-across-networks)
   with one and four clients, different walking speeds and a grid with
   little coordinate reuse. Track changes in throughput and p95.
-- [ ] Reduce the temporary memory peak when many coordinate prefixes
-  differ. Compare graph reloads with [the spaced grid](docs/measurements.md#detect-performance-regressions)
-  and the three transit inputs.
+- [x] [Reuse the two coordinate columns](docs/measurements.md#reload-geometry-with-little-prefix-sharing)
+  when sharing prefixes saves no memory. Verify saved bytes on the
+  spaced grid and three transit graphs. Check one and four clients.
 - [x] Offer [duration-only journey matrices](docs/protocol.md#duration-only).
   [Compare elapsed seconds and missing results](docs/measurements.md#compare-compact-journey-rows)
   against independent detailed trips on three networks.

@@ -187,8 +187,21 @@ on the values in each column.
   its first run and a mask of the positions where a new run starts.
   Counting the changes up to and including a point finds its high bits.
   A single lookup reconstructs both signed coordinates at the original
-  precision of 10⁻⁷ degrees. Keep plain coordinates when sharing would
-  save no space.
+  precision of 10⁻⁷ degrees.
+
+A directory entry costs as much as two high pairs. During construction
+count matching neighbours within each group. Allocate packed columns
+only once the running total exceeds twice the number of groups.
+Otherwise keep the original point array.
+
+During reload, the file stores all latitudes before any longitude. By
+the time the saving is known, the decoder has already filled the low
+column and the run prefixes. If the directory would cost at least the
+saving, keep one high pair per point and release the directory. Fill
+skipped prefixes from the back. A point at position `i` can only read
+a run at position `i` or earlier, so the write cannot overwrite data
+needed by any earlier point. With one run per point the columns need
+no further work.
 
 The [reader](crates/kernel/src/street/saved.rs) reuses the latitude
 buffer as it decodes longitudes. It checks both axes across vertices

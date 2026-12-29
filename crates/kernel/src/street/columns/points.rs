@@ -4,12 +4,39 @@ use crate::saved::{columns::Columns, io::Read};
 
 type Point = (i32, i32);
 
+#[inline]
+fn prefix((y, x): Point) -> (i16, i16) {
+    ((y >> 16) as i16, (x >> 16) as i16)
+}
+
+/// A build already owns every point. Only allocate a second set of
+/// columns after enough shared prefixes have paid for the directory.
+fn worth_packing(points: &[Point]) -> bool {
+    let mut needed = 2 * points.len().div_ceil(32) + 1;
+    for block in points.chunks(32) {
+        for pair in block.windows(2) {
+            if prefix(pair[0]) == prefix(pair[1]) {
+                needed -= 1;
+                if needed == 0 {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
 /// Consecutive points often share the high words of both coordinates.
 /// The first point in each block starts a run. Bit i marks each following
 /// change within that block. Ranges can start in the middle of a run.
 #[derive(Clone, Debug)]
 pub(crate) enum Points {
     Plain(Vec<Point>),
+    /// No prefix savings. Keep the two columns allocated during loading.
+    Flat {
+        high: Vec<(i16, i16)>,
+        low: Vec<i32>,
+    },
     Packed {
         blocks: Vec<(u32, u32)>,
         high: Vec<(i16, i16)>,
@@ -46,7 +73,7 @@ impl Encoder {
     fn push(&mut self, y: i32, x: i32) -> i32 {
         let pos = self.len % 32;
         self.len += 1;
-        let next = ((y >> 16) as i16, (x >> 16) as i16);
+        let next = prefix((y, x));
         if pos == 0 || next != self.last {
             if pos == 0 {
                 self.blocks.push((self.high.len() as u32, 0));
@@ -59,21 +86,57 @@ impl Encoder {
         (y << 16) | (x & 0xffff)
     }
 
+    /// One block costs as much as two high pairs.
+    fn saves_space(&self) -> bool {
+        self.len - self.high.len() > 2 * self.blocks.len()
+    }
+
     fn finish(mut self, low: Vec<i32>) -> Points {
-        // A directory entry costs two high pairs. Use the plain form if
-        // the directory would consume all the savings.
-        let plain = self.len - self.high.len() <= 2 * self.blocks.len();
-        self.high.shrink_to_fit();
-        let mut points = Points::Packed {
-            blocks: self.blocks,
+        if self.saves_space() {
+            self.high.shrink_to_fit();
+            return Points::Packed {
+                blocks: self.blocks,
+                high: self.high,
+                low,
+            };
+        }
+        // A run starts at or after its own index. Expanding towards
+        // the front cannot overwrite any high word still needed. If
+        // every point starts a run the two buffers are already final.
+        if self.high.len() < self.len {
+            self.high.reserve_exact(self.len - self.high.len());
+            self.high.resize(self.len, (0, 0));
+            for i in (0..self.len).rev() {
+                let from = run(&self.blocks, i);
+                if from == i {
+                    break;
+                }
+                self.high[i] = self.high[from];
+            }
+        }
+        Points::Flat {
             high: self.high,
             low,
-        };
-        if plain {
-            points.edit();
         }
-        points
     }
+}
+
+#[inline]
+fn run(blocks: &[(u32, u32)], i: usize) -> usize {
+    let (first, changes) = blocks[i / 32];
+    // Count changes at or before this point, including bit 31.
+    let rank = (changes << (31 - (i % 32))).count_ones();
+    (first + rank) as usize
+}
+
+#[inline]
+fn join((a, b): (i16, i16), low: i32) -> Point {
+    let y = (low as u32 >> 16) as u16;
+    let x = low as u16;
+    (
+        (i32::from(a) << 16) | i32::from(y),
+        (i32::from(b) << 16) | i32::from(x),
+    )
 }
 
 impl Points {
@@ -119,18 +182,19 @@ impl Points {
 
     pub(crate) fn compact(&mut self) {
         let Self::Plain(points) = self else { return };
-        if points.is_empty() || points.len() > u32::MAX as usize {
+        if points.len() > u32::MAX as usize || !worth_packing(points) {
             return;
         }
         let mut encoder = Encoder::new(points.len());
         let low = points.iter().map(|&(y, x)| encoder.push(y, x)).collect();
+        debug_assert!(encoder.saves_space());
         *self = encoder.finish(low);
     }
 
     pub(in crate::street) fn len(&self) -> usize {
         match self {
             Self::Plain(points) => points.len(),
-            Self::Packed { low, .. } => low.len(),
+            Self::Flat { low, .. } | Self::Packed { low, .. } => low.len(),
         }
     }
 
@@ -141,18 +205,8 @@ impl Points {
     ) -> impl Iterator<Item = Point> + '_ {
         (start..end).map(|i| match self {
             Self::Plain(points) => points[i],
-            Self::Packed { blocks, high, low } => {
-                let (first, changes) = blocks[i / 32];
-                // Count changes at or before this point, including bit 31.
-                let rank = (changes << (31 - (i % 32))).count_ones();
-                let (a, b) = high[(first + rank) as usize];
-                let y = (low[i] as u32 >> 16) as u16;
-                let x = low[i] as u16;
-                (
-                    (i32::from(a) << 16) | i32::from(y),
-                    (i32::from(b) << 16) | i32::from(x),
-                )
-            }
+            Self::Flat { high, low } => join(high[i], low[i]),
+            Self::Packed { blocks, high, low } => join(high[run(blocks, i)], low[i]),
         })
     }
 
@@ -161,7 +215,7 @@ impl Points {
     }
 
     pub(crate) fn edit(&mut self) -> &mut Vec<Point> {
-        if let Self::Packed { .. } = self {
+        if !matches!(self, Self::Plain(_)) {
             *self = Self::Plain(self.iter().collect());
         }
         let Self::Plain(values) = self else {

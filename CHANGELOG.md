@@ -2,6 +2,23 @@
 
 ## 2026-12-29
 
+### Reuse coordinate buffers when prefix sharing saves no space
+
+Two [street column tests](crates/kernel/src/street/columns/tests.rs)
+reproduced the extra allocation on load and on a fresh build. Keep
+the original build array or expand only missing high pairs from the
+back of the existing column. Test both sides of the break-even point,
+block boundaries, signed values, independent edits and re-encoding.
+
+[Compare cold loads and HTTP](docs/measurements.md#reload-geometry-with-little-prefix-sharing)
+against `cb5cb98`. Loading the spaced grid used 15.5 MiB less at peak.
+The three transit inputs stayed within 0.2 MiB on the inventory check.
+Four networks round-tripped exactly from files and bytes, all 17,280
+HTTP responses matched and the builder reproduced the same grid.
+Four-client p95 increased on all three transit networks. The increase
+was smaller on repeating A and B. Run the full suite (463 Rust tests),
+demo, loopback, three native comparisons and the 240-request panel.
+
 ### Share the passenger service index across Rust entry points
 
 Reuse the graph-owned walk and timetable stores in the constrained

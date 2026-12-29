@@ -201,3 +201,57 @@ fn check_range_endpoints_before_any_geometry_lookup() {
         }
     }
 }
+
+#[test]
+fn keep_the_build_buffer_when_prefixes_would_cost_more() {
+    // Each point here starts its own run, so there is no saving.
+    for n in [1, 2, 31, 32, 33, 63, 64, 65, 8159] {
+        let v: Vec<_> = (0..n).map(|i| (i << 16, -i)).collect();
+        let pointer = v.as_ptr();
+        let mut points = Points::Plain(v);
+        points.compact();
+        assert_eq!(points.edit().as_ptr(), pointer);
+    }
+}
+
+#[test]
+fn reuse_decoded_columns_even_just_below_the_packing_threshold() {
+    for size in [1i32, 2, 3, 5, 31, 32, 33, 64, 65, 96, 97, 199, 65_539] {
+        for skip in [0, 1, 2, 3] {
+            let original: Vec<_> = (0..size)
+                .map(|i: i32| {
+                    let pos = i % 32;
+                    let prefix = (i - pos.min(skip)) % 127 - 63;
+                    let signed = (prefix << 16) | (i & 65535);
+                    if skip % 2 == 0 {
+                        (-1, signed)
+                    } else {
+                        (signed, -2)
+                    }
+                })
+                .collect();
+            let (ys, xs): (Vec<_>, Vec<_>) = original.iter().copied().unzip();
+            let mut decoded = raw_points(&ys, &xs, &[]).unwrap();
+            assert!(matches!(
+                decoded,
+                Points::Packed { .. } | Points::Flat { .. }
+            ));
+            assert!(decoded.iter().eq(original.iter().copied()));
+            assert!(decoded
+                .range(1, original.len())
+                .eq(original[1..].iter().copied()));
+            let shared = (size / 32) * skip + (size % 32 - 1).clamp(0, skip);
+            let saves = shared > 2 * ((size + 31) / 32);
+            assert_eq!(matches!(decoded, Points::Packed { .. }), saves);
+            let mut built = Points::Plain(original.clone());
+            built.compact();
+            assert_eq!(matches!(built, Points::Packed { .. }), saves);
+            assert!(built.iter().eq(original.iter().copied()));
+            let copy = decoded.clone();
+            decoded.edit().push((0, -1));
+            decoded.compact();
+            assert!(copy.iter().eq(original.iter().copied()));
+            assert!(decoded.iter().eq(original.into_iter().chain([(0, -1)])));
+        }
+    }
+}
