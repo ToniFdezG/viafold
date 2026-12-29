@@ -147,7 +147,7 @@ the 90th percentile is `null`.
 | Share one graph across Python threads | Use [viafold.serve](docs/python.md#share-one-graph-across-threads) or connect to a running service with `viafold.HttpNetwork` |
 | Run a local batch | `cargo install --locked --path .` and send one JSON object per line to `viafold stream` |
 | Write millions of travel times | [Export Parquet](docs/export.md) directly from Rust, the CLI or Python |
-| Share one graph between local processes | [Serve HTTP](docs/http.md) on loopback with bounded workers |
+| Share one graph between local processes | [Serve HTTP](docs/http.md#limit-connections) on loopback with limits on connections, workers and threads |
 | Embed search in Rust | [Load an Engine](docs/installation.md#embed-rust) and reuse it across calls |
 
 For a local network, place one `.osm.pbf` and the matching static GTFS

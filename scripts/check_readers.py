@@ -2,16 +2,17 @@
 
 import http.client
 import json
+import select
 import shutil
 import socket
 import subprocess
 import sys
 import tempfile
+import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from threading import Barrier
 from unittest.mock import patch
-import unittest
 
 import viafold
 from viafold._wire import Reply
@@ -114,6 +115,10 @@ class ClientLimits(unittest.TestCase):
             factory.assert_not_called()
         with patch("viafold._server.subprocess.Popen") as launch:
             for options in (
+                {"max_connections": 0},
+                {"max_connections": 65536},
+                {"connection_timeout_s": 0},
+                {"connection_timeout_s": 86401},
                 {"workers": 0},
                 {"workers": 9},
                 {"max_record_bytes": sys.maxsize},
@@ -391,6 +396,30 @@ class Loopback(unittest.TestCase):
             self.assertIsNot(first, second)
             self.assertIsNotNone(second.sock)
         self.assertIsNone(second.sock)
+
+    def test_idle_deadline_disposes_of_an_expired_socket_before_sending(self) -> None:
+        with viafold.serve(
+            self.graph, workers=2, max_connections=1, connection_timeout_s=1
+        ) as client:
+            info = client.info()
+            first = client._idle[0]
+            stream = first.sock
+            self.assertIsNotNone(stream)
+            assert stream is not None
+            self.assertTrue(select.select([stream], [], [], 5)[0])
+            self.assertEqual(stream.recv(1, socket.MSG_PEEK), b"")
+            self.assertEqual(client.info(), info)
+            self.assertIsNone(first.sock)
+            self.assertIsNot(client._idle[0], first)
+            reader = client.matrix(**MATRIX)
+            try:
+                next(reader)
+                with self.assertRaises(viafold.BusyError) as busy:
+                    client.info()
+                self.assertEqual(busy.exception.source, "client")
+            finally:
+                reader.close()
+            self.assertEqual(client.info(), info)
 
     def test_public_concurrent_example(self) -> None:
         result = subprocess.run(

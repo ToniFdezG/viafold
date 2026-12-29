@@ -168,6 +168,12 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [x] [Count static boarding bounds by stop](docs/measurements.md#count-boardings-by-stop).
   Compare both stop states with an expanded shortest path search.
   Verify transfers, through vehicles, loops and resource use.
+- [x] [Check connection limits under load](docs/measurements/concurrent-routing.md#limit-accepted-connections).
+  Verify recovery after partial headers and compare all operations
+  through 64 simultaneous clients. Measure latency on three networks.
+- [x] [Bound accepted sockets](docs/http.md#limit-connections)
+  separately from workers. Check partial headers, idle expiry, blocked
+  writes, long queries and [client recovery](scripts/check_readers.py).
 - [x] [Coordinate concurrent destination searches](docs/measurements/destination-builds.md)
   on the same service index. Verify independent cancellation, failed
   publication, full capacity and the size of each pending key.

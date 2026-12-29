@@ -3,6 +3,7 @@
 import http.client
 import sys
 import os
+import select
 from collections.abc import Generator, Iterator, Mapping
 from contextlib import contextmanager
 from threading import Lock
@@ -60,6 +61,21 @@ def _check(response: http.client.HTTPResponse) -> None:
     if response.status in (400, 413):
         raise QueryError("Viafold rejected the request")
     raise ViafoldError(f"Unexpected Viafold HTTP status {response.status}")
+
+
+def _alive(connection: http.client.HTTPConnection) -> bool:
+    """An idle socket with EOF, an error or extra bytes cannot be reused."""
+    stream = connection.sock
+    if stream is None:
+        return False
+    try:
+        # No request is outstanding. Any readable data here, even an
+        # empty read from a peer closing a keep-alive connection, means
+        # this client should start with a clean connection.
+        readable, _, failed = select.select([stream], [], [stream], 0)
+    except (OSError, ValueError):
+        return False
+    return not readable and not failed
 
 
 class HttpNetwork(Queries):
@@ -145,6 +161,10 @@ class HttpNetwork(Queries):
         reusable = connection is not None
         try:
             op, body = encode(request, local=False)
+            if connection is not None and not _alive(connection):
+                reusable = False
+                connection.close()
+                connection = None
             if connection is None:
                 connection = http.client.HTTPConnection(
                     "127.0.0.1", self._port, timeout=self._timeout

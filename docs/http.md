@@ -46,7 +46,7 @@ head -n 1 examples/transfer.ndjson | curl -fsS -N \
 
 | Method and path | Success body | Media type |
 | --- | --- | --- |
-| `GET /healthz` | `{"status":"ok"}` when listening, including during saturation | `application/json` |
+| `GET /healthz` | `{"status":"ok"}` on an accepted connection, even when workers are busy | `application/json` |
 | `GET /v1/info` | The inventory record, equivalent to `{"op":"info"}` | `application/json` |
 | `POST /v1/query` | One or more newline-delimited records for one JSON request | `application/x-ndjson` |
 
@@ -117,15 +117,52 @@ parallel stages across those calls. Each request still has its own
 The default request uses one. A parallel request leaves capacity for
 the remaining workers. In this example the first two parallel calls
 can use two threads each. Further calls use their own workers until
-a reservation ends. This also limits a lone request on an idle server. An active request never waits for a spare thread.
+a reservation ends. This also limits a lone request on an idle server.
+An active request never waits for a spare thread.
 Current and previous realtime views [share the same budget](installation.md#share-routing-threads).
 
 If omitted, the total uses the parallelism available to the process,
 clamped between `workers` and `8 × workers`. If detection fails, each
 worker runs on its own. The count excludes the event loop, graph
-loading and realtime refresh. It does not bound process memory or
-the number of open TCP connections. Measure CPU, resident memory and
-tail latency using representative requests before increasing concurrency.
+loading and realtime refresh. Use a separate [connection limit](#limit-connections).
+Measure CPU, resident memory and tail latency using representative
+requests before increasing concurrency.
+
+### Limit connections
+
+An idle client can occupy a socket without running a query. Use
+`--max-connections` to limit the number of accepted TCP connections
+across all endpoints. The default is 128. Choose 1 to 65,535 and
+allow room for idle client pools and health checks. Keep the sum of
+this limit, the listener and any other open files within the process
+file descriptor budget.
+
+```sh
+viafold serve demo.viafold --workers 4 --max-connections 32 --connection-timeout-s 15
+```
+
+Here, up to 32 connections can use the server and four queries can run
+at a time. Further clients wait in the operating system's listen queue
+while capacity is full. They can time out or fail to connect without
+an HTTP status. The [worker queue](#absorb-a-short-burst) starts only
+once a query reaches the router. A health probe bypasses the workers
+but still needs a connection.
+
+`--connection-timeout-s` sets two separate deadlines in seconds.
+The default is 120. Choose 1 to 86,400.
+
+- Send a complete request header within that time. The clock starts
+  when the server starts reading a request, including the idle wait
+  for the next header on an existing connection. Partial headers
+  do not restart the clock.
+- A blocked socket write must make progress within that time. A
+  successful write starts a new allowance for a later stall.
+
+Either timeout can close the socket without a final record. Neither
+sets a time limit on computation. Budget for [body upload](#handle-failures),
+[output buffering and search](#bound-output-and-query-time) separately.
+The limits bound simultaneous activity. They do not guarantee a
+maximum request duration or a process memory ceiling.
 
 ### Absorb a short burst
 

@@ -2,6 +2,31 @@
 
 ## 2026-12-29
 
+### Compare socket capacity and response integrity
+
+With [four accepted connections](docs/measurements/concurrent-routing.md#limit-accepted-connections)
+each of 16 bursts used five TCP descriptors including the listener.
+After release all 1,024 requests completed. Matched 12,870 responses
+across 25 operations with up to 64 clients and explicit busy retries.
+All 64,800 responses in six paired runs per group agreed. Paired p95
+changed by −1.2% to +2.3%. Repeated the [installed reader workload](docs/measurements/python-readers.md#repeat-after-limiting-accepted-connections).
+On C, RSS remained 151.50 MiB above startup. Check live allocations
+separately before attributing the difference to the pool.
+
+### Bound connections before reading the HTTP request
+
+Reserve socket capacity before accept. Enforce one deadline per full
+header and per stalled write. Keep [query admission](docs/http.md#limit-connections)
+and the routing deadline separate. The Python pool drops an idle
+connection with a pending EOF before it sends another query. CLI help
+shows only the available transports and file formats.
+
+Verified the four feature combinations, paused-clock transport tests,
+loopback recovery, workspace checks, demo and installed package on
+Python 3.11, 3.13 and 3.14. A delayed response may outlive the header
+timer. All clients share the connection limit, including health checks.
+A full listen queue can delay or refuse a new connection before HTTP.
+
 ### Measure a complete read, a cancellation and recovery on the same server
 
 [Exercised the installed client](docs/measurements/python-readers.md)

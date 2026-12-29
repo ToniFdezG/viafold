@@ -2,6 +2,7 @@
 use super::*;
 use axum::body::Body;
 use serde_json::{Value, json};
+use std::ffi::OsString;
 use std::io;
 use tokio::runtime::Builder;
 use tokio::sync::mpsc;
@@ -60,6 +61,10 @@ fn serve_flags_are_bounded_and_unambiguous() {
             port: 8787,
             workers: 1,
             routing_threads: None,
+            transport: transport::Limits {
+                connections: 128,
+                timeout: Duration::from_secs(120)
+            },
             refresh_s: None,
             queue_timeout: None,
             query_timeout: None,
@@ -71,6 +76,10 @@ fn serve_flags_are_bounded_and_unambiguous() {
             port: 0,
             workers: 8,
             routing_threads: None,
+            transport: transport::Limits {
+                connections: 128,
+                timeout: Duration::from_secs(120)
+            },
             refresh_s: None,
             queue_timeout: None,
             query_timeout: None,
@@ -95,7 +104,23 @@ fn serve_flags_are_bounded_and_unambiguous() {
             Some(Duration::from_millis(ms))
         );
     }
+    for n in [1, 65535] {
+        let config = parse(&format!(
+            "--max-connections {n} --connection-timeout-s 86400"
+        ))
+        .unwrap();
+        assert_eq!(config.transport.connections, n);
+        assert_eq!(config.transport.timeout, Duration::from_secs(86400));
+    }
     for input in [
+        "--max-connections",
+        "--max-connections 0",
+        "--max-connections 65536",
+        "--max-connections 10 --max-connections 1",
+        "--connection-timeout-s",
+        "--connection-timeout-s 0",
+        "--connection-timeout-s 86401",
+        "--connection-timeout-s 10 --connection-timeout-s 2",
         "--queue-timeout-ms",
         "--queue-timeout-ms 0",
         "--queue-timeout-ms 10001",

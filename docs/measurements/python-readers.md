@@ -73,3 +73,25 @@ excludes setup, the 12-second pause and the last request. Route
 latency includes Python decoding and excludes the barrier. Each
 row describes one run on a shared machine. Use the [paired checks](../measurements.md#detect-performance-regressions)
 for a performance comparison.
+
+## Repeat after limiting accepted connections
+
+On the same day repeat the procedure once with the package from
+`4799015` (8,482,912-byte executable). Use the [new defaults](../http.md#limit-connections)
+for accepting and expiring connections. All 147,456 journeys and
+1,536 complete matrices agreed with the stream. All partial reads,
+invalid requests and post-idle calls also passed. All 48 samples
+showed nine server threads and at most nine TCP descriptors. Each
+process returned to one thread and one listener.
+
+| Graph | Loaded MiB | Peak MiB | Pool closed MiB | After 12 s MiB | CPU s | Wall s | p50 ms | p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 68.72 | 152.48 | 141.25 | 141.05 | 174.976 | 29.498 | 2.951 | 12.814 |
+| B | 243.72 | 392.23 | 343.84 | 343.64 | 707.355 | 108.550 | 12.943 | 32.125 |
+| C | 266.17 | 417.91 | 417.88 | 417.67 | 166.640 | 30.279 | 3.279 | 11.124 |
+
+RSS on C remained 151.50 MiB above startup. It dropped by only
+0.21 MiB after the pool closed. The earlier run on C had a similar
+peak but released more memory. Use the [paired comparison](concurrent-routing.md#compare-transport-costs)
+to assess ordinary route costs. A separate allocation profile is
+needed to explain memory that remains after the workers exit.
