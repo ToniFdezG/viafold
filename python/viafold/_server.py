@@ -72,6 +72,7 @@ def serve(
     workers: int = 1,
     routing_threads: int | None = None,
     queue_timeout_ms: int | None = None,
+    max_queued: int | None = None,
     query_timeout_s: int | None = None,
     max_connections: int | None = None,
     connection_timeout_s: int | None = None,
@@ -94,6 +95,8 @@ def serve(
     the requested interval plus three seconds, or after three seconds
     if no interval is given. Windows termination is immediate.
 
+    queue_timeout_ms enables one waiting request per worker. Use
+    max_queued to change that total without adding routing threads.
     max_connections limits accepted sockets and can reduce the client
     pool below the worker and queue capacity. connection_timeout_s
     bounds a complete header or a stalled write, including idle waits
@@ -105,6 +108,8 @@ def serve(
         workers <= _positive(routing_threads, "routing_threads") <= workers * 8
     ):
         raise ValueError("Use one to eight routing threads per worker in total")
+    if max_queued is not None and queue_timeout_ms is None:
+        raise ValueError("max_queued requires queue_timeout_ms")
     _seconds(startup_timeout_s, "startup_timeout_s")
     _seconds(timeout_s, "timeout_s")
     _record_bytes(max_record_bytes)
@@ -121,6 +126,7 @@ def serve(
         command.extend(["--routing-threads", str(routing_threads)])
     for name, value, limit in (
         ("queue-timeout-ms", queue_timeout_ms, 10_000),
+        ("max-queued", max_queued, 65_535),
         ("query-timeout-s", query_timeout_s, 86_400),
         ("max-connections", max_connections, 65_535),
         ("connection-timeout-s", connection_timeout_s, 86_400),
@@ -135,9 +141,8 @@ def serve(
         command.extend(["--updates", feed, str(date), path])
     if max_age_s is not None:
         command.extend(["--max-age-s", str(_positive(max_age_s, "max_age_s"))])
-    capacity = workers * (2 if queue_timeout_ms is not None else 1)
-    if max_connections is not None:
-        capacity = min(capacity, max_connections)
+    waiting = (max_queued or workers) if queue_timeout_ms is not None else 0
+    capacity = min(workers + waiting, max_connections or 128)
     with _listen(command, startup_timeout_s, shutdown_timeout_s) as port:
         with HttpNetwork(
             port,

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+**HTTP capacity.** With a [queue timeout](docs/http.md#absorb-a-short-burst)
+set, choose the total number of waiting requests with `--max-queued`
+or [`max_queued` in Python](docs/python.md#share-one-graph-across-threads).
+This leaves the worker and routing thread limits unchanged. Waiting
+remains off by default. An enabled queue still has one place per
+worker unless you set the new option.
+
 **Local packages.** [Check a wheel offline](docs/installation.md#verify-an-offline-installation)
 in a fresh application or use a compatible earlier wheel to rehearse
 replacement and rollback. The Python package and CLI still ship

@@ -67,7 +67,7 @@ fn serve_flags_are_bounded_and_unambiguous() {
                 shutdown: Duration::from_secs(30)
             },
             refresh_s: None,
-            queue_timeout: None,
+            queue: None,
             query_timeout: None,
         }
     );
@@ -83,7 +83,7 @@ fn serve_flags_are_bounded_and_unambiguous() {
                 shutdown: Duration::from_secs(30)
             },
             refresh_s: None,
-            queue_timeout: None,
+            queue: None,
             query_timeout: None,
         }
     );
@@ -100,10 +100,21 @@ fn serve_flags_are_bounded_and_unambiguous() {
     }
     for ms in [1, 10000] {
         assert_eq!(
-            parse(&format!("--queue-timeout-ms {ms}"))
-                .unwrap()
-                .queue_timeout,
-            Some(Duration::from_millis(ms))
+            parse(&format!("--queue-timeout-ms {ms}")).unwrap().queue,
+            Some(admission::Waiting {
+                capacity: 1,
+                timeout: Duration::from_millis(ms),
+            })
+        );
+    }
+    for queued in [1, 24, 65535] {
+        let flags = format!("--workers 8 --max-queued {queued} --queue-timeout-ms 1000");
+        assert_eq!(
+            parse(&flags).unwrap().queue,
+            Some(admission::Waiting {
+                capacity: queued,
+                timeout: Duration::from_secs(1),
+            })
         );
     }
     for seconds in [1, 86400] {
@@ -131,6 +142,12 @@ fn serve_flags_are_bounded_and_unambiguous() {
         "--connection-timeout-s 0",
         "--connection-timeout-s 86401",
         "--connection-timeout-s 10 --connection-timeout-s 2",
+        "--max-queued",
+        "--max-queued 1",
+        "--queue-timeout-ms 100 --max-queued 0",
+        "--queue-timeout-ms 100 --max-queued -1",
+        "--queue-timeout-ms 100 --max-queued 65536",
+        "--max-queued 1 --max-queued 2 --queue-timeout-ms 100",
         "--queue-timeout-ms",
         "--queue-timeout-ms 0",
         "--queue-timeout-ms 10001",
@@ -403,7 +420,13 @@ fn queued_uploads_leave_the_body_unread_until_a_worker_is_available() {
         .block_on(async {
             let service = Arc::new(Service {
                 engine: Arc::new(graph().into()),
-                admission: Admission::new(1, Some(Duration::from_millis(100))),
+                admission: Admission::new(
+                    1,
+                    Some(admission::Waiting {
+                        capacity: 1,
+                        timeout: Duration::from_millis(100),
+                    }),
+                ),
                 query_timeout: None,
             });
             let app = routes(service.clone(), 8080);

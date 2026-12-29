@@ -16,7 +16,13 @@ fn waiters_run_in_order_and_excess_demand_is_refused_immediately() {
         .build()
         .unwrap()
         .block_on(async {
-            let gate = Admission::new(2, Some(Duration::from_secs(1)));
+            let gate = Admission::new(
+                2,
+                Some(Waiting {
+                    capacity: 2,
+                    timeout: Duration::from_secs(1),
+                }),
+            );
             let a = gate.enter().await.unwrap();
             let b = gate.enter().await.unwrap();
             let mut first = Box::pin(gate.enter());
@@ -46,7 +52,13 @@ fn dropping_a_waiter_or_expiring_the_clock_releases_queue_capacity() {
         .unwrap()
         .block_on(async {
             let wait = Duration::from_millis(80);
-            let gate = Admission::new(1, Some(wait));
+            let gate = Admission::new(
+                1,
+                Some(Waiting {
+                    capacity: 1,
+                    timeout: wait,
+                }),
+            );
             let active = gate.enter().await.unwrap();
             let mut gone = Box::pin(gate.enter());
             assert!(poll(gone.as_mut()).is_pending());
@@ -62,5 +74,57 @@ fn dropping_a_waiter_or_expiring_the_clock_releases_queue_capacity() {
             drop(active);
             assert!(next.await.is_some());
             assert_eq!(gate.active.available_permits(), 1);
+        });
+}
+
+#[test]
+fn the_queue_can_be_wider_or_narrower_than_the_active_pool() {
+    Builder::new_current_thread()
+        .enable_time()
+        .start_paused(true)
+        .build()
+        .unwrap()
+        .block_on(async {
+            for (workers, capacity) in [(8, 24), (8, 1), (1, 7)] {
+                let gate = Admission::new(
+                    workers,
+                    Some(Waiting {
+                        capacity,
+                        timeout: Duration::from_secs(1),
+                    }),
+                );
+                let mut running = Vec::new();
+                for _ in 0..workers {
+                    running.push(gate.enter().await.unwrap());
+                }
+                let mut waiting = Vec::new();
+                for _ in 0..capacity {
+                    let mut request = Box::pin(gate.enter());
+                    assert!(poll(request.as_mut()).is_pending());
+                    waiting.push(request);
+                }
+                assert!(matches!(
+                    poll(Box::pin(gate.enter()).as_mut()),
+                    Poll::Ready(None)
+                ));
+                // A cancelled caller should release only one place. A later
+                // request must still wait behind every remaining caller.
+                drop(waiting.remove(capacity / 2));
+                let mut replacement = Box::pin(gate.enter());
+                assert!(poll(replacement.as_mut()).is_pending());
+                assert!(matches!(
+                    poll(Box::pin(gate.enter()).as_mut()),
+                    Poll::Ready(None)
+                ));
+                drop(running.pop().unwrap());
+                for request in waiting {
+                    assert!(poll(replacement.as_mut()).is_pending());
+                    drop(request.await.unwrap());
+                }
+                drop(replacement.await.unwrap());
+                assert_eq!(gate.active.available_permits(), 1);
+                drop(running);
+                assert_eq!(gate.active.available_permits(), workers);
+            }
         });
 }

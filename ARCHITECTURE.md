@@ -1346,9 +1346,10 @@ the vehicle selection is unchanged.
   output delivery through the end of the connection. Each HTTP/1 request
   has a header deadline. Each blocked write uses its own stall timer.
   [Admission](src/bin/viafold/http/admission.rs) reserves one active
-  slot before reading a body. An optional semaphore bounds waiters by
-  the worker count. The waiting permit is returned on admission,
-  cancellation or timeout. No graph reference is taken while waiting.
+  slot before reading a body. An optional semaphore bounds waiters
+  independently, by default to the worker count. The waiting permit
+  is returned on admission, cancellation or timeout. No graph reference
+  is taken while waiting.
   An active slot covers body reads, decoding, graph selection and production.
   A worker sends the status separately before streaming records through
   the [bounded queue](src/bin/viafold/http/output.rs). The worker releases

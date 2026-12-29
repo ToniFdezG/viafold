@@ -172,9 +172,21 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [ ] Investigate [wide walks and mixed p95](docs/measurements/matrix-walks.md#compare-the-ordinary-binaries).
   Compare large and local walks separately. Check the cost of recording
   every reached vertex for point access. Recheck CPU, peak RSS and p95.
-- [ ] Check [retry costs at 32 clients](docs/measurements/matrix-clocks.md#send-more-requests-than-workers).
-  Test a larger bounded queue without changing the worker count.
-  Report waiting time, refusals, p50, p95 and p99 by operation.
+- [x] [Size the waiting queue independently](docs/http.md#absorb-a-short-burst)
+  of workers and routing threads. Check cancellation, overload,
+  queue order and the [Python pool](docs/python.md#share-one-graph-across-threads).
+- [x] [Measure admission separately](docs/measurements.md#measure-time-to-admission)
+  from end-to-end latency, including any refusal and retry delays.
+  Check the [handshake and failure cases](scripts/test_http_admission.py).
+- [x] [Compare waiting capacity](docs/measurements/http-admission.md) with
+  eight routing threads and 16, 32 and 64 clients. Check retry costs,
+  wait before upload, memory, CPU and p50, p95 and p99 by operation.
+- [ ] Verify admission with large request bodies. Check that callers
+  can distinguish an explicit refusal from an interrupted upload and
+  recover without repeating a request after it was admitted.
+- [ ] Test sustained arrivals at fixed rates, caller deadlines and
+  overload recovery. Keep refusals, caller delays and full latencies
+  separate from the [closed-loop tests](docs/measurements/http-admission.md).
 - [x] [Isolate journey latency](docs/measurements/matrix-clocks.md#isolate-journeys-from-sampled-matrices).
   Repeat departures, deadlines and matrices individually and together.
   Check every response on three graphs with the same thread budget.

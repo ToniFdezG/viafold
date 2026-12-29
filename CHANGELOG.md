@@ -2,6 +2,49 @@
 
 ## 2026-12-29
 
+### Compare bounded waits at 16, 32 and 64 clients
+
+[Repeat the same six calls](docs/measurements/http-admission.md) on
+three graphs with eight workers. All 78,000 warm and serial HTTP
+replies matched the stream. At 32 clients, 24 waiting places removed
+9,705 refusals and reduced p99 in all groups. The median request
+took about twice as long. At 64 clients, 56 waiting places left
+41 refusals in two runs. Keep waiting off by default.
+
+The [probe](docs/measurements.md#measure-time-to-admission)
+separates time up to permission to upload from total latency on the
+same requests. These clients wait for a reply before sending again.
+Fixed-rate arrivals and large rejected bodies need separate checks.
+
+### Time admission before sending an HTTP body
+
+Add a [separate measurement](docs/measurements.md#measure-time-to-admission)
+for callers that wait for permission to upload. Include all attempts
+and backoff. Fail on [incomplete or ambiguous replies](scripts/test_http_admission.py).
+A final error after admission cannot trigger a retry. The ordinary
+client still sends its body immediately.
+
+Verified 960 completed synthetic queries with 32 or 64 clients and
+one, eight or 24 waiting places. The 58 script tests cover separate
+operation totals, handshake framing and comparisons across settings.
+The handshake adds a round trip. The measured wait includes client
+work and transport.
+
+### Separate waiting capacity from routing capacity
+
+Add an explicit limit on pending HTTP requests when a queue timeout
+is set. Keep both existing defaults. Share the [measurement
+settings](scripts/http_limits.py) between the two load drivers and
+reject incompatible groups before launching a server.
+
+[Paused-clock tests](tests/support/http_admission.rs) cover queue
+order, cancellation and reuse for wider and narrower queues. The
+[socket check](scripts/check_http.py), installed pool, 610 workspace
+tests, demo, feature builds and Python checks passed. Eight runs of
+the [32-client example](docs/measurements.md#compare-a-bounded-wait-with-immediate-refusal)
+matched all 1,280 warm responses without retries. More waiting
+places can increase latency under sustained demand.
+
 ### Exercise offline wheel replacement and rollback
 
 Added a [consumer check](scripts/check_wheel.py) for a disposable

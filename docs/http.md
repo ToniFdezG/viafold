@@ -221,6 +221,23 @@ to four more callers to wait for as long as one second.
 viafold serve demo.viafold --workers 4 --routing-threads 6 --queue-timeout-ms 1000
 ```
 
+By default an enabled queue has one waiting place per worker.
+Use `--max-queued` to change the total to 1 through 65,535. It
+requires `--queue-timeout-ms`. For example, to allow up to 32
+requests across eight active slots and 24 waiting places, run
+
+```sh
+viafold serve demo.viafold --workers 8 --routing-threads 8 --queue-timeout-ms 1000 --max-queued 24
+```
+
+Adding waiting places does not start more routing threads. Check
+[connection capacity](#limit-connections) too. Every waiting request
+occupies a connection, as do idle clients. Leave room for probes and
+other users. See the [capacity comparison](measurements/http-admission.md)
+for 16 to 64 clients. When callers can wait, a larger queue can reduce
+repeated refusals at the expense of longer waits. With short client
+deadlines, keep the queue small and bound demand before sending.
+
 The same limit covers `GET /v1/info` and `POST /v1/query` together.
 Waiters are admitted in queue order. Each waiting request occupies
 one pending slot. It holds no routing thread, body buffer allocated by

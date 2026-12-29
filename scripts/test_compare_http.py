@@ -1,5 +1,8 @@
 """Regression decisions require paired observations and identical work."""
 
+import argparse
+import contextlib
+import io
 import json
 from copy import deepcopy
 from pathlib import Path
@@ -7,6 +10,7 @@ from threading import Barrier
 import unittest
 from unittest.mock import MagicMock, patch
 
+import http_limits
 import measure_http
 
 import compare_http as bench
@@ -22,6 +26,8 @@ def observations(value: float = 10) -> bench.Record:
         "routing_threads": "server_default",
         "retry_busy": 0,
         "queue_timeout_ms": None,
+        "max_queued": None,
+        "measure_admission": False,
         "synchronize_clients": False,
         "warm_attempts": 40,
         "warm_busy_responses": 0,
@@ -29,6 +35,44 @@ def observations(value: float = 10) -> bench.Record:
         "graph_file_bytes": 100,
         **dict.fromkeys(bench.METRICS, value),
     }
+
+
+class ServerLimits(unittest.TestCase):
+    def flags(self, options: str, *clients: int) -> list[str]:
+        parser = argparse.ArgumentParser()
+        http_limits.add_limits(parser)
+        return http_limits.server_flags(
+            parser, parser.parse_args(options.split()), clients
+        )
+
+    def test_check_all_groups_and_only_forward_server_options(self) -> None:
+        options = (
+            "--workers 8 --routing-threads 8 --queue-timeout-ms 1000 --max-queued 24"
+        )
+        self.assertEqual(self.flags(options, 1, 16, 32), options.split())
+        self.assertEqual(self.flags(options + " --retry-busy 1", 33), options.split())
+        self.assertEqual(self.flags("", 1, 4, 8), [])
+        self.assertEqual(http_limits.workers_for(2, None), 2)
+        self.assertEqual(http_limits.workers_for(64, None), 8)
+        self.assertEqual(http_limits.workers_for(2, 4), 4)
+
+    def test_reject_insufficient_capacity_and_invalid_queue_limits(self) -> None:
+        for options in (
+            "--max-queued 8",
+            "--queue-timeout-ms 10000 --max-queued 65536",
+            "--queue-timeout-ms 10 --max-queued 0",
+            "--queue-timeout-ms 10001",
+            "--queue-timeout-ms 0",
+            "--queue-timeout-ms 10 --max-queued 23",
+            "--routing-threads 9 --retry-busy 1",
+            "--retry-busy 101",
+        ):
+            with (
+                self.subTest(options=options),
+                contextlib.redirect_stderr(io.StringIO()),
+            ):
+                with self.assertRaises(SystemExit):
+                    self.flags(options, 1, 32)
 
 
 class ComparisonTests(unittest.TestCase):
@@ -219,6 +263,8 @@ class ComparisonTests(unittest.TestCase):
             {"routing_threads": 6},
             {"retry_busy": 3},
             {"queue_timeout_ms": 1000},
+            {"max_queued": 12},
+            {"measure_admission": True},
             {"synchronize_clients": True},
             {"warm_busy_responses": -1, "warm_attempts": 39},
             {"warm_busy_responses": 81, "warm_attempts": 121},

@@ -137,6 +137,9 @@ revision. Successive calls can use different revisions.
   `query_timeout_s` from 1 to 86,400. The client can hold one connection
   per worker. Setting [`queue_timeout_ms`](http.md#absorb-a-short-burst)
   from 1 to 10,000 allows one additional connection per worker.
+  With a timeout set, pass `max_queued` from 1 to 65,535 to set the
+  total waiting capacity. The client pool includes workers and
+  waiting places up to the server's socket limit.
   Set [`max_connections`](http.md#limit-connections) to bound server sockets
   (default 128). A lower limit also reduces the size of the client pool.
   Use `connection_timeout_s` to set the server deadline for headers,

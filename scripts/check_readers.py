@@ -131,6 +131,10 @@ class ClientLimits(unittest.TestCase):
                 {"query_timeout_s": 86401},
                 {"queue_timeout_ms": 0},
                 {"queue_timeout_ms": 10001},
+                {"max_queued": 1},
+                {"queue_timeout_ms": 1000, "max_queued": 0},
+                {"queue_timeout_ms": 1000, "max_queued": 65536},
+                {"queue_timeout_ms": 1000, "max_queued": True},
                 {"startup_timeout_s": False},
                 {"refresh_s": 0},
                 {"max_age_s": -1},
@@ -269,6 +273,27 @@ class Loopback(unittest.TestCase):
         self.assertTrue(second.closed)
         with self.assertRaises(viafold.ViafoldError):
             client.info()
+
+    def test_queue_capacity_is_independent_of_workers_and_bounded_by_sockets(
+        self,
+    ) -> None:
+        for queued, connections, capacity in (
+            (None, None, 4),
+            (1, None, 3),
+            (6, None, 8),
+            (6, 3, 3),
+            (65535, None, 128),
+        ):
+            with self.subTest(queued=queued, connections=connections):
+                with viafold.serve(
+                    self.graph,
+                    workers=2,
+                    queue_timeout_ms=5000,
+                    max_queued=queued,
+                    max_connections=connections,
+                ) as client:
+                    self.assertEqual(client._capacity, capacity)
+                    self.assertIsNotNone(client.route(**ROUTE))
 
     def test_inherited_partial_iterators_never_read_another_row(self) -> None:
         # Simulate the child PID without forking a multithreaded process.

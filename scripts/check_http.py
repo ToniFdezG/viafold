@@ -44,38 +44,45 @@ def finish(client: socket.socket, inventory: bytes) -> None:
 
 
 def check_admission(
-    port: int, inventory: bytes, probe: Callable[[str, int], bytes], queued: bool
+    port: int, inventory: bytes, probe: Callable[[str, int], bytes], queued: int
 ) -> None:
-    """Hold each slot before its body and keep a health probe independent."""
+    """Hold both workers and fill every waiting slot with incomplete uploads."""
     headers = upload_headers(port)
     with ExitStack() as stack:
-        first, second, extra = [
-            stack.enter_context(
+
+        def connect() -> socket.socket:
+            return stack.enter_context(
                 socket.create_connection(("127.0.0.1", port), timeout=5)
             )
-            for _ in range(3)
-        ]
+
+        first, second = connect(), connect()
         for client in (first, second):
             client.sendall(headers)
             admitted(client)
-        extra.sendall(headers)
-        if queued:
-            with selectors.DefaultSelector() as selector:
-                selector.register(extra, selectors.EVENT_READ)
-                assert not selector.select(timeout=0.05)
-        else:
-            with http.client.HTTPResponse(extra) as response:
-                response.begin()
-                assert response.status == 503
-                assert response.getheader("Connection") == "close"
-                assert json.loads(response.read()) == {"error": "all query slots busy"}
-            assert json.loads(probe("/v1/info", 503)) == {
-                "error": "all query slots busy"
-            }
+        waiting = stack.enter_context(selectors.DefaultSelector())
+        for _ in range(queued + 1):
+            client = connect()
+            waiting.register(client, selectors.EVENT_READ, client)
+            client.sendall(headers)
+
+        def next_response() -> socket.socket:
+            # Wake on an actual reply. Accept order can differ from connect order.
+            [(key, _)] = waiting.select(timeout=4)
+            waiting.unregister(key.fileobj)
+            ready: socket.socket = key.data
+            return ready
+
+        with http.client.HTTPResponse(next_response()) as response:
+            response.begin()
+            assert response.status == 503
+            assert response.getheader("Connection") == "close"
+            assert json.loads(response.read()) == {"error": "all query slots busy"}
+        assert json.loads(probe("/v1/info", 503)) == {"error": "all query slots busy"}
         assert json.loads(probe("/healthz", 200)) == {"status": "ok"}
         assert json.loads(probe("/readyz", 200)) == {"status": "ready"}
         finish(first, inventory)
-        if queued:
+        for _ in range(queued):
+            extra = next_response()
             admitted(extra)
             finish(extra, inventory)
         # The second client still occupies a slot.
@@ -115,7 +122,7 @@ def verify(binary: Path, graph: Path, port: int, updates: Path | None) -> None:
         port,
         inventory,
         lambda path, status: request("GET", path, status=status),
-        queued=updates is not None,
+        queued=3 if updates else 0,
     )
     assert json.loads(inventory)["linked_stops"] > 0
     assert json.loads(inventory)["dropped_trips"][0]["feed"] == "fixture"
@@ -423,6 +430,8 @@ def exercise(
             "1",
             "--queue-timeout-ms",
             "5000",
+            "--max-queued",
+            "3",
         ]
         if updates
         else []

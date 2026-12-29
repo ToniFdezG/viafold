@@ -594,8 +594,59 @@ slots combined, set a positive retry count. Compare completed work,
 the number of retries and the spread of response times. A lower p99
 can coincide with a higher median.
 
+To vary the number of waiting places independently of the workers,
+set `--max-queued` together with the timeout. The following run admits
+up to eight active requests and 24 waiters. It checks all 160 warm
+responses against the serial run without retrying refusals.
+
+```sh
+uv run --no-project --python 3.13 python -IB scripts/measure_http.py \
+  "$D/transfer.viafold" "$D/mixed.ndjson" --clients 32 --workers 8 \
+  --routing-threads 8 --queue-timeout-ms 10000 --max-queued 24 \
+  --passes 32 --reference "$D/serial.json" --by-operation
+```
+
+When comparing queue sizes, run the single-binary driver twice with
+the same retry allowance. The paired binary comparison requires the
+same settings on both sides.
+
+### Measure time to admission
+
+To separate the wait for a worker from end-to-end response time,
+run the [single-binary driver](../scripts/measure_http.py) with
+`--measure-admission`. Use the same input and serial reference as
+in the [overload example](#exercise-excess-demand).
+
+```sh
+uv run --no-project --python 3.13 python -IB scripts/measure_http.py \
+  "$D/transfer.viafold" "$D/mixed.ndjson" --clients 32 --workers 8 \
+  --routing-threads 8 --queue-timeout-ms 1000 --max-queued 8 \
+  --retry-busy 100 --passes 32 --reference "$D/serial.json" \
+  --by-operation --measure-admission
+```
+
+The client sends headers with `Expect: 100-continue`. Viafold starts
+reading the body only after reserving a worker. For a completed call,
+measure from the first attempt through receipt of the complete
+`100 Continue` response. This includes connection setup, transport,
+client scheduling, refusals and backoff. A busy reply can be retried
+only before the client sends the body. An error after admission
+fails this check.
+
+`warm_admission_p50_ms`, `warm_admission_p95_ms` and
+`warm_admission_p99_ms` report these waits in milliseconds. Use
+`--by-operation` to see them for each request type too. The full
+latencies still include the final response and its validation.
+The extra round trip affects service time. Compare waiting times
+between runs with this option on both sides. Use ordinary uploads
+to measure the cost of the application workload.
+
 [Compare 16 and 32 clients](measurements/concurrent-routing.md#hold-one-waiting-request-per-worker)
 on three networks with and without a one-second wait.
+
+[Compare waiting capacity](measurements/http-admission.md) with eight
+workers and 16, 32 or 64 callers. Separate the wait before an upload
+from the full response.
 
 [Measure concurrent calendar replacements](measurements/concurrent-routing.md#read-calendars-during-a-replacement)
 with one anchor, a single change of date and alternating anchors.
