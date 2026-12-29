@@ -199,8 +199,11 @@ readiness probes still need a connection but bypass both limits.
 
 Limits reserve no capacity for other IDs. They cannot divide the CPU,
 routing threads, memory or socket pool. A busy ID may still delay
-others, and a quiet server can leave workers idle. Measure both a mix
-of graphs and one active graph before setting a limit.
+others, and a quiet server can leave workers idle.
+[Measure a mix of graphs and one active graph](measurements/graph-admission.md)
+before setting a limit. Check the share of requests that meet the
+deadline on **each** ID. A higher total can hide a regression on
+one graph.
 
 ## Replace a graph or update a timetable
 

@@ -190,9 +190,13 @@ See [where to resume](#where-to-resume) for the first experiments.
   [Test cancellation and a shared wait deadline](tests/support/http_admission.rs).
   [Serve other IDs](scripts/check_graphs.py) under a stalled upload
   and [skip busy IDs during refresh](src/bin/viafold/http/graphs/tests/refresh.rs).
+- [x] [Compare mixed and single-graph arrivals](docs/measurements/graph-admission.md).
+  Count responses on time, late, refused and never sent. Check
+  [which calls benefit](docs/measurements/graph-admission.md#check-which-calls-benefit)
+  and [repeat overload and idle cycles](docs/measurements/graph-admission.md#check-idle-resources-over-repeated-bursts).
 - [ ] Reduce the [extra CPU and wait on smaller jobs](docs/measurements/independent-graphs.md#check-each-graphs-wait)
-  when sharing capacity. Compare equal arrival rates, overload,
-  queue fairness, graph churn and deadlines across request mixes.
+  when sharing capacity. Recheck fairness and deadlines during
+  graph churn and longer periods of uneven demand.
 - [x] [Share auxiliary routing threads](docs/installation.md#share-capacity-across-networks)
   between independent Rust engines and their realtime revisions.
   [Check concurrent reservations](tests/support/parallelism.rs) and
@@ -236,7 +240,7 @@ See [where to resume](#where-to-resume) for the first experiments.
   before a worker becomes available. Preserve early body bytes.
 - [ ] Compare admission by requested work with one shared queue.
   Report rejected routes as well as late matrices and check for
-  starvation. Track memory over repeated overload and idle cycles.
+  starvation, especially when request costs vary over time.
 - [x] [Isolate journey latency](docs/measurements/matrix-clocks.md#isolate-journeys-from-sampled-matrices).
   Repeat departures, deadlines and matrices individually and together.
   Check every response on three graphs with the same thread budget.

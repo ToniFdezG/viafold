@@ -2,6 +2,25 @@
 
 ## 2026-12-29
 
+### Reproduce overload and recovery on independent graphs
+
+[Compare the admission policies](docs/measurements/graph-admission.md)
+against 147,456 scheduled calls across three graphs and 55,296 on
+one active graph at a time. Verify each completed response. Track
+late replies, server refusals and missed sends separately. At 288
+calls/s a cap of three workers per ID improved overall deadline
+coverage but reduced timely replies on the busiest graph. Keep it
+optional. Check the [disconnect fix on equal completed work](docs/measurements/graph-admission.md#verify-the-change-on-equal-completed-work).
+All 49,152 timed calls and 864 initial checks matched. Peak RSS
+medians rose by less than 2 MiB. Timing varied across pairs.
+
+[Repeat 24 bursts of 512 waiting clients](docs/measurements/graph-admission.md#exercise-a-full-queue)
+with synthetic networks. Reuse healthy sockets after reproducing
+client port exhaustion. Replace all 6,144 abandoned uploads.
+Check odd queue sizes, early bytes, invalid test limits, the Python
+tools, both server modes, local links and diagrams. Retain the
+shorter two-burst exercise in CI.
+
 ### Return a queued place when an uploader disconnects
 
 Hold both workers, disconnect half the callers awaiting HTTP 100

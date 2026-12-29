@@ -13,7 +13,6 @@ import subprocess
 import tempfile
 import time
 from collections.abc import Callable
-from contextlib import ExitStack
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -46,6 +45,34 @@ def finish(client: socket.socket, inventory: bytes, *, sent: int = 0) -> None:
         assert response.status == 200 and response.read() == inventory
 
 
+def abandon_uploads(
+    waiting: selectors.BaseSelector,
+) -> tuple[int, socket.socket | None]:
+    """Close alternating uploads together before either worker is released."""
+    queued: list[socket.socket] = [key.data for key in waiting.get_map().values()]
+    abandoned = queued[::2]
+    for client in abandoned:
+        waiting.unregister(client)
+        client.shutdown(socket.SHUT_WR)
+    # A reply proves that the server observed EOF. Waiting for replies
+    # avoids guessing when the application received the notifications.
+    for client in abandoned:
+        client.settimeout(2)
+        with http.client.HTTPResponse(client) as response:
+            response.begin()
+            assert response.status == 400
+            assert response.getheader("Connection") == "close"
+            assert json.loads(response.read()) == {
+                "error": "upload closed before admission"
+            }
+        client.close()
+    # An early byte must survive admission without blocking other clients.
+    early = queued[1] if len(queued) > 1 else None
+    if early is not None:
+        early.sendall(INVENTORY[:1])
+    return len(abandoned), early
+
+
 def check_admission(
     port: int,
     inventory: bytes,
@@ -53,25 +80,57 @@ def check_admission(
     queued: int,
     *,
     graph_id: str | None = None,
+    bursts: int = 1,
 ) -> None:
     """Hold both workers and fill every waiting slot with incomplete uploads."""
     headers = upload_headers(port, graph_id=graph_id)
-    with ExitStack() as stack:
+    # Reuse connections that delivered a complete response. Reopening
+    # every socket for every burst can exhaust the driver's local ports.
+    idle: list[socket.socket] = []
+    opened: set[socket.socket] = set()
 
-        def connect() -> socket.socket:
-            return stack.enter_context(
-                socket.create_connection(("127.0.0.1", port), timeout=5)
-            )
+    def connect() -> socket.socket:
+        if idle:
+            return idle.pop()
+        client = socket.create_connection(("127.0.0.1", port), timeout=5)
+        opened.add(client)
+        return client
 
+    try:
+        for _ in range(bursts):
+            healthy = admission_burst(connect, headers, inventory, probe, queued)
+            assert not idle and len(healthy) == queued + 1
+            for client in opened.difference(healthy):
+                client.close()
+            opened.intersection_update(healthy)
+            idle.extend(healthy)
+            assert probe("/v1/info", 200) == inventory
+    finally:
+        for client in opened:
+            client.close()
+
+
+def admission_burst(
+    connect: Callable[[], socket.socket],
+    headers: bytes,
+    inventory: bytes,
+    probe: Callable[[str, int], bytes],
+    queued: int,
+) -> list[socket.socket]:
+    """Return only the clients that drained an admitted response."""
+    with selectors.DefaultSelector() as waiting:
         first, second = connect(), connect()
         for client in (first, second):
             client.sendall(headers)
             admitted(client)
-        waiting = stack.enter_context(selectors.DefaultSelector())
-        for _ in range(queued + 1):
+
+        def enqueue() -> None:
             client = connect()
             waiting.register(client, selectors.EVENT_READ, client)
             client.sendall(headers)
+
+        for _ in range(queued + 1):
+            enqueue()
 
         def next_response() -> socket.socket:
             # Wake on an actual reply. Accept order can differ from connect order.
@@ -91,38 +150,21 @@ def check_admission(
 
         early = None
         if queued:
-            # End a queued upload before sending the promised bytes. Wait for
-            # the peer to acknowledge EOF while both workers are still held.
-            abandoned = next(iter(waiting.get_map().values())).data
-            waiting.unregister(abandoned)
-            abandoned.shutdown(socket.SHUT_WR)
-            abandoned.settimeout(2)
-            with http.client.HTTPResponse(abandoned) as response:
-                response.begin()
-                assert response.status == 400
-                assert response.getheader("Connection") == "close"
-                assert json.loads(response.read()) == {
-                    "error": "upload closed before admission"
-                }
-            abandoned.close()
-            replacement = connect()
-            waiting.register(replacement, selectors.EVENT_READ, replacement)
-            replacement.sendall(headers)
-            if queued > 1:
-                # Supply one byte after the server read the headers. Waiting
-                # must neither consume it nor block other connections.
-                early = next(iter(waiting.get_map().values())).data
-                early.sendall(INVENTORY[:1])
+            vacancies, early = abandon_uploads(waiting)
+            for _ in range(vacancies):
+                enqueue()
             assert json.loads(probe("/healthz", 200)) == {"status": "ok"}
         finish(first, inventory)
+        healthy = [first]
         for _ in range(queued):
             extra = next_response()
             admitted(extra)
             finish(extra, inventory, sent=1 if extra is early else 0)
+            healthy.append(extra)
         # The second client still occupies a slot.
         assert probe("/v1/info", 200) == inventory
         second.close()
-    assert probe("/v1/info", 200) == inventory
+        return healthy
 
 
 def verify(binary: Path, graph: Path, port: int, updates: Path | None) -> None:

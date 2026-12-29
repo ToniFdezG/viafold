@@ -1,0 +1,273 @@
+# Isolate concurrent requests by graph
+
+Use [per-ID admission](../graphs.md#limit-requests-per-graph) when
+admitting a burst on one network would keep other callers waiting.
+Check the proportion of **all scheduled calls** that meet their
+deadline. Counting only accepted calls hides the cost of refusals.
+
+## Match the requests and resources
+
+On 29 December 2026 use `ba7275a` on [the same host](concurrent-routing.md#workload)
+as the [deployment comparison](independent-graphs.md#match-the-inputs).
+Use its three format 8 files (455,491,304 bytes in total), the same
+512 requests and single-threaded stream answers per graph. Build
+the locked release CLI with HTTP and without file exports (9,906,976
+bytes). Exclude compilation and graph building. Use no live updates.
+
+Allow six workers, six routing threads, 24 waiting places and 192
+connections in total. Give each separate process one third of each.
+Use a 100 ms queue timeout and a 60 s query timeout. Keep the same
+[shared reservations](independent-graphs.md#hold-total-capacity-constant).
+For each capped run apply the same limit to **every** ID. Restrict
+each to eight waiting places and the indicated number of workers.
+In the shared baseline any ID can use all workers and waiting places.
+
+Start new servers each time. Warm all three graphs in parallel with
+their first eight calls and check them again after the run. Use the
+HTTP `100 Continue` handshake for every call. Include the connection,
+headers and reply through permission to upload in the admission time.
+Include the upload, computation, response and verification in the
+remaining client time. Check each response byte for byte by digest,
+including the terminal record. Count an explicit refusal separately.
+Do not retry or discard late replies.
+
+## Schedule all three graphs
+
+In Python 3.13 seed one `random.Random` with 82605 plus the trial
+number, starting at one. Shuffle each graph's 512 indices separately
+in order A, B, C. For each index position draw a permutation of the
+three IDs with `sample` and take that position from each shuffled list
+in the drawn order. Repeat for two passes without resetting the
+generator. Schedule the 3,072 calls at equal intervals with 64
+[client slots](../measurements.md#schedule-arrivals-at-a-fixed-rate)
+and a **150 ms** deadline from scheduled arrival to verified reply.
+
+Run four trials at each rate. Number the layouts from zero
+in the order separate, shared, four per ID, three per ID. Run
+`0 1 3 2`, `1 2 0 3`, `2 3 1 0` and `3 0 2 1`. Alternate ascending
+and descending rates.
+Each row combines 12,288 arrivals. Sum counts and take medians of
+run metrics, using nearest-rank percentiles within each run.
+
+## Count all arrivals
+
+All 108,005 completed responses matched their own reference. The
+servers refused 39,447 requests. Four scheduled calls expired before
+dispatch. No client ran out of slots. Of the verified replies, 100,625
+met the deadline and 7,380 arrived late. All 2,304 additional checks
+before and after the runs matched.
+
+| Calls/s | Layout | On time | Late | Refused | Unsent | On time % | p50 ms | p95 ms | p99 ms |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 192 | Separate | 10301 | 536 | 1451 | 0 | 83.8 | 22.7 | 156.5 | 247.4 |
+| 192 | Shared | 10457 | 794 | 1037 | 0 | 85.1 | 76.5 | 166.1 | 251.5 |
+| 192 | 4 per ID | 10725 | 743 | 816 | 4 | 87.3 | 42.6 | 181 | 273.7 |
+| 192 | 3 per ID | 10524 | 720 | 1044 | 0 | 85.6 | 28.2 | 175 | 260.7 |
+| 288 | Separate | 9018 | 437 | 2833 | 0 | 73.4 | 31.8 | 144.3 | 250.4 |
+| 288 | Shared | 6851 | 939 | 4498 | 0 | 55.8 | 116.2 | 212.8 | 278.9 |
+| 288 | 4 per ID | 8563 | 654 | 3071 | 0 | 69.7 | 77.4 | 169.4 | 261.9 |
+| 288 | 3 per ID | 8849 | 586 | 2853 | 0 | 72.0 | 78.2 | 161.6 | 267.7 |
+| 384 | Separate | 7467 | 337 | 4484 | 0 | 60.8 | 82.5 | 144 | 265.2 |
+| 384 | Shared | 5159 | 695 | 6434 | 0 | 42.0 | 115.6 | 208.4 | 281.8 |
+| 384 | 4 per ID | 6320 | 480 | 5488 | 0 | 51.4 | 99.4 | 162 | 270 |
+| 384 | 3 per ID | 6391 | 459 | 5438 | 0 | 52.0 | 101.6 | 162 | 281 |
+
+Percentiles cover only completed requests, from sending the headers
+through verification. The deadline also counts client dispatch delay.
+At 288 and 384 calls/s, three workers per ID completed more requests
+on time than the shared baseline in each of four paired trials.
+At 192 calls/s the shared baseline won the first three trials and
+lost the fourth. It completed 2,985 calls on time in the first
+and 2,027 in the fourth. This host was not isolated. Treat small
+differences as inconclusive.
+
+## Check which calls benefit
+
+At 288 calls/s, each graph accounted for 4,096 calls per layout,
+including 1,024 routes. The following percentages count timely
+answers across all request shapes. The refusal counts cover routes
+alone. A cap can improve the overall result by moving refusals
+to the graph with the most expensive work.
+
+| Layout | A on time % | B on time % | C on time % | A routes refused | B routes refused | C routes refused |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Separate | 98.2 | 27.0 | 95.0 | 20 | 625 | 48 |
+| Shared | 61.7 | 43.2 | 62.4 | 390 | 338 | 387 |
+| 4 per ID | 89.5 | 33.7 | 85.9 | 111 | 517 | 144 |
+| 3 per ID | 94.2 | 31.7 | 90.2 | 66 | 567 | 95 |
+
+With three workers per ID, A and C both exceeded 90% on time.
+B fell from 43.2% to 31.7%, including 567 refused routes. Separate
+processes extended this tradeoff. An aggregate improvement is
+insufficient if each graph must meet a service target.
+
+## Compare resources
+
+Use the [same CPU and RSS accounting](independent-graphs.md#compare-the-deployments).
+Sum server user and system time from launch through exit, including
+warmup and recovery. Sample combined RSS with 25 ms between probes.
+Also sum the individual process peaks. Warm wall time includes
+verification and draining the last requests. Throughput counts all
+verified calls, including late replies, per second of warm wall time.
+
+| Calls/s | Layout | Warm wall s | Verified/s | CPU s | Sampled peak MiB | Sum of peaks MiB |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 192 | Separate | 16.11 | 165.2 | 67.57 | 627.5 | 628.3 |
+| 192 | Shared | 16.09 | 181.3 | 91.36 | 590.9 | 593.1 |
+| 192 | 4 per ID | 16.11 | 176.7 | 91.22 | 594.6 | 594.7 |
+| 192 | 3 per ID | 16.14 | 174.9 | 84.21 | 600.2 | 600.2 |
+| 288 | Separate | 10.8 | 222.7 | 57.79 | 635.7 | 635.7 |
+| 288 | Shared | 10.79 | 175.1 | 64.45 | 585.9 | 585.9 |
+| 288 | 4 per ID | 10.81 | 219.3 | 63.65 | 604.7 | 604.7 |
+| 288 | 3 per ID | 10.79 | 218.5 | 63.37 | 562.4 | 562.5 |
+| 384 | Separate | 8.14 | 239.8 | 48.89 | 632.8 | 636 |
+| 384 | Shared | 8.17 | 176.9 | 48.98 | 593.4 | 593.5 |
+| 384 | 4 per ID | 8.17 | 210.8 | 48.41 | 576.8 | 577.1 |
+| 384 | 3 per ID | 8.16 | 205.9 | 48.71 | 600.1 | 600.2 |
+
+The capped shared process used less sampled peak RSS than separate
+processes in these runs. At 288 calls/s the three-worker cap still
+used more CPU than separate processes. The mixes of accepted work
+differ. A smaller server CPU total under heavier overload cannot
+demonstrate a faster algorithm.
+
+## Leave only one graph active
+
+Repeat with just one ID receiving scheduled calls. Keep all graphs
+resident. Keep the warmup and final checks on all three. Use the
+same shuffled sequence as before, then remove the other IDs. This
+leaves 1,024 calls in each run. Try all six permutations of the
+three shared layouts, with trials numbered 1 through 6. Use 256
+calls/s for A and C and 128 for B. Compare **within** a graph.
+
+All 35,932 completed replies and 2,592 warmup and recovery calls
+matched. There were 19,362 refusals and two missed dispatches.
+Each row covers 6,144 scheduled calls.
+
+| ID | Layout | On time | Late | Refused | Unsent | On time % | p95 ms | Wall s | CPU s | Sampled peak MiB |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | Shared | 5926 | 31 | 187 | 0 | 96.5 | 124.4 | 4.02 | 21.41 | 547.4 |
+| A | 4 per ID | 4740 | 15 | 1388 | 1 | 77.1 | 91.2 | 4.05 | 18.33 | 576.9 |
+| A | 3 per ID | 4222 | 14 | 1908 | 0 | 68.7 | 90.9 | 4.05 | 14.57 | 578.1 |
+| B | Shared | 1578 | 1840 | 2725 | 1 | 25.7 | 365.3 | 8.25 | 48.61 | 595.6 |
+| B | 4 per ID | 1591 | 1026 | 3527 | 0 | 25.9 | 305.7 | 8.2 | 34.59 | 597.4 |
+| B | 3 per ID | 1443 | 762 | 3939 | 0 | 23.5 | 284.5 | 8.18 | 26.58 | 561.8 |
+| C | Shared | 4727 | 361 | 1056 | 0 | 76.9 | 139.6 | 4.07 | 24.18 | 568.5 |
+| C | 4 per ID | 4038 | 2 | 2104 | 0 | 65.7 | 100.1 | 4.06 | 18.6 | 548 |
+| C | 3 per ID | 3603 | 13 | 2528 | 0 | 58.6 | 97.9 | 4.07 | 14.91 | 539.5 |
+
+With only A active, limiting the graph to three workers reduced p95
+for verified replies but left 1,704 fewer answers on time. On B,
+four workers had an almost identical timely share to six and refused
+802 more calls. A lower p95 or a smaller CPU total by itself can
+therefore be misleading.
+
+Leave admission shared unless reserving room for another workload
+justifies the loss. Check the deadline for each graph and operation
+under both sustained and uneven demand. The limits govern concurrent
+requests. There is no guaranteed minimum service rate.
+
+## Exercise a full queue
+
+On Linux or macOS with the [build tools](../installation.md), run
+
+```sh
+. ./scripts/env.sh
+cargo build --locked --release --no-default-features --features http --bin viafold
+uv run --no-project --python 3.13 python -IB scripts/check_graphs.py \
+  target/release/viafold --queued 512 --bursts 24
+```
+
+This local check builds three small synthetic networks. Allow at
+least 1,024 open files per process for this example. Use 1 to 512
+waiting sockets and 1 to 24 bursts. CI uses two bursts of 16.
+Reuse each socket that delivered a complete admitted reply. The
+largest test opens at most 6,705 upload connections during these
+bursts. Reopening every socket would require 18,504 connections.
+That version of the check exhausted the client ports on this host.
+Allow the local port range to recover between large runs.
+
+Each burst holds two active uploads and fills the selected ID's queue.
+An extra request must fail before uploading. While both workers
+remain occupied, close the sending side of every other waiting
+connection. Require a reply from the server on each closed upload
+before replacing it. This avoids inferring queue state from a sleep.
+
+Send an early byte on a surviving connection if there is one. Release
+the first worker. Every queued request must now finish, including
+the replacements. Drop the other active upload. Check inventory,
+readiness, health, routes and matrices against the [isolated controls](../../scripts/check_graphs.py).
+The script also checks graph and timetable replacement.
+
+With `92b1998` the [server watches for EOF](../../src/bin/viafold/http/transport/upload.rs)
+while an upload is waiting. The original implementation could hold
+a place for a disconnected client until admission or timeout.
+Run three bursts of 48 disconnections for each of five cases, replacing
+callers after 75 ms while both workers are still busy. Close the whole
+socket and check for additional refusals. Use eight overflow calls
+before disconnecting and one excess call when replacing the waiters.
+
+| Request before disconnect | Extra refusals at `ba7275a` | At `92b1998` |
+| --- | ---: | ---: |
+| Headers awaiting HTTP 100 | 144 | 0 |
+| First five of 13 bytes sent with headers | 144 | 0 |
+| GET inventory | 0 | 0 |
+| Complete inventory sent with headers | 0 | 0 |
+| Complete inventory sent after the queue filled | 0 | 0 |
+
+These are limits on observed disconnections. A byte waiting in the
+socket can mask a later close until admission or timeout. Clients
+should wait for permission before uploading.
+
+## Check idle resources over repeated bursts
+
+Use the same three fixtures without live updates. Start one process
+at `92b1998` with eight workers, eight routing threads, 560 accepted
+sockets, 520 waiting places and an eight-second queue deadline. Set
+a 512 MiB allowance and limit each graph to two workers and 512
+waiters. Warm all three with inventory, clock, matrix and route
+calls, then use each in turn for one burst per cycle. Keep the two
+uploads open, fill the queue, reject eight extra calls, disconnect 256
+waiters and offer 257 replacements. Require exactly one more refusal.
+As in the five-case check, close sockets completely. Complete one
+active call, disconnect the other and verify the queue drains.
+Leave the same process idle for 11 seconds after each cycle.
+
+Across eight cycles, verify 12,480 results, 144 probes, 216 expected
+refusals and 6,144 replacement places. Each idle check found one
+thread and the listening socket. CPU was 0.69 s over 91.45 s of
+wall time including the idle periods. Peak RSS from `wait4` was
+19.03 MiB. Sampled RSS was 3.67 MiB on startup, 6.88 MiB after
+warmup and 17.80 MiB after the last idle interval. The eight idle
+readings ranged from 5.09 to 18.97 MiB. This short run cannot
+establish a long-term memory bound.
+
+## Verify the change on equal completed work
+
+Repeat the [24-client comparison](independent-graphs.md#hold-total-capacity-constant)
+with the three independent graphs in one process. Keep the 48
+connections, 10 s wait, six workers and six routing threads. Use no
+per-ID limits. Compare direct uploads with waiting for HTTP 100.
+After checking the first matrix and eight warmup calls on each graph,
+run one shuffled pass of 512 requests per graph.
+
+Use eight paired trials for each upload method. In the first four use
+the same orders as the fixed-rate study, numbering the cases from
+zero as direct before, direct after, confirmed after and confirmed
+before. In the last four exchange the binaries. The release executable
+grew from 9,906,976 to 9,912,608 bytes. All 49,152 timed calls and
+864 initial checks matched their references without retries.
+
+| Upload | Revision | Wall s | Verified/s | p50 ms | p95 ms | p99 ms | CPU s | Peak MiB |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Direct | `ba7275a` | 9.26 | 165.89 | 122.84 | 205.71 | 285.9 | 55.45 | 609.7 |
+| Direct | `92b1998` | 8.74 | 175.85 | 116.55 | 192.69 | 263.71 | 52.92 | 611.21 |
+| After HTTP 100 | `ba7275a` | 9.01 | 170.51 | 120.53 | 206.44 | 277.51 | 53.65 | 611.46 |
+| After HTTP 100 | `92b1998` | 8.87 | 173.38 | 117.55 | 205.19 | 268.22 | 52.58 | 612.44 |
+
+The table shows medians across the eight trials. Server CPU was lower
+in 13 of the 16 pairs. Median peak RSS increased by 1.51 MiB with
+direct uploads and 0.98 MiB with confirmation. Elapsed times varied
+substantially. For example, p95 with direct uploads rose by 51 ms
+in one pair and fell by 45 ms in another. This comparison checks
+for overhead. It does not establish a general speed improvement.
