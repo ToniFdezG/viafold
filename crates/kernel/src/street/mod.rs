@@ -8,6 +8,7 @@
 
 pub(crate) mod build;
 mod ch;
+mod columns;
 pub(crate) mod geom;
 pub(crate) mod labels;
 mod landmarks;
@@ -140,7 +141,7 @@ pub struct StreetNetwork {
     /// Per pair: length in millimetres (haversine over the OSM nodes).
     pub(crate) pair_length_mm: Vec<i32>,
     /// Per pair: OSM way id.
-    pub(crate) pair_way: Vec<i64>,
+    pub(crate) pair_way: columns::WayIds,
     /// Per pair: R5 street class code (`StreetClass.forWay`: 0 motorway,
     /// 1 primary, 2 secondary, 3 tertiary, 4 other). Fixed steps use the internal subcode STEPS.
     pub(crate) pair_class: Vec<u8>,
@@ -151,8 +152,8 @@ pub struct StreetNetwork {
     /// Per pair: intermediate geometry `geom[a..b]` for `pair_geom[k] = (a, b)`,
     /// as `(lat, lon)` fixed-point, in forward order. A split appends the new
     /// geometry and moves the range.
-    pub(crate) pair_geom: Vec<(u32, u32)>,
-    pub(crate) geom: Vec<(i32, i32)>,
+    pub(crate) pair_geom: columns::Spans,
+    pub(crate) geom: columns::Points,
     /// Per pair: bearing leaving the first point and entering the last one,
     /// in binary radians (R5 brads).
     pub(crate) pair_in_brad: Vec<i8>,
@@ -199,6 +200,12 @@ pub struct StreetNetwork {
 }
 
 impl StreetNetwork {
+    /// Freeze the geometry after construction or the last scenario split.
+    pub(crate) fn compact_geometry(&mut self) {
+        self.pair_geom.compact();
+        self.geom.compact();
+    }
+
     /// Number of vertices: street intersections and ends, split points,
     /// and the vertices of transit stops and park-and-ride connectors.
     pub fn n_vertices(&self) -> usize {
@@ -325,10 +332,10 @@ impl StreetNetwork {
     pub(crate) fn pair_points(&self, k: usize) -> impl Iterator<Item = (i32, i32)> + '_ {
         let v0 = self.pair_from[k] as usize;
         let v1 = self.pair_to[k] as usize;
-        let (a, b) = self.pair_geom[k];
-        let mid = &self.geom[a as usize..b as usize];
+        let (a, b) = self.pair_geom.get(k);
+        let mid = self.geom.range(a as usize, b as usize);
         std::iter::once((self.v_lat[v0], self.v_lon[v0]))
-            .chain(mid.iter().copied())
+            .chain(mid)
             .chain(std::iter::once((self.v_lat[v1], self.v_lon[v1])))
     }
 

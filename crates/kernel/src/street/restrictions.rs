@@ -106,7 +106,7 @@ fn unique_edge_of_way(
 ) -> Result<Option<u32>, ()> {
     let mut found = None;
     for e in edges {
-        if net.pair_way[e as usize / 2] == way {
+        if net.pair_way.get(e as usize / 2) == way {
             if found.is_some() {
                 return Err(());
             }

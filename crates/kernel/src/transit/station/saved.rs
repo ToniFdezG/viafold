@@ -148,7 +148,7 @@ impl super::TransitLayer {
             if (flags[0] | flags[1]) & PATHWAY == 0 {
                 continue;
             }
-            let key = -1i64 - net.pair_way[pair];
+            let key = -1i64 - net.pair_way.get(pair);
             let (idx, link) = usize::try_from(key)
                 .ok()
                 .and_then(|i| self.paths.links.get(i).map(|p| (i, p)))
@@ -215,12 +215,15 @@ mod tests {
             .position(|&f| f & crate::street::flags::PATHWAY != 0)
             .unwrap();
         let pair = edge / 2;
-        let way = streets.pair_way[pair];
+        let mut ids = streets.pair_way.iter().collect::<Vec<_>>();
+        let way = ids[pair];
         for value in [i64::MAX, i64::MIN, 0, -1_000_000] {
-            streets.pair_way[pair] = value;
+            ids[pair] = value;
+            streets.pair_way = ids.clone().into();
             assert!(layer.check_station_edges(&streets).is_err());
         }
-        streets.pair_way[pair] = way;
+        ids[pair] = way;
+        streets.pair_way = ids.into();
         streets.edge_flags[edge] ^= 1 << 16;
         assert!(layer.check_station_edges(&streets).is_err());
         streets.edge_flags[edge] ^= 1 << 16;

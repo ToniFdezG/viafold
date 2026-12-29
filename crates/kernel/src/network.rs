@@ -108,6 +108,7 @@ impl Network {
     /// A network of `street` and `layer`, whose stops are already linked to
     /// those streets.
     pub(crate) fn new(mut street: StreetNetwork, layer: TransitLayer) -> Self {
+        street.compact_geometry();
         street.station_clocks = layer.station_clocks();
         let data =
             (!layer.feed_ids().is_empty()).then(|| Arc::new(TransitData::new(&street, &layer)));
@@ -179,7 +180,13 @@ impl Network {
         Network {
             option_cache: Default::default(),
             lengths: Default::default(),
-            street: street.map_or_else(|| Arc::clone(&self.street), Arc::new),
+            street: street.map_or_else(
+                || Arc::clone(&self.street),
+                |mut streets| {
+                    streets.compact_geometry();
+                    Arc::new(streets)
+                },
+            ),
             layer,
             data: Some(Arc::new(data)),
             notes: self.notes.clone(),

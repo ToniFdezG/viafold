@@ -10,9 +10,10 @@ name, operator, host or benchmark.
 
 ## Project checkpoint
 
-**29 December 2026 · Development preview.** The latest
-[transfer optimization](docs/measurements.md#skip-impossible-transfers)
-keeps the existing search policy. The
+**29 December 2026 · Development preview.** The
+[street storage](docs/measurements.md#compact-street-geometry) and
+[transfer](docs/measurements.md#skip-impossible-transfers) changes
+keep the existing search policy. The
 [station access change](docs/stations.md#start-at-a-known-entrance)
 is opt-in. The [engineering log](CHANGELOG.md#2026-12-29) records
 the baseline and checks.
@@ -50,8 +51,10 @@ attributes.
   [path replay](docs/measurements.md#reuse-the-last-verified-journey) and
   [walking speeds](docs/measurements.md#alternate-station-clocks).
   [Skipping impossible transfers](docs/measurements.md#skip-impossible-transfers)
-  reduced CPU at both fixed and alternating speeds. Four concurrent
-  clients switching policies used about 7 MiB more at peak.
+  reduced CPU at both fixed and alternating speeds. The first
+  four-client comparison used about 7 MiB more at peak. A subsequent
+  [street storage change](docs/measurements.md#compact-street-geometry)
+  reduced that workload's peak by 38 MiB at a cost in startup time.
   The [engineering log](CHANGELOG.md#2026-12-29) separates the test
   panels and records the baseline for each.
 
@@ -71,10 +74,11 @@ attributes.
    walking preference. Keep elapsed time separate from route preferences.
    Repeat the comparison with endpoints away from entrances and verify
    both sides of each boarding boundary.
-3. **Profile memory and verify accuracy.** Separate graph storage from
-   active requests when [four clients alternate policies](docs/measurements.md#skip-impossible-transfers).
-   Preserve the gains at new locations and repeat the stored-speed
-   control. Add a third independent matrix input, then compare weighted
+3. **Profile memory and verify accuracy.** Check [concurrent
+   performance](docs/measurements.md#compact-street-geometry) on
+   other networks, separating load, first use and repeated requests.
+   Measure temporary allocations under sustained load. Add a third
+   independent matrix input, then compare weighted
    access and fares before proposing a migration.
 4. **Before publishing packages**, verify the dependency inventory and
    redistribution notices for each binary, clean installation, upgrades
@@ -92,9 +96,14 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [ ] Profile individual routes in both directions. Improve pedestrian
   access indexes, reuse transfer calculations and reduce temporary
   allocations. Speed up reverse searches for the latest departure.
-- [ ] Measure how preprocessing and parallel work affect startup, CPU
-  and peak memory with one and four clients. Test new and repeated
-  locations separately.
+- [x] Measure [startup, CPU and peak memory](docs/measurements.md#compact-street-geometry)
+  with one and four clients, separating the initial pass from replays.
+  [New locations](docs/measurements.md#skip-impossible-transfers) and
+  [repeated locations](docs/measurements.md#alternate-station-clocks)
+  exercise different parts of the transfer cache.
+- [ ] Confirm the concurrent measurements on additional networks.
+  Check throughput when requests overlap at different speeds and
+  the graph contains many distinct coordinate prefixes.
 - [ ] Offer a duration-only option for [journey matrices](docs/protocol.md#journey-matrix).
   Match durations in seconds and missing results to the detailed search.
 
@@ -157,7 +166,7 @@ still apply to p95, CPU and peak memory.
 | --- | --- | --- |
 | Explain journey differences | Journeys found in both engines and median absolute gaps were [61/72 and 32 s on A](docs/reference-checks.md#journeys-with-opentripplanner), [64/72 and 69 s on B with full waits](docs/reference-checks.md#journeys-on-a-network-with-headways), and [86/96 and 0 s on C at known entrances](docs/reference-checks.md#compare-exact-entrances). | Trace the [remaining differences](docs/accuracy.md#isolate-the-entrance-and-the-street). The [ride audit](docs/reference-checks.md#vehicle-evidence-across-three-networks) found no mismatches in 966 ride checks. It does not validate street access. |
 | Preserve analysis accuracy | Sampled matrices matched on one scheduled and one multi-feed frequency network. | Compare accessibility totals, fares and cutoff boundaries on a third input. |
-| Lower memory and CPU | [Shared deadlines](docs/measurements.md#share-deadline-predictions), [shared walks](docs/measurements.md#reuse-walks-across-matrix-cells) and [transfer checks](docs/measurements.md#skip-impossible-transfers) reduced repeat work in different workloads. | Lower peak memory, especially for concurrent requests at different speeds. Keep checking both cold and warm p95. |
+| Lower memory and CPU | [Shared walks](docs/measurements.md#reuse-walks-across-matrix-cells) and [transfer checks](docs/measurements.md#skip-impossible-transfers) reduced repeat work. [Street geometry](docs/measurements.md#compact-street-geometry) reduced load peaks by 8–37 MiB across three graphs. | Check concurrent CPU cost and tail latency across networks. Keep measuring both cold and warm responses. |
 | Discover service | [Stop and line search](docs/catalogue.md) matched three [independent inventories](docs/reference-checks.md#stop-and-line-inventories) after import exclusions. | Verify cross-page reads during snapshot replacement and add station hierarchy lookup. |
 | Distribute the engine | The [source installation](docs/installation.md) supports local builds. CI tests Linux wheels. | Check recovery, upgrades and [binary notices](THIRD_PARTY.md#changes-and-distribution) on each target platform. |
 

@@ -62,7 +62,7 @@ pub(crate) fn street_edges(net: &StreetNetwork) -> StreetEdges {
         }
         t.edges.push(e as u32);
         t.centroids.push(s2_centroid(&pts));
-        t.osm_id.push(net.pair_way[k]);
+        t.osm_id.push(net.pair_way.get(k));
         t.from_vertex.push(net.edge_from(e) as u32);
         t.to_vertex.push(net.edge_to(e) as u32);
         t.class.push(net.pair_class.get(k).copied().unwrap_or(4));

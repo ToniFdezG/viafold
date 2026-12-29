@@ -1,7 +1,8 @@
 """Measure one Viafold child on a fixed, replayable NDJSON workload.
 
-Use as a standalone command on Linux or macOS. Report timings and an output
-digest without logging coordinates. Never benchmark production traffic.
+Use as a standalone command on Linux or macOS. Use an info request and
+zero replays to isolate loading. Report timings and an output digest
+without logging coordinates. Never benchmark production traffic.
 """
 
 import argparse
@@ -33,6 +34,8 @@ def replay(
             digest.update(line)
             record = json.loads(line)
             match record["type"]:
+                case "info" if emitted == 0 and json.loads(request) == {"op": "info"}:
+                    break
                 case "row" | "journey_row":
                     emitted += 1
                     if record["type"] == "journey_row":
@@ -53,10 +56,12 @@ def main() -> None:
     parser.add_argument("graph", type=Path)
     parser.add_argument("workload", type=Path)
     parser.add_argument("--binary", type=Path, default=Path("target/release/viafold"))
-    parser.add_argument("--repeats", type=int, default=5)
+    parser.add_argument(
+        "--repeats", type=int, default=5, help="warm passes after the first (default 5)"
+    )
     args = parser.parse_args()
-    if args.repeats < 1 or sys.platform not in {"darwin", "linux"}:
-        parser.error("use Linux or macOS and a positive repeat count")
+    if args.repeats < 0 or sys.platform not in {"darwin", "linux"}:
+        parser.error("use Linux or macOS and a nonnegative repeat count")
     inputs = args.workload.read_bytes().splitlines()
     if not inputs or any(not r.strip() or len(r) >= 1 << 20 for r in inputs):
         parser.error("use nonempty request lines shorter than 1 MiB")
@@ -90,7 +95,9 @@ def main() -> None:
                 "journeys_per_pass": expected[2],
                 "response_sha256": expected[0],
                 "launch_load_first_pass_ms": round(first * 1000, 3),
-                "warm_pass_median_ms": round(statistics.median(warm) * 1000, 3),
+                "warm_pass_median_ms": (
+                    round(statistics.median(warm) * 1000, 3) if warm else None
+                ),
                 "passes_including_first": 1 + len(warm),
                 "child_cpu_total_s": round(usage.ru_utime + usage.ru_stime, 6),
                 "child_peak_rss_mib": round(

@@ -359,9 +359,9 @@ impl Builder<'_> {
         net.pair_class.push(w.data.class);
         let start = net.geom.len() as u32;
         for &i in &idx[1..idx.len() - 1] {
-            net.geom.push((self.ex.lat[i], self.ex.lon[i]));
+            net.geom.edit().push((self.ex.lat[i], self.ex.lon[i]));
         }
-        net.pair_geom.push((start, net.geom.len() as u32));
+        net.pair_geom.edit().push((start, net.geom.len() as u32));
 
         // Angles use the vertex coordinates at the ends and the node
         // coordinates in between (R5 getGeometry), as (lon, lat) degrees.
@@ -385,27 +385,36 @@ impl Builder<'_> {
 pub(crate) fn build_adjacency(net: &mut StreetNetwork) {
     let nv = net.n_vertices();
     let ne = net.n_edges();
+    debug_assert_eq!(net.pair_from.len(), net.pair_to.len());
+    debug_assert_eq!(net.pair_from.len() * 2, ne);
     let mut offsets = std::mem::take(&mut net.out_offsets);
     offsets.clear();
     offsets.resize(nv + 1, 0);
-    for e in 0..ne {
-        offsets[net.edge_from(e) + 1] += 1;
+    let pairs = net.pair_from.iter().zip(&net.pair_to);
+    for (&from, &to) in pairs.clone() {
+        offsets[from as usize] += 1;
+        offsets[to as usize] += 1;
     }
-    for i in 1..=nv {
-        offsets[i] += offsets[i - 1];
+    // Inclusive prefix sums put row ends directly in the slots that will
+    // become row starts. The sentinel stays at the total edge count.
+    let mut end = 0;
+    for offset in &mut offsets {
+        end += *offset;
+        *offset = end;
     }
-    // Count backwards from the end of each row. Filling edges in reverse
-    // order leaves ascending IDs and turns the row ends into row starts,
-    // with no per-vertex cursor copy. Reuse storage after street splits.
     let mut edges = std::mem::take(&mut net.out_edges);
     edges.resize(ne, 0);
-    for e in (0..ne).rev() {
-        let cursor = &mut offsets[net.edge_from(e) + 1];
+    let mut prepend = |vertex: u32, edge: u32| {
+        let cursor = &mut offsets[vertex as usize];
         *cursor -= 1;
-        edges[*cursor as usize] = e as u32;
+        edges[*cursor as usize] = edge;
+    };
+    for (pair, (&from, &to)) in pairs.enumerate().rev() {
+        let forward = pair as u32 * 2;
+        // Visit the odd edge first so a self-loop also ends in ID order.
+        prepend(to, forward + 1);
+        prepend(from, forward);
     }
-    offsets.copy_within(1.., 0);
-    offsets[nv] = ne as u32;
     net.out_offsets = offsets;
     net.out_edges = edges;
 }

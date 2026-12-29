@@ -2,6 +2,28 @@
 
 ## 2026-12-29
 
+### Store street geometry without dropping coordinate bits
+
+Compared [compact street columns](ARCHITECTURE.md#street-geometry-in-memory)
+with `285432d`. Preserve the exact signed way IDs, split ranges and
+intermediate coordinates. Count both ends of a pair together when
+building adjacency, including the two occurrences of a self-loop.
+The [measurement driver](scripts/measure.py) accepts a single inventory
+request with no warm pass.
+
+[Load peaks](docs/measurements.md#compact-street-geometry) fell by
+8–37 MiB on the three graphs. The largest took about 5 ms longer to
+open. The concurrent comparison records both the CPU cost of this
+change and the combined result since `d81236b`. Build peaks varied
+on the largest source. Verified 32 builds, file and memory round trips,
+signed extremes, malformed ranges, all 417,600 matrix cells and exact
+journey replies across 10,368 comparisons. Passed 404 Rust tests,
+Clippy, the demo, documentation checks, 23 Python helper tests, type
+checks, 25 installed-package tests and the loopback service. The
+240-request reference panel and 810 additional routes stayed identical.
+Local evidence is in
+`research-evidence/2026-12-29-street-columns/`.
+
 ### Set five development priorities
 
 Organized the [roadmap](ROADMAP.md#current-priorities) around resource

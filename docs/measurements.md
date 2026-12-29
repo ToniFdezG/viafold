@@ -1138,3 +1138,123 @@ four clients alternating profiles, CPU fell 23% while peak RSS rose
 memory use. The [standard three-network panel](#measure-entrance-walks)
 also matched all 2,592 replies across three process pairs per graph.
 On that panel CPU changed by less than 1% on each graph.
+
+## Compact street geometry
+
+Compare `285432d` with the [compact street columns](../ARCHITECTURE.md#street-geometry-in-memory)
+using the same [release flags and machine](#reuse-the-last-verified-journey).
+The graph on disk is unchanged. For a load-only measurement, use the
+`D` directory and graph from the [first example](#measuring-cost-and-accuracy-together).
+
+```sh
+printf '%s\n' '{"op":"info"}' > "$D/info.ndjson"
+uv run --no-project --python 3.13 python -IB scripts/measure.py \
+  "$D/transfer.viafold" "$D/info.ndjson" --repeats 0
+```
+
+With no replays the median warm time is null. The first reply includes
+the launch, graph load and inventory. Child CPU and peak RSS include
+shutdown. To compare two releases, alternate their order on the same
+file. Use one fresh process per sample and compare the inventory bytes.
+The local driver also timed shutdown with a monotonic clock.
+
+Nine process pairs per graph gave these medians. A has a schedule,
+B includes headways and multiple feeds, and C has mapped station paths.
+
+| Input MiB | First reply ms | Elapsed ms | CPU ms | Peak MiB |
+| --- | ---: | ---: | ---: | ---: |
+| A 50.0 | 23.7 → 24.6 | 25.6 → 26.7 | 23.8 → 24.7 | 76.5 → 68.5 |
+| B 168.3 | 79.4 → 81.1 | 90.1 → 91.8 | 87.2 → 89.8 | 256.0 → 243.4 |
+| C 216.0 | 96.7 → 102.0 | 105.9 → 110.8 | 103.9 → 108.8 | 303.5 → 266.1 |
+
+The largest file contains 2,245,467 street pairs and 6,604,404
+intermediate points. Shorter way IDs and ranges accounted for about
+17 MiB of the reduction. Shared coordinate prefixes saved a further
+20 MiB. A prototype that first expanded all points before encoding
+them increased the peak on B. Reusing the latitude buffer avoided
+that extra allocation. Opening the largest file still took 5 ms longer.
+
+The [three-network journey panel](#measure-entrance-walks) used 96
+requests per network and three passes per process. All 10,368 replies
+across five process pairs and an independent seven-pair repeat matched
+byte for byte. Peak RSS fell by 8–37 MiB in both runs. The five-pair
+run had the following medians.
+
+| Graph | CPU s | Elapsed s | Peak MiB | Launch and first reply ms | Warm p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A | 0.486 → 0.496 | 0.508 → 0.519 | 85.5 → 77.7 | 29.6 → 30.8 | 3.36 → 3.27 |
+| B | 2.202 → 2.212 | 2.282 → 2.288 | 270.0 → 257.7 | 102.4 → 103.8 | 14.68 → 17.18 |
+| C | 1.076 → 1.016 | 1.142 → 1.077 | 311.2 → 275.6 | 148.2 → 199.4 | 6.79 → 6.19 |
+
+The p95 increase on B reversed in the repeat (35.56 → 31.81 ms).
+Baseline CPU on B more than doubled between runs. This panel supports
+the reduction in memory. It cannot establish a latency improvement.
+
+For the [native matrix comparison](#compare-native-routers), alternate
+three pairs of processes per strategy and graph. Compare the full result
+digest of every single-clock and batch run in both builds. A used 200
+points and ten clocks, B used 40 points and ten clocks, and C used 40
+points and one clock. The worker counts were two, two and one. All
+417,600 cells matched, including unreachable pairs. The table shows
+medians for the batch strategy. A single clock has no warm pass.
+
+| Graph | CPU s | Elapsed s | Peak MiB | Load ms | First clock ms | Later p50 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 1.225 → 1.227 | 0.655 → 0.659 | 85.6 → 76.8 | 41.9 → 42.9 | 191.7 → 190.2 | 45.4 → 45.9 |
+| B | 1.894 → 1.926 | 1.036 → 1.056 | 279.4 → 266.9 | 90.4 → 93.6 | 104.7 → 110.0 | 91.9 → 93.2 |
+| C | 0.141 → 0.147 | 0.142 → 0.149 | 317.6 → 280.7 | 97.4 → 102.2 | 34.1 → 34.4 | — |
+
+Repeat the [HTTP comparison](#skip-impossible-transfers) on C with
+five fresh servers per configuration. Each server runs one serial
+pass and four measured passes. Across all 40 servers each workload
+matched its reference responses.
+
+| Policy | Clients | CPU s | Peak MiB | Launch ms | Serial ms | Warm elapsed s | Warm p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Fixed | 1 | 0.786 → 0.804 | 310.8 → 273.3 | 97 → 106 | 568 → 573 | 0.136 → 0.136 | 8.01 → 7.86 |
+| Fixed | 4 | 0.852 → 0.870 | 320.9 → 282.8 | 98 → 106 | 571 → 579 | 0.054 → 0.055 | 9.91 → 10.37 |
+| Alternating | 1 | 3.124 → 3.091 | 313.3 → 276.6 | 97 → 107 | 923 → 920 | 2.135 → 2.103 | 132 → 128 |
+| Alternating | 4 | 2.929 → 3.077 | 331.4 → 293.3 | 100 → 111 | 919 → 929 | 1.282 → 1.399 | 307 → 301 |
+
+Four clients alternating speeds used 38.1 MiB less at peak. CPU rose
+5% and warm elapsed time rose 9% in this run. Compare timings within a
+panel. Host speed varied substantially between runs.
+
+Run [three build pairs](#compare-graph-builds) from each source. A
+street-only control uses the first OSM extract without GTFS. All 24
+rebuilds matched the graph bytes within each group. Loading and saving
+the three saved networks and an additional graph revision also
+preserved every byte with file and slice readers.
+
+| Source | CPU s | Elapsed s | Peak MiB | Disk MiB |
+| --- | ---: | ---: | ---: | ---: |
+| A streets | 2.157 → 2.117 | 2.180 → 2.138 | 263.4 → 257.3 | 39.0 |
+| A | 3.094 → 3.097 | 3.121 → 3.119 | 263.8 → 257.7 | 50.0 |
+| B | 7.486 → 7.492 | 7.509 → 7.520 | 711.3 → 710.3 | 168.3 |
+| C | 24.276 → 20.383 | 24.541 → 20.490 | 1,000.4 → 1,030.5 | 216.1 |
+
+Build C was noisy. Individual CPU times across both versions ranged
+from 15.3 to 28.3 s. The peak includes PBF decoding, temporary street
+storage, timetable compilation and serialization. Provision for the
+build separately from the resident server. Four further pairs on C
+all reproduced the same file. The median peak changed from 1,047.0
+to 1,044.6 MiB, CPU from 14.828 to 14.806 s and elapsed time from
+14.935 to 14.891 s. There is no consistent saving during import.
+
+For the combined effect of [skipping transfers](#skip-impossible-transfers)
+and compressing street geometry, run both builds again in the same
+session. Compare directly with `d81236b`, using the same five pairs of
+servers per configuration and the same graph. Responses again matched.
+
+| Policy | Clients | CPU s | Peak MiB | Launch ms | Serial ms | Warm elapsed s | Warm p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Fixed | 1 | 1.061 → 0.961 | 310.8 → 273.3 | 113 → 129 | 762 → 696 | 0.179 → 0.166 | 10.46 → 9.62 |
+| Fixed | 4 | 1.208 → 1.021 | 320.0 → 281.6 | 124 → 126 | 842 → 678 | 0.072 → 0.068 | 12.54 → 12.58 |
+| Alternating | 1 | 5.185 → 4.023 | 313.0 → 276.8 | 117 → 121 | 1,455 → 1,122 | 3.720 → 2.677 | 178 → 162 |
+| Alternating | 4 | 4.560 → 3.666 | 322.6 → 284.0 | 124 → 137 | 1,490 → 1,159 | 2.269 → 1.632 | 604 → 424 |
+
+With four clients alternating policies, CPU fell 20%, peak RSS 12%
+and warm p95 30%. At a fixed speed the four-client p95 changed by
+0.04 ms. The combined comparison measures one workload on one graph.
+Check [adoption criteria](../ROADMAP.md#conditions-for-adoption)
+separately for the intended service.

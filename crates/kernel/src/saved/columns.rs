@@ -117,6 +117,23 @@ impl Columns<'_> {
         self.collect(Some((n, what)), std::convert::identity)
     }
 
+    /// Stream a matching column over already allocated rows. The
+    /// length, section boundary and padding checks apply to both reads.
+    pub(crate) fn zip<T: Le, U>(
+        &mut self,
+        rows: &mut [U],
+        what: &str,
+        mut store: impl FnMut(&mut U, T),
+    ) -> Read<()> {
+        let n = self.count::<T>(Some((rows.len(), what)))?;
+        let mut rest = rows.iter_mut();
+        self.values::<T>(n, |bytes| {
+            for (raw, row) in bytes.chunks_exact(T::SIZE).zip(rest.by_ref()) {
+                store(row, T::get(raw));
+            }
+        })
+    }
+
     /// The two columns are stored consecutively. Write the second in place.
     pub(crate) fn pairs<T: Le + Default>(
         &mut self,
@@ -124,13 +141,7 @@ impl Columns<'_> {
         what: &str,
     ) -> Read<Vec<(T, T)>> {
         let mut pairs = self.collect(expected.map(|n| (n, what)), |first| (first, T::default()))?;
-        let n = self.count::<T>(Some((pairs.len(), what)))?;
-        let mut rest = pairs.iter_mut();
-        self.values::<T>(n, |bytes| {
-            for (raw, pair) in bytes.chunks_exact(T::SIZE).zip(rest.by_ref()) {
-                pair.1 = T::get(raw);
-            }
-        })?;
+        self.zip(&mut pairs, what, |pair, second| pair.1 = second)?;
         Ok(pairs)
     }
 }
