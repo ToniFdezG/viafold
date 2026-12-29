@@ -43,6 +43,8 @@
 //! the parts at the origin, and times the part at the destination by the
 //! mode of the state arriving at its vertex.
 
+mod area;
+pub(crate) use area::WalkArea;
 mod direct;
 mod foot;
 mod timed;

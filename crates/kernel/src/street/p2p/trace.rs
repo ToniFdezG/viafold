@@ -57,7 +57,7 @@ impl Step {
 pub(crate) struct Trace {
     states: Box<[Step]>,
     terminals: Box<[(u32, u32)]>,
-    reached: Box<[u32]>,
+    pub(super) area: Option<super::WalkArea>,
 }
 
 impl Trace {
@@ -92,21 +92,13 @@ impl Trace {
         if base > budget || kept > usize::from(u16::MAX) {
             return None;
         }
-        // A pair checks at most two vertex IDs. Avoid sorting the tree.
-        // Off-path vertices still matter to the direct-walk test.
-        let room = (budget - base) / size_of::<u32>();
-        let reached = if walk.reverse {
-            Box::default()
-        } else if let Some(tree) = &walk.walk_tree {
-            if tree.vertices().len() > room {
-                return None;
-            }
-            tree.vertices().collect::<Box<[u32]>>()
+        let area = if walk.reverse {
+            None
         } else {
-            if walk.states.len() > room {
+            if base + size_of::<super::WalkArea>() > budget {
                 return None;
             }
-            walk.states.iter().map(|s| s.vertex).collect()
+            Some(super::WalkArea::from_access(walk, 0)?)
         };
         let mut states = Vec::with_capacity(kept);
         for (i, s) in walk.states.iter().enumerate() {
@@ -124,14 +116,14 @@ impl Trace {
         Some(Self {
             states: states.into_boxed_slice(),
             terminals: terminals.into_boxed_slice(),
-            reached,
+            area,
         })
     }
 
     pub(crate) fn payload(&self) -> usize {
         size_of_val(self.states.as_ref())
             + size_of_val(self.terminals.as_ref())
-            + size_of_val(self.reached.as_ref())
+            + self.area.as_ref().map_or(0, size_of_val)
     }
 
     pub(crate) fn restore(self: &Arc<Self>, walk: &mut Router, split: Split) {
@@ -154,13 +146,13 @@ impl Router<'_> {
         self.replay.is_some()
     }
 
-    /// All street vertices in the forward search, including those outside
-    /// the retained platform paths.
-    pub(crate) fn reached_vertex(&self, v: u32) -> bool {
+    /// A replay can exclude only vertices outside the complete tree's
+    /// original extent. An extra match simply runs the direct search.
+    pub(crate) fn may_reach_vertex(&self, v: u32) -> bool {
         debug_assert!(!self.reverse);
         self.replay.as_ref().map_or_else(
             || self.state_at_vertex(v).is_some(),
-            |trace| trace.reached.contains(&v),
+            |trace| trace.area.is_none_or(|area| area.contains(self.net, v)),
         )
     }
 }
@@ -216,6 +208,15 @@ mod tests {
                     original.set_origin_split(split);
                 }
                 original.route(&CancelToken::new());
+                if !reverse {
+                    // Keeping no platform paths only needs the original
+                    // edge and four fixed-point extrema, independent of
+                    // how many off-path vertices were visited.
+                    let limit = 5 * size_of::<u32>();
+                    let compact = Trace::capture(&original, std::iter::empty(), limit).unwrap();
+                    assert_eq!(compact.payload(), limit);
+                    assert!(Trace::capture(&original, std::iter::empty(), limit - 1).is_none());
+                }
                 let selected: Vec<_> = original
                     .stops_order
                     .iter()
@@ -232,6 +233,25 @@ mod tests {
                 let mut replay = make();
                 trace.restore(&mut replay, split);
                 assert!(replay.states.len() < original.states.len());
+                if !reverse {
+                    let before = super::super::WalkArea::from_access(&original, 1800).unwrap();
+                    let after = super::super::WalkArea::from_access(&replay, 1800).unwrap();
+                    assert!(super::super::WalkArea::from_access(&replay, 1801).is_none());
+                    assert!(after.possible(net, &split));
+                    for y in 0..=10 {
+                        for x in 0..=10 {
+                            let target = find_split(
+                                net,
+                                38.9 + f64::from(y) * 0.001,
+                                -77.05 + f64::from(x) * 0.002,
+                                Mode::Walk,
+                                &mut Vec::new(),
+                            )
+                            .unwrap();
+                            assert_eq!(before.possible(net, &target), after.possible(net, &target));
+                        }
+                    }
+                }
                 for &v in &vertices {
                     let id = v as u32;
                     if selected.contains(&v) {
@@ -240,7 +260,7 @@ mod tests {
                         assert!(replay.state_at_vertex(id).is_none());
                     }
                     if !reverse {
-                        assert_eq!(original.reached_vertex(id), replay.reached_vertex(id));
+                        assert!(!original.may_reach_vertex(id) || replay.may_reach_vertex(id));
                     }
                 }
             }

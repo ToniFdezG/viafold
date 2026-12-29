@@ -169,7 +169,7 @@ output volume and cannot predict journey latency on a larger network.
 
 ### When a matrix can skip a walk
 
-The [access extent](../crates/kernel/src/itinerary/options/clocks/area.rs)
+The [access extent](../crates/kernel/src/street/p2p/area.rs)
 records how far each origin search actually went. It can rule out a
 direct walk to a different segment if both ends are outside that area.
 A destination inside the area still needs a street search.
@@ -1947,3 +1947,68 @@ at smaller magnitudes. These tests establish no general p95 gain.
 | A | 0.422 → 0.422 | 0.439 → 0.439 | 77.6 → 77.7 | 30.1 → 29.6 | 0.739 → 0.732 | 2.840 → 2.759 |
 | B | 2.160 → 2.144 | 2.223 → 2.210 | 256.2 → 256.3 | 111.9 → 111.7 | 7.062 → 7.043 | 9.279 → 9.509 |
 | C | 0.562 → 0.571 | 0.586 → 0.596 | 271.3 → 271.2 | 120.4 → 119.5 | 0.782 → 0.785 | 3.529 → 3.553 |
+
+## Replay a walking extent
+
+For a direct walk, a retained list of vertices costs four bytes per
+vertex or directed state. A [bounding box](../crates/kernel/src/street/p2p/area.rs)
+and the starting edge cost 20 bytes in total, outside of the exact
+paths to platforms. Use the complete access tree when capturing the
+extent. Holes can trigger an additional street search. A limit beyond
+the tree's coverage always requires a search. The [trace test](../crates/kernel/src/street/p2p/trace.rs)
+checks the byte boundary, the direct decision at 121 destinations
+and the entire chain of each retained platform. [Single routes](../tests/walk_reuse.rs)
+on a reloaded graph check the seconds before, at and after the
+direct walking limit, including drawings.
+
+Compare the change based on `42703db` with that revision on the
+[time-limited walks](#time-limited-pedestrian-access) above. Keep
+the graphs, build flags, seeds, workstation, clocks, output and
+five alternating pairs of processes. The release executables span
+9,188,624 → 9,188,032 bytes. The graph files did not change.
+In a third panel, take the repeated pairs, add 17 seconds to the
+clocks and cycle through boarding allowances of 1, 60, 90 and 35
+seconds every twelve requests. Alternate the placement of transfer
+slack after the minimum or the walk.
+
+| Input | CPU s | Elapsed s | Peak MiB | Median ms | p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A repeated | 0.270 → 0.251 | 0.278 → 0.259 | 74.6 → 74.0 | 0.87 → 0.81 | 6.86 → 6.25 |
+| B repeated | 1.302 → 1.292 | 1.318 → 1.307 | 255.1 → 254.8 | 7.23 → 7.20 | 21.49 → 21.78 |
+| C repeated | 1.197 → 1.182 | 1.209 → 1.194 | 275.2 → 275.0 | 1.84 → 1.50 | 15.48 → 15.33 |
+| A new | 0.511 → 0.514 | 0.520 → 0.523 | 75.0 → 74.8 | 3.44 → 3.43 | 10.05 → 9.94 |
+| B new | 1.432 → 1.432 | 1.455 → 1.454 | 255.4 → 255.2 | 8.34 → 8.30 | 26.58 → 26.28 |
+| C new | 1.438 → 1.439 | 1.451 → 1.452 | 275.8 → 275.5 | 4.16 → 4.19 | 20.53 → 20.51 |
+| A shifted | 0.309 → 0.299 | 0.318 → 0.308 | 74.9 → 74.5 | 1.05 → 0.97 | 7.82 → 7.70 |
+| B shifted | 1.310 → 1.285 | 1.328 → 1.302 | 255.0 → 254.8 | 6.96 → 6.89 | 22.71 → 21.31 |
+| C shifted | 1.250 → 1.233 | 1.262 → 1.245 | 275.4 → 275.1 | 2.83 → 2.83 | 14.44 → 14.48 |
+
+All 10,800 responses agreed across builds. On repeated inputs, load
+through the information reply took 24.3 → 24.0, 85.2 → 90.7 and
+108.2 → 107.6 ms. First replies took 11.9 → 11.6, 25.5 → 26.8 and
+375.4 → 368.0 ms. CPU decreased on the repeated and shifted pairs.
+The p95 rose on B repeated and C shifted. On the separate default
+[96-pair control](#compare-native-journeys) with three passes and five
+pairs of processes, warm p95 changed from 3.30 to 1.55, 9.72 to 9.38
+and 3.53 to 3.56 ms. Compare another 1,440 responses with whole or
+fractional station costs without turns, exact entrance access or
+speeds alternating between 3.6, 4.5 and 5.4 km/h. All matched.
+
+To isolate retention from peak RSS, instrument a separate build
+at successful lookups and insertions in the [walk store](../crates/kernel/src/itinerary/options/endpoints/cache.rs).
+Count hits and record the maximum of the store's payload byte
+counter. Run one fresh process per panel and compare the complete
+replies. These builds used no optional features and no link-time
+optimization. Exclude their timings. In the repeated panel both
+versions retained all 24 endpoint walks by the end.
+
+| Input | Peak retained bytes | Endpoint hits out of 240 | Street searches for transfers |
+| --- | ---: | ---: | ---: |
+| A repeated | 888,380 → 362,780 | 199 → 210 | 131 → 131 |
+| B repeated | 638,792 → 327,180 | 203 → 211 | 97 → 97 |
+| C repeated | 424,852 → 184,840 | 207 → 216 | 121 → 121 |
+
+Payload fell by 49–59% on these pairs. The smaller walks could
+enter sooner under the same admission policy. On new points both
+builds recorded zero hits. The same 256 KiB admission threshold
+let 18, 19 and 30 first visits enter, up from 7, 11 and 15.

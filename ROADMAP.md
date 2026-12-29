@@ -103,6 +103,9 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [ ] Profile individual routes in both directions. Improve pedestrian
   access indexes, reuse transfer calculations and reduce temporary
   allocations. Speed up reverse searches for the latest departure.
+- [x] [Bound off-path storage](docs/measurements.md#replay-a-walking-extent)
+  at 20 bytes per forward walk. Recheck direct trips inside the extent
+  and keep the original paths to platforms.
 - [x] [Group pedestrian labels by junction](docs/measurements.md#time-limited-pedestrian-access)
   for walks with turn costs or fractional station charges. Check every
   predecessor, stop and queue tie against the general edge search.

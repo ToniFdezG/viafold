@@ -2,6 +2,23 @@
 
 ## 2026-12-29
 
+### Retain the complete walk extent with each platform trace
+
+Replace the list of off-path vertices with the [original street extent](crates/kernel/src/street/p2p/area.rs).
+Before the change an empty set of platform paths on the test grid
+could exceed the new 20-byte budget. Verify the exact size, every
+retained predecessor, 121 direct-walk decisions and the previous,
+last and following second of a walk away from the platforms.
+
+[Five paired runs](docs/measurements.md#replay-a-walking-extent)
+verified 10,800 responses across three networks. The same 24 repeated
+endpoint walks took 49–59% fewer payload bytes. Peak process memory
+fell by less than 1 MiB on those panels. Some p95 values increased.
+Check the native control, 1,440 additional policy cases, 240 reference
+cases, 810 held-out journeys and 360 individual window samples. The
+workspace, demo and loopback service passed. A change of walking
+speed can still trigger expensive transfer preparation.
+
 ### Share timed pedestrian work at each junction
 
 Group [directed labels](crates/kernel/src/street/p2p/timed.rs) by

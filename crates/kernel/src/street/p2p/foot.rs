@@ -15,10 +15,6 @@ struct Visit {
 pub(super) struct Tree(EdgeMap<Visit>);
 
 impl Tree {
-    pub(super) fn vertices(&self) -> impl ExactSizeIterator<Item = u32> + '_ {
-        self.0.keys().copied()
-    }
-
     pub(super) fn at(&self, vertex: u32) -> Option<u32> {
         self.0.get(&vertex).map(|v| v.best)
     }

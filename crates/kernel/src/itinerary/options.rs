@@ -592,8 +592,8 @@ impl StopSearches<'_> {
             return false;
         };
         from.edge == to.edge
-            || self.access.street.reached_vertex(to.vertex0)
-            || self.access.street.reached_vertex(to.vertex1)
+            || self.access.street.may_reach_vertex(to.vertex0)
+            || self.access.street.may_reach_vertex(to.vertex1)
     }
 }
 

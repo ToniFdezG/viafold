@@ -1,6 +1,5 @@
 //! Clocks and optional ride labels from the detailed search. One set of street searches
 //! and reverse lower bounds serves every clock requested for the pair.
-mod area;
 mod batch;
 mod grid;
 pub(super) use grid::Recent;
@@ -13,8 +12,8 @@ use super::{dispatch, JourneyScan, Point, Shared, Split, StopPaths, ViaOrders, W
 use crate::options::bounds::Bounds;
 use crate::options::search::{Arrival, Correction, DepartureTable, Search, Step, StopLeg, NONE};
 use crate::street::link::find_split;
+use crate::street::p2p::WalkArea;
 use crate::{Criterion, Mode, Network, RouteError, TransitLayer, TripOptionsParams};
-use area::WalkArea;
 use std::borrow::Cow;
 use std::collections::HashMap;
 
