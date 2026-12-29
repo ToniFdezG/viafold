@@ -262,6 +262,17 @@ The builder clears bits on the affected edges before component pruning
 and street linking. The same directed flags serve stop access, street
 matrices, transfers and detailed routes.
 
+The [builder](crates/kernel/src/street/build.rs) removes pedestrian
+components with fewer than 40 vertices. A breadth-first search marks
+a neighbour if either edge of a pair permits walking. This weak
+connectivity test retains entrances and exits with no return path.
+Only the size test looks across both directions. The pass uses one
+bit per vertex, a FIFO of discovered vertices awaiting expansion and
+40 vertex slots for a possible removal. Its time is linear in
+vertices and edges. Car and bicycle pruning still use strongly
+connected components. Bike connectivity also considers permitted
+walking directions.
+
 For a [one-way pedestrian segment](docs/stations.md#enter-and-leave-a-one-way-footway),
 the [linker](crates/kernel/src/street/link.rs) considers the two
 endpoints only. It compares squared distance, prefers an ordinary

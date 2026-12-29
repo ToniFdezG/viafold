@@ -2,6 +2,22 @@
 
 ## 2026-12-29
 
+### Preserve attached one-way walking paths during island removal
+
+Reproduce the loss on chains around the [component limit](crates/kernel/src/street/build/tests.rs)
+and a [one-way station branch](tests/streets/landings.rs). Check
+connectedness on foot across either orientation while keeping
+each permission directed. Compare both clock directions, full search
+and hierarchy, rebuilt fixtures, stations and round trips.
+
+[Audit three rebuilt graphs](docs/measurements.md#retain-a-connected-one-way-approach).
+All 377 walks at original way endpoints remain available in the
+permitted direction. Sixteen returns became unreachable. One bicycle
+ring no longer has a path back to the network. Of two longer walks in
+the permitted direction, one exposes 10 mm of spurious partial street
+time. Check the exact vertex separately. Build peak RSS changed by
+−2.76 to +0.49 MiB in four alternating pairs per graph.
+
 ### Link the endpoints of one-way footpaths
 
 The [one-way maps](tests/streets/landings.rs) lost both landings under

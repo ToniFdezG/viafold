@@ -94,8 +94,10 @@ attributes.
    For [ordinary street endpoints](docs/accuracy.md#trace-ordinary-street-endpoints),
    [perimeter tests](docs/accuracy.md#test-a-pedestrian-perimeter)
    isolate a conflict in the source tags. A [street change](docs/accuracy.md#separate-the-projection-from-the-transfer)
-   exposed a difference between fixed stairs and escalators. Check
-   declared travel direction before changing any clock.
+   exposed a difference between fixed stairs and escalators.
+   [Direction checks](docs/measurements.md#retain-a-connected-one-way-approach)
+   now cover end vertices and attached one-way paths. Test conveyor
+   timing separately from street access.
 3. **Profile memory and verify accuracy.** Check [concurrent
    performance](docs/measurements.md#concurrent-requests-across-networks)
    after changing how transfers and service indexes handle different
@@ -221,9 +223,12 @@ still apply to p95, CPU and peak memory.
 - [x] [Retain pedestrian access to one-way endpoints](docs/stations.md#enter-and-leave-a-one-way-footway).
   Check both ends of the same segment and the last usable transfer
   margin in [single routes and matrices](tests/streets/landings.rs).
-- [ ] Preserve attached one-way paths during island removal. Check the
-  [source endpoints](docs/measurements.md#project-to-a-one-way-landing)
-  separately from split points and test both sides of the size limit.
+- [x] [Preserve attached one-way paths](docs/measurements.md#retain-a-connected-one-way-approach)
+  during island removal. Check source endpoints separately from split
+  points and test [both sides of the size limit](crates/kernel/src/street/build/tests.rs).
+- [ ] Check the [extra 10 mm at a street endpoint](docs/measurements.md#retain-a-connected-one-way-approach)
+  in timed access and egress. Preserve the measured connector and
+  distinguish a repeated shape point from the end of the edge.
 - [ ] Trace access, indoor paths, transfers and the final walk in both
   directions. Reproduce each unexplained discrepancy in a small test
   and check the seconds before, at and after the boarding limit.
@@ -281,7 +286,7 @@ still apply to p95, CPU and peak memory.
 
 | Area | Verified so far | Next decision |
 | --- | --- | --- |
-| Explain journey differences | Journeys found in both engines and median absolute gaps were [61/72 and 32 s on A](docs/reference-checks.md#journeys-with-opentripplanner), [64/72 and 69 s on B with full waits](docs/reference-checks.md#journeys-on-a-network-with-headways), and [86/96 and 0 s on C at known entrances](docs/reference-checks.md#compare-exact-entrances). | Check [escalator travel](docs/accuracy.md#separate-the-projection-from-the-transfer) and explicit directions on streets. The [ride audit](docs/reference-checks.md#vehicle-evidence-across-three-networks) found no mismatches in 966 ride checks. It does not validate street access. |
+| Explain journey differences | Journeys found in both engines and median absolute gaps were [61/72 and 32 s on A](docs/reference-checks.md#journeys-with-opentripplanner), [64/72 and 69 s on B with full waits](docs/reference-checks.md#journeys-on-a-network-with-headways), and [86/96 and 0 s on C at known entrances](docs/reference-checks.md#compare-exact-entrances). | Test [escalator travel time](docs/accuracy.md#separate-the-projection-from-the-transfer) independently of [direction and connectivity](docs/measurements.md#retain-a-connected-one-way-approach). The [ride audit](docs/reference-checks.md#vehicle-evidence-across-three-networks) found no mismatches in 966 ride checks. It does not validate street access. |
 | Preserve analysis accuracy | Sampled matrices matched on one scheduled and one multi-feed frequency network. | Compare accessibility totals, fares and cutoff boundaries on a third input. |
 | Lower memory and CPU | [Shared walks](docs/measurements.md#reuse-walks-across-matrix-cells) and [transfer checks](docs/measurements.md#skip-impossible-transfers) reduced repeat work. [Street geometry](docs/measurements.md#compact-street-geometry) reduced load peaks by 8–37 MiB across three graphs. | Check [the remaining fixed-speed tail latency](docs/measurements.md#http-and-the-combined-change) and workspace peaks with sustained concurrent requests. |
 | Discover service | [Stop and line search](docs/catalogue.md) matched three [independent inventories](docs/reference-checks.md#stop-and-line-inventories) after import exclusions. | Verify cross-page reads during snapshot replacement and add station hierarchy lookup. |

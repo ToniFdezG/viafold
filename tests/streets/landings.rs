@@ -215,3 +215,65 @@ fn off_street_gaps_are_paid_at_both_ends_and_checked_before_search() {
         }
     }
 }
+
+#[test]
+fn one_way_branch_keeps_its_connected_end_without_a_return_route() {
+    let outer = Coordinate::new(-77.05, 38.911);
+    let ends = [point(0), outer];
+    for (entry, pbf) in MAPS.into_iter().enumerate() {
+        let graph = k::build_from_bytes(pbf, &[("walk.zip", GTFS)], &Default::default()).unwrap();
+        let saved = graph.to_bytes();
+        for graph in [graph, Network::from_bytes(&saved).unwrap()] {
+            let points = [LANDINGS[0], (outer.latitude(), outer.longitude())];
+            for strategy in [
+                StreetEngine::Search,
+                StreetEngine::Hierarchy,
+                StreetEngine::Auto,
+            ] {
+                let mut params = RouteParams::default();
+                params.walk_speed = 3.6;
+                params.max_trip_duration = 60;
+                params.engine = strategy;
+                let times = table(&graph, Mode::Walk, &points, &params);
+                assert_eq!(times.get(entry, 1 - entry), Some(2));
+                assert_eq!(times.get(1 - entry, entry), None);
+            }
+            let engine = Engine::new(graph).unwrap();
+            let trip = directions::request();
+            for forward in [true, false] {
+                let i = if forward { entry } else { 1 - entry };
+                let mut walk = trip.clone();
+                walk.origin = ends[i];
+                walk.destination = ends[1 - i];
+                walk.mode = TravelMode::Walk;
+                walk.limits.max_snap_m = Some(1.);
+                let mut transit = trip.clone();
+                // The walk is either the egress after arriving at H:1,
+                // or the access to H:1 before catching the return.
+                if i == 0 {
+                    transit.destination = outer;
+                } else {
+                    transit.origin = outer;
+                    transit.destination = trip.origin;
+                }
+                transit.limits.max_snap_m = Some(1.);
+                for reverse in [false, true] {
+                    for timed in [true, false] {
+                        walk.arrive_by = reverse;
+                        walk.policy.walk_intersections = timed;
+                        let route = engine.route(&walk).unwrap();
+                        assert_eq!(route.is_some(), forward, "branch from {i}");
+                        if let Some(route) = route {
+                            assert!((172..=174).contains(&(route.arrival_s - route.departure_s)));
+                        }
+                        transit.arrive_by = reverse;
+                        transit.at_s = if reverse { 30605 } else { 28500 };
+                        transit.policy.walk_intersections = timed;
+                        let ride = engine.route(&transit).unwrap();
+                        assert_eq!(ride.is_some(), forward, "station walk from {i}");
+                    }
+                }
+            }
+        }
+    }
+}

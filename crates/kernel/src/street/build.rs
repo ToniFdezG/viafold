@@ -20,7 +20,7 @@ use std::borrow::Cow;
 pub(super) type Extract = pbf::Extract<WayData, NodeData>;
 pub(super) type Way = pbf::Way<WayData>;
 
-/// Smallest strongly connected component kept per mode (R5 `MIN_SUBGRAPH_SIZE`).
+/// Smallest street component kept per mode (R5 `MIN_SUBGRAPH_SIZE`).
 pub const MIN_SUBGRAPH_SIZE: usize = 40;
 
 /// Options for [`build_network`](crate::build_network) and [`build_from_dir`](crate::build_from_dir).
@@ -258,13 +258,9 @@ fn network_from_extract(
 
     build_adjacency(&mut net);
     apply_intersection_lts(&mut net);
-    for (mode_flag, walk_counts) in [
-        (ALLOWS_CAR, false),
-        (ALLOWS_PEDESTRIAN, false),
-        (ALLOWS_BIKE, true),
-    ] {
-        prune_islands(&mut net, mode_flag, walk_counts);
-    }
+    prune_islands(&mut net, ALLOWS_CAR, false);
+    prune_walking_islands(&mut net);
+    prune_islands(&mut net, ALLOWS_BIKE, true);
     net.index = link::EdgeIndex::build(&net);
 
     super::parkride::apply_park_and_ride(&mut net, &areas, &pr_nodes);
@@ -496,6 +492,53 @@ fn apply_intersection_lts(net: &mut StreetNetwork) {
                 3 => BIKE_LTS_3,
                 _ => BIKE_LTS_4,
             };
+        }
+    }
+}
+
+/// A station exit may join a large walking network without a return
+/// path, and an entry can face the other way. Count vertices across
+/// both orientations, but leave the travel permissions directed.
+///
+/// Retain only the first few vertices for possible removal. A bit per
+/// vertex and the live breadth-first queue suffice for a large component.
+fn prune_walking_islands(net: &mut StreetNetwork) {
+    use crate::transit::bitset::BitSet;
+    use std::collections::VecDeque;
+
+    let mut seen = BitSet::new(net.n_vertices());
+    let mut queue = VecDeque::new();
+    let mut small = [0u32; MIN_SUBGRAPH_SIZE];
+    for start in 0..net.n_vertices() {
+        if seen.get(start) {
+            continue;
+        }
+        seen.set(start);
+        queue.push_back(start as u32);
+        let mut size = 0;
+        while let Some(v) = queue.pop_front() {
+            if size < small.len() {
+                small[size] = v;
+                size += 1;
+            }
+            for &edge in net.out_edges(v as usize) {
+                let e = edge as usize;
+                if (net.edge_flags[e] | net.edge_flags[e ^ 1]) & ALLOWS_PEDESTRIAN == 0 {
+                    continue;
+                }
+                let other = net.edge_to(e);
+                if !seen.get(other) {
+                    seen.set(other);
+                    queue.push_back(other as u32);
+                }
+            }
+        }
+        if size < small.len() {
+            for &v in &small[..size] {
+                for edge in incident(&net.out_offsets, &net.out_edges, v as usize) {
+                    net.edge_flags[edge as usize] &= !ALLOWS_PEDESTRIAN;
+                }
+            }
         }
     }
 }

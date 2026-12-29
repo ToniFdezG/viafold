@@ -274,6 +274,21 @@ The return needs a detour of over 390 s. Only the first walk fits
 between a vehicle arriving at 08:10 and a departure at 08:15.
 Reversing the map tag swaps which riders can make the connection.
 
+### Keep a connected entrance or exit
+
+The map also has a branch with only one connection to the network.
+It can lead into the station or out to the street. That direction
+matters for routing. An entrance can serve a boarding even when
+passengers must use another exit on their way home.
+
+When building the graph, Viafold counts the distinct vertices in
+each group of streets connected on foot in at least one direction.
+It keeps groups of 40 vertices or more. A [profile](#choose-a-profile)
+that excludes a staircase may disconnect a whole group. A vehicle
+road closed to walkers cannot join two groups. The check runs before
+adding station links. A small, isolated path can therefore disappear
+even beside a stop. See the [component tests](../tests/stations/streets.rs).
+
 ### Check a timed transfer
 
 In the [test network](../tests/streets/directions.rs) a rider has

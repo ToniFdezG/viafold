@@ -14,6 +14,11 @@ even without an adjacent two-way edge. Point queries use the new
 projection with existing graphs. Rebuild to update permanent links
 to stops. Inspect the reported gaps when a point moves to another path.
 
+Rebuild to [keep connected station approaches](docs/stations.md#keep-a-connected-entrance-or-exit)
+with no walking route back. The pedestrian island filter still drops
+components below 40 vertices. A previously filtered branch can change
+nearby projections and reachable stops.
+
 Build with [pedestrian boundaries](docs/installation.md#walk-around-an-outdoor-pedestrian-area)
 to walk along eligible outer ways of OSM pedestrian multipolygons.
 Use `--pedestrian-boundaries`, Python `pedestrian_boundaries=True` or

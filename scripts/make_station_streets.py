@@ -107,7 +107,7 @@ def endpoints(direction: str) -> bytes:
         )
     )
     nodes, ways = bytearray(), bytearray()
-    for idx, lon in [(201, -770_480_000), (202, -770_460_000)]:
+    for idx, lon in [(201, -770_480_000), (202, -770_460_000), (203, -770_500_000)]:
         node = (
             field(1, signed(idx))
             + field(8, signed(389_110_000))
@@ -116,7 +116,13 @@ def endpoints(direction: str) -> bytes:
         nodes.extend(field(1, node))
     # Draw the top edge first. Both landings select it on a tie, so
     # sharing a projected edge cannot imply a walk in both directions.
-    for way, start, end in [(401, 201, 202), (402, 112, 201), (403, 202, 113)]:
+    # The branch to 203 has no other connection to the grid.
+    for way, start, end in [
+        (401, 201, 202),
+        (402, 112, 201),
+        (403, 202, 113),
+        (404, 201, 203),
+    ]:
         refs = varint(signed(start)) + varint(signed(end - start))
         tags = field(2, bytes([1, 3])) + field(3, bytes([2, 4]))
         ways.extend(field(3, field(1, way) + tags + field(8, refs)))

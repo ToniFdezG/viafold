@@ -147,3 +147,71 @@ fn via_way_restrictions_keep_member_nodes_when_other_geometry_is_released() {
     assert_eq!(net.edge_flags[0] & RESTRICTION_START, RESTRICTION_START);
     assert_eq!(net.pair_way.iter().collect::<Vec<_>>(), [10, 20, 30, 50]);
 }
+
+#[test]
+fn one_way_paths_count_towards_pedestrian_islands_in_either_direction() {
+    // Two chains of 39 and 40 vertices. A non-pedestrian bridge never joins
+    // them on foot. Two links in each chain can point either
+    // way independently, so most pairs need not have a return path.
+    let n = MIN_SUBGRAPH_SIZE;
+    for signs in 0..4 {
+        let mut net = StreetNetwork::default();
+        net.v_lat.resize(2 * n - 1, 0);
+        let mut want = Vec::new();
+        for v in 0..2 * n - 2 {
+            let i = v.saturating_sub(n - 1);
+            let mut walk = [true, true];
+            if v == n - 2 {
+                walk.fill(false);
+            } else if i == n / 2 {
+                walk[signs & 1] = false;
+            } else if i == n - 3 {
+                walk[signs >> 1] = false;
+            }
+            net.pair_from.push(v as u32);
+            net.pair_to.push(v as u32 + 1);
+            for allowed in walk {
+                let other = LINKABLE | ALLOWS_CAR | ALLOWS_BIKE;
+                let flags = other | if allowed { ALLOWS_PEDESTRIAN } else { 0 };
+                net.edge_flags.push(flags);
+                want.push(if v < n - 1 { other } else { flags });
+            }
+        }
+        build_adjacency(&mut net);
+        prune_walking_islands(&mut net);
+        for (i, flags) in want.iter().enumerate() {
+            assert_eq!(net.edge_flags[i], *flags, "edge {i}, signs {signs}");
+        }
+    }
+}
+
+#[test]
+fn only_disconnected_small_walks_are_removed() {
+    // A small plaza is joined to a large component by a single
+    // escalator. Its approach paths work in one direction or the
+    // other. A closed gate leaves the whole plaza disconnected.
+    let n = MIN_SUBGRAPH_SIZE as u32;
+    let foot = ALLOWS_PEDESTRIAN;
+    for bridge in [[foot, 0], [0, foot], [foot, foot], [0, 0]] {
+        let mut net = StreetNetwork::default();
+        net.v_lat.resize((n + 4) as usize, 0);
+        for v in 0..n + 3 {
+            net.pair_from.push(v);
+            net.pair_to.push(v + 1);
+            net.edge_flags
+                .extend(if v == n - 1 { bridge } else { [foot; 2] });
+        }
+        for (a, b) in [(n, n), (n + 1, n + 2), (n, n + 3)] {
+            net.pair_from.push(a);
+            net.pair_to.push(b);
+            net.edge_flags.extend([foot, foot]);
+        }
+        build_adjacency(&mut net);
+        let mut expected = net.edge_flags.clone();
+        if bridge == [0, 0] {
+            expected[2 * n as usize..].fill(0);
+        }
+        prune_walking_islands(&mut net);
+        assert_eq!(net.edge_flags, expected, "bridge {bridge:?}");
+    }
+}

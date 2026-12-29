@@ -3185,3 +3185,71 @@ client. Neither panel establishes a speedup.
 | B | 4 | 1.426 → 1.415 | 265.3 → 265.5 | 0.284 → 0.283 | 10.86 → 10.84 | 18.27 → 18.33 |
 | C | 1 | 0.937 → 0.936 | 274.1 → 273.9 | 0.185 → 0.187 | 1.17 → 1.19 | 4.56 → 4.65 |
 | C | 4 | 1.138 → 1.142 | 280.6 → 280.4 | 0.093 → 0.094 | 3.35 → 3.31 | 9.04 → 8.87 |
+
+### Retain a connected one-way approach
+
+Repeat the [source-node check](#project-to-a-one-way-landing) after
+replacing the pedestrian strong component test in `03627c2` with
+[weak connectivity](stations.md#keep-a-connected-entrance-or-exit).
+On the old rule a platform reached only through an escalator could
+belong to a small component even beside a large walkable network.
+[Two synthetic chains](../crates/kernel/src/street/build/tests.rs)
+and a [one-way branch](../tests/streets/landings.rs) reproduced the
+loss before the change. The new pass retains a component of 40 vertices
+and removes one of 39. A closed gate still isolates a small group.
+
+Use the original release executable `1504245` and its saved graph
+for the baseline. Use the new executable and a fresh graph for the
+candidate. Count a result only when both connectors are at most one
+metre. With a 20-minute limit, 1 m/s and timed intersections, these
+are the results for the 533 original ways in both orders.
+
+| Network | Walks in the declared direction before → after | Return walks before → after | Longer returns |
+| --- | ---: | ---: | ---: |
+| A | 284 → 284 | 284 → 270 | 267 |
+| B | 21 → 21 | 21 → 21 | 18 |
+| C | 72 → 72 | 72 → 70 | 64 |
+
+All 17 lost source-node walks returned. Deadlines and departures
+agreed in both directions. The original graph had 156 pairs with no
+walk within the limits. They stayed unreachable. On the separate
+graph-segment panel, the two locations at a former split inside a
+one-way escalator still have no projection within a metre.
+
+Across 3,302,620 directed way groups, the audit found no remaining
+pedestrian permission against an explicit conveyor direction. Outside
+the 503 withdrawn directions, allowed pedestrian lengths matched,
+including the 37 incidental reductions seen with strong components.
+All car lengths matched. Two directed bicycle lengths on A changed.
+
+The bicycle change is one 412.424 m pedestrian ring in both directions.
+Its six graph vertices have one external walking connection, via an
+escalator. Only entry remains possible there. Bicycle pruning still
+requires a return path, including any stretches walked with the bike.
+The walking ring remains available.
+
+Of the 377 walks in the declared direction, 375 took the same time.
+The 85 s increase on B starts with a 0.845 m projection gap by a
+tunnel. The old route crossed two **other** moving stairways against
+their direction, over 10.106 m and 2.917 m. Neither crossing remains.
+On A the same 10.995 m walk took 12 s instead of 11. The adjacent
+1.421 m street projected to 1.411 m at its final vertex. Charging
+the residual 10 mm changes the ceiling of a timed walk at 1 m/s.
+Track that error separately from island removal.
+
+The 360 general requests kept the same coverage and the same three
+arrival changes as the direction-only test. The 192 address and
+entrance replies on C stayed identical. For four fresh alternating
+build pairs per network, every repeated build matched its own graph
+bytes. The columns give process medians, including serialization.
+
+| Network | CPU s | Wall s | Peak MiB | Graph bytes |
+| --- | ---: | ---: | ---: | ---: |
+| A | 3.26 → 3.24 | 3.28 → 3.26 | 257.66 → 257.71 | 52,443,264 → 52,443,232 |
+| B | 7.93 → 7.88 | 7.96 → 7.90 | 710.68 → 711.17 | 176,481,608 → 176,481,648 |
+| C | 17.33 → 16.97 | 17.37 → 17.00 | 1,044.45 → 1,041.69 | 226,560,736 → 226,560,736 |
+
+The 9 MiB peak increase seen on B with the direction-only version
+did not recur at that size. The final median was up 0.49 MiB on B
+and down 2.76 MiB on C. Variation between runs precludes a general
+speed claim.
