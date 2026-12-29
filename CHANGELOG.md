@@ -2,6 +2,70 @@
 
 ## 2026-12-29
 
+### Charge exact street ends consistently in timed walks
+
+Two deterministic tests reproduced a [partial-edge clock error](docs/measurements.md#time-a-walk-at-an-exact-endpoint).
+At a terminal vertex, count the full edge from its start and zero
+from its end. Check a real off-street connector, an earlier visit
+to the same coordinates, limits, both search directions and the
+original whole-second clock. Preserve the stored projection.
+
+The 1,066 source-node queries kept their coverage and geometry.
+Eight elapsed times moved by a second. Of 240 reference replies,
+one boarding moved to a later stop of the same vehicle and one
+departure gap grew by a second. All 109 deadline replays and 389
+ride checks passed. The workspace passed 496 tests, Python checks,
+fixture regeneration, documentation examples, the demonstration and
+430 independent deadline replays. Four-client p95 changed in both
+directions on repeated runs. No registry upload.
+
+### Preserve attached one-way walking paths during island removal
+
+Reproduce the loss on chains around the [component limit](crates/kernel/src/street/build/tests.rs)
+and a [one-way station branch](tests/streets/landings.rs). Check
+connectedness on foot across either orientation while keeping
+each permission directed. Compare both clock directions, full search
+and hierarchy, rebuilt fixtures, stations and round trips.
+
+[Audit three rebuilt graphs](docs/measurements.md#retain-a-connected-one-way-approach).
+All 377 walks at original way endpoints remain available in the
+permitted direction. Sixteen returns became unreachable. One bicycle
+ring no longer has a path back to the network. Of two longer walks in
+the permitted direction, one exposes 10 mm of spurious partial street
+time. Check the exact vertex separately. Build peak RSS changed by
+−2.76 to +0.49 MiB in four alternating pairs per graph.
+
+### Link the endpoints of one-way footpaths
+
+The [one-way maps](tests/streets/landings.rs) lost both landings under
+the two-way projection rule. Retain the graph vertices as candidates,
+orient their zero-length legs and require a search between distinct
+landings. Check indexed projection against an exhaustive scan, off-street
+costs, stop links, departures and deadlines, transfer margins, sampled
+and journey matrices, hierarchy and reload.
+
+On [three networks](docs/measurements.md#project-to-a-one-way-landing)
+52 of 71 lost walks returned. Separate original end nodes from stop
+splits. All 17 remaining losses at source endpoints involved street
+pruning. The fixed-graph checks matched. Peak RSS stayed within
+0.2 MiB in six CLI groups, with some small latency increases.
+
+### Respect pedestrian restrictions and conveyor directions
+
+Reproduce unauthorized reverse walks on a [synthetic grid](tests/streets/directions.rs).
+Intersect OSM moving walkway, escalator and directional foot rules
+with the existing permissions. Test direct searches, hierarchy and
+plain matrices, station access, transfers, adjacent seconds, reload
+and all three profiles. Rebuild to use the new directions.
+
+[Check 24 builds](docs/measurements.md#enforce-pedestrian-direction-at-import)
+and 533 directional ways against independent OSM reads. No reverse
+access remained where forbidden. Three arrivals changed on 360 general
+requests. The permission change alone cost 71 permitted walks at a
+one-metre snap limit. Preserve these cases for the endpoint check.
+Run the full suite, demo, Python checks, station example and fixture
+reproduction. Keep the existing clock for street escalators.
+
 ### Separate tunnel links from walking through an underpass
 
 [Trace a platform change](docs/accuracy.md#separate-the-projection-from-the-transfer)

@@ -158,6 +158,13 @@ The builder reuses scratch space and coordinate arrays. The turn
 compiler looks up member ways by ID. [Edge tests](crates/kernel/src/street/build/tests.rs)
 check clipping and turn order. [Mode tests](tests/streets.rs) compare
 the three street matrices with independent reference rows.
+Viafold extends `street/labels.rs` with its own [directional checks](docs/stations.md#check-the-direction-of-a-moving-stairway)
+for explicit pedestrian restrictions, escalators and moving walkways.
+[Tests](tests/streets/directions.rs) verify the resulting flags, access
+and journey clocks. Viafold also adds its own [one-way endpoint
+projections](tests/streets/landings.rs) and a weak component search
+for walking in the [street builder](crates/kernel/src/street/build.rs).
+No external implementation was added.
 
 The optional [pedestrian perimeter importer](crates/kernel/src/street/build/areas.rs)
 is original Viafold code. The adapted PBF reader can collect relation

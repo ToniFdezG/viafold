@@ -255,6 +255,43 @@ For `V` vertices and `E` directed edges, one 32-bit adjacency index
 uses `4 × (V + 1 + E)` bytes of array payload. Both search directions
 share that index. The saved format already omits derived adjacency.
 
+[Pedestrian permissions](crates/kernel/src/street/labels.rs) intersect
+the usual access and one-way rules with directional foot restrictions
+and [conveyor direction](docs/stations.md#check-the-direction-of-a-moving-stairway).
+The builder clears bits on the affected edges before component pruning
+and street linking. The same directed flags serve stop access, street
+matrices, transfers and detailed routes.
+
+The [builder](crates/kernel/src/street/build.rs) removes pedestrian
+components with fewer than 40 vertices. A breadth-first search marks
+a neighbour if either edge of a pair permits walking. This weak
+connectivity test retains entrances and exits with no return path.
+Only the size test looks across both directions. The pass uses one
+bit per vertex, a FIFO of discovered vertices awaiting expansion and
+40 vertex slots for a possible removal. Its time is linear in
+vertices and edges. Car and bicycle pruning still use strongly
+connected components. Bike connectivity also considers permitted
+walking directions.
+
+For a [one-way pedestrian segment](docs/stations.md#enter-and-leave-a-one-way-footway),
+the [linker](crates/kernel/src/street/link.rs) considers the two
+endpoints only. It compares squared distance, prefers an ordinary
+projection on ties, then uses pair order and geometry order. A landing
+occupies a normal split with both vertex slots set to the selected
+vertex and both partial lengths zero. A two-way loop retains its usual
+partial lengths. The predecessor points into the landing on access and
+out of it on egress. This orients the geometry without traversing
+either direction of the edge. Two landings on the same pair can use
+the direct same-edge calculation only at the same vertex. Otherwise
+the [street search](tests/streets/landings.rs) must connect them.
+
+For [timed walking](docs/stations.md#walk-from-the-exact-end-of-a-street)
+the [router](crates/kernel/src/street/p2p.rs) derives partial lengths
+from a copy of the projection. At the final coordinates it checks
+that every remaining shape point coincides with the end vertex.
+A path that returns to the same coordinates after a detour still
+charges the detour. The original projection remains the cache key.
+
 A fixed stairway uses a spare code in the existing one-byte class per
 pair. Splits inherit it. The public road classification stays `OTHER`.
 A saved `viafold.osm_stairs` note distinguishes new builds from older

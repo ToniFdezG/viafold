@@ -147,6 +147,9 @@ pub(crate) fn get_or_create_vertex_near(
 ) -> Option<u32> {
     let mut scratch = Vec::new();
     let s = find_split(net, lat, lon, mode, &mut scratch)?;
+    if s.landing(net).is_some() {
+        return Some(s.vertex0);
+    }
     let k = s.edge as usize / 2;
     if s.distance0_mm < SNAP_RADIUS_MM || s.distance1_mm < SNAP_RADIUS_MM {
         return Some(if s.distance0_mm < s.distance1_mm {

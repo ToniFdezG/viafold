@@ -235,6 +235,96 @@ This setting affects [OSM stairs](protocol.md#detailed-route).
 A published station traversal time already includes the operator's
 allowance. To exclude stairs entirely, build a step-free graph.
 
+## Check the direction of a moving stairway
+
+Build a new graph to apply [directional access](../crates/kernel/src/street/labels.rs)
+from OSM. A saved graph keeps the permissions it was built with.
+
+- For `highway=steps` and `highway=footway`, [`conveying=forward`](https://wiki.openstreetmap.org/wiki/Key:conveying)
+  allows travel only in node order. `backward` requires the reverse
+  order. The incline alone says nothing about permitted travel.
+- A [pedestrian one-way restriction](https://wiki.openstreetmap.org/wiki/Key:oneway:foot)
+  still applies. [Directional foot restrictions](https://wiki.openstreetmap.org/wiki/Key:foot:backward)
+  such as `foot:forward=no` or `foot:backward=private` remove that
+  direction. These rules never reopen a closed path. Conflicting
+  restrictions can remove both directions.
+- `conveying=yes` gives no direction and `reversible` gives no current
+  operating state. Without another restriction a static graph can
+  still use either direction. A route cannot confirm the live setting.
+  Time-dependent foot restrictions are outside this check.
+- The [profile](#choose-a-profile) still excludes steps on step-free
+  and wheelchair graphs. A street escalator uses walking speed. Its
+  direction does not trigger a fixed-stair time multiplier or apply an
+  operator's GTFS pathway clock.
+
+### Enter and leave a one-way footway
+
+A point can project onto either end of a linkable one-way walking
+segment, even when every path at the junction is one-way. Only graph
+vertices count. A bend in the middle of a moving walkway provides no
+extra entrance. A point midway along the path can still project to a
+landing some distance away. Check the [gap](protocol.md#check-projections)
+or use `max_snap_m` to limit the approach. At equal distance a two-way
+projection wins. A [covered way](#cross-a-street-between-platforms)
+still needs a connection through an eligible street.
+
+On the [landing maps](../tests/streets/landings.rs), both stops use
+the same one-way segment. At 1 m/s the walk across takes about 173 s.
+The return needs a detour of over 390 s. Only the first walk fits
+between a vehicle arriving at 08:10 and a departure at 08:15.
+Reversing the map tag swaps which riders can make the connection.
+
+### Keep a connected entrance or exit
+
+The map also has a branch with only one connection to the network.
+It can lead into the station or out to the street. That direction
+matters for routing. An entrance can serve a boarding even when
+passengers must use another exit on their way home.
+
+When building the graph, Viafold counts the distinct vertices in
+each group of streets connected on foot in at least one direction.
+It keeps groups of 40 vertices or more. A [profile](#choose-a-profile)
+that excludes a staircase may disconnect a whole group. A vehicle
+road closed to walkers cannot join two groups. The check runs before
+adding station links. A small, isolated path can therefore disappear
+even beside a stop. See the [component tests](../tests/stations/streets.rs).
+
+### Walk from the exact end of a street
+
+With `walk_intersections`, the clock keeps milliseconds until the
+end of a walk. At the final vertex the remaining street distance is
+zero. Traversing the complete segment costs its stored length.
+The [off-street connector](protocol.md#check-projections) still counts.
+
+At 1 m/s, a 10.995 m walk takes 11 s after rounding. Charging 10 mm
+from an adjacent street by mistake would give 12 s. A real connector
+of 12 mm also makes the walk take 12 s. The [test](../crates/kernel/src/street/p2p/tests.rs)
+distinguishes all three cases. This correction leaves the sampled
+matrix clock and the default untimed street calculation unchanged.
+
+### Check a timed transfer
+
+In the [test network](../tests/streets/directions.rs) a rider has
+300 seconds to change platforms. A 60-second margin leaves four
+minutes of walking. At 1 m/s the escalator diagonal takes about
+206 seconds. The return via two sides of the block takes over 280
+seconds. Only the first direction makes the connection.
+
+```sh
+D=$(mktemp -d)
+cp tests/fixtures/station_directions.osm.pbf tests/fixtures/walking_transfer.zip "$D/"
+viafold build "$D" "$D/example.viafold"
+viafold stream "$D/example.viafold" <<'END'
+{"op":"route","origin":[-77.05,38.9],"destination":[-77.03,38.91],"at_s":28500,"date":20260715,"policy":{"board_slack_s":0,"transfer_slack_s":60},"limits":{"walk_minutes":5,"walk_kmh":3.6,"trip_minutes":60,"rides":2}}
+{"op":"route","origin":[-77.03,38.91],"destination":[-77.05,38.9],"at_s":28500,"date":20260715,"policy":{"board_slack_s":0,"transfer_slack_s":60},"limits":{"walk_minutes":5,"walk_kmh":3.6,"trip_minutes":60,"rides":2}}
+END
+```
+
+The first trip arrives at 08:30:01. The reverse query returns a null
+candidate. Reducing the transfer margin to zero lets both riders
+board. Check the [clock comparison](accuracy.md#separate-the-projection-from-the-transfer)
+before comparing escalator durations across engines.
+
 ## Choose a profile
 
 Choose once at build time. `info.profile` records the choice. The

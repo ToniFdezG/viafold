@@ -24,6 +24,12 @@ fn streets(lat: i32, lon: i32) -> StreetNetwork {
                 .push(if i == 3 { all & !ALLOWS_BIKE } else { all });
             net.edge_flags
                 .push(if j == 2 { all & !ALLOWS_CAR } else { all });
+            if i.abs() == 2 {
+                net.edge_flags[from as usize + usize::from(i < 0)] &= !ALLOWS_PEDESTRIAN;
+            }
+            if j == -4 {
+                net.edge_flags[from as usize] &= !LINKABLE;
+            }
         }
     }
     net.index = EdgeIndex::build(&net);
@@ -47,13 +53,32 @@ fn exhaustive(
     let required = link_flag(mode) | LINKABLE;
     let mut possible = Vec::new();
     for k in 0..net.pair_from.len() {
-        if net.edge_flags[2 * k..2 * k + 2]
-            .iter()
-            .any(|f| f & required != required)
-        {
+        let flags = &net.edge_flags[2 * k..2 * k + 2];
+        if flags.iter().any(|f| f & LINKABLE == 0) {
             continue;
         }
         let points: Vec<_> = net.pair_points(k).collect();
+        if flags.iter().any(|f| f & required != required) {
+            if mode == Mode::Walk && flags.iter().any(|f| f & ALLOWS_PEDESTRIAN != 0) {
+                for i in [0, points.len() - 1] {
+                    let (py, px) = points[i];
+                    let dx = ((px - x) as f64 * scale) as i64;
+                    let dy = i64::from(py - y);
+                    let distance = dx * dx + dy * dy;
+                    if distance < radius * radius {
+                        possible.push((
+                            distance,
+                            true,
+                            (2 * k) as u32,
+                            i.saturating_sub(1) as u32,
+                            py,
+                            px,
+                        ));
+                    }
+                }
+            }
+            continue;
+        }
         for (i, p) in points.windows(2).enumerate() {
             let [(a, b), (c, d)] = [p[0], p[1]];
             let t = segment_fraction(b, a, d, c, x, y, scale);
@@ -63,14 +88,49 @@ fn exhaustive(
             let dy = i64::from(py - y);
             let distance = dx * dx + dy * dy;
             if distance < radius * radius {
-                possible.push((distance, (2 * k) as u32, i as u32, py, px));
+                possible.push((distance, false, (2 * k) as u32, i as u32, py, px));
             }
         }
     }
     possible
         .into_iter()
         .min()
-        .map(|(_, edge, seg, y, x)| (edge, seg, y, x))
+        .map(|(_, _, edge, seg, y, x)| (edge, seg, y, x))
+}
+
+#[test]
+fn endpoints_obey_link_flags_radius_and_two_way_ties() {
+    let both = LINKABLE | ALL_ALLOWS;
+    let one = both & !ALLOWS_PEDESTRIAN;
+    let mut net = StreetNetwork {
+        v_lat: vec![0, 0, 0],
+        v_lon: vec![0, 1_000, 2_000],
+        pair_from: vec![0, 1],
+        pair_to: vec![1, 2],
+        pair_length_mm: vec![11_111; 2],
+        edge_flags: vec![one, both, both, both],
+        ..Default::default()
+    };
+    net.geom.edit().extend([(0, 500), (0, 500)]);
+    net.pair_geom.edit().extend([(0, 2), (2, 2)]);
+    let project = |net: &StreetNetwork, x, r, pairs: &[u32]| {
+        select_split(net, 0, x, 1., r, Mode::Walk, pairs)
+    };
+    for pairs in [[0, 1, 1], [1, 0, 0]] {
+        assert_eq!(project(&net, 1_000, 1, &pairs).unwrap().edge, 2);
+    }
+    let last = project(&net, 1_000, 1, &[0]).unwrap();
+    assert_eq!((last.vertex0, last.vertex1, last.seg), (1, 1, 2));
+    assert_eq!(last.landing(&net), Some(1));
+    assert!(project(&net, 500, 500, &[0]).is_none());
+    let first = project(&net, 500, 501, &[0]).unwrap();
+    assert_eq!(first.landing(&net), Some(0));
+    assert_eq!((first.vertex0, first.vertex1, first.seg), (0, 0, 0));
+    net.edge_flags[0] &= !LINKABLE;
+    assert!(project(&net, 0, 1, &[0]).is_none());
+    net.edge_flags[0] = one;
+    net.edge_flags[1] = one;
+    assert!(project(&net, 0, 1, &[0]).is_none());
 }
 
 #[test]

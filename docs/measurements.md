@@ -3081,3 +3081,255 @@ reply and the first route. All 7,200 replies matched.
 | A repeated | 0.228 → 0.229 | 0.237 → 0.237 | 73.8 → 74.0 | 0.82 → 0.82 | 4.80 → 4.54 | 26.4 → 26.8 | 13.0 → 14.2 |
 | B repeated | 0.996 → 0.954 | 1.013 → 0.970 | 254.0 → 253.9 | 6.91 → 6.27 | 11.51 → 10.92 | 86.0 → 87.5 | 23.4 → 22.2 |
 | C repeated | 0.910 → 0.903 | 0.922 → 0.914 | 275.6 → 273.8 | 0.85 → 0.84 | 10.95 → 10.75 | 108.4 → 110.2 | 343.3 → 345.0 |
+
+### Enforce pedestrian direction at import
+
+Use the [three build inputs](#build-with-pedestrian-boundaries), the
+standard profile and default area policy on 29 December 2026. Compare
+the builder in `1504245` with only the [new direction rules](stations.md#check-the-direction-of-a-moving-stairway).
+Alternate process order in four pairs per extract. Medians include
+parsing, graph preparation and writing the output file. Consecutive
+builds produced the same bytes within each group.
+
+| Graph | CPU s | Wall s | Peak MiB | Graph bytes |
+| --- | ---: | ---: | ---: | ---: |
+| A | 3.26 → 3.11 | 3.27 → 3.26 | 257.88 → 257.58 | 52,443,264 → 52,443,152 |
+| B | 7.87 → 7.90 | 7.90 → 7.93 | 706.82 → 715.84 | 176,481,608 → 176,481,648 |
+| C | 16.60 → 16.42 | 16.64 → 16.45 | 1,044.34 → 1,044.68 | 226,560,736 → 226,560,856 |
+
+Treat the 9 MiB increase on B as a measured build peak. The direction
+rules add no graph columns. Street connectivity and permanent vertex
+splits can change.
+
+Read the raw OSM tags separately and group the compiled street lengths
+by way, direction and mode before and after the change. Of 533 ways
+tagged `conveying=forward` or `backward` on steps and footways, 30
+already lacked walking access in the opposite direction. All 503
+others lost that direction, across 522 segments. No forbidden segment
+remained. No way gained walking length. Changes to component pruning
+also reduced walkable length in 37 other directed groups. Car lengths
+matched. Two directed bicycle lengths changed on A.
+
+Repeat the [120 requests per graph](#time-limited-pedestrian-access)
+with estimates allowed. Reachability matched in all 360. On B three
+arrivals shifted by −27, −19 and +1 seconds. One trip gained a boarding.
+The 192 [entrance and address requests](reference-checks.md#check-the-order-of-entrance-linking)
+on C stayed identical. These samples rarely touch a moving walkway.
+
+To target the change, use each previously walkable segment's endpoints
+in both orders. Limit the connector to one metre and use 1 m/s with
+turns. With only the permission change, 71 of the 522 permitted
+directions lost a result. In every case at least one endpoint had moved
+outside the connector limit. The two-way projection rule excluded
+the one-way segment entirely.
+
+### Project to a one-way landing
+
+On 29 December 2026 compare `aed3523` with the
+[endpoint linker](../crates/kernel/src/street/link.rs) on the same
+host and sources as the [permission test](#enforce-pedestrian-direction-at-import).
+Use the same one-metre connector limit and both clock directions.
+Distinguish two different populations.
+
+- Of the 522 previously walkable graph segments, 396 had a journey at
+  the test radius before the direction correction. Declaring the true
+  direction alone lost 71 of the 396. Using the end vertices recovered
+  52. Two of the remaining 19 came from a permanent split inside a
+  mapped way. A stop link no longer cuts that one-way segment.
+- Read the first and last nodes of each of the 533 ways directly from
+  OSM. This includes ways already excluded from projections or
+  walking. The original graph gave a walk in the permitted direction
+  on 377 pairs. Correcting permissions alone gave 313. Adding landings
+  gave 360. On all 17 remaining losses, component pruning removed
+  some or all of the permitted walking length. Departure and deadline
+  queries agreed on every elapsed time and missing result.
+
+| Network | Source ways | Original journeys | Direction only | With landings |
+| --- | ---: | ---: | ---: | ---: |
+| A | 338 | 284 | 236 | 270 |
+| B | 117 | 21 | 10 | 21 |
+| C | 78 | 72 | 67 | 69 |
+
+The counts measure whole journeys. A nearby link or another street
+may supply a walk in the opposite direction. The separate permission
+audit still found no traversal flag open against the declared direction.
+The 360 general requests and 192 address and entrance replies matched
+the direction-only build, including the three changed arrivals on B.
+
+Isolate query cost on the same saved graphs. Five alternating pairs
+of processes each served 120 new or repeated requests per graph.
+All 7,200 replies matched. The first request follows a graph information
+request. The warm p95 excludes the first route. Each column reports
+the median of the five runs. These files predate the direction change,
+so the test covers ordinary overhead and existing one-way footpaths.
+
+| Input | CPU s | Wall s | Peak MiB | Warm p50 ms | Warm p95 ms | Load ms | First route ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A new | 0.497 → 0.501 | 0.506 → 0.509 | 74.8 → 74.6 | 3.42 → 3.45 | 7.68 → 7.64 | 26.7 → 26.1 | 13.0 → 13.1 |
+| B new | 1.052 → 1.070 | 1.074 → 1.092 | 254.3 → 254.1 | 7.30 → 7.39 | 12.64 → 12.71 | 84.1 → 83.7 | 21.7 → 22.9 |
+| C new | 1.252 → 1.254 | 1.265 → 1.266 | 275.2 → 275.2 | 4.12 → 4.06 | 19.23 → 19.32 | 109.2 → 106.8 | 341.1 → 345.6 |
+| A repeated | 0.229 → 0.229 | 0.238 → 0.238 | 74.1 → 74.1 | 0.82 → 0.84 | 4.41 → 4.57 | 27.0 → 26.3 | 13.0 → 13.4 |
+| B repeated | 0.951 → 0.953 | 0.968 → 0.971 | 254.0 → 254.0 | 6.24 → 6.26 | 11.17 → 11.12 | 88.2 → 87.2 | 23.0 → 23.5 |
+| C repeated | 0.895 → 0.895 | 0.906 → 0.906 | 273.8 → 273.9 | 0.86 → 0.86 | 10.74 → 10.69 | 108.4 → 106.7 | 342.0 → 341.7 |
+
+The [HTTP comparison](#http-and-the-combined-change) used the same
+fixed-speed requests with six alternating pairs. All 8,640 replies
+matched. The largest warm p95 increase was 0.09 ms on C with one
+client. Neither panel establishes a speedup.
+
+| Network | Clients | CPU s | Peak MiB | Warm wall s | p50 ms | p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 1 | 0.337 → 0.338 | 76.6 → 76.8 | 0.193 → 0.194 | 1.02 → 1.03 | 6.28 → 6.27 |
+| A | 4 | 0.868 → 0.849 | 93.5 → 93.7 | 0.168 → 0.165 | 4.98 → 5.12 | 26.43 → 25.35 |
+| B | 1 | 1.043 → 1.029 | 255.6 → 255.4 | 0.751 → 0.741 | 7.49 → 7.36 | 13.21 → 13.00 |
+| B | 4 | 1.426 → 1.415 | 265.3 → 265.5 | 0.284 → 0.283 | 10.86 → 10.84 | 18.27 → 18.33 |
+| C | 1 | 0.937 → 0.936 | 274.1 → 273.9 | 0.185 → 0.187 | 1.17 → 1.19 | 4.56 → 4.65 |
+| C | 4 | 1.138 → 1.142 | 280.6 → 280.4 | 0.093 → 0.094 | 3.35 → 3.31 | 9.04 → 8.87 |
+
+### Retain a connected one-way approach
+
+Repeat the [source-node check](#project-to-a-one-way-landing) after
+replacing the pedestrian strong component test in `03627c2` with
+[weak connectivity](stations.md#keep-a-connected-entrance-or-exit).
+On the old rule a platform reached only through an escalator could
+belong to a small component even beside a large walkable network.
+[Two synthetic chains](../crates/kernel/src/street/build/tests.rs)
+and a [one-way branch](../tests/streets/landings.rs) reproduced the
+loss before the change. The new pass retains a component of 40 vertices
+and removes one of 39. A closed gate still isolates a small group.
+
+Use the original release executable `1504245` and its saved graph
+for the baseline. Use the new executable and a fresh graph for the
+candidate. Count a result only when both connectors are at most one
+metre. With a 20-minute limit, 1 m/s and timed intersections, these
+are the results for the 533 original ways in both orders.
+
+| Network | Walks in the declared direction before → after | Return walks before → after | Longer returns |
+| --- | ---: | ---: | ---: |
+| A | 284 → 284 | 284 → 270 | 267 |
+| B | 21 → 21 | 21 → 21 | 18 |
+| C | 72 → 72 | 72 → 70 | 64 |
+
+All 17 lost source-node walks returned. Deadlines and departures
+agreed in both directions. The original graph had 156 pairs with no
+walk within the limits. They stayed unreachable. On the separate
+graph-segment panel, two cases share a former split inside a
+one-way escalator. That point still has no projection within a metre.
+
+Across 3,302,620 directed way groups, the audit found no remaining
+pedestrian permission against an explicit conveyor direction. Outside
+the 503 withdrawn directions, allowed pedestrian lengths matched,
+including the 37 incidental reductions seen with strong components.
+All car lengths matched. Two directed bicycle lengths on A changed.
+
+The bicycle change is one 412.424 m pedestrian ring in both directions.
+Its six graph vertices have one external walking connection, via an
+escalator. Only entry remains possible there. Bicycle pruning still
+requires a return path, including any stretches walked with the bike.
+The walking ring remains available.
+
+Of the 377 walks in the declared direction, 375 took the same time.
+The 85 s increase on B starts with a 0.845 m projection gap by a
+tunnel. The old route crossed two **other** moving stairways against
+their direction, over 10.106 m and 2.917 m. Neither crossing remains.
+On A the same 10.995 m walk took 12 s instead of 11. The adjacent
+1.421 m street projected to 1.411 m at its final vertex. Charging
+the residual 10 mm changes the ceiling of a timed walk at 1 m/s.
+Track that error separately from island removal.
+
+The 360 general requests kept the same coverage and the same three
+arrival changes as the direction-only test. The 192 address and
+entrance replies on C stayed identical. For four fresh alternating
+build pairs per network, every repeated build matched its own graph
+bytes. The columns give process medians, including serialization.
+
+| Network | CPU s | Wall s | Peak MiB | Graph bytes |
+| --- | ---: | ---: | ---: | ---: |
+| A | 3.26 → 3.24 | 3.28 → 3.26 | 257.66 → 257.71 | 52,443,264 → 52,443,232 |
+| B | 7.93 → 7.88 | 7.96 → 7.90 | 710.68 → 711.17 | 176,481,608 → 176,481,648 |
+| C | 17.33 → 16.97 | 17.37 → 17.00 | 1,044.45 → 1,041.69 | 226,560,736 → 226,560,736 |
+
+The 9 MiB peak increase seen on B with the direction-only version
+did not recur at that size. The final median was up 0.49 MiB on B
+and down 2.76 MiB on C. Variation between runs precludes a general
+speed claim.
+
+### Time a walk at an exact endpoint
+
+Compare release builds of `bc4920e` and the [millisecond correction](stations.md#walk-from-the-exact-end-of-a-street)
+on its identical saved graphs. At an exact street end the approach
+in the [previous test](#retain-a-connected-one-way-approach) now
+costs 10,995 ms instead of 11,005 ms. At 1 m/s this removes one
+second from the rounded walk. Test the previous, exact and next
+second and repeat with a 12 mm real connector. A separate
+[repeated-point test](../crates/kernel/src/street/p2p/tests.rs)
+keeps the intervening length when a way visits its end coordinates
+twice.
+
+On the 533 source ways, count each order once. Of 1,066 queries, seven
+lost a second and one gained a second. No result or shape was lost.
+Departure and deadline clocks agreed. Relative to the original graph
+in `1504245`, all 377 previously available walks in the declared
+direction remain. Four are a second shorter and the detour by the
+tunnel still costs an extra 85 s. All 360 general requests on rebuilt
+graphs matched the previous step, as did 192 entrance and ordinary
+address requests on C.
+
+Use the original fixed graphs to isolate the clock change. Compare
+120 requests on each of three networks with new and repeated points,
+station locations, untimed walks, stair costs and changing walking
+speeds. Of 2,160 replies, one arrival at a changed speed moved one
+second later. Of 810 independently selected cases (seed 182148), one
+egress walk dropped from 467 to 466 s. Check all 430 successful
+deadline searches by departing at the answer and one second later.
+
+On the [240 archived comparisons](reference-checks.md#journeys-with-opentripplanner),
+238 replies matched the previous Viafold version byte for byte.
+Both changes were on A. Recheck the affected platforms with
+[stop access](protocol.md#walk-to-or-from-stops).
+
+- The walk to one boarding stop rose from 452 to 453 s. A 572 s walk
+  to a later stop still caught the same vehicle. This replaced two
+  minutes on board with two minutes of walking. Both trip clocks held.
+- Another access rose from 739 to 740 s. Its latest departure moved
+  one second earlier and the absolute gap against OTP rose from 29 to
+  30 s. The vehicles and final arrival were unchanged.
+
+All 109 deadline replays held and the 389 ride checks agreed with
+the supplied schedules or templates. The median absolute gaps
+on shared trips were unchanged at 32, 69 and 0 s. The correction
+does not calibrate the street model to the reference.
+
+For the [fixed-graph comparison](#project-to-a-one-way-landing), keep
+the same binaries and serve five alternating pairs of 120 requests per
+group. All 7,200 replies matched byte for byte. The 96-request native
+panels also matched over four pairs of three passes. Peaks in these
+six CLI groups stayed within 0.2 MiB. On B warm p95 increased by
+0.03 and 0.09 ms. On A and C it fell by 0.02 to 0.27 ms.
+
+| Input | CPU s | Wall s | Peak MiB | Warm p50 ms | Warm p95 ms | Load ms | First route ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A new | 0.498 → 0.496 | 0.506 → 0.504 | 74.7 → 74.8 | 3.42 → 3.42 | 7.72 → 7.70 | 26.3 → 27.0 | 13.2 → 12.8 |
+| B new | 1.059 → 1.072 | 1.081 → 1.094 | 254.2 → 254.2 | 7.31 → 7.32 | 12.71 → 12.74 | 85.6 → 86.4 | 22.2 → 22.8 |
+| C new | 1.255 → 1.250 | 1.267 → 1.262 | 275.2 → 275.1 | 4.04 → 4.07 | 19.30 → 19.03 | 109.7 → 112.1 | 342.9 → 341.5 |
+| A repeated | 0.227 → 0.228 | 0.235 → 0.236 | 74.0 → 74.2 | 0.82 → 0.82 | 4.60 → 4.57 | 26.5 → 27.6 | 13.0 → 13.0 |
+| B repeated | 0.943 → 0.947 | 0.960 → 0.964 | 254.0 → 253.9 | 6.21 → 6.24 | 10.65 → 10.74 | 85.5 → 86.8 | 22.3 → 22.2 |
+| C repeated | 0.899 → 0.897 | 0.911 → 0.908 | 273.8 → 274.0 | 0.85 → 0.85 | 10.73 → 10.55 | 109.5 → 111.9 | 342.6 → 341.1 |
+
+With one or four clients, all 8,640 HTTP replies matched over six
+alternating pairs. On B four-client p95 grew by 0.60 ms. The same
+statistic fell by 1.47 ms on A and rose by 0.17 ms on C.
+
+| Network | Clients | CPU s | Peak MiB | Warm wall s | p50 ms | p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 1 | 0.338 → 0.337 | 76.5 → 76.7 | 0.193 → 0.192 | 1.03 → 1.02 | 6.29 → 6.28 |
+| A | 4 | 0.907 → 0.833 | 93.1 → 92.4 | 0.176 → 0.165 | 5.40 → 4.92 | 26.82 → 25.35 |
+| B | 1 | 1.040 → 1.038 | 255.7 → 255.6 | 0.743 → 0.746 | 7.29 → 7.44 | 13.08 → 13.17 |
+| B | 4 | 1.422 → 1.454 | 265.8 → 266.2 | 0.283 → 0.291 | 10.89 → 11.26 | 18.29 → 18.89 |
+| C | 1 | 0.931 → 0.930 | 273.9 → 274.0 | 0.185 → 0.185 | 1.15 → 1.16 | 4.61 → 4.56 |
+| C | 4 | 1.137 → 1.133 | 280.2 → 280.8 | 0.094 → 0.094 | 3.32 → 3.32 | 8.82 → 8.99 |
+
+Reverse the starting binary on B for six more pairs. With four
+clients, p95 went from 23.50 to 21.03 ms and CPU from 1.780 to
+1.652 s. With one client, p95 went from 13.01 to 13.79 ms.
+The sign changed in both groups. Treat the results as variable.

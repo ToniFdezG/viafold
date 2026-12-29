@@ -239,7 +239,7 @@ impl<D: Labels> WalkSearch<D> {
     ) {
         self.reset();
         let mms = (speed * 1000.0f32) as i32;
-        let starts = split_starts(origin, mms, |_| speed).map(|(e, t)| {
+        let starts = split_starts(net, origin, mms, |_| speed).map(|(e, t)| {
             let u = net.edge_to(e);
             let link = net.edge_flags[e] & LINK != 0;
             let best = &mut self.best[u];
