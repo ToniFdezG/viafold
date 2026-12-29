@@ -2,6 +2,53 @@
 
 ## 2026-12-29
 
+### Reduce initial boarding work and share the service index
+
+[Restrict the final boarding round](docs/measurements.md#limit-the-initial-boarding-choices)
+to the union of accessible pickups. Group dense choices by stop and
+defer the reverse journey graph until a clock search requests it.
+[Tests](crates/kernel/src/options/search/index_tests.rs) cover both
+orders of use, changes in allowed patterns and walking policies.
+
+Across three networks, 288 individual assignments and 5,760 HTTP replies
+agreed with their controls. Process CPU fell by 14–44%. Four-client
+peak RSS on the smallest network rose by 1 MiB in the reverse run.
+Ordinary route replies matched on 240 archived comparisons, 810
+additional requests and 1,440 policy checks. Replay p95 rose up to
+0.075 ms in the native control. The local check passed 519 tests and the demo ran.
+
+### Stream frequency-weighted line and stop loads
+
+Expose [frequency assignment](docs/frequency-assignment.md#run-the-assignment)
+in Rust, Python, the CLI and HTTP. Share demand validation, graph
+preparation, interval accounting, row limits and cancellation with
+timetable assignment. Include the service band when projecting adjacent
+dates. Reject trip detail and vehicle capacity on pooled demand.
+
+The [tests](tests/assignment/frequency.rs) cover half-open bands,
+in-seat changes, independent feeds, rejected snaps, one-record batches,
+failed sinks and cancellation. The Rust example reproduced the split
+of 4 and 8 riders. The installed package passed 29 tests. The loopback
+service and CLI agreed on all rows, including the terminal count.
+The comparison tool now requires a final assignment summary.
+
+### Choose the first suitable service for weighted demand
+
+Add the [stationary kernel](docs/frequency-assignment.md). Count
+scheduled, exact and headway starts in each band. Share one strategy
+per destination, allow directed changes and follow dated through
+trips. The third network exposed an unsupported in-seat connection.
+Keep two [regressions](tests/frequency_assignment.rs) for through
+services, including a branch missed by one second.
+
+The choice tests enumerate every nonempty subset of up to eight
+alternatives. Across three graphs, 288 pairs with four policies agreed
+with individual calls and reversed input. All 472 groups retained
+their weights and travel time within relative tolerance 1e-10 with
+a unit absolute scale floor. Fixture regeneration, Clippy and the
+native tests passed. These are estimates under stationary rates.
+Capacity constraints and timed connections require separate analysis.
+
 ### Charge exact street ends consistently in timed walks
 
 Two deterministic tests reproduced a [partial-edge clock error](docs/measurements.md#time-a-walk-at-an-exact-endpoint).

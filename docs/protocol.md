@@ -436,6 +436,25 @@ if you omit `by_trip`. No other fields or row counts change.
 {"op":"assign","query":{"date":20260715,"at_s":[28500],"origins":[[-77.05,38.9]],"destinations":[[-77.03,38.91]],"limits":{"walk_minutes":3,"trip_minutes":60,"rides":2}},"demand":[{"origin":0,"destination":0,"passengers":12.5}],"by_pair":true,"by_trip":true,"capacity":{"default":20,"rules":[{"kind":"route","feed":"fixture","route":"R1","direction":0,"capacity":10}]}}
 ```
 
+### Frequency assignment
+
+Use `assign_frequency` when passengers board the first suitable line.
+Set `query.allow_estimates` to true. Each `at_s` starts a half-open
+band of `window_s` seconds. The usual demand indices apply.
+An arrival deadline, `by_trip` or `capacity` is invalid.
+
+```json
+{"op":"assign_frequency","query":{"date":20260715,"at_s":[28800],"origins":[[-77.05,38.9]],"destinations":[[-77.03,38.91]],"policy":{"board_slack_s":0,"transfer_slack_s":0},"limits":{"walk_minutes":3,"trip_minutes":60,"rides":2},"allow_estimates":true},"window_s":1800,"demand":[{"origin":0,"destination":0,"passengers":12}],"by_pair":true}
+```
+
+On the tutorial graph both services have one start in this half hour.
+At half a headway per boarding the pair expects 1,800 seconds of waiting
+and 3,302 seconds in all. Expect nine `assignment_row` frames and
+`end`. The pair's `journey` contains mean durations and boardings,
+without arrival or departure clocks. Each transit result is estimated.
+The [worked example with competing lines](frequency-assignment.md)
+uses this same request on a different network.
+
 ### Service and fleet
 
 Use [service planning](service.md) to compare a line's frequency,

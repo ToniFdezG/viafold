@@ -173,3 +173,44 @@ class AssignmentSummary(_Row):
 AssignmentRow = (
     PairLoad | SegmentLoad | TripLoad | StopLoad | RouteLoad | AssignmentSummary
 )
+
+
+class FrequencyAssignmentQuery(TypedDict):
+    """Use at_s as band starts and opt in with allow_estimates=True."""
+
+    query: JourneyMatrixQuery
+    window_s: int
+    demand: Sequence[Demand]
+    by_pair: NotRequired[bool]
+
+
+class FrequencyTime(TypedDict):
+    """Mean seconds and expected boardings, without a particular run."""
+
+    status: Literal["found"]
+    total_s: float
+    walking_s: float
+    waiting_s: float
+    riding_s: float
+    boardings: float
+    estimated: bool
+
+
+class UnreachableFrequency(TypedDict):
+    """No suitable line or permitted direct walk within the limits."""
+
+    status: Literal["unreachable"]
+
+
+class FrequencyPair(_Row):
+    """Result for one frequency assignment demand record."""
+
+    kind: Literal["pair"]
+    index: int
+    passengers: float
+    journey: FrequencyTime | UnreachableFrequency
+
+
+FrequencyAssignmentRow = (
+    FrequencyPair | SegmentLoad | StopLoad | RouteLoad | AssignmentSummary
+)

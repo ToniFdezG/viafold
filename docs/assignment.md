@@ -2,9 +2,12 @@
 
 Use measured or modeled demand to find how many riders use each part
 of a service. A demand record identifies two points, a clock and a
-weight. Viafold puts its entire weight on the fastest feasible journey.
+weight. Timetable assignment puts the entire weight on the fastest
+feasible journey.
 A record can also produce a direct walk, a miss or a rejected estimate.
 The model is deterministic. You can [compare loads to available places](#check-vehicle-occupancy) after the search.
+
+For a split among competing lines, see [frequency assignment](frequency-assignment.md).
 
 ## Follow passengers through a transfer
 

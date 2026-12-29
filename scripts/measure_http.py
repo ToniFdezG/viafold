@@ -25,6 +25,8 @@ STREAMS = {
     "journey_matrix": "journey_row",
     "journey_durations": "duration_row",
     "accessibility": "score",
+    "assign": "assignment_row",
+    "assign_frequency": "assignment_row",
 }
 SINGLE = {
     "info",
@@ -48,6 +50,7 @@ def answer(conn: http.client.HTTPConnection, request: bytes, op: str) -> bytes:
     digest = hashlib.sha256()
     rows = 0
     complete = False
+    summary = False
     with conn.getresponse() as response:
         if (
             response.status != 200
@@ -63,12 +66,15 @@ def answer(conn: http.client.HTTPConnection, request: bytes, op: str) -> bytes:
             if op in SINGLE and kind == op:
                 complete = True
             elif op in STREAMS and kind == STREAMS[op]:
+                if summary:
+                    raise RuntimeError("Assignment row after summary")
+                summary = kind == "assignment_row" and frame.get("kind") == "summary"
                 rows += 1
             elif kind == "end" and rows > 0 and frame["rows"] == rows:
                 complete = True
             else:
                 raise RuntimeError("Unexpected frame or failed query")
-    if not complete:
+    if not complete or (STREAMS.get(op) == "assignment_row" and not summary):
         raise RuntimeError("Incomplete response")
     return digest.digest()
 

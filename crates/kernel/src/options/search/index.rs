@@ -16,12 +16,19 @@ struct Index {
     allowed: Vec<bool>,
     active: Vec<bool>,
     equal_stops: bool,
-    transfer_rate: Option<crate::transit::station::Rate>,
-    walk_mms: i32,
-    max_transfer_mm: i32,
+    // A rates-only query has not attempted to build a routing graph.
+    // A full query can also have no graph after exceeding the budget.
+    walks: Option<WalkKey>,
     runs: Arc<[Option<PatternRun>]>,
     links: Arc<Runs>,
     graph: Option<Arc<Graph>>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+struct WalkKey {
+    transfer_rate: Option<crate::transit::station::Rate>,
+    walk_mms: i32,
+    max_transfer_mm: i32,
 }
 
 impl Index {
@@ -29,12 +36,6 @@ impl Index {
         self.equal_stops == cfg.timing.equal_stops
             && self.active == active
             && self.allowed == allowed
-    }
-
-    fn same_walks(&self, cfg: &Config, transfers: &crate::transit::speed::Transfers) -> bool {
-        self.transfer_rate == transfers.rate()
-            && self.walk_mms == cfg.walk_mms
-            && self.max_transfer_mm == cfg.max_transfer_mm
     }
 
     fn payload(&self) -> usize {
@@ -52,6 +53,11 @@ impl Index {
     }
 }
 
+enum Purpose<'a> {
+    Journey(Option<FareModel<'a>>),
+    Rates,
+}
+
 impl<'a> Network<'a> {
     /// `allowed[p]`: pattern `p` is of a mode asked for; `active[s]`:
     /// service `s` runs on the date. Errors on a frequency entry with a
@@ -65,6 +71,58 @@ impl<'a> Network<'a> {
         cfg: Config,
         cache: &Cache,
     ) -> Result<Self, String> {
+        Self::prepare(
+            layer,
+            transfers,
+            allowed,
+            active,
+            Purpose::Journey(fare),
+            cfg,
+            cache,
+        )
+    }
+
+    /// Share the active vehicles and linked trips. Do not construct or
+    /// replace any walking bounds for a service-rate assignment.
+    pub(crate) fn for_rates(
+        layer: &'a TransitLayer,
+        transfers: &'a crate::transit::speed::Transfers,
+        allowed: &[bool],
+        active: &[bool],
+        cfg: Config,
+        cache: &Cache,
+    ) -> Result<Self, String> {
+        Self::prepare(
+            layer,
+            transfers,
+            allowed,
+            active,
+            Purpose::Rates,
+            cfg,
+            cache,
+        )
+    }
+
+    fn prepare(
+        layer: &'a TransitLayer,
+        transfers: &'a crate::transit::speed::Transfers,
+        allowed: &[bool],
+        active: &[bool],
+        purpose: Purpose<'a>,
+        cfg: Config,
+        cache: &Cache,
+    ) -> Result<Self, String> {
+        let (fare, walks) = match purpose {
+            Purpose::Journey(fare) => (
+                fare,
+                Some(WalkKey {
+                    transfer_rate: transfers.rate(),
+                    walk_mms: cfg.walk_mms,
+                    max_transfer_mm: cfg.max_transfer_mm,
+                }),
+            ),
+            Purpose::Rates => (None, None),
+        };
         let station = station_costs(layer, cfg.timing);
         // Acquire immutable references only. Repricing can visit the
         // street graph, so release the lock before building any rows.
@@ -75,8 +133,8 @@ impl<'a> Network<'a> {
             Some((
                 Arc::clone(&hit.runs),
                 Arc::clone(&hit.links),
-                hit.graph.clone(),
-                hit.same_walks(&cfg, transfers),
+                walks.and_then(|_| hit.graph.clone()),
+                walks.is_none() || hit.walks == walks,
             ))
         });
 
@@ -102,24 +160,35 @@ impl<'a> Network<'a> {
         if ready {
             return Ok(net);
         }
-        net.graph = match &net.graph {
-            Some(prior) => prior.reprice(&net),
-            None => Graph::new(&net),
+        if walks.is_some() {
+            net.graph = match &net.graph {
+                Some(prior) => prior.reprice(&net),
+                None => Graph::new(&net),
+            }
+            .map(Arc::new);
         }
-        .map(Arc::new);
         let entry = Index {
             allowed: allowed.to_vec(),
             active: active.to_vec(),
             equal_stops: net.cfg.timing.equal_stops,
-            transfer_rate: net.transfers.rate(),
-            walk_mms: net.cfg.walk_mms,
-            max_transfer_mm: net.cfg.max_transfer_mm,
+            walks,
             runs: Arc::clone(&net.runs),
             links: Arc::clone(&net.links),
             graph: net.graph.clone(),
         };
         if !net.transfers.cancelled() && entry.payload() <= 16 * 1024 * 1024 {
-            let previous = cache.0.lock().ok().and_then(|mut slot| slot.replace(entry));
+            let previous = cache.0.lock().ok().and_then(|mut slot| {
+                // A concurrent journey may have completed the index while
+                // we prepared rates. Keep its extra work on the same service.
+                if walks.is_none()
+                    && slot
+                        .as_ref()
+                        .is_some_and(|s| s.same_service(allowed, active, &net.cfg))
+                {
+                    return None;
+                }
+                slot.replace(entry)
+            });
             drop(previous);
         }
         Ok(net)

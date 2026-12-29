@@ -2,6 +2,9 @@
 
 from copy import deepcopy
 import unittest
+from unittest.mock import MagicMock
+
+import measure_http
 
 import compare_http as bench
 
@@ -19,6 +22,27 @@ def observations(value: float = 10) -> bench.Record:
 
 
 class ComparisonTests(unittest.TestCase):
+    def test_assignment_requires_a_final_summary_and_matching_count(self) -> None:
+        conn = MagicMock()
+        response = conn.getresponse.return_value.__enter__.return_value
+        response.status = 200
+        response.getheader.return_value = "application/x-ndjson"
+        pair = b'{"type":"assignment_row","kind":"pair"}\n'
+        total = b'{"type":"assignment_row","kind":"summary"}\n'
+        end = b'{"type":"end","rows":2}\n'
+        for op in ("assign", "assign_frequency"):
+            response.__iter__.return_value = [pair, total, end]
+            self.assertTrue(measure_http.answer(conn, b"{}", op))
+            for invalid in [
+                [total, pair, end],
+                [pair, pair, end],
+                [total, end],
+                [pair, total],
+            ]:
+                response.__iter__.return_value = invalid
+                with self.assertRaises(RuntimeError):
+                    measure_http.answer(conn, b"{}", op)
+
     def test_compare_ratios_within_each_pair_and_keep_slow_tails(self) -> None:
         pairs = [(observations(v), observations(v)) for v in (1, 10, 100)]
         for (_, candidate), p95 in zip(pairs, (1.25, 30, 101), strict=True):

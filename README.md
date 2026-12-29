@@ -79,7 +79,9 @@ are within reach at Bravo. [Reproduce the maps and counts](docs/computations.md#
   number of vehicles needed.
 - **[Passenger assignment](docs/assignment.md).** Follow demand through
   boardings, transfers and alightings. Measure loads per vehicle and
-  segment, compare them with capacity and identify overloads.
+  segment, compare them with capacity and identify overloads. Estimate
+  [how riders split across services](docs/frequency-assignment.md) when
+  they take the first suitable line.
 - **[Real-time updates](docs/realtime.md).** Apply dated delays, skipped
   stops and cancellations from GTFS Realtime. Inspect translated alerts
   and distinguish predictions from scheduled events.

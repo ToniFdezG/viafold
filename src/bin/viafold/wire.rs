@@ -20,6 +20,7 @@ enum Request {
     Supply(viafold::SupplyRequest),
     Fleet(viafold::FleetRequest),
     Assign(viafold::AssignmentRequest),
+    AssignFrequency(viafold::FrequencyAssignmentRequest),
     StationPath(viafold::StationRequest),
     Timetable(viafold::TimetableRequest),
     Route(RouteRequest),
@@ -84,6 +85,8 @@ enum Response<'a> {
     SupplyRow(service::Supply<'a>),
     FleetRow(service::Fleet<'a>),
     AssignmentRow(viafold::AssignmentRow<'a>),
+    #[serde(rename = "assignment_row")]
+    FrequencyAssignmentRow(viafold::FrequencyAssignmentRow<'a>),
     Row(MatrixRow<'a>),
     JourneyRow(viafold::JourneyRow<'a>),
     DurationRow(viafold::DurationRow<'a>),
@@ -201,6 +204,11 @@ pub(super) fn dispatch(
         },
         Request::Assign(q) => rows(out, |emit| {
             engine.assign_with_cancel(&q, cancel, |r| emit(Response::AssignmentRow(r)))
+        }),
+        Request::AssignFrequency(q) => rows(out, |emit| {
+            engine.assign_frequency_with_cancel(&q, cancel, |r| {
+                emit(Response::FrequencyAssignmentRow(r))
+            })
         }),
         Request::Supply(q) => rows(out, |emit| service::supply(engine, &q, cancel, emit)),
         Request::Fleet(q) => rows(out, |emit| service::fleet(engine, &q, cancel, emit)),

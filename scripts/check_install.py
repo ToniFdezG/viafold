@@ -239,6 +239,42 @@ class Wheel(unittest.TestCase):
             self.assertEqual(result["times"][1]["utc"], "2026-11-01T06:30:00Z")
             self.assertEqual(result["times"][3]["local"], "2026-11-01T01:30:00-05:00")
 
+    def test_frequency_assignment_is_pooled_and_opt_in(self) -> None:
+        q: viafold.FrequencyAssignmentQuery = json.loads(
+            (ROOT / "examples/frequency-assignment.json").read_text()
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            for name in ("grid.osm.pbf", "frequency_assignment.zip"):
+                shutil.copyfile(ROOT / "tests/fixtures" / name, folder / name)
+            graph = folder / "bands.viafold"
+            viafold.build(folder, graph)
+            with viafold.Network(graph) as net:
+                data: list[viafold.FrequencyAssignmentRow] = list(
+                    net.assign_frequency(**q)
+                )
+                pair = data[0]
+                assert pair["kind"] == "pair"
+                journey = pair["journey"]
+                assert journey["status"] == "found"
+                self.assertTrue(journey["estimated"])
+                self.assertEqual(journey["waiting_s"], 550)
+                self.assertEqual(journey["total_s"], 2092)
+                self.assertNotIn("departure_s", journey)
+                self.assertEqual(
+                    sorted(r["load"] for r in data if r["kind"] == "segment"),
+                    [4, 8, 8, 12],
+                )
+                summary = data[-1]
+                assert summary["kind"] == "summary"
+                self.assertEqual(summary["transfers"], 12)
+                self.assertEqual(summary["boardings"], 24)
+                q["query"]["allow_estimates"] = False
+                with self.assertRaises(viafold.QueryError):
+                    list(net.assign_frequency(**q))
+                q["query"]["allow_estimates"] = True
+                self.assertEqual(data, list(net.assign_frequency(**q)))
+
     def test_weighted_passenger_assignment(self) -> None:
         q: viafold.AssignmentQuery = json.loads(
             (ROOT / "examples/assignment.json").read_text()

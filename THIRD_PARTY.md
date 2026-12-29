@@ -54,6 +54,13 @@ detailed search. [Tests](tests/assignment.rs) check demand conservation
 and [measurements](docs/measurements.md#compare-passenger-assignment)
 record the observed differences from the minute-based source.
 
+The [frequency model](docs/frequency-assignment.md) uses the common
+lines strategy in `assign/strategy.rs` at the routing kernel revision
+above as a conceptual reference. Viafold implements its own boarding
+rounds, readiness thresholds, linked vehicles and directed transfer
+checks. [Tests](tests/frequency_assignment.rs) verify the resulting
+flows and expected passenger times.
+
 [Capacity rules](src/assignment/capacity.rs) adapt the direction slots,
 validation and mode fallback of `assign/capacity.rs`. Scoped route
 and trip rules, a composable default, per-run counts over constant-load

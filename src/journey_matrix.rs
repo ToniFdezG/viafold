@@ -281,6 +281,16 @@ impl JourneyMatrixRequest {
         engine: &'a Engine,
         cancel: &CancelToken,
     ) -> Result<Prepared<'a>, String> {
+        self.prepare_through(engine, cancel, 0)
+    }
+
+    /// A supply band can extend beyond the passenger duration budget.
+    pub(crate) fn prepare_through<'a>(
+        &self,
+        engine: &'a Engine,
+        cancel: &CancelToken,
+        minimum_horizon: u32,
+    ) -> Result<Prepared<'a>, String> {
         let q = self;
         q.mode.check(&q.limits)?;
         q.policy.check_walk(&engine.network, q.mode)?;
@@ -290,7 +300,12 @@ impl JourneyMatrixRequest {
             .map(|w| w.deadline_s)
             .max()
             .unwrap_or_default();
-        let network = engine.view(q.mode, q.date, &q.limits, through as u32)?;
+        let network = engine.view(
+            q.mode,
+            q.date,
+            &q.limits,
+            (through as u32).max(minimum_horizon),
+        )?;
         let (mut params, _) = search::parameters(&q.reference(), q.allow_estimates, 1)?;
         params.routes = network.routes.clone();
         params.n_threads = q.limits.threads;

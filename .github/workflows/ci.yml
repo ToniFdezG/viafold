@@ -70,6 +70,7 @@ jobs:
           tail -n 2 examples/transfer.ndjson | target/debug/viafold stream "$RUNNER_TEMP/demo.viafold" | python3 -IB scripts/audit_rides.py "$RUNNER_TEMP/transfer"
           cargo run --locked --example catalogue
           cargo run --locked --example assignment
+          cargo run --locked --example frequency_assignment
           cargo run --locked --example facilities
           cargo run --locked --example service
           cargo run --locked --example transfer -- "$RUNNER_TEMP/demo.viafold"

@@ -1,0 +1,14 @@
+{
+  "query": {
+    "date": 20260715,
+    "at_s": [28800],
+    "origins": [[-77.05, 38.9]],
+    "destinations": [[-77.03, 38.91]],
+    "policy": {"board_slack_s": 0, "transfer_slack_s": 0},
+    "limits": {"walk_minutes": 3, "trip_minutes": 60, "rides": 2},
+    "allow_estimates": true
+  },
+  "window_s": 1800,
+  "demand": [{"origin": 0, "destination": 0, "passengers": 12}],
+  "by_pair": true
+}
