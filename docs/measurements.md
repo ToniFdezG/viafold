@@ -675,7 +675,9 @@ unsent calls can reflect a different mix of completed requests.
 
 [Compare four waiting policies](measurements/http-rate.md) on three
 graphs and [check recovery](measurements/http-rate.md#sustain-the-load-for-one-minute)
-after offering 30,720 calls to each process.
+after offering 30,720 calls to each process. Repeat with
+[changing locations, request sizes and disconnects](measurements/http-recovery.md)
+and account for memory retained after the last client leaves.
 
 ### Measure time to admission
 

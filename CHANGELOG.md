@@ -2,6 +2,21 @@
 
 ## 2026-12-29
 
+### Vary HTTP demand and disconnect during active replies
+
+[Compare the deadline correction](docs/measurements/http-recovery.md)
+at `0ebc8a1` against `2e74c9b`. Verify 13,824 warm replies and
+432 serial ones. Mixed p95 fell with 32 clients, while B's p99
+rose from 2.33 s to 2.42 s.
+
+Offer 49,152 varied requests. All 40,608 completed replies matched.
+8,544 received explicit refusals. All 582 late responses were matrices
+on B. Run 32 clients with another 384 interrupted reads. Check 6,144
+complete replies, 1,354 probes and 24 replies after recovery. After
+12 idle seconds each server returned to one thread and one listener.
+Idle RSS on B stayed 41.69 MiB above startup. A disconnect cannot
+measure how much computation was cancelled.
+
 ### Enforce HTTP deadlines when the event loop resumes
 
 Reproduce three late successes with a paused clock. Reject an

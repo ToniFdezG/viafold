@@ -199,9 +199,13 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [x] [Test fixed arrivals, caller deadlines and recovery](docs/measurements/http-rate.md).
   Vary four waiting policies on three graphs. Keep client delays and
   verified latencies separate from the [closed-loop tests](docs/measurements/http-admission.md).
-- [ ] Repeat the [sustained schedule](docs/measurements/http-rate.md#sustain-the-load-for-one-minute)
-  with changing input points, a mix of request sizes and independent
-  callers. Check cancellations and retained memory during recovery.
+- [x] [Repeat sustained arrivals](docs/measurements/http-recovery.md#offer-256-calls-per-second)
+  with changing points and request sizes. Check [disconnections and idle RSS](docs/measurements/http-recovery.md#disconnect-during-a-stream)
+  with 32 independent clients. Verify [cancellation](tests/cancellation.rs)
+  separately from observing a client disconnect.
+- [ ] Compare admission by requested work with one shared queue.
+  Report rejected routes as well as late matrices and check for
+  starvation. Track memory over repeated overload and idle cycles.
 - [x] [Isolate journey latency](docs/measurements/matrix-clocks.md#isolate-journeys-from-sampled-matrices).
   Repeat departures, deadlines and matrices individually and together.
   Check every response on three graphs with the same thread budget.
