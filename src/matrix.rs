@@ -101,23 +101,29 @@ impl Analysis<'_> {
             batch
         }))
     }
+}
 
-    pub(crate) fn use_cancel(&mut self, cancel: &crate::CancelToken) {
-        self.transit.cancel = cancel.clone();
-        self.street.cancel = cancel.clone();
-    }
+/// Service clocks shared by point matrices and a single reach surface.
+pub(crate) struct Samples<'a> {
+    pub date: u32,
+    pub departures: &'a [u32],
+    pub sampling: &'a Sampling,
 }
 
 impl Engine {
     pub(crate) fn analysis(
         &self,
         mode: MatrixMode,
-        date: u32,
-        departures: &[u32],
         limits: &Limits,
-        sampling: &Sampling,
+        samples: Samples<'_>,
         workers: usize,
+        cancel: &crate::CancelToken,
     ) -> Result<Analysis<'_>, String> {
+        let Samples {
+            date,
+            departures,
+            sampling,
+        } = samples;
         mode.check(limits)?;
         if mode != MatrixMode::Transit
             && (departures.len() != 1 || *sampling != Sampling::default())
@@ -147,7 +153,7 @@ impl Engine {
         }
         let through =
             departures.iter().copied().max().unwrap_or_default() + last + limits.trip_minutes * 60;
-        let view = self.view(mode, date, limits, through)?;
+        let view = self.view(mode, date, limits, through, cancel)?;
         let layer = view.transit();
         let frequencies = layer.is_some_and(|l| l.has_frequencies());
         p.date = date;
@@ -183,6 +189,7 @@ impl Engine {
         // Validate the requested memory bound before sharing spare workers.
         let reservation = self.parallelism.reserve(limits.threads);
         p.n_threads = reservation.count();
+        p.cancel = cancel.clone();
         let mut street = RouteParams::default();
         street.walk_speed = p.walk_speed;
         street.max_trip_duration = if mode == MatrixMode::Walk {
@@ -193,6 +200,7 @@ impl Engine {
         street.bike_speed = limits.bike_kmh;
         street.max_lts = limits.bike_max_lts.into();
         street.n_threads = p.n_threads;
+        street.cancel = cancel.clone();
         // Avoid retaining a separate contraction hierarchy per walking speed.
         street.engine = StreetEngine::Search;
         Ok(Analysis {
@@ -219,6 +227,7 @@ impl Engine {
         &self,
         q: &MatrixRequest,
         columns: usize,
+        cancel: &crate::CancelToken,
     ) -> Result<Prepared<'_>, String> {
         if q.origins.is_empty() || q.destinations.is_empty() {
             return Err("origins and destinations must be nonempty".into());
@@ -240,11 +249,14 @@ impl Engine {
         let rows_per_chunk = q.cell_budget / width;
         let params = self.analysis(
             q.mode,
-            q.date,
-            &q.departures_s,
             &q.limits,
-            &q.sampling,
+            Samples {
+                date: q.date,
+                departures: &q.departures_s,
+                sampling: &q.sampling,
+            },
             rows_per_chunk.min(q.origins.len()),
+            cancel,
         )?;
         let origins = q
             .origins
@@ -288,14 +300,13 @@ impl Engine {
     ) -> Result<(), String> {
         crate::checkpoint(cancel)?;
         let Prepared {
-            mut params,
+            params,
             origins,
             destinations,
             allowed_from,
             allowed_to,
             rows_per_chunk,
-        } = self.prepare(q, q.destinations.len())?;
-        params.use_cancel(cancel);
+        } = self.prepare(q, q.destinations.len(), cancel)?;
         let mut batch = params.batch(q, &origins, &destinations)?;
         let p = &params.transit;
         let np = p.percentiles.len();

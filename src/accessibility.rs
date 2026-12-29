@@ -134,13 +134,13 @@ impl Engine {
         }
         let columns = q.opportunities.len() * q.cutoffs.len();
         let Prepared {
-            mut params,
+            params,
             origins,
             destinations,
             allowed_from,
             allowed_to,
             mut rows_per_chunk,
-        } = self.prepare(m, columns)?;
+        } = self.prepare(m, columns, cancel)?;
         // The street calculator retains one row of seconds per origin in a chunk.
         if m.mode != TravelMode::Transit {
             rows_per_chunk = rows_per_chunk.min((m.cell_budget / destinations.len()).max(1));
@@ -158,7 +158,6 @@ impl Engine {
             }
         }
         let dest = Destinations::new(&destinations, &weights);
-        params.use_cancel(cancel);
         let mut batch = params.batch(m, &origins, &destinations)?;
         let p = &params.transit;
         for (sample, &departure_s) in m.departures_s.iter().enumerate() {

@@ -1386,10 +1386,21 @@ It never requests or replaces a calendar window.
 It shares the streets, walking distances and original timetable. It adds
 active trips from nearby dates on one elapsed axis, using the difference
 between GTFS day origins. Trip inspection always uses the source date.
-Each new date or longer window replaces that cache. Ordinary queries
-avoid it. The working set can grow for long extended windows and overlapping
-requests on different dates. Save the original graph and reconstruct
-the transient calendar view on demand.
+Ordinary single-date queries bypass the cache. An adjacent-day lookup
+uses the anchor date and the upper bound in elapsed seconds. Round the
+horizon up to four hours, with a minimum of 28 hours. The same date can
+satisfy a shorter request. A new anchor or a longer horizon replaces
+the one cached window only after preparation succeeds.
+
+Only one caller builds a replacement per revision. It works outside
+the lock. [Readers](tests/support/calendar.rs) can still acquire the
+published window or finish with a pinned copy. A miss waits on a
+condition variable and checks its own cancellation token every five
+milliseconds while waiting. The builder checks between batches of trips.
+A failure, observed cancellation or panic releases the reservation.
+Drop a displaced timetable outside the lock. Long extended windows and
+overlapping requests on different dates can keep several timetables
+alive. Save the original graph and reconstruct the view on demand.
 
 [Frequency templates](crates/kernel/src/transit/layer.rs) have zero
 offset at the first departure. Waiting at the first stop can put its

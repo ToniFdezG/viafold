@@ -102,7 +102,7 @@ pub use transit::raptor::TransitMode;
 pub use transit::routes::RouteSelection;
 pub use transit::station::{PathwayTiming, StationOptions, StationPath, StationStep};
 pub use transit::update::{apply_trip_updates, CallChange, CallUpdate, Prediction, TripUpdate};
-pub use transit::window::{calendar_window, CalendarWindow};
+pub use transit::window::{calendar_window, calendar_window_with_cancel, CalendarWindow};
 pub use transit_scenario::{
     HeadwayPeriod, NewStop, StretchTimes, TransitChange, TransitModification,
     TransitScenarioSummary,

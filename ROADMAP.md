@@ -168,6 +168,9 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [x] [Count static boarding bounds by stop](docs/measurements.md#count-boardings-by-stop).
   Compare both stop states with an expanded shortest path search.
   Verify transfers, through vehicles, loops and resource use.
+- [x] [Prepare a replacement calendar outside the lock](src/calendar.rs).
+  Check [concurrent reads, failure and cancellation](tests/support/calendar.rs)
+  and [vehicle dates across clock changes](tests/service.rs).
 - [x] [Measure excess demand](docs/measurements/concurrent-routing.md#hold-one-waiting-request-per-worker)
   with 16 and 32 clients. Waiting reduced p99 and increased median
   latency in all six groups. Keep waiting opt-in.

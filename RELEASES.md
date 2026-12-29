@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+**Overnight queries.** [Adjacent dates](docs/protocol.md#overnight-trips)
+can reuse the current timetable while a replacement is prepared. A
+request can cancel independently while waiting or projecting trips.
+Rust callers can use `kernel::calendar_window_with_cancel`. The existing
+entry point and saved graph format are unchanged.
+
 **Short bursts.** [Set an HTTP queue timeout](docs/http.md#absorb-a-short-burst)
 to let up to one more request per worker wait before admission. The
 default still rejects excess requests immediately. Query deadlines

@@ -97,7 +97,9 @@ fn exhaustion_changes_parallelism_only_and_unwinding_returns_capacity() {
     let expected = run();
     let borrowed = graph.parallelism.reserve(8);
     assert_eq!(borrowed.count(), 4);
-    let prepared = graph.prepare(&m, m.destinations.len()).unwrap();
+    let prepared = graph
+        .prepare(&m, m.destinations.len(), &CancelToken::new())
+        .unwrap();
     assert_eq!(prepared.params.transit.n_threads, 1);
     assert_eq!(prepared.params.street.n_threads, 1);
     drop(prepared);
@@ -127,7 +129,9 @@ fn exhaustion_changes_parallelism_only_and_unwinding_returns_capacity() {
 fn zero_extras_keep_work_on_the_caller() {
     let graph = engine(4, 4);
     let matrix = matrix();
-    let prepared = graph.prepare(&matrix, matrix.destinations.len()).unwrap();
+    let prepared = graph
+        .prepare(&matrix, matrix.destinations.len(), &CancelToken::new())
+        .unwrap();
     assert_eq!(prepared.params.transit.n_threads, 1);
     assert_eq!(prepared.params.street.n_threads, 1);
     let journey = journeys().prepare(&graph, &CancelToken::new()).unwrap();
@@ -230,8 +234,11 @@ fn a_smaller_thread_grant_cannot_bypass_the_stop_clock_limit() {
     q.sampling.window_minutes = 180;
     q.sampling.draws_per_minute = 60;
     let columns = q.destinations.len();
-    let error = graph.prepare(&q, columns).err().unwrap();
+    let error = graph
+        .prepare(&q, columns, &CancelToken::new())
+        .err()
+        .unwrap();
     assert!(error.contains("64 MiB"), "{error}");
     q.limits.threads = 1;
-    assert!(graph.prepare(&q, columns).is_ok());
+    assert!(graph.prepare(&q, columns, &CancelToken::new()).is_ok());
 }

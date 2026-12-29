@@ -174,10 +174,11 @@ A client can cancel while waiting for that table or between stop searches.
 The service continues to answer requests for the previous speed while
 computing the new one. The service never publishes a partial table.
 
-Cancellation is cooperative. A setup step such as preparing the service
-calendar or building an index can finish before the next check. A long
-geometry operation can outlast the timer. A consumer
-should also set a connection timeout.
+For [overnight trips](protocol.md#overnight-trips) a client can cancel
+while waiting for a replacement timetable or during trip projection.
+Other clients can still use the current timetable. Cancellation is
+cooperative. Validation, cloning a schedule, preparing an index or
+building geometry can outlast the timer. Set a client timeout too.
 
 Use a literal `127.0.0.1:PORT` or `localhost:PORT` Host header. Browser
 Origin headers and URL query strings are rejected. There is no CORS,

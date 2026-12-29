@@ -150,6 +150,13 @@ one recognized IANA zone and source vehicle clocks within 48 hours.
 [Regression tests](../tests/service.rs) compare it with equivalent
 single-date schedules for departures, deadlines, percentiles and contours.
 
+A graph revision keeps one adjacent-day timetable. A different date or
+a longer horizon can require a replacement. Queries covered by the
+current timetable can proceed during that work. Cancelling a waiting
+reader leaves the builder running. Rust callers can also pass a token
+to `kernel::calendar_window_with_cancel` when projecting dates directly.
+See the [cache rules](../src/calendar.rs) and [concurrent date tests](../tests/service.rs).
+
 ### Calendars and transfer rules
 
 Use one `agency_timezone` across agencies and feeds. The builder checks

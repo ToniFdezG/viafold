@@ -2,6 +2,22 @@
 
 ## 2026-12-29
 
+### Let readers use a published calendar during a replacement
+
+Two [interleaving tests](tests/support/calendar.rs) failed against
+the original cache. A lookup of the published date waited on another
+date's projection. A cancelled replacement could evict the previous
+entry. Prepare one replacement outside the lock and check cancellation
+while waiting and between trip batches. Pass the original request token
+into analytical preparation as well as detailed searches. See
+[overnight trips](docs/protocol.md#overnight-trips).
+
+All 571 workspace tests, Clippy, documentation checks and demo passed.
+Sixteen simultaneous misses shared one result. Eight readers checked
+96 searches across daylight saving and year boundaries. The replacement
+can still take time to copy a schedule or validate individual trips.
+A pinned reader can keep an evicted timetable alive.
+
 ### Compare HTTP waiting and immediate refusal
 
 At `68d4d70`, [four paired trials per setting](docs/measurements/concurrent-routing.md#hold-one-waiting-request-per-worker)
