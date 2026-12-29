@@ -6,6 +6,8 @@
 //! in R5's order so results are reproducible with a seed.
 
 mod grouped;
+#[cfg(test)]
+mod preparation;
 mod through;
 use std::{collections::HashMap, sync::Arc};
 use through::Trail;
@@ -401,6 +403,54 @@ pub struct Filtered {
     running_frequency: Vec<bool>,
 }
 
+/// All headway draws are made in network order, even for an excluded pattern.
+fn check_headways(layer: &TransitLayer) -> Result<(), String> {
+    // FrequencyRandomOffsets.randomize draws an offset for every entry
+    // of every frequency trip of the network with nextInt(headway),
+    // which throws for a headway that is not positive: R5 then fails
+    // every search that reaches a stop. Viafold fails the request.
+    if let Some((trip, h)) = layer.non_positive_headway() {
+        return Err(format!(
+            "trip '{trip}' runs by frequency with a headway_secs of {h}; public \
+             transport cannot be routed on a network with such an entry: give it a \
+             positive headway_secs in frequencies.txt and build the network again"
+        ));
+    }
+    Ok(())
+}
+
+fn check_schedule(p: &Pattern, trip: &super::layer::TripSchedule) -> Result<(), String> {
+    // GTFS loading gives every trip one time per pattern stop
+    if trip.arrivals().len() != p.stops.len() || trip.departures().len() != p.stops.len() {
+        return Err(format!(
+            "trip {} has {} times for {} stops",
+            trip.trip_id,
+            trip.arrivals().len(),
+            p.stops.len()
+        ));
+    }
+    Ok(())
+}
+
+/// Keep the same input errors without preparing a second timetable.
+pub(super) fn check_fare_timetable(
+    layer: &TransitLayer,
+    active: &[bool],
+    allowed: &[bool],
+) -> Result<(), String> {
+    check_headways(layer)?;
+    for (pi, p) in layer.patterns.iter().enumerate() {
+        if allowed[pi] {
+            for trip in p.trips.iter() {
+                if active[trip.service as usize] && !trip.is_frequency() {
+                    check_schedule(p, trip)?;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 impl Filtered {
     /// Build tables only for patterns selected by TransitLayer::allowed_patterns.
     pub fn new(
@@ -408,17 +458,9 @@ impl Filtered {
         active: &[bool],
         allowed: &[bool],
     ) -> Result<Filtered, String> {
-        // FrequencyRandomOffsets.randomize draws an offset for every entry
-        // of every frequency trip of the network with nextInt(headway),
-        // which throws for a headway that is not positive: R5 then fails
-        // every search that reaches a stop. Viafold fails the request.
-        if let Some((trip, h)) = layer.non_positive_headway() {
-            return Err(format!(
-                "trip '{trip}' runs by frequency with a headway_secs of {h}; public \
-                 transport cannot be routed on a network with such an entry: give it a \
-                 positive headway_secs in frequencies.txt and build the network again"
-            ));
-        }
+        check_headways(layer)?;
+        #[cfg(test)]
+        preparation::FAST.set(preparation::FAST.get() + 1);
         let mut f = Filtered {
             draw_plan: std::sync::Arc::new(DrawPlan::new(layer)),
             patterns: Vec::with_capacity(layer.patterns.len()),
@@ -455,17 +497,7 @@ impl Filtered {
             });
             for &t in &sched {
                 let trip = &p.trips[t as usize];
-                // GTFS loading gives every trip one time per pattern stop
-                if trip.arrivals().len() != p.stops.len()
-                    || trip.departures().len() != p.stops.len()
-                {
-                    return Err(format!(
-                        "trip {} has {} times for {} stops",
-                        trip.trip_id,
-                        trip.arrivals().len(),
-                        p.stops.len()
-                    ));
-                }
+                check_schedule(p, trip)?;
             }
             f.tables.push(EventTimes::table(p, &sched, Order::Trip));
             let start = f.selected.len();
@@ -494,6 +526,9 @@ impl Filtered {
         minutes: i32,
         max_secs: i32,
     ) {
+        if !layer.has_frequencies {
+            return;
+        }
         self.groups.resize_with(layer.patterns.len(), Vec::new);
         let earliest = i64::from(start) + i64::from(MINIMUM_BOARD_WAIT_SEC);
         let latest = i64::from(start) + i64::from(minutes - 1) * 60 + i64::from(max_secs);
@@ -542,13 +577,21 @@ impl Filtered {
 /// Stable draw order is part of the seeded matrix contract. Keep a slot for
 /// every frequency, even if it is inactive on this date or outside the
 /// departure window. Reordering or dropping one changes all subsequent draws.
-struct DrawPlan {
+pub(super) struct DrawPlan {
     starts: Vec<Vec<usize>>,
     headways: Vec<i32>,
 }
 
 impl DrawPlan {
-    fn new(layer: &TransitLayer) -> Self {
+    pub(super) fn new(layer: &TransitLayer) -> Self {
+        #[cfg(test)]
+        preparation::PLANS.set(preparation::PLANS.get() + 1);
+        if !layer.has_frequencies {
+            return Self {
+                starts: Vec::new(),
+                headways: Vec::new(),
+            };
+        }
         let mut keys = TroveIntKeys::new();
         // Preserve the static Trove iteration order regardless of how many
         // neighbouring dates are active. Extra instances are appended below.
@@ -601,10 +644,11 @@ pub(crate) struct Offsets {
     mt: MersenneTwister,
 }
 impl Offsets {
+    #[cfg(test)]
     pub(crate) fn new(layer: &TransitLayer, mt: MersenneTwister) -> Self {
         Self::with_plan(std::sync::Arc::new(DrawPlan::new(layer)), mt)
     }
-    fn with_plan(plan: std::sync::Arc<DrawPlan>, mt: MersenneTwister) -> Self {
+    pub(super) fn with_plan(plan: std::sync::Arc<DrawPlan>, mt: MersenneTwister) -> Self {
         Self {
             offsets: Vec::with_capacity(plan.headways.len()),
             plan,

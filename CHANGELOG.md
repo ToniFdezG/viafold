@@ -2,6 +2,35 @@
 
 ## 2026-12-29
 
+### Exercise fare matrices in the native comparison
+
+Add an optional per-boarding fare, cap, window and percentile set
+to the [matrix example](examples/compare_kernels.rs). Verify the
+percentile order before comparing every value. Keep the existing
+input defaults and add the [fare workload](examples/fare-matrices.json)
+to the current verification job.
+
+Run three process pairs per fixture. Each fare run matched 300
+entries, including 116 reachable values on scheduled service and
+124 on frequency service. The original 250-entry workload also
+matched on both graphs. Check 14 invalid cases, formatting and Clippy.
+
+### Prepare only the timetable used by a matrix
+
+A two-origin test with three fare caps used to construct an unused
+trip-major table and seven draw plans. Build [one timetable](crates/kernel/src/transit/matrix/timetable.rs)
+and one shared plan. Keep generator state and offsets private.
+Preserve whole-feed headway and active schedule validation. A
+scheduled graph needs no frequency slots but still needs all fare
+draws in its stop buffer.
+
+[Compare three networks](docs/measurements.md#prepare-a-fare-matrix)
+with separate calls. All 972 fare entries matched, including 469
+nulls. With one or four workers the peak fell by 2.0–14.1 MiB.
+Warm times rose in four groups. Check all 449 Rust tests, demo,
+seeded chunk and calendar replay, cancellation, reference matrices
+and the native comparison on scheduled and frequency fixtures.
+
 ### Separate server concurrency from binary order
 
 An identical executable on both sides of the [HTTP comparison](scripts/compare_http.py)

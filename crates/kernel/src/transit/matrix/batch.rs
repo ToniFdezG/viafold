@@ -149,10 +149,8 @@ impl<'a> TransitBatch<'a> {
         if time != self.query.departure {
             let q = &mut self.query;
             q.p.check_at(time).map_err(RouteError::Invalid)?;
-            if q.layer.has_frequencies {
-                q.filtered
-                    .restrict_window(q.layer, time, q.p.time_window, q.max_t);
-            }
+            q.timetable
+                .restrict_window(q.layer, time, q.p.time_window, q.max_t);
             q.departure = time;
         }
         Ok(())

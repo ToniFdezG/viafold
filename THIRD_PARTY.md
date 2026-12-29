@@ -210,6 +210,14 @@ disjoint slices of one final vector. The [row allocator and tests](crates/kernel
 replace the temporary rows and concatenation in the port. The two
 reducers keep their own rounding and opportunity rules.
 
+[Timetable selection](crates/kernel/src/transit/matrix/timetable.rs)
+extracts preparation and transit calls from `transit/matrix.rs`.
+It builds either the range or the fare timetable. The latter reuses
+the same immutable draw order across origins, with private offsets
+in `transit/mcraptor.rs`. [Preparation tests](crates/kernel/src/transit/raptor/preparation.rs)
+check table counts, excluded headways and invalid scheduled times.
+[Native tests](tests/native.rs) check seeded fare draws across windows.
+
 [Transit batches](crates/kernel/src/transit/matrix/batch.rs) reuse the
 destination and origin work from the point matrix across independent
 times. [RAPTOR](crates/kernel/src/transit/raptor.rs) keeps the active

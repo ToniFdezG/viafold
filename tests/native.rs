@@ -178,6 +178,63 @@ fn transit_batches_keep_the_sampling_clock_and_fare_policy_separate() {
 }
 
 #[test]
+fn seeded_fare_draws_are_private_to_each_origin_and_window() {
+    let source = network(include_bytes!("fixtures/headways.zip"));
+    let net = Network::from_bytes(&source.to_bytes()).unwrap();
+    let mut fares = k::setup_fare_structure(&net, 2.50, "GENERIC").unwrap();
+    fares.max_discounted_transfers = 0.;
+    let mut p = query();
+    p.fare_structure = Some(Arc::new(fares));
+    p.time_window = 3;
+    p.draws_per_minute = 4;
+    p.percentiles = vec![90, 10, 50, 50];
+    let origins = [A, X, A, B];
+    let targets = [X, B, (0., 0.)];
+    for seed in [17, 1729] {
+        p.seed = Some(seed);
+        for cap in [2.49, 2.50, 5.] {
+            p.max_fare = cap;
+            let mut parallel = p.clone();
+            parallel.n_threads = 4;
+            parallel.cancel = k::CancelToken::new();
+            let mut batch = k::TransitBatch::new(&net, &origins, &targets, &parallel)
+                .unwrap()
+                .reuse_access();
+            let mut first = None;
+            for start in [28_500, 60_000, 29_317, 28_500] {
+                let mut serial = p.clone();
+                serial.departure_time = start;
+                let reference =
+                    k::transit_travel_time_matrix(&source, &origins, &targets, &serial).unwrap();
+                let actual = batch.matrix(start, 0..4).unwrap();
+                assert_eq!(actual.percentiles(), [10, 50, 50, 90]);
+                assert_eq!(actual.row(0), actual.row(2));
+                for (i, row) in actual.rows().enumerate() {
+                    assert_eq!(row, reference.row(i));
+                    assert_eq!(&row[8..], &[None; 4]);
+                    for pair in row.chunks_exact(4) {
+                        assert_eq!(pair[1], pair[2]);
+                    }
+                }
+                let middle = batch.matrix(start, 1..3).unwrap();
+                assert_eq!(middle.row(0), actual.row(1));
+                assert_eq!(middle.row(1), actual.row(2));
+                if start == 28_500 {
+                    let row = actual.row(0);
+                    assert_eq!(row[0].is_some(), cap >= 2.50);
+                    assert_eq!(first.get_or_insert_with(|| row.to_vec()).as_slice(), row);
+                }
+            }
+            parallel.cancel.cancel();
+            assert!(matches!(
+                batch.matrix(28_500, 0..4),
+                Err(k::RouteError::Cancelled)
+            ));
+        }
+    }
+}
+
+#[test]
 fn expanded_tracks_each_ride_and_departure() {
     let net = base();
     let mut p = query();

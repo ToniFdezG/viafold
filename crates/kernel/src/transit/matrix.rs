@@ -7,11 +7,10 @@
 //! `PerTargetPropagater`, `TravelTimeReducer`).
 
 use super::egress::{mode_egress_tables, Targets};
-use super::mcraptor::{self, Dominance, DrawOut, McRaptor, McRequest};
-use super::raptor::{self, Filtered, RaptorRequest, StopTimes, TransitMode, UNREACHED};
+use super::raptor::{StopTimes, TransitMode, UNREACHED};
 use super::walk;
 use super::TransitLayer;
-use crate::fares::{FareCalculator, FareStructure};
+use crate::fares::FareStructure;
 use crate::isochrone::linkage::{grid_links, Links};
 use crate::shared::Shared;
 
@@ -26,6 +25,8 @@ use std::sync::Arc;
 mod batch;
 pub use batch::TransitBatch;
 pub(super) mod rows;
+mod timetable;
+use timetable::Timetable;
 
 /// Public transport routing parameters (modes, access, egress and transfers),
 /// with a default for everything but the date and departure time, which
@@ -288,32 +289,6 @@ pub(crate) fn max_fare_cents(max_fare: f64) -> i32 {
     (f64::from(f * 100.0f32) + 0.5).floor() as i32
 }
 
-/// What the fare path of a query needs: the calculator, the patterns
-/// McRAPTOR may ride and the services running on the date.
-pub(crate) struct FareSetup {
-    pub(crate) calc: FareCalculator,
-    pub(crate) allowed: Vec<bool>,
-    pub(crate) active: Vec<bool>,
-    pub(crate) schedules: mcraptor::Schedules,
-}
-
-impl FareSetup {
-    pub(crate) fn new(
-        fs: &FareStructure,
-        layer: &TransitLayer,
-        active: Vec<bool>,
-        allowed: Vec<bool>,
-    ) -> Result<Self, RouteError> {
-        let calc = FareCalculator::new(fs, layer)?;
-        Ok(FareSetup {
-            calc,
-            schedules: mcraptor::Schedules::new(layer, &allowed, &active),
-            allowed,
-            active,
-        })
-    }
-}
-
 impl Default for TransitParams {
     fn default() -> Self {
         TransitParams {
@@ -532,7 +507,7 @@ pub(crate) struct Query<'a> {
     data: TransitData,
     departure: i32,
     p: &'a TransitParams,
-    filtered: Filtered,
+    timetable: Timetable,
     /// The access and direct street search.
     access: Access,
     /// Links of the destinations by the access mode, for the direct times
@@ -547,8 +522,6 @@ pub(crate) struct Query<'a> {
     max_t: i32,
     /// `(int)(walkSpeed * 1000)`, mm/s.
     walk_mms: i32,
-    /// With a fare structure, McRAPTOR's setup.
-    fares: Option<FareSetup>,
     /// `request.maxFare`, cents.
     max_fare: i32,
     /// `(double) (walkSpeed * 1000)`, McRAPTOR's walking speed.
@@ -719,7 +692,7 @@ impl<'a> Query<'a> {
         p.check().map_err(RouteError::Invalid)?;
         // RAPTOR keeps iterations x stops durations per origin; their byte
         // count must be a valid allocation size
-        let per_minute = if layer.has_frequencies {
+        let per_minute = if layer.has_frequencies || p.fare_structure.is_some() {
             p.draws_per_minute as u64
         } else {
             1
@@ -730,19 +703,7 @@ impl<'a> Query<'a> {
                 "time_window x draws_per_minute x stops ({cells}) is too large to allocate"
             )));
         }
-        let active = layer.active_services(p.date, weekday(p.date));
-        let allowed = layer
-            .allowed_patterns(&active, &p.transit_modes, p.routes.as_ref())
-            .map_err(RouteError::Invalid)?;
-        let mut filtered = Filtered::new(layer, &active, &allowed).map_err(RouteError::Invalid)?;
-        if layer.has_frequencies {
-            filtered.restrict_window(
-                layer,
-                p.departure_time,
-                p.time_window,
-                p.max_trip_duration * 60,
-            );
-        }
+        let timetable = Timetable::new(layer, p)?;
         let walk_speed = (p.walk_speed * 5.0 / 18.0) as f32;
         let link = |mode| -> Result<Links, RouteError> {
             Ok(match destinations {
@@ -823,10 +784,6 @@ impl<'a> Query<'a> {
                 .collect()
             }
         };
-        let fares = match &p.fare_structure {
-            Some(fs) => Some(FareSetup::new(fs, layer, active, allowed)?),
-            None => None,
-        };
         let scen =
             crate::street::scenario::scenario_network(net, &p.scenario, p.mode == Mode::Car)?;
         let access = Access::new(scen.as_ref().unwrap_or(net), p);
@@ -837,14 +794,13 @@ impl<'a> Query<'a> {
             data: data.clone(),
             departure: p.departure_time,
             p,
-            filtered,
+            timetable,
             access,
             dest_splits,
             egress,
             walk_grid,
             max_t: p.max_trip_duration * 60,
             walk_mms,
-            fares,
             max_fare: max_fare_cents(p.max_fare),
             walk_mms_f: f64::from(walk_speed * 1000.0f32),
         })
@@ -920,63 +876,8 @@ impl<'a> Query<'a> {
             }
         };
         let transit = !access.is_empty();
-        if let (true, Some(f)) = (transit, &self.fares) {
-            // R5TravelTimeComputer with a fare calculator: McRAPTOR and
-            // FareDominatingList, times collated per draw
-            let req = McRequest {
-                from_time: self.departure,
-                to_time: self.departure + p.time_window * 60,
-                max_trip_s: self.max_t,
-                max_rides: p.max_rides,
-                suboptimal_minutes: 0,
-                max_fare,
-                monte_carlo_draws: p.time_window * p.draws_per_minute,
-                walk_mms: self.walk_mms_f,
-                seed: p.seed,
-                origin: (lat, lon),
-            };
-            let mut router = McRaptor::new(
-                layer,
-                &self.data.transfers,
-                &f.allowed,
-                &f.active,
-                &f.schedules,
-                &req,
-                Dominance::Fare(&f.calc),
-                None,
-                McRaptor::departure_seed(p.seed, (lat, lon)),
-            );
-            stop_times.reset(layer.stop_ids.len(), req.monte_carlo_draws.max(0) as usize);
-            let mut k = 0;
-            router
-                .route(access, &p.cancel, |_, out| {
-                    if let DrawOut::Times(t) = out {
-                        stop_times.set_iteration(k, t);
-                        k += 1;
-                    }
-                })
-                .map_err(RouteError::Invalid)?;
-        } else if transit {
-            let req = RaptorRequest {
-                from_time: self.departure,
-                time_window: p.time_window,
-                max_rides: p.max_rides,
-                max_duration: self.max_t,
-                walk_mms: self.walk_mms,
-                max_walk_min: p.max_walk_time,
-                monte_carlo_draws: p.time_window * p.draws_per_minute,
-                seed: p.seed,
-                origin: (lat, lon),
-            };
-            raptor::route_stop_major(
-                layer,
-                &self.data.transfers,
-                &self.filtered,
-                access,
-                &req,
-                &p.cancel,
-                stop_times,
-            );
+        if transit {
+            self.route_transit((lat, lon), access, max_fare, stop_times)?;
         }
         if let (true, Some((grid, splits))) = (transit, &self.walk_grid) {
             // Surface workers do not need street search labels while

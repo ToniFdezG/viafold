@@ -495,6 +495,7 @@ cells.
 ```sh
 cargo build --locked --release --no-default-features --example compare_kernels
 uv run --no-project --python 3.13 python -IB scripts/compare_kernels.py "$D/transfer" examples/kernels.json --repeats 3
+uv run --no-project --python 3.13 python -IB scripts/compare_kernels.py "$D/transfer" examples/fare-matrices.json --repeats 3
 ```
 
 For a larger test, point the [driver](../scripts/compare_kernels.py)
@@ -508,8 +509,24 @@ at a read-only directory with one PBF and static GTFS feeds. Keep the
 | `departures_s` | 1–1,440 independent service clocks in 0–86,399 seconds, preserving repetitions |
 | `threads` | 1–64 query workers. Graph construction uses the kernel defaults. |
 
-Each clock starts a one-minute window with one frequency draw, seed
-1729 and a single median travel time. The limits are three boardings,
+The optional fields below apply to both execution strategies.
+
+| Field | Meaning |
+| --- | --- |
+| `time_window` | Positive minutes per call. Defaults to one. |
+| `draws_per_minute` | Positive number of frequency or fare draws. Defaults to one. |
+| `percentiles` | One to five integers in 1–99. Defaults to `[50]`. Results are sorted with duplicates preserved. |
+| `fare` | Optional object with nonnegative `per_boarding` and `limit` in the same currency. Uses one price without transfer discounts. |
+
+The [fare example](../examples/fare-matrices.json) checks 300 values
+in each process. Five origins, five destinations, three clocks and
+four percentile entries include a repeated point, clock and percentile.
+The `cells` and `reachable` counts refer to individual percentile
+values. The driver checks their order before hashing them. The generic
+policy is created once after loading the graph. CPU and total elapsed
+time include that setup.
+
+Both workloads use seed 1729. The limits are three boardings,
 120 minutes per trip and 20 minutes per walk at 3.6 km/h. Provision
 memory for a full square of results and graph construction. Compilation
 occurs before the measurement.
@@ -2379,3 +2396,70 @@ and four clients. The p95 changed by +13.71% and +6.43% in that
 order. The B tail improvement held in both comparisons. The small
 increase in median latency at four clients varied with run order.
 The fixed-speed comparison does not cover frequent changes of speed.
+
+## Prepare a fare matrix
+
+On 29 December 2026 compare `eac1a16` with [one timetable per
+query](../crates/kernel/src/transit/matrix/timetable.rs). Use the
+[same host and saved graphs](#compare-compact-journey-rows).
+Link a release Rust driver to each kernel, compiled separately
+from the measurements. The two drivers occupy 1,613,240 and
+1,609,880 bytes.
+
+Use the first four origins and the first origin plus the first
+two destinations from the [new pairs](#time-limited-pedestrian-access)
+on each network. Keep the same service dates. Charge 2.50 per
+boarding without discounts. For each cap of 2.49, 2.50 and 5.00,
+prepare one [batch](advanced.md#reuse-a-transit-query-across-departure-times)
+with access reuse. Request departure seconds 28,500, 29,317 and
+28,500, two minutes per window, two draws per minute, seed 1729
+and percentiles 10, 50 and 90. Use up to two rides, 12 minutes
+walking at 3.6 km/h and 60 minutes per trip.
+
+Compare each batch against separate calls on the earlier kernel.
+The 972 values (4 × 3 pairs, three percentiles, three windows, three
+fare caps and three networks) matched with one and four workers,
+including 469 missing values. Run the same panel without a fare
+structure as a control. Across five alternating pairs per setting
+all 38,880 entries matched. These tests check an implementation
+change within Viafold. They do not validate local fare policies.
+
+In separate builds, count the payload of the trip-major time columns
+and the allocated draw slots. A batch that reads only stop-major
+tables no longer builds the other columns. The previous fare setup
+also made one draw plan per origin per window in addition to the one
+at preparation. With four origins and three windows this falls from
+13 to one. Draw offsets and generator state stay private to each
+search. No frequency slots are allocated on the two scheduled graphs.
+
+| Graph | Time columns avoided per batch, bytes | Draw slots per plan before → after, bytes | Prepare ms | Peak during preparation MiB |
+| --- | ---: | ---: | ---: | ---: |
+| A | 2,008,544 | 9,264 → 0 | 1.18 → 0.90 | 73.8 → 72.0 |
+| B | 4,567,920 | 1,283,888 → 1,283,888 | 6.27 → 3.46 | 261.3 → 254.1 |
+| C | 1,787,972 | 28,584 → 0 | 4.15 → 2.67 | 282.8 → 280.4 |
+
+The last two columns measure preparation alone with one worker and
+all three caps, no routing. The peak covers the whole process.
+Do not multiply the size of one plan by the number of constructions
+to estimate the peak. Most constructions happen at different times.
+
+For the full runs report process CPU, elapsed time and peak RSS,
+including startup. Load includes graph loading, point input and the
+generic fare policy. Take the median within each process for the
+first matrix of each batch and separately for its next two calls.
+The table reports the medians across the five processes per build.
+
+| Graph | Workers | CPU s | Elapsed s | Peak MiB | Load ms | First ms | Warm ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 1 | 0.070 → 0.071 | 0.071 → 0.073 | 74.9 → 72.9 | 25.0 → 24.9 | 3.16 → 3.38 | 2.46 → 2.61 |
+| A | 4 | 0.102 → 0.100 | 0.066 → 0.064 | 89.3 → 87.2 | 34.0 → 33.9 | 1.69 → 1.71 | 1.13 → 1.14 |
+| B | 1 | 1.474 → 1.454 | 1.477 → 1.457 | 270.3 → 261.9 | 88.1 → 87.0 | 197.57 → 196.42 | 204.80 → 201.90 |
+| B | 4 | 2.197 → 2.194 | 0.936 → 0.916 | 311.6 → 297.5 | 129.0 → 129.0 | 102.56 → 102.28 | 106.82 → 109.31 |
+| C | 1 | 0.150 → 0.144 | 0.151 → 0.145 | 283.7 → 281.4 | 104.3 → 104.3 | 1.94 → 1.97 | 1.42 → 1.39 |
+| C | 4 | 0.162 → 0.155 | 0.142 → 0.135 | 325.1 → 322.8 | 103.9 → 103.4 | 1.53 → 1.54 | 0.52 → 0.55 |
+
+The main benefit is memory during fare preparation. Peak RSS fell
+by 2.0–14.1 MiB across these six runs. Total CPU rose by 1 ms on
+A with one worker. Warm latency increased on four of the six panels.
+Without fares, peak RSS stayed within 0.2 MiB. On B, most CPU time
+still goes into routing after preparation.
