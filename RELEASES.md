@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+**Breaking Rust change.** Use [`kernel::trip_options` for paired
+journeys](docs/advanced.md#choose-the-rust-itinerary-search).
+The kernel no longer exports `detailed_itineraries`,
+`detailed_itineraries_noted`, `ItineraryParams` or `ItineraryNotes`.
+Choose the departure sample and grouping explicitly when migrating.
+[Check tied alternatives](docs/accuracy.md#migrate-paired-itinerary-callers)
+if the order of paths or the mix of walking and waiting matters.
+Transfer minima and prohibitions retain the incoming vehicle identity.
+The public engine, stream, HTTP and Python interfaces and saved graph
+format are unchanged. Sampled matrices retain their existing rules.
+
 **Timetable validation.** Passenger searches reject an active,
 selected trip with missing stop clocks while building the service
 index. Earlier builds could silently leave it out. No graph format
@@ -85,18 +96,6 @@ clock with private station costs keeps its own distances.
 Street geometry with little coordinate reuse needs less temporary
 memory during loading. Existing files use the same format, coordinate
 precision and point order. No rebuild is needed.
-
-**Rust itinerary correction.** On graphs with a positive transfer
-minimum or prohibition, [`detailed_itineraries` and its noted variant](docs/advanced.md#choose-the-rust-itinerary-search)
-now retain the incoming vehicle while searching. Earlier builds could
-offer an illegal change. Scheduled rides keep published clocks. These
-graphs now use departure-minute sampling even with fares, so alternatives
-and departure seconds can change. Set `suboptimal_minutes` to zero on
-them. A positive value returns an input error. Read the new
-`ItineraryNotes::transfer_constraints` flag separately from
-`expected_waits`. Alternatives keep identically named lines from
-different feeds distinct. Sampled matrices retain their existing rules.
-No graph rebuild is needed.
 
 The [native matrix comparison](docs/measurements.md#compare-native-routers)
 can exercise time windows, repeated percentiles and a per-boarding

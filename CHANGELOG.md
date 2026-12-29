@@ -2,6 +2,24 @@
 
 ## 2026-12-29
 
+### Retire the duplicate Rust itinerary API
+
+Remove both entry points, the extra parameter and warning types,
+the scheduled planner, fallback and turn order simulation. Read the
+passenger path once in [leg reconstruction](crates/kernel/src/itinerary/options/reconstruct.rs).
+Drop itinerary state from the fare matrix. Preserve the boarding
+charge on linked trips without storing a chain of parent states.
+[Eight readers](tests/linked.rs) share a reloaded graph, alternate
+a price cap and cancel independent queries. The graph bytes remain
+unchanged.
+
+The workspace passed 547 tests, Clippy, documentation checks and the
+demo. Compared 1,440 passenger rows on three graphs with one and four
+workers. Seven [tied results](docs/accuracy.md#migrate-paired-itinerary-callers)
+differ from the retired search. The 810 held-out queries, 1,440 walking
+policy cases and 240 earlier comparison cases retained the high-level
+engine's responses. This preserves existing reference disagreements.
+
 ### Move paired itinerary callers to the passenger search
 
 Migrate the preparation, endpoint, service and export tests. Add a

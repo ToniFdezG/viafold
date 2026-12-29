@@ -7,10 +7,9 @@ use crate::transit::layer::TransitLayer;
 use crate::transit::matrix::TransitData;
 use crate::{
     Accessibility, AccessibilityParams, BuildOptions, Destinations, ExpandedMatrix, FareStructure,
-    Itinerary, ItineraryNotes, ItineraryParams, Mode, NetworkError, ParetoFrontier, RouteError,
-    RouteParams, Snap, StreetEdges, StreetMatrix, StreetNetwork, StreetVertices, TransitMatrix,
-    TransitModification, TransitParams, TransitPatterns, TransitRoutes, TransitScenarioSummary,
-    TransitStops, TravelTimeSurface,
+    Mode, NetworkError, ParetoFrontier, RouteError, RouteParams, Snap, StreetEdges, StreetMatrix,
+    StreetNetwork, StreetVertices, TransitMatrix, TransitModification, TransitParams,
+    TransitPatterns, TransitRoutes, TransitScenarioSummary, TransitStops, TravelTimeSurface,
 };
 use std::path::Path;
 use std::sync::Arc;
@@ -687,87 +686,6 @@ pub fn transit_travel_time_surface(
 /// [`StreetEdges`]).
 pub fn street_edges(network: &Network) -> StreetEdges {
     crate::isochrone::street_edges(&network.street)
-}
-
-/// Detailed itineraries between each origin and the destination of the
-/// same index (`origins[i]` to `destinations[i]`, `(lat, lon)` degrees; pair the
-/// points beforehand for every origin to every destination): per pair its
-/// itineraries (the trip by the street mode alone first, then by number
-/// of legs and duration), none when no trip is found.
-///
-/// Leave `p.transit_modes` empty to return only the direct street path.
-/// With public transport the following choices apply to the entire graph.
-///
-/// * **Frequency service or a positive transfer minimum or prohibition.**
-///   Use the passenger search of [`trip_options`](crate::trip_options).
-///   Sample the specified second and then each minute in the window.
-///   A change must satisfy the directed rule, including station inheritance
-///   and more specific trip or route exceptions. The default margin is
-///   61 seconds after walking and can overlap the published minimum.
-///   With `shortest_path`, return the shortest duration across the window
-///   under the fare limit. Otherwise keep the direct option and the fastest
-///   representative per feed-scoped route sequence among the per-minute
-///   winners (time and fare alternatives when priced). Set
-///   `suboptimal_minutes` to zero.
-/// * **Other scheduled networks.** The fastest unpriced search uses
-///   FastRaptor over the departure minutes. Alternatives, fare searches
-///   and failed path reconstruction use McRAPTOR with sampled departure
-///   seconds inside the window. It retains the fastest representative
-///   per route sequence. A fare structure activates the cent-rounded cap.
-///
-/// The flags [`ItineraryNotes::transfer_constraints`] and
-/// [`ItineraryNotes::expected_waits`] are independent. The former
-/// describes the timetable even for trips without a change. Only
-/// unscheduled frequency rides use expected waits, marked on each
-/// [leg](crate::ItineraryLeg::expected_wait). Exact headway departures
-/// remain scheduled. Use [`detailed_itineraries_noted`] to read the flags.
-///
-/// At either end, a passenger walks between the point and the nearest
-/// street at `p.walk_speed` in every mode. Direct duration and distance
-/// include both connectors. Transit itineraries count them in the first
-/// and last legs. Street geometry follows the mapped edges.
-///
-/// A direct walk uses the same clock as the
-/// [street matrix](crate::street_travel_time_matrix), which rounds down
-/// to whole minutes. A direct drive also counts the final turn onto
-/// the destination segment. This can add up to 90 seconds relative to
-/// the matrix. On a shared segment a trip can follow just the part
-/// between the points when direction allows and that is faster than
-/// visiting an end. A cyclist can walk a bicycle where riding is banned.
-///
-/// Invalid parameters, cancellation, unsupported alternative policies
-/// and failures during reconstruction return an error. An unreachable
-/// pair has an empty list. This function drops the notes.
-pub fn detailed_itineraries(
-    network: &Network,
-    origins: &[(f64, f64)],
-    destinations: &[(f64, f64)],
-    p: &ItineraryParams,
-) -> Result<Vec<Vec<Itinerary>>, RouteError> {
-    detailed_itineraries_noted(network, origins, destinations, p).map(|(its, _)| its)
-}
-
-/// [`detailed_itineraries`], with the notes the packages turn into
-/// warnings.
-pub fn detailed_itineraries_noted(
-    network: &Network,
-    origins: &[(f64, f64)],
-    destinations: &[(f64, f64)],
-    p: &ItineraryParams,
-) -> Result<(Vec<Vec<Itinerary>>, ItineraryNotes), RouteError> {
-    let tuned = if p.transit_modes.is_empty() {
-        None
-    } else {
-        network.at_speed(p.walk_speed, &p.cancel)?
-    };
-    crate::itinerary::detailed_itineraries_noted(
-        &network.street,
-        network.tuned_pair(&tuned),
-        origins,
-        destinations,
-        p,
-        &network.option_cache,
-    )
 }
 
 /// The trade-off between travel time and fare. For every cutoff of `fare_cutoffs`, in the order given, the

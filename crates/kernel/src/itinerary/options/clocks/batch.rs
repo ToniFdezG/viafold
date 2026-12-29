@@ -6,7 +6,7 @@ use super::grid::{walk_seconds, Grid};
 use super::targets::Targets;
 use super::{
     clocks, find_split, journey_time, key, Capture, Correction, JourneyOutcome, JourneyWindow,
-    Mode, Point, RouteError, Shared, StopPaths, ViaOrders, Worker,
+    Mode, Point, RouteError, Shared, StopPaths, Worker,
 };
 use std::borrow::Cow;
 
@@ -81,12 +81,12 @@ pub(super) fn run<T: Capture + Send, R: Send>(
     schedule: Windows<'_>,
     finish: impl Fn(Vec<T>) -> R + Sync,
 ) -> Result<Vec<R>, RouteError> {
-    let limit = sh.ip.direct_limit_s(sh.p.timing.direct_walk_s);
+    let limit = sh.p.direct_limit_s(sh.p.timing.direct_walk_s);
     let walk_batch = origins.len() > 1
         && sh.p.mode == Mode::Walk
         && sh.p.egress_mode == Mode::Walk
         && sh.search_net.is_some()
-        && limit < sh.ip.stop_search_limit(Mode::Walk);
+        && limit < sh.p.stop_search_limit(Mode::Walk);
     let grid = if walk_batch && matches!(schedule, Windows::Shared(_)) {
         Grid::prepare(sh, origins, destinations, limit)?
     } else {
@@ -213,13 +213,13 @@ fn depart<T: Capture>(
         endpoints,
     } = worker;
     let cancel = &sh.p.cancel;
-    let limit = sh.ip.direct_limit_s(sh.p.timing.direct_walk_s);
+    let limit = sh.p.direct_limit_s(sh.p.timing.direct_walk_s);
     let mut direct = Vec::with_capacity(indices.len());
     let access = if let Some(grid) = grid {
         direct.extend(indices.iter().map(|&i| grid.direct(o, destinations[i])));
         Cow::Borrowed(grid.access(o).legs.as_ref())
     } else {
-        let (mut walk, access) = paths.access(o, splits, &mut ViaOrders::as_stated());
+        let (mut walk, access) = paths.access(o, splits);
         for &i in indices {
             cancel.check()?;
             let d = destinations[i];

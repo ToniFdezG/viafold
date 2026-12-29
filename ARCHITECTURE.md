@@ -1261,25 +1261,31 @@ the vehicle selection is unchanged.
 
 ## Accuracy contract
 
-The [lower-level itinerary entry point](crates/kernel/src/itinerary/mod.rs)
-selects its transit search once per call. Graph build and reload both
-record whether a transfer rule can require waiting or forbid boarding.
-A later inbound trip can be the only one eligible to continue. Rejecting
-an invalid change after path reconstruction would lose that option.
-Use the [passenger search](crates/kernel/src/itinerary/options.rs)
-on such graphs and on frequency service. Preserve the trip and stop
-identity until the next boarding decision. Plain scheduled graphs
-can use the [scheduled adapters](crates/kernel/src/itinerary/scheduled.rs).
-Only the fastest unpriced search prepares the range table. Scheduled
-alternatives and fare queries validate selected trips up front and
-build the shared McRAPTOR schedules when a pair reaches transit.
-The passenger adapter and `trip_options` use the same graph-owned
-[walk store](crates/kernel/src/itinerary/options/endpoints/cache.rs)
-and service index. Fare state, request limits and selected journeys
-remain private to each call. The street scenario bypass and graph
-replacement rules apply to both entry points.
-[Departure sampling and alternative grouping](docs/advanced.md#choose-the-rust-itinerary-search)
-depend on this choice. The matrix code has separate transfer semantics.
+[Paired passenger queries](crates/kernel/src/itinerary/options.rs)
+use one search for scheduled, frequency and priced journeys. Graph
+build and reload record positive transfer minima and prohibitions.
+A later inbound trip may be the only one eligible to continue. Keep
+the incoming vehicle and stop until the next boarding decision.
+Checking a completed itinerary cannot recover a lost connection.
+
+[Sampling, margins and grouping](docs/advanced.md#choose-the-rust-itinerary-search)
+are explicit request policies. The graph owns the [walk store](crates/kernel/src/itinerary/options/endpoints/cache.rs)
+and service index. A street scenario bypasses the walk store.
+Each worker owns the labels, fare progress and selected paths of
+its search. Both driving directions read the same immutable
+sequence of restriction edges in traversal order. The
+[leg builder](crates/kernel/src/itinerary/options/reconstruct.rs)
+uses the selected vehicle positions, transfer paths and boundary
+times directly. Failure to recover a selected leg fails the batch.
+
+[Sampled fare matrices](crates/kernel/src/transit/mcraptor.rs)
+retain two lists per reached stop. One includes transfer walks for
+the next boarding. The other keeps only alightings for transfers
+and final durations. Both reference the same calculator progress
+for a given arrival within a draw. Through services carry that
+progress and the previous arrival through closed terminals without
+creating a chain of itinerary legs. The final fare cap applies to
+the amount paid, including any unspent transfer credit.
 
 By default a sampled transit matrix uses an independent one-minute window, one
 seeded draw and P50 for each requested second. Explicit sampling requests

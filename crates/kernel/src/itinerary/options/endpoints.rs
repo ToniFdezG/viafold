@@ -7,8 +7,8 @@ pub(super) use cache::Walks;
 pub(super) use entrances::Endpoint;
 
 use super::{
-    search, ItineraryParams, Mode, Planner, Point, RouteError, Router, Split, StopLeg,
-    StreetNetwork, TransitLayer, ViaOrders,
+    search, Mode, Planner, Point, RouteError, Router, Split, StopLeg, StreetNetwork, TransitLayer,
+    TripOptionsParams,
 };
 use crate::itinerary::transit::{stop_index, valid_egress};
 use crate::street::{link::find_split, stops::StopIndex};
@@ -17,7 +17,7 @@ use crate::street::{link::find_split, stops::StopIndex};
 pub(super) struct StopPaths<'a, 's> {
     net: &'a StreetNetwork,
     layer: &'a TransitLayer,
-    p: &'a ItineraryParams,
+    p: &'a TripOptionsParams,
     stops: &'a StopIndex,
     station: &'s [i32],
     walks: Option<&'s Walks>,
@@ -39,12 +39,7 @@ impl<'a, 's> StopPaths<'a, 's> {
         }
     }
 
-    pub(super) fn access(
-        self,
-        o: Point,
-        scratch: &mut Vec<u32>,
-        via: &mut ViaOrders,
-    ) -> (Endpoint<'a>, Vec<StopLeg>) {
+    pub(super) fn access(self, o: Point, scratch: &mut Vec<u32>) -> (Endpoint<'a>, Vec<StopLeg>) {
         let (net, p) = (self.net, self.p);
         let mut access = Router::new(net, p.mode, p.req(), false);
         access.stop_search(self.stops);
@@ -53,12 +48,10 @@ impl<'a, 's> StopPaths<'a, 's> {
         if let Some(legs) = self.restore(access_split, &mut access) {
             return self.finish(o, access, legs);
         }
-        via.prepare(&mut access);
         if let Some(os) = access_split {
             access.set_origin_split(os);
             access.route(&p.cancel);
         }
-        via.collect(&mut access);
         let mut access_legs: Vec<StopLeg> = Vec::new();
         if access_split.is_some() {
             for &s in &access.stops_order {
@@ -80,8 +73,7 @@ impl<'a, 's> StopPaths<'a, 's> {
         self,
         d: Point,
         scratch: &mut Vec<u32>,
-        via: &mut ViaOrders,
-    ) -> Result<(Endpoint<'a>, Option<Split>, Vec<StopLeg>), RouteError> {
+    ) -> (Endpoint<'a>, Option<Split>, Vec<StopLeg>) {
         let (net, p, layer) = (self.net, self.p, self.layer);
         let mut egress = Router::new(net, p.egress_mode, p.req(), true);
         egress.stop_search(self.stops);
@@ -89,18 +81,13 @@ impl<'a, 's> StopPaths<'a, 's> {
         let egress_split = find_split(net, d.0, d.1, p.egress_mode, scratch);
         if let Some(legs) = self.restore(egress_split, &mut egress) {
             let (egress, legs) = self.finish(d, egress, legs);
-            return Ok((egress, egress_split, legs));
+            return (egress, egress_split, legs);
         }
-        via.prepare(&mut egress);
         let mut egress_ok = false;
         if let Some(ds) = egress_split {
             if egress.set_egress_origin(ds) {
                 egress.route(&p.cancel);
-                via.collect(&mut egress);
                 egress_ok = true;
-                if let Some(why) = egress.unsupported {
-                    return Err(RouteError::Invalid(format!("not supported: {why}")));
-                }
             }
         }
         let mut egress_legs: Vec<StopLeg> = Vec::new();
@@ -127,7 +114,7 @@ impl<'a, 's> StopPaths<'a, 's> {
 
         self.remember(&egress, &egress_legs);
         let (egress, egress_legs) = self.finish(d, egress, egress_legs);
-        Ok((egress, egress_split, egress_legs))
+        (egress, egress_split, egress_legs)
     }
 
     fn station_times(self, legs: &mut Vec<StopLeg>, mode: Mode) {
@@ -248,24 +235,22 @@ pub fn stop_walks<'a>(
     let layer = graph
         .transit()
         .ok_or_else(|| RouteError::Invalid("stop access requires a transit network".into()))?;
-    let p = ItineraryParams {
+    let p = TripOptionsParams {
         max_walk_time: q.walk_minutes as i32,
         walk_speed: q.walk_kmh,
-        walk_intersections: q.walk_intersections,
-        stairs_time_factor: q.stairs_time_factor,
-        pathway_timing: q.pathway_timing,
-        exact_entrances: q.exact_entrances,
-        cancel: q.cancel.clone(),
-        ..ItineraryParams::default()
-    };
-    let costs = search::station_costs(
-        layer,
-        crate::TimingPolicy {
+        timing: crate::TimingPolicy {
+            walk_intersections: q.walk_intersections,
+            stairs_time_factor: q.stairs_time_factor,
+            pathway_timing: q.pathway_timing,
+            exact_entrances: q.exact_entrances,
             subway_access_s: q.subway_access_s,
             osm_boarding_links: q.osm_boarding_links,
-            ..crate::TimingPolicy::default()
+            ..Default::default()
         },
-    );
+        cancel: q.cancel.clone(),
+        ..TripOptionsParams::default()
+    };
+    let costs = search::station_costs(layer, p.timing);
     let vertices = stop_index(layer);
     let paths = StopPaths {
         net: graph.street(),
@@ -275,13 +260,12 @@ pub fn stop_walks<'a>(
         station: &costs,
         walks: Some(&graph.option_cache.walks),
     };
-    let mut via = ViaOrders::as_stated();
     let mut scratch = Vec::new();
     let (endpoint, mut legs) = if q.reverse {
-        let (walk, _, legs) = paths.egress(point, &mut scratch, &mut via)?;
+        let (walk, _, legs) = paths.egress(point, &mut scratch);
         (walk, legs)
     } else {
-        paths.access(point, &mut scratch, &mut via)
+        paths.access(point, &mut scratch)
     };
     q.cancel.check()?;
     // Keep only small StopLeg values through selection. Do not copy

@@ -200,10 +200,7 @@ impl Default for TimingPolicy {
     }
 }
 
-/// Parameters of [`trip_options`]. The street and public transport
-/// settings mean what they mean in [`ItineraryParams`](crate::ItineraryParams),
-/// with the same defaults. Fill it in by changing the fields of
-/// [`TripOptionsParams::default()`].
+/// Parameters of [`trip_options`]. Start with [`TripOptionsParams::default()`].
 #[derive(Debug, Clone)]
 #[non_exhaustive]
 pub struct TripOptionsParams {
@@ -284,12 +281,9 @@ pub struct TripOptionsParams {
     pub time_resolution: i32,
     /// Build each option's legs ([`TripOption::itinerary`], default true).
     pub itineraries: bool,
-    /// Fill in the street edges and OpenStreetMap ids of the street legs,
-    /// as [`ItineraryParams::osm_link_ids`](crate::ItineraryParams::osm_link_ids)
-    /// (default false).
+    /// Include street edges and OpenStreetMap way IDs on street legs (default false).
     pub osm_link_ids: bool,
-    /// Car speeds and levels of traffic stress changed for this call, as in
-    /// [`ItineraryParams::scenario`](crate::ItineraryParams::scenario).
+    /// Apply traffic stress and speed changes only to this request.
     pub scenario: crate::Scenario,
     /// Worker threads; 0 means all cores.
     pub n_threads: usize,
@@ -449,9 +443,7 @@ pub struct TripOption {
     /// The street modes and the rides in order, as `WALK > BUS 343 > RAIL
     /// LINHA1 > WALK` (route short names, else their ids).
     pub description: String,
-    /// The legs of the trip of the representative minute, in the format
-    /// of [`detailed_itineraries`](crate::detailed_itineraries) (with
-    /// [`TripOptionsParams::itineraries`]).
+    /// Detailed legs for the representative departure when [`TripOptionsParams::itineraries`] is set.
     pub itinerary: Option<Itinerary>,
 }
 
@@ -482,13 +474,11 @@ impl TripOption {
 /// with [`TimingPolicy::full_headway`]. Scheduled frequencies (`exact_times = 1`)
 /// always use `start`, `start + headway`, ... strictly before `end`,
 /// so the result does not change from call to call and differs on purpose
-/// from the Monte Carlo draws of the other functions. See the guide of the packages for the
-/// definitions and how this differs from `pareto_frontier()` and
-/// `detailed_itineraries()`.
+/// from the Monte Carlo draws of sampled matrices.
 ///
-/// Errors: invalid parameters, the fare criterion without a fare
-/// structure, cancellation, and a car search that cannot be routed
-/// reproducibly (see [`detailed_itineraries`](crate::detailed_itineraries)).
+/// An unreachable pair keeps its position with an empty list. Invalid
+/// parameters, missing fare inputs, a failed reconstruction, a label
+/// budget overrun or cancellation fail the entire batch.
 pub fn trip_options(
     network: &crate::Network,
     origins: &[(f64, f64)],

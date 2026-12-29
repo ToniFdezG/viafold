@@ -30,7 +30,7 @@ impl<'a> StopPaths<'a, '_> {
         street: Router<'a>,
         mut legs: Vec<StopLeg>,
     ) -> (Endpoint<'a>, Vec<StopLeg>) {
-        let station = if self.p.exact_entrances
+        let station = if self.p.timing.exact_entrances
             && street.mode == Mode::Walk
             && street.origin_split.is_some()
             && !self.p.cancel.is_cancelled()

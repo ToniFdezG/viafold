@@ -35,9 +35,8 @@ pub struct FrequencyEntry {
     pub end: i32,
     pub headway: i32,
     /// GTFS `exact_times = 1`: the vehicles leave at `start`, `start +
-    /// headway`, ... (before `end`) exactly. R5 ignores it, and so do all
-    /// the functions but `trip_options()` and, on a network with
-    /// frequency-based trips, `detailed_itineraries()`, which read it.
+    /// headway`, ... (before `end`) exactly. Passenger searches honor
+    /// these published departures. Sampled matrices retain their draw policy.
     pub exact: bool,
 }
 

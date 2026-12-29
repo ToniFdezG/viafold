@@ -291,13 +291,22 @@ index replacement, transfer costs and reverse hints. The local
 each earlier pickup at most once per pattern. The previous Dijkstra
 criterion provides a reference for both stop states.
 
-The [scheduled adapters](crates/kernel/src/itinerary/scheduled.rs)
-extract pair planning and fallback from `itinerary/mod.rs`. For
-transfer constraints the Rust API uses the existing passenger search
-in `itinerary/options.rs`. The [scheduled sampler](crates/kernel/src/itinerary/mc.rs)
-keeps the previous display-key order and separates structurally
-different routes within a key. [Adapter tests](tests/service/itineraries.rs)
-cover timing, fares, restrictions and reused feed-local names.
+The [passenger leg builder](crates/kernel/src/itinerary/options/reconstruct.rs)
+retains the geometry, street links and cumulative fare logic from the
+kernel revision above, originally in `itinerary/mc.rs` and
+`itinerary/options.rs`. It reads the passenger path directly and
+preserves the selected vehicle identity. Viafold removed the parallel
+scheduled planner, fallback and simulation of mutable turn restrictions.
+[Paired tests](tests/service/itineraries.rs) cover timing, restrictions
+and feed identity. [Street tests](crates/kernel/src/street/p2p/tests.rs)
+check both traversal directions under concurrent access.
+
+The [fare matrix search](crates/kernel/src/transit/mcraptor.rs) retains
+the fare lists and draw order of `transit/mcraptor.rs` from the same
+revision. It drops point-to-point pruning and path recovery. Viafold
+[passes the boarding charge](crates/kernel/src/transit/mcraptor/through.rs)
+through linked trips. [Tests](tests/linked.rs) check both sides of
+the fare cap and the cumulative charges during concurrent searches.
 
 [Option groups](crates/kernel/src/itinerary/options/groups.rs) move
 path signatures and window aggregation out of `itinerary/options.rs`.

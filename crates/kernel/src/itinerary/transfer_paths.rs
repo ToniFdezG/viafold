@@ -85,8 +85,9 @@ impl TransferPaths {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::itinerary::{street_path_line, ItineraryParams};
+    use crate::itinerary::street_path_line;
     use crate::street::Mode;
+    use crate::TripOptionsParams;
 
     #[test]
     fn directed_traces_preserve_geometry_and_have_bounded_lifetimes() {
@@ -97,7 +98,7 @@ mod tests {
         )
         .unwrap();
         let net = graph.street();
-        let mut router = Router::new(net, Mode::Walk, ItineraryParams::default().req(), false);
+        let mut router = Router::new(net, Mode::Walk, TripOptionsParams::default().req(), false);
         router.time_limit = 300;
         router.set_origin_vertex(0);
         router.route(&crate::CancelToken::default());

@@ -429,7 +429,6 @@ fn forward_and_reverse_car_checks_share_only_immutable_turn_rules() {
             [0, 2, 4, 6, 8]
         };
         let mut router = Router::new(&net, Mode::Car, Req::new(3.6, 12., 2), reverse);
-        router.via_choices = Some(Vec::new());
         let mut state = St {
             credit: 0,
             vertex: 0,

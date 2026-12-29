@@ -209,7 +209,8 @@ still apply to p95, CPU and peak memory.
 - [x] Share [origin-seeded departures](docs/advanced.md#choose-departure-samples)
   with paired passenger searches. [Check independent draws](tests/service/sampling.rs),
   fare limits, parallel requests and cancellation against the former sampler.
-- [x] [Separate scheduled adapters from passenger searches](docs/advanced.md#choose-the-rust-itinerary-search).
+- [x] Retire the separate scheduled itinerary adapter and its fallback.
+  [Reconstruct passenger itineraries directly](crates/kernel/src/itinerary/options/reconstruct.rs).
   [Test prohibitions, minima and feed identity](tests/service/itineraries.rs)
   with and without fares. [Replay the transfer gaps](docs/accuracy.md#replay-each-change)
   on three networks. Keep the sampled matrix contract independent.
@@ -217,7 +218,7 @@ still apply to p95, CPU and peak memory.
   when sampling scheduled alternatives. Track the cost of the new
   passenger policy separately on graphs with mandatory transfers.
 - [x] [Reuse the graph-owned passenger index](docs/measurements.md#reuse-the-passenger-index-between-calls)
-  across Rust adapters. Verify new fare limits, departure seconds and
+  across paired calls. Verify new fare limits, departure seconds and
   independent graph loads. Check mixed speeds and larger batches next.
 - [x] Compare [ordinary addresses](docs/reference-checks.md#compare-ordinary-addresses-near-stations)
   and [known entrances](docs/reference-checks.md#compare-exact-entrances)

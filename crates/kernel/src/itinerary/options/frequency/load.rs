@@ -7,7 +7,7 @@ use super::transfer::Verified;
 use super::{
     invalid, key, FrequencyDemand, FrequencyResult, FrequencyRide, Result, MAX_CALLS, MAX_RIDES,
 };
-use crate::itinerary::options::{StopLeg, StopPaths, ViaOrders};
+use crate::itinerary::options::{StopLeg, StopPaths};
 use crate::street::link::find_split;
 use crate::transit::bitset::BitSet;
 
@@ -30,10 +30,9 @@ impl Model<'_, '_> {
         let planner = sh.planner.as_ref().expect("transit dispatch");
         let paths = StopPaths::from_planner(planner, self.sn, sh.walks);
         let mut scratch = Vec::new();
-        let mut via = ViaOrders::as_stated();
         let d = demand[dest[0]].destination;
-        let limit = sh.ip.direct_limit_s(sh.p.timing.direct_walk_s);
-        let (_, _, egress) = paths.egress(d, &mut scratch, &mut via)?;
+        let limit = sh.p.direct_limit_s(sh.p.timing.direct_walk_s);
+        let (_, _, egress) = paths.egress(d, &mut scratch);
         cancel.check()?;
         let mut origins = Vec::new();
         let mut count = 0;
@@ -43,14 +42,14 @@ impl Model<'_, '_> {
             let direct = if o == d {
                 find_split(sh.net, o.0, o.1, sh.p.mode, &mut scratch).map(|_| Plan::walk(0))
             } else {
-                crate::itinerary::direct_path(sh.net, sh.ip, o, d, &mut scratch, &mut via, limit)
+                crate::itinerary::direct_path(sh.net, sh.p, o, d, &mut scratch, limit)
                     .filter(|p| p.duration <= limit)
                     .map(|p| Plan::walk(p.duration))
             };
             let access = if egress.is_empty() || self.lines.is_empty() || o == d {
                 Vec::new()
             } else {
-                paths.access(o, &mut scratch, &mut via).1
+                paths.access(o, &mut scratch).1
             };
             cancel.check()?;
             count += access.len();

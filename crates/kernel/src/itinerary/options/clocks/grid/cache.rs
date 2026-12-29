@@ -19,13 +19,13 @@ pub(super) struct Policy {
 
 impl Policy {
     pub(super) fn new(sh: &Shared, direct_limit: i32) -> Self {
-        let req = sh.ip.req();
+        let req = sh.p.req();
         Self {
             speed: req.walk.to_bits(),
             turns: req.walk_intersections,
             stairs: req.stairs_time_factor.to_bits(),
             rate: req.rate,
-            stop_limit: sh.ip.stop_search_limit(Mode::Walk),
+            stop_limit: sh.p.stop_search_limit(Mode::Walk),
             direct_limit,
             station_s: sh.p.timing.subway_access_s,
             use_links: sh.p.timing.osm_boarding_links,

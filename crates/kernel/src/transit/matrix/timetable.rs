@@ -5,7 +5,7 @@
 //! and the draw order. Only the range search filters by window.
 use super::{weekday, Query, StopTimes, TransitLayer, TransitParams};
 use crate::fares::{FareCalculator, FareStructure};
-use crate::transit::mcraptor::{self, Dominance, DrawOut, McRaptor, McRequest};
+use crate::transit::mcraptor::{self, McRaptor, McRequest};
 use crate::transit::raptor::{self, Filtered, RaptorRequest};
 use crate::RouteError;
 
@@ -93,7 +93,6 @@ impl Query<'_> {
                     to_time: self.departure + p.time_window * 60,
                     max_trip_s: self.max_t,
                     max_rides: p.max_rides,
-                    suboptimal_minutes: 0,
                     max_fare,
                     monte_carlo_draws: p.time_window * p.draws_per_minute,
                     walk_mms: self.walk_mms_f,
@@ -107,16 +106,11 @@ impl Query<'_> {
                     &f.active,
                     &f.schedules,
                     &req,
-                    Dominance::Fare(&f.calc),
-                    None,
+                    &f.calc,
                 );
                 stop_times.reset(layer.stop_ids.len(), req.monte_carlo_draws.max(0) as usize);
-                let mut k = 0;
-                router.route(access, &p.cancel, |_, out| {
-                    if let DrawOut::Times(t) = out {
-                        stop_times.set_iteration(k, t);
-                        k += 1;
-                    }
+                router.route(access, &p.cancel, |k, times| {
+                    stop_times.set_iteration(k, times)
                 })?;
             }
             Timetable::Fast(table) => {

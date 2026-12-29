@@ -56,9 +56,9 @@ pub use itinerary::{
     frequency_assignment, journey_durations, journey_series, journey_times, journey_traces,
     stop_walks, write_itineraries_csv, write_itineraries_csv_with, Call, Catalogue,
     CataloguePattern, EventSource, ExpectedTime, FrequencyDemand, FrequencyResult, FrequencyRide,
-    Itinerary, ItineraryColumns, ItineraryLeg, ItineraryNotes, ItineraryParams, JourneyDuration,
-    JourneyOutcome, JourneyRide, JourneyTime, JourneyTrace, JourneyWindow, Platform, RideSource,
-    StopWalk, StopWalkParams, StopWalks, Vehicle,
+    Itinerary, ItineraryColumns, ItineraryLeg, JourneyDuration, JourneyOutcome, JourneyRide,
+    JourneyTime, JourneyTrace, JourneyWindow, Platform, RideSource, StopWalk, StopWalkParams,
+    StopWalks, Vehicle,
 };
 pub use location::{
     allocate_budget, allocate_budget_with, distance_pairs, floating_catchment, locate_facilities,
@@ -68,12 +68,11 @@ pub use location::{
 };
 pub use network::{
     apply_transit_scenario, arrival_travel_time_matrix, build_from_bytes,
-    build_from_bytes_with_elevation, build_from_dir, build_network, detailed_itineraries,
-    detailed_itineraries_noted, expanded_travel_time_matrix, find_snap, pareto_frontier,
-    setup_fare_structure, street_accessibility, street_edges, street_travel_time_matrix,
-    street_travel_time_surface, street_vertices, transit_accessibility, transit_patterns,
-    transit_routes, transit_scenario_summary, transit_service_dates, transit_stops,
-    transit_travel_time_matrix, transit_travel_time_surface, Network,
+    build_from_bytes_with_elevation, build_from_dir, build_network, expanded_travel_time_matrix,
+    find_snap, pareto_frontier, setup_fare_structure, street_accessibility, street_edges,
+    street_travel_time_matrix, street_travel_time_surface, street_vertices, transit_accessibility,
+    transit_patterns, transit_routes, transit_scenario_summary, transit_service_dates,
+    transit_stops, transit_travel_time_matrix, transit_travel_time_surface, Network,
 };
 pub use options::{
     trip_options, write_trip_options_csv, write_trip_options_csv_with, Criterion,

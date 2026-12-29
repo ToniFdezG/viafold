@@ -1,22 +1,17 @@
 // Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! Detailed itineraries for paired origins and destinations.
 //!
-//! The passenger search retains the incoming trip for transfer rules
-//! and can board frequency templates at their expected times. Plain
-//! scheduled and street-only requests use the adapters in scheduled.rs.
-//! Both paths share the street network and leg reconstruction.
+//! The passenger search retains the incoming trip for transfer rules.
+//! Each pair reads the same graph and builds its own itinerary legs.
 
 pub(crate) mod geom;
 mod hops;
 mod source;
 pub use source::{Call, Catalogue, CataloguePattern, EventSource, Platform, RideSource, Vehicle};
 mod links;
-mod mc;
 mod options;
-mod scheduled;
 mod transfer_paths;
 mod transit;
-mod via;
 mod wkt;
 
 pub(crate) use hops::{pattern_hops, stop_distances};
@@ -31,136 +26,16 @@ pub(crate) use options::{trip_options_impl, Cache};
 use crate::street::link::find_split;
 use crate::street::p2p::{Req, Router};
 use crate::street::{Mode, StreetNetwork};
-use crate::transit::matrix::TransitData;
 use crate::transit::raptor::TransitMode;
-use crate::{CancelToken, FareStructure, RouteError, TransitLayer};
+use crate::{TransitLayer, TripOptionsParams};
 use geom::{
     clock, edge_line, java_round, line_length_raw, minutes_1dp, off_street_m, off_street_s,
     split_to_split_line, without_repeats, Line,
 };
-use std::sync::Arc;
 
-/// Parameters of [`detailed_itineraries`](crate::detailed_itineraries); the
-/// date and departure time have no default. Fill it in by changing the fields of
-/// [`ItineraryParams::default()`].
-#[derive(Debug, Clone)]
-#[non_exhaustive]
-pub struct ItineraryParams {
-    pub(crate) walk_intersections: bool,
-    pub(crate) stairs_time_factor: f64,
-    /// Time model for GTFS station pathways.
-    pub(crate) pathway_timing: crate::PathwayTiming,
-    /// Also consider walking directly on mapped pathways at exact GTFS entrance coordinates.
-    pub(crate) exact_entrances: bool,
-    /// The street mode of the trip without public transport and of the
-    /// access to it (default [`Mode::Walk`]).
-    pub mode: Mode,
-    /// The public transport modes; empty
-    /// (the default) for a street-only itinerary.
-    pub transit_modes: Vec<TransitMode>,
-    /// Intersect allowed transit modes with this feed-specific route selection.
-    pub routes: Option<crate::RouteSelection>,
-    /// The street mode from public transport to the destination
-    /// (default [`Mode::Walk`]).
-    pub egress_mode: Mode,
-    /// Service date `yyyymmdd` (needed with public transport).
-    pub date: u32,
-    /// Departure, seconds after midnight.
-    pub departure_time: i32,
-    /// Departure window in minutes (default 10).
-    pub time_window: i32,
-    /// With `shortest_path = false`, how many minutes slower than the best an alternative may be
-    /// and still be kept (default 0). Use 0 with `shortest_path`, a
-    /// `fare_structure`, frequency service or mandatory transfer rules.
-    pub suboptimal_minutes: i32,
-    /// Longest walk, bicycle and car leg in minutes (default 120 each);
-    /// for no limit of their own, give `max_trip_duration`.
-    pub max_walk_time: i32,
-    #[allow(missing_docs)]
-    pub max_bike_time: i32,
-    #[allow(missing_docs)]
-    pub max_car_time: i32,
-    /// Trip limit in whole minutes (default 120). Without public transport
-    /// it is lowered to the street mode's own limit.
-    pub max_trip_duration: i32,
-    /// Walking speed, km/h (default 3.6).
-    pub walk_speed: f64,
-    /// Cycling speed, km/h (default 12).
-    pub bike_speed: f64,
-    /// Most vehicles boarded (default 3).
-    pub max_rides: usize,
-    /// Highest level of traffic stress a cyclist rides on, 1 to 4
-    /// (default 2), the parts of the streets at the two ends of a trip
-    /// included.
-    pub max_lts: i32,
-    /// The fastest itinerary only (default true);
-    /// `false` gives alternatives grouped by route sequence.
-    /// See [`crate::detailed_itineraries`] for departure sampling.
-    pub shortest_path: bool,
-    /// Optional fare policy. Both passenger searches and the scheduled
-    /// adapter apply the fare cap and report cumulative charges.
-    pub fare_structure: Option<Arc<FareStructure>>,
-    /// The highest fare (default infinity), read as a 32-bit float; a
-    /// finite value needs a `fare_structure`.
-    pub max_fare: f64,
-    /// Worker threads; 0 means all cores.
-    pub n_threads: usize,
-    /// Stops the computation when cancelled.
-    pub cancel: CancelToken,
-    /// Whether to fill in (default false) each street leg's
-    /// [`osm_ids`](ItineraryLeg::osm_ids) and
-    /// [`edge_ids`](ItineraryLeg::edge_ids). (The stops, trip and pattern
-    /// of a ride are always filled in.)
-    pub osm_link_ids: bool,
-    /// Car speeds and levels of traffic stress changed for this call
-    /// (see [`Scenario`](crate::Scenario)); the default changes nothing.
-    /// Every street leg (direct trip, access, egress, walks between stops)
-    /// is routed on the scenario's network.
-    pub scenario: crate::Scenario,
-    /// For tests: fail every FastRaptor trip, so that each pair with public
-    /// transport that reaches stops is planned again with McRAPTOR.
-    #[doc(hidden)]
-    pub fail_fast_raptor: bool,
-}
-
-impl Default for ItineraryParams {
-    fn default() -> Self {
-        ItineraryParams {
-            mode: Mode::Walk,
-            transit_modes: Vec::new(),
-            routes: None,
-            egress_mode: Mode::Walk,
-            date: 0,
-            departure_time: 0,
-            time_window: 10,
-            suboptimal_minutes: 0,
-            max_walk_time: 120,
-            max_bike_time: 120,
-            max_car_time: 120,
-            max_trip_duration: 120,
-            walk_speed: 3.6,
-            bike_speed: 12.0,
-            max_rides: 3,
-            max_lts: 2,
-            shortest_path: true,
-            fare_structure: None,
-            max_fare: f64::INFINITY,
-            n_threads: 0,
-            cancel: CancelToken::default(),
-            osm_link_ids: false,
-            scenario: crate::Scenario::default(),
-            fail_fast_raptor: false,
-            walk_intersections: false,
-            stairs_time_factor: 1.0,
-            pathway_timing: Default::default(),
-            exact_entrances: false,
-        }
-    }
-}
-
-impl ItineraryParams {
+impl TripOptionsParams {
     fn check(&self) -> Result<(), String> {
-        if self.exact_entrances && self.transit_modes.is_empty() {
+        if self.timing.exact_entrances && self.transit_modes.is_empty() {
             return Err("exact_entrances requires transit mode".into());
         }
         if self.transit_modes.is_empty() && self.routes.is_some() {
@@ -192,29 +67,14 @@ impl ItineraryParams {
         };
         t.check()?;
         self.scenario.check()?;
-        if self.suboptimal_minutes < 0 {
-            return Err(format!(
-                "suboptimal_minutes must be 0 or more, got {}",
-                self.suboptimal_minutes
-            ));
-        }
-        if self.fare_structure.is_some() && self.suboptimal_minutes > 0 {
-            return Err(
-                "suboptimal_minutes must be 0 when calculating fares with detailed_itineraries()"
-                    .into(),
-            );
-        }
-        if self.shortest_path && self.suboptimal_minutes > 0 {
-            return Err("suboptimal_minutes must be 0 when shortest_path is true".into());
-        }
         crate::transit::matrix::check_max_fare(self.max_fare, self.fare_structure.is_some())
     }
 
     fn req(&self) -> Req {
         let mut req = Req::new(self.walk_speed, self.bike_speed, self.max_lts);
-        req.walk_intersections = self.walk_intersections;
-        req.stairs_time_factor = self.stairs_time_factor;
-        req.rate = crate::transit::station::Rate::new(self.walk_speed, self.pathway_timing);
+        req.walk_intersections = self.timing.walk_intersections;
+        req.stairs_time_factor = self.timing.stairs_time_factor;
+        req.rate = crate::transit::station::Rate::new(self.walk_speed, self.timing.pathway_timing);
         req
     }
 
@@ -239,16 +99,6 @@ impl ItineraryParams {
             _ => self.max_time_s(self.mode),
         };
         limit.min(self.max_trip_duration.saturating_mul(60))
-    }
-
-    /// `max_trip_duration` as R5 receives it:
-    /// lowered to the street mode's limit when there is no public transport.
-    fn trip_limit_min(&self) -> i32 {
-        if self.transit_modes.is_empty() {
-            self.max_trip_duration.min(self.max_time_s(self.mode) / 60)
-        } else {
-            self.max_trip_duration
-        }
     }
 }
 
@@ -279,9 +129,6 @@ pub struct ItineraryLeg {
     /// (GTFS `frequencies.txt` without `exact_times = 1`). The default
     /// wait model uses half a headway. [`crate::TimingPolicy::full_headway`]
     /// can reserve a full interval in detailed option searches.
-    /// Only the itineraries routed with expected waits have such rides
-    /// ([`ItineraryNotes::expected_waits`], and those of
-    /// [`trip_options`](crate::trip_options)).
     pub expected_wait: bool,
     /// Metres, along [`geometry`](Self::geometry).
     pub distance: i32,
@@ -295,7 +142,7 @@ pub struct ItineraryLeg {
     pub geometry: Vec<[f64; 2]>,
     /// The line before JTS's formatting.
     raw: Vec<[f64; 2]>,
-    /// With [`ItineraryParams::osm_link_ids`]: the OpenStreetMap way ids
+    /// With [`TripOptionsParams::osm_link_ids`]: the OpenStreetMap way ids
     /// and the street edge indices of a street leg, in order and once
     /// each (`osm_id_list`, `edge_id_list`; see
     /// [`osm_id_list`](Self::osm_id_list)); empty for a ride and otherwise.
@@ -473,52 +320,6 @@ impl RideRef {
     }
 }
 
-/// The trip of `pattern` a ride boarded at position `board_pos` at
-/// `board_time` and left at `alight_pos` at `alight_time` is on: the first
-/// of the pattern's trips running (`active`, by service) with those times
-/// at those stops or, for a frequency-based trip, with that ride time and
-/// a period in which a vehicle is at the boarding stop at `board_time`: an
-/// expected time of a period without `exact_times` when `expected`, else
-/// one of the scheduled departures of a period with it.
-/// `None` when there is none.
-fn trip_of_ride(
-    layer: &TransitLayer,
-    active: &[bool],
-    pattern: usize,
-    (board_pos, alight_pos): (usize, usize),
-    (board_time, alight_time): (i32, i32),
-    expected: bool,
-) -> Option<usize> {
-    layer.patterns[pattern].trips.iter().position(|t| {
-        if !active.get(t.service as usize).copied().unwrap_or(false) {
-            return false;
-        }
-        let (Some(&dep), Some(&arr)) =
-            (t.departures().get(board_pos), t.arrivals().get(alight_pos))
-        else {
-            return false;
-        };
-        if t.is_frequency() {
-            // the template's times count from the vehicle's start
-            let start = board_time.wrapping_sub(dep);
-            start.wrapping_add(arr) == alight_time
-                && t.frequencies.iter().any(|e| {
-                    if expected {
-                        !e.exact && e.start <= start && start <= e.end
-                    } else {
-                        e.exact
-                            && e.headway > 0
-                            && e.start <= start
-                            && start < e.end
-                            && (start - e.start) % e.headway == 0
-                    }
-                })
-        } else {
-            !expected && dep == board_time && arr == alight_time
-        }
-    })
-}
-
 impl Leg {
     fn finish(self, fare: Option<i32>) -> ItineraryLeg {
         let raw = without_repeats(&self.line);
@@ -563,16 +364,10 @@ impl Leg {
     }
 }
 
-/// A trip of the planner (the ported `Trip`).
+/// Reconstructed legs and, if requested, their cumulative fares.
 #[derive(Debug, Clone)]
 struct Trip {
-    direct: bool,
     departure: i32,
-    /// Seconds and legs as `TripPlanner.plan()` filters and sorts by, before
-    /// `Trip.augment` adds the access and egress legs and sums the legs.
-    sort_duration: i32,
-    sort_legs: usize,
-    /// Seconds after `augment` (`total_duration`).
     duration: i32,
     legs: Vec<Leg>,
     /// With a fare structure: the total fare and each leg's cumulative
@@ -626,11 +421,10 @@ struct DirectPath<'a> {
 
 fn direct_path<'a>(
     net: &'a StreetNetwork,
-    p: &ItineraryParams,
+    p: &TripOptionsParams,
     o: (f64, f64),
     d: (f64, f64),
     scratch: &mut Vec<u32>,
-    via: &mut via::ViaOrders,
     limit: i32,
 ) -> Option<DirectPath<'a>> {
     let mode = p.mode;
@@ -638,14 +432,12 @@ fn direct_path<'a>(
     // The street router tests time < limit and treats zero as unbounded.
     // The passenger-facing budget is inclusive even for a zero-second cap.
     router.time_limit = limit.saturating_add(1);
-    via.prepare(&mut router);
     let os = find_split(net, o.0, o.1, mode, scratch)?;
     router.set_origin_split(os);
     let ds = find_split(net, d.0, d.1, mode, scratch)?;
     router.set_destination(ds);
     router.route(&p.cancel);
     let last = router.final_state(&ds);
-    via.collect(&mut router);
     // Both points on the same street segment: straight along it, when the
     // mode may go that way and it is faster than the search's route, which
     // reaches the destination only from an end of the segment (to a corner
@@ -669,7 +461,7 @@ fn direct_path<'a>(
     // ends, as the travel-time matrices do. The distance counts both
     // stretches as well (the line itself runs along the streets only).
     // The precise walker already included both connectors before rounding.
-    let duration = if mode == Mode::Walk && p.walk_intersections {
+    let duration = if mode == Mode::Walk && p.timing.walk_intersections {
         dur
     } else {
         dur.saturating_add(off_street_s(&ds, p.req().walk))
@@ -688,11 +480,10 @@ fn direct_path<'a>(
 /// when a point cannot be linked or the destination is not reached.
 fn direct_trip(
     net: &StreetNetwork,
-    p: &ItineraryParams,
+    p: &TripOptionsParams,
     o: (f64, f64),
     d: (f64, f64),
     scratch: &mut Vec<u32>,
-    via: &mut via::ViaOrders,
     limit: i32,
 ) -> Option<Trip> {
     if o == d {
@@ -714,7 +505,7 @@ fn direct_trip(
         last,
         along,
         duration,
-    } = direct_path(net, p, o, d, scratch, via, limit)?;
+    } = direct_path(net, p, o, d, scratch, limit)?;
     let path_end = last.filter(|_| along.is_none());
     let (line, edges) = match along {
         Some(a) => (split_to_split_line(net, &os, &ds), vec![(a.edge, a.mode)]),
@@ -744,17 +535,14 @@ fn direct_trip(
 }
 
 fn single_street_leg(
-    p: &ItineraryParams,
+    p: &TripOptionsParams,
     duration: i32,
     distance: i32,
     line: Line,
     links: links::Links,
 ) -> Trip {
     Trip {
-        direct: true,
         departure: p.departure_time,
-        sort_duration: duration,
-        sort_legs: 1,
         duration,
         legs: vec![Leg {
             mode: p.mode.r5_name().to_string(),
@@ -769,131 +557,6 @@ fn single_street_leg(
         }],
         fares: None,
     }
-}
-
-/// What the packages warn about after [`detailed_itineraries_noted`](crate::detailed_itineraries_noted).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-#[non_exhaustive]
-pub struct ItineraryNotes {
-    /// The pairs (indices, ascending) whose itineraries depend on the
-    /// order in which the via ways of a turn restriction are read: with car
-    /// egress, searched backwards, a restriction with two or more via
-    /// ways can be read in either order. For every
-    /// pair Viafold returns the itineraries of a freshly built network for
-    /// that pair alone with one thread; these are the pairs the other
-    /// order would change.
-    pub history_dependent: Vec<usize>,
-    /// The pairs (indices, ascending) whose fastest public transport trip
-    /// FastRaptor found but whose path cannot be read back
-    /// (`Trip(Path, ...)` fails), so that they are planned again with
-    /// McRAPTOR (`FastDetailedItineraryPlanner`). A note, not a warning.
-    pub mcraptor_fallbacks: Vec<usize>,
-    /// The call routed public transport on a network with frequency-based
-    /// trips: its itineraries board those trips at their expected times
-    /// (see [`detailed_itineraries`](crate::detailed_itineraries)), and the
-    /// packages add the column `expected_wait`
-    /// ([`ItineraryLeg::expected_wait`]) and say so once per call
-    /// ([`ItineraryNotes::expected_wait_note`]).
-    pub expected_waits: bool,
-    /// The public transport search accounted for a graph with positive
-    /// transfer minima or prohibitions. This can be true even if the
-    /// returned passenger never changes vehicles.
-    pub transfer_constraints: bool,
-}
-
-impl ItineraryNotes {
-    /// The warnings for a call of `n_pairs` pairs (at most one).
-    pub fn warnings(&self, n_pairs: usize) -> Vec<String> {
-        if self.history_dependent.is_empty() {
-            return Vec::new();
-        }
-        vec![history_warning(&self.history_dependent, n_pairs)]
-    }
-
-    /// What the packages say, once per call, when
-    /// [`expected_waits`](Self::expected_waits) is set; `None` otherwise.
-    pub fn expected_wait_note(&self) -> Option<String> {
-        self.expected_waits.then(|| {
-            "The network has frequency-based trips: a ride on one of them is boarded at its \
-             expected time, so its wait is an expected value (the minimum time to board plus \
-             half the headway), not the wait for a timetabled departure. The column \
-             expected_wait marks these rides; the result is the same on every call."
-                .to_string()
-        })
-    }
-}
-
-/// The work of [`crate::detailed_itineraries_noted`].
-pub(crate) fn detailed_itineraries_noted(
-    net: &StreetNetwork,
-    transit: Option<(&TransitLayer, &TransitData)>,
-    origins: &[(f64, f64)],
-    destinations: &[(f64, f64)],
-    p: &ItineraryParams,
-    cache: &Cache,
-) -> Result<(Vec<Vec<Itinerary>>, ItineraryNotes), RouteError> {
-    p.check().map_err(RouteError::Invalid)?;
-    if origins.len() != destinations.len() {
-        return Err(RouteError::Invalid(format!(
-            "origins and destinations must pair up: {} origins, {} destinations",
-            origins.len(),
-            destinations.len()
-        )));
-    }
-    if let Some((layer, data)) = transit.filter(|_| !p.transit_modes.is_empty()) {
-        let transfer_constraints = layer.changes.constrains_changes();
-        if layer.has_frequencies || transfer_constraints {
-            let its = options::passenger_itineraries(
-                net,
-                (layer, data),
-                origins,
-                destinations,
-                p,
-                cache,
-            )?;
-            let notes = ItineraryNotes {
-                expected_waits: layer.has_frequencies,
-                transfer_constraints,
-                ..ItineraryNotes::default()
-            };
-            return Ok((its, notes));
-        }
-    }
-    scheduled::plan_pairs(net, transit, origins, destinations, p)
-}
-
-/// The warning for the pairs (0-based, sorted) whose itineraries in R5
-/// depend on what ran before them.
-fn history_warning(pairs: &[usize], n: usize) -> String {
-    const SHOWN: usize = 10;
-    let mut list: Vec<String> = pairs
-        .iter()
-        .take(SHOWN)
-        .map(|i| (i + 1).to_string())
-        .collect();
-    if pairs.len() > SHOWN {
-        list.push("...".into());
-    }
-    format!(
-        "{} of {} pairs ({} {}) have car searches that cross a turn restriction with two or \
-         more via ways, where the result of a backward car search depends on the order the via \
-         ways are checked in. Viafold always returns the itineraries of a freshly built \
-         network for the pair alone with one thread, so they do not depend on the searches \
-         that ran before (other pairs, earlier calls, threads); check the itineraries of \
-         these pairs if the restriction matters to your analysis.",
-        pairs.len(),
-        n,
-        if pairs.len() == 1 { "pair" } else { "pairs" },
-        list.join(", ")
-    )
-}
-
-fn finish(pair: usize, trips: Vec<Trip>) -> Vec<Itinerary> {
-    trips
-        .into_iter()
-        .enumerate()
-        .map(|(i, t)| t.finish(pair, i as u32 + 1))
-        .collect()
 }
 
 impl Trip {
@@ -935,7 +598,7 @@ pub struct ItineraryColumns {
     pub drop_geometry: bool,
     /// `osm_id_list`, `edge_id_list`, `board_stop_id` and `alight_stop_id`
     /// after `route` (for itineraries routed with
-    /// [`ItineraryParams::osm_link_ids`]).
+    /// [`TripOptionsParams::osm_link_ids`]).
     pub osm_link_ids: bool,
     /// The ride of each leg after `route`: `trip_id`, `pattern`,
     /// `direction_id`, `board_stop_id`, `alight_stop_id`,
@@ -946,8 +609,7 @@ pub struct ItineraryColumns {
     /// once.
     pub ride_details: bool,
     /// `expected_wait` after `wait`: `true` or `false`
-    /// ([`ItineraryLeg::expected_wait`]). For the itineraries routed with
-    /// expected waits ([`ItineraryNotes::expected_waits`]).
+    /// ([`ItineraryLeg::expected_wait`]). Set this for analyses that may contain estimates.
     pub expected_wait: bool,
 }
 
@@ -1027,7 +689,7 @@ impl ItineraryColumns {
 /// `board_stop_id` and `alight_stop_id` after `route`, and the `geometry`
 /// column (the WKT text of [`ItineraryLeg::wkt`]) last unless
 /// `drop_geometry`. `ids`
-/// and `points` are those of the pairs given to [`detailed_itineraries`](crate::detailed_itineraries)
+/// and `points` are those of the pairs given to [`trip_options`](crate::trip_options)
 /// (`(from_id, to_id)` and `((lat, lon), (lat, lon))`).
 ///
 /// The file names are built from the ids: an id holding a path separator
