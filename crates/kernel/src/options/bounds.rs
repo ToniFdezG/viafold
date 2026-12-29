@@ -15,9 +15,11 @@
 //! gets 0).
 
 mod destinations;
+mod transfers;
 
 use super::search::{Network, StopLeg};
 use crate::street::router::RadixHeap;
+use std::sync::Arc;
 
 /// Unreachable.
 pub(crate) const INF: i32 = i32::MAX;
@@ -65,7 +67,7 @@ impl Bounds {
         // The same monotonically increasing integer queue serves all
         // objectives. Retain its buckets only for the life of this pair.
         let mut heap = RadixHeap::default();
-        let mut dist = vec![INF; g.n_nodes];
+        let mut dist = vec![INF; g.vehicles.n_nodes];
         for k in 0..dimensions {
             if k != 0 {
                 heap.clear();
@@ -81,8 +83,9 @@ impl Bounds {
     }
 }
 
-/// The graph behind the bounds, shared with the active service index.
-pub(crate) struct Graph {
+/// Active vehicle positions and their fastest hop and dwell times.
+/// The service masks and interpolation policy fix these values.
+struct Vehicles {
     /// Per stop, the `(pattern, position)` of the running patterns there.
     pos_of_stop: Vec<Vec<(u32, u32)>>,
     /// Node index of a pattern's first position (`base[p] + j`, after the
@@ -92,18 +95,24 @@ pub(crate) struct Graph {
     /// departure[j]` and `departure[j] - arrival[j]` over its vehicles.
     hop: Vec<Vec<i32>>,
     dwell: Vec<Vec<i32>>,
-    /// Per stop, the walks into it: `(from stop, seconds)`.
-    rev_transfers: Vec<Vec<(u32, i32)>>,
     /// The pattern of each vehicle-position node (from node `2 * n`).
     owner: Vec<u32>,
     n_nodes: usize,
+}
+
+/// The walks and destinations belong to one walking policy.
+/// A different speed can keep all the vehicle positions.
+pub(crate) struct Graph {
+    vehicles: Arc<Vehicles>,
+    /// Per stop, the walks into it: `(from stop, seconds)`.
+    rev_transfers: transfers::Incoming,
     destinations: destinations::Destinations,
 }
 
 impl Graph {
     /// Directed transfers into a boarding stop and their optimistic seconds.
     pub(super) fn incoming_walks(&self, stop: usize) -> &[(u32, i32)] {
-        &self.rev_transfers[stop]
+        self.rev_transfers.row(stop)
     }
 
     /// Payload of the service index. Destination entries have their own budget.
@@ -114,11 +123,17 @@ impl Graph {
                     .map(|r| r.capacity() * size_of::<T>())
                     .sum::<usize>()
         }
-        rows(&self.pos_of_stop)
-            + rows(&self.hop)
-            + rows(&self.dwell)
-            + rows(&self.rev_transfers)
-            + (self.base.capacity() + self.owner.capacity()) * size_of::<u32>()
+        let v = &self.vehicles;
+        size_of::<Vehicles>()
+            + rows(&v.pos_of_stop)
+            + rows(&v.hop)
+            + rows(&v.dwell)
+            + self.rev_transfers.payload()
+            + (v.base.capacity() + v.owner.capacity()) * size_of::<u32>()
+    }
+
+    pub(super) fn reprice(&self, net: &Network) -> Option<Graph> {
+        Self::with_walks(net, Arc::clone(&self.vehicles))
     }
 
     /// `None` when a running vehicle's times decrease along its trip.
@@ -167,29 +182,24 @@ impl Graph {
             hop[pi] = h;
             dwell[pi] = w;
         }
-        let mut rev_transfers = vec![Vec::new(); n];
-        // A transfer can only start after a ride. Street access and
-        // egress do not create off-vehicle transfer origins. Leave all
-        // station vertices in the walking graph.
-        for (s, calls) in pos_of_stop.iter().enumerate() {
-            if calls.is_empty() {
-                continue;
-            }
-            let list = net.transfers.lower_bound_row(s)?;
-            for &(t, mm) in list {
-                if mm <= net.cfg.max_transfer_mm && !pos_of_stop[t as usize].is_empty() {
-                    rev_transfers[t as usize].push((s as u32, mm / net.cfg.walk_mms));
-                }
-            }
-        }
+        Self::with_walks(
+            net,
+            Arc::new(Vehicles {
+                pos_of_stop,
+                base,
+                hop,
+                dwell,
+                owner,
+                n_nodes: next,
+            }),
+        )
+    }
+
+    fn with_walks(net: &Network, vehicles: Arc<Vehicles>) -> Option<Graph> {
+        let rev_transfers = transfers::Incoming::new(net, &vehicles)?;
         Some(Graph {
-            pos_of_stop,
-            base,
-            hop,
-            dwell,
+            vehicles,
             rev_transfers,
-            owner,
-            n_nodes: next,
             destinations: destinations::Destinations::default(),
         })
     }
@@ -206,6 +216,7 @@ fn dijkstra(
     heap: &mut RadixHeap,
 ) {
     let layer = net.layer;
+    let vehicles = &g.vehicles;
     let n = layer.stop_ids.len();
     // Every edge has nonnegative cost. A bound beyond the entire
     // request budget cannot be part of any feasible continuation.
@@ -237,9 +248,9 @@ fn dijkstra(
         }
         if node < n {
             // off a vehicle at stop `node`: reached by alighting there
-            for &(p, j) in &g.pos_of_stop[node] {
+            for &(p, j) in &vehicles.pos_of_stop[node] {
                 if layer.patterns[p as usize].dropoffs[j as usize] {
-                    let v = g.base[p as usize] as usize + j as usize;
+                    let v = vehicles.base[p as usize] as usize + j as usize;
                     push(dist, heap, v, d);
                 }
             }
@@ -248,19 +259,22 @@ fn dijkstra(
             // walking from another stop
             let s = node - n;
             push(dist, heap, s, d);
-            for &(from, secs) in &g.rev_transfers[s] {
+            for &(from, secs) in g.incoming_walks(s) {
                 let w = if k == 1 { 0 } else { i64::from(secs) };
                 push(dist, heap, from as usize, d + w);
             }
         } else {
             // on a vehicle of pattern p having reached position j
-            let p = g.owner[node - 2 * n] as usize;
-            let j = node - g.base[p] as usize;
+            let p = vehicles.owner[node - 2 * n] as usize;
+            let j = node - vehicles.base[p] as usize;
             if j == 0 {
                 continue;
             }
             let pat = &layer.patterns[p];
-            let (h, w) = (i64::from(g.hop[p][j - 1]), i64::from(g.dwell[p][j - 1]));
+            let (h, w) = (
+                i64::from(vehicles.hop[p][j - 1]),
+                i64::from(vehicles.dwell[p][j - 1]),
+            );
             let prev = node - 1;
             if k == 0 {
                 push(dist, heap, prev, d + w + h);
@@ -273,7 +287,7 @@ fn dijkstra(
             if j == 1 {
                 for prior in net.links.previous(p as u32) {
                     let i = prior as usize;
-                    let v = g.base[i] as usize + layer.patterns[i].stops.len() - 1;
+                    let v = vehicles.base[i] as usize + layer.patterns[i].stops.len() - 1;
                     push(dist, heap, v, if k == 0 { d + h } else { d });
                 }
             }
@@ -298,6 +312,7 @@ mod tests {
         Criteria,
     };
     use crate::{build_from_bytes, BuildOptions, CancelToken, TimingPolicy};
+
     #[test]
     fn bounded_and_unpruned_search_agree_at_every_stop() {
         let cancel = CancelToken::default();

@@ -2,6 +2,34 @@
 
 ## 2026-12-29
 
+### Pack incoming walks without spare slots
+
+A [three-feed test](crates/kernel/src/options/bounds/transfers.rs)
+reproduced the excess capacity. Check the complete transpose against a
+separate traversal with masked patterns, empty rows, duplicate edges
+and limits one millimetre apart. Fill in reverse order to keep ties.
+
+[Compare with `757f7ec`](docs/measurements.md#pack-incoming-transfer-rows).
+The active index used 17–21% fewer bytes. All 11,520 HTTP responses
+matched. At alternating speeds CPU and peak RSS fell on all three
+networks. With four clients p95 rose by 67 ms on C. At fixed speed
+CPU rose by up to 4.2%. Run the full suite (465 Rust tests), demo,
+loopback, three native comparisons and the 240-request passenger panel.
+
+### Reuse active vehicles when the walking policy changes
+
+Separate [vehicle and walk dependencies](crates/kernel/src/options/search/index.rs)
+in the passenger index. Keep one bounded entry and pin immutable
+references while repricing outside the lock. Compare every incoming
+row, stop bound and reverse hint with new indexes after speed, clock
+and distance changes. Replace the service index on selection changes.
+
+[Measure 11,520 HTTP responses](docs/measurements.md#change-walking-policy-without-reindexing-vehicles)
+against `a582c6b`. All matched. Mixed speeds used 16–63% less CPU.
+At fixed speed B with four clients used 4.3% more CPU and p95 rose
+by 0.99 ms. Run the full suite (464 Rust tests), demo, loopback,
+three native comparisons and the 240-request passenger panel.
+
 ### Reuse coordinate buffers when prefix sharing saves no space
 
 Two [street column tests](crates/kernel/src/street/columns/tests.rs)

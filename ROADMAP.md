@@ -146,6 +146,12 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [x] [Check the HTTP comparison against itself](docs/measurements.md#control-for-http-run-order).
   Keep the number of clients fixed while alternating process order.
   Repeat with the binaries reversed before attributing a slowdown.
+- [x] [Reuse active vehicles across walking speeds](docs/measurements.md#change-walking-policy-without-reindexing-vehicles).
+  Keep transfer costs and destination bounds specific to the current
+  policy. Check timetable replacement, interpolation and service masks.
+- [x] [Store incoming transfers contiguously](docs/measurements.md#pack-incoming-transfer-rows).
+  Retain all eligible links in source order. Compare inclusion and
+  durations at the distance limit before and after rounding.
 - [x] [Compare simultaneous requests](docs/measurements.md#concurrent-requests-across-networks)
   with one and four clients, different walking speeds and a grid with
   little coordinate reuse. Track changes in throughput and p95.

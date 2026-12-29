@@ -1008,6 +1008,32 @@ See the [flow example](docs/assignment.md).
   so a path over the entire request budget can be discarded. The
   queue and distances are reused across criteria and freed per pair.
 
+  The [service index](crates/kernel/src/options/search/index.rs)
+  belongs to one immutable timetable. Its vehicle lists, continuation
+  links, frequency periods, stop positions and minimum hop and dwell
+  times depend on the exact active service mask, allowed pattern mask
+  and interpolation policy. Changing any of these inputs rebuilds the
+  index. A change to walking speed, station clock or transfer distance
+  keeps these vehicle data. Recompute the directed incoming transfers,
+  filtering in millimetres before converting to seconds. Start a new
+  destination store for those costs. [Incoming transfers](crates/kernel/src/options/bounds/transfers.rs)
+  use one offset per stop, a final offset and one contiguous array of
+  stop and time pairs. Count eligible transfers in a first pass. Fill
+  the array backwards in the second, moving each row's end offset
+  towards its start. The two passes read the same immutable rows.
+  Reverse insertion preserves the original order of sources and ties.
+  A different timetable after a
+  prediction, scenario or reload owns a fresh index.
+
+  Retain one complete index up to 16 MiB per graph. Larger results
+  serve the current request without replacing the resident index.
+  Readers take references under the lock and perform street searches
+  outside it. Concurrent misses can repeat work. A replacement leaves
+  in-flight readers on their original vehicle and walking data.
+  [Index tests](crates/kernel/src/options/search/index_tests.rs)
+  compare the incoming rows, stop bounds and reverse departure hints
+  with independently prepared indexes.
+
   A repeat of the destination walk can use [stored lower bounds](crates/kernel/src/options/bounds/destinations.rs).
   Each active service index owns up to 64 destinations or 2 MiB of
   payload in insertion order. The index fixes vehicle eligibility,
