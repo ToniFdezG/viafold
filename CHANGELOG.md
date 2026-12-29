@@ -2,6 +2,22 @@
 
 ## 2026-12-29
 
+### Check concurrent answers and resource regressions
+
+Add a [paired loopback comparison](docs/measurements.md#detect-performance-regressions)
+with optional CPU, memory and latency limits. Reverse the execution
+order and require identical responses across all processes. Exercise
+the driver on a reproducible street grid in CI. A fixed timing
+threshold on shared workers would be unreliable.
+
+The [concurrent comparison](docs/measurements.md#concurrent-requests-across-networks)
+verified 16,800 replies across the storage change and another 9,600
+at one and four clients on `5473757`. All three transit graphs kept
+the memory savings. Rebuilding plain geometry after an unsuccessful
+compression attempt raised the generated grid's peak by 14 MiB.
+Throughput and p95 both rose with concurrency. Verified the workspace,
+demo, Python checks, grid reproduction and local HTTP driver.
+
 ### Compare journeys across sampled departure times and deadlines
 
 [Journey windows](docs/protocol.md#sample-a-journey-window) keep the

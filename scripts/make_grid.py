@@ -60,8 +60,8 @@ def grid(signal: bool = False, barriers: bool = False) -> bytes:
                 node += field(2, varint(4 if x == 0 else 1)) + field(3, varint(3))
             if barriers and (x, y) in ((5, 5), (5, 7)):
                 # One physical barrier, one explicit denial at a single node.
-                key, value = (6, 7) if y == 5 else (4, 5)
-                node += field(2, varint(key)) + field(3, varint(value))
+                key, tag = (6, 7) if y == 5 else (4, 5)
+                node += field(2, varint(key)) + field(3, varint(tag))
             nodes.extend(field(1, node))
         rows.append(row)
 

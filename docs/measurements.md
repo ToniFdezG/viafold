@@ -346,6 +346,133 @@ separately. Repeat with the order reversed before comparing timings.
 The small fixture tests correctness and has too little work to measure
 city-scale throughput.
 
+### Detect performance regressions
+
+Run [the paired HTTP check](../scripts/compare_http.py) on Linux or
+macOS with Python 3.13. Use two release binaries, the same saved graph
+and the same private NDJSON requests. The following self-check exercises
+the process driver on generated data. Replace `BASELINE` with the
+previous binary for a comparison.
+
+```sh
+D=$(mktemp -d)
+BASELINE=target/release/viafold
+uv run --no-project --python 3.13 python -B scripts/make_spaced_grid.py "$D/grid" --side 32
+target/release/viafold build "$D/grid" "$D/grid.viafold"
+uv run --no-project --python 3.13 python -IB scripts/compare_http.py \
+  "$D/grid.viafold" "$D/grid/mixed.ndjson" --baseline "$BASELINE" \
+  --clients 1 4 --passes 4 --repeats 5
+```
+
+Choose `--side` from 8 to 512. Adjacent shape points change the high
+word of at least one coordinate. Ten points lie between crossings.
+The generated files `fixed.ndjson` and `mixed.ndjson` each contain 24
+walks with alternating departures and deadlines. The first uses
+4.5 km/h. The second cycles through 3.6, 4.5 and 5.4 km/h. The graph
+stresses geometry loading and contains no transit.
+
+Each pair launches a fresh process for each binary and client count.
+Reverse the order of both loops on alternate repetitions. Every warm
+request must match its serial response. The full response and request
+fingerprints must also match across **all** processes, including across
+client counts. The driver checks binary and graph fingerprints before
+and after the experiment. Keep these reports private. Hashing reads
+the graph before opening it, so startup represents a fresh process
+with a potentially warm file cache.
+
+On a controlled host, add `--max-regression-pct` with the largest
+permitted percentage increase. The driver exits unsuccessfully if
+the median of paired candidate-to-baseline ratios exceeds that limit
+for CPU time, peak RSS, warm p50 or warm p95 at any client count.
+It checks unrounded ratios. A value of zero permits equality. The
+reported change can differ from the ratio of the two column medians.
+Inspect launch, first pass, throughput and warm elapsed time separately.
+Without a budget, resource measurements are descriptive. A changed
+answer, invalid measurement or failed process always fails the run.
+CI exercises the driver against itself on a small grid and tests the
+threshold decisions with known measurements. Shared runners are not
+a suitable source of release thresholds.
+
+### Concurrent requests across networks
+
+On 29 December 2026 repeat the [compact street storage](#compact-street-geometry)
+comparison from `285432d` to `d45ba67`. Use the same graphs, host
+and HTTP release settings, Python 3.13 and five alternating process
+pairs per row. The executables ran sequentially. Every server first
+answered 24 requests serially. Then it answered the same 96 requests
+with either one worker and client or four of each. The clients rotate
+their first request. Check the entire response against the first
+process as well as against the server's serial pass.
+
+For each graph, select cases `4*i + i%2` from the 96
+[transit requests](#measure-entrance-walks) for indices 0 to 23.
+This gives 12 departures and 12 deadlines. Allow estimates, interpolate
+by stop, use full headways, zero boarding slack, a 120 s margin after
+the transfer minimum and 120 s for subway access. Apply intersection
+costs. Use 20 minutes walking per leg, 120 minutes overall and three
+boardings. The fixed workload uses 4.5 km/h and `walk_speed` station
+timing. The mixed workload cycles through 3.6, 4.5 and 5.4 km/h with
+`otp` station timing. These workloads differ in both speed and timing
+policy. Compare the binaries within each row.
+
+All 14,400 responses agreed. The table shows medians across processes
+with four clients. CPU includes startup and the serial pass. Elapsed
+time, throughput and p95 cover only the warm requests.
+
+| Graph and walk | CPU s | Peak MiB | Warm s | Requests/s | Warm p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A fixed | 1.50 → 1.79 | 105.0 → 96.6 | 0.31 → 0.35 | 307 → 274 | 38.0 → 43.5 |
+| A mixed | 3.86 → 4.04 | 112.7 → 105.4 | 0.84 → 0.86 | 114 → 112 | 62.3 → 63.8 |
+| B fixed | 2.67 → 2.36 | 281.7 → 269.9 | 0.54 → 0.52 | 179 → 186 | 42.6 → 38.1 |
+| B mixed | 6.52 → 6.60 | 299.3 → 289.7 | 1.43 → 1.46 | 67 → 66 | 86.8 → 87.9 |
+| C fixed | 1.98 → 2.05 | 324.1 → 287.0 | 0.20 → 0.22 | 488 → 444 | 17.4 → 19.1 |
+| C mixed | 11.01 → 11.01 | 317.2 → 279.8 | 4.91 → 4.89 | 19.6 → 19.6 | 917.1 → 913.2 |
+
+With one client, the corresponding peak savings ranged from 6.2 to
+37.5 MiB. CPU changes ran from a decrease of 9% on A mixed to an
+increase of 12% on C mixed. The storage change consistently saved
+memory on these three inputs. Timings varied substantially between
+repetitions. There is no general speedup and the p95 target remains
+open.
+
+The [generated grid](#detect-performance-regressions) exposes a memory
+regression. At side 320 the saved street-only graph occupies 72,724,928
+bytes. It contains 102,400 crossings and 2,041,600 intermediate points.
+Repeat the same five pairs on its mixed workload. All 2,400 responses
+match. At four clients peak RSS **increased** from 122.45 to 136.69 MiB,
+CPU from 29.8 to 36.7 ms and time to listen from 24.6 to 31.7 ms.
+Warm elapsed time fell from 6.67 to 6.59 ms. At one client peak RSS
+increased from 122.28 to 136.55 MiB. The decoder temporarily holds
+the packed and expanded points together when investing in a prefix
+index would not save space.
+
+#### One and four clients on the same revision
+
+On `5473757` repeat all eight workloads with five fresh processes per
+client count. Alternate client counts between repetitions. Use the
+same input order and verify every warm response against the serial
+pass and every pass against the initial fingerprint. The serial pass
+starts when the server is listening. Times for launch, serial pass
+and warm p95 are in ms. CPU and peak RSS cover the server's lifetime.
+These measurements used a separate run. Compare one → four clients
+within a row.
+
+| Graph and walk | Launch | First pass | CPU s | Peak MiB | Requests/s | Warm p95 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A fixed | 35.7 → 30.6 | 262 → 233 | 0.86 → 1.17 | 79.1 → 94.9 | 164 → 384 | 26.0 → 31.3 |
+| A mixed | 40.1 → 27.0 | 574 → 445 | 2.04 → 2.78 | 79.7 → 102.9 | 66 → 156 | 33.4 → 49.4 |
+| B fixed | 136 → 84.9 | 454 → 297 | 1.48 → 1.51 | 257.3 → 270.0 | 99 → 297 | 23.5 → 23.9 |
+| B mixed | 131 → 90.0 | 871 → 727 | 3.80 → 5.64 | 263.9 → 291.8 | 34 → 76 | 47.8 → 77.5 |
+| C fixed | 204 → 129 | 1,044 → 979 | 1.63 → 1.75 | 275.3 → 284.6 | 225 → 518 | 12.8 → 17.4 |
+| C mixed | 160 → 111 | 1,586 → 1,415 | 5.71 → 5.47 | 278.4 → 287.9 | 23 → 34 | 158 → 598 |
+| Grid fixed | 31.8 → 31.2 | 4.7 → 4.5 | 0.04 → 0.04 | 136.8 → 137.0 | 10,013 → 14,856 | 0.12 → 0.45 |
+| Grid mixed | 31.3 → 31.1 | 4.5 → 4.5 | 0.04 → 0.04 | 136.8 → 137.0 | 10,196 → 14,209 | 0.12 → 0.47 |
+
+All 9,600 replies matched their controls. Concurrency raised throughput
+and warm p95 in every group. The station workload with changing speeds
+had the largest increase in tail latency. Check the per-speed service
+index and waiting for the shared transfer workspace separately.
+
 ## Compare native routers
 
 Use this check to isolate routing from Python, R, HTTP and the JVM.
