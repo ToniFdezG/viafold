@@ -2,6 +2,25 @@
 
 ## 2026-12-29
 
+### Prune direct walks and bicycle rides safely
+
+The previous queue could stop at 111 seconds before visiting a
+[station passage](crates/kernel/src/street/p2p/tests.rs) that reached
+the same street in 92 seconds. Order the queue using a
+[lower bound](ARCHITECTURE.md#direct-walks-and-bicycle-rides)
+that accounts for shortcuts. For transfer geometry, retain a slower
+prefix when it saves distance and charge the last partial edge.
+
+[Direct comparisons](docs/measurements.md#check-direct-street-searches)
+against `d45ba67` preserved coverage and clocks on 576 street and 288
+transit requests. Tied geometry or distance changed on 55 street and
+eight transit replies. First use can take longer. CPU and warm p95
+still need separate checks on each input. Passed workspace checks
+with 410 Rust tests, the demo, 24 Python helper tests, type checks,
+25 installed-package tests, the comparison example and the HTTP
+loopback check. Local results are under
+`research-evidence/2026-12-29-direct-streets/`.
+
 ### Store street geometry without dropping coordinate bits
 
 Compared [compact street columns](ARCHITECTURE.md#street-geometry-in-memory)

@@ -197,6 +197,8 @@ pub struct StreetNetwork {
     /// fastest car edge, the latitudes of the network), derived from the
     /// arrays on the first such search and kept; never saved.
     pub(crate) car_bound: std::sync::OnceLock<p2p::CarBound>,
+    /// A contracted coordinate plane for walking and cycling.
+    pub(crate) plane: std::sync::OnceLock<Option<std::sync::Arc<p2p::Plane>>>,
 }
 
 impl StreetNetwork {
@@ -253,6 +255,7 @@ impl StreetNetwork {
         self.hierarchies = ch::Cache::default();
         self.grid_links = Default::default();
         self.car_bound = Default::default();
+        self.plane = Default::default();
     }
 
     /// The bound the estimate of a car search toward a destination uses,

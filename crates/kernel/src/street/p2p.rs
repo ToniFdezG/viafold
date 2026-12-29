@@ -7,13 +7,16 @@
 //! R5's paths: which of two equally fast paths R5 reports depends on the
 //! order in which `java.util.PriorityQueue` hands out equal keys, on the A*
 //! heuristic toward a destination, on target pruning, and on the order of
-//! the states R5 keeps per edge. This module follows `StreetRouter.route()`
-//! (R5 7.6) step by step: a state arena with back pointers, the per-edge
-//! state lists of `bestStatesAtEdge` in insertion order, the exact queue,
+//! the states R5 keeps per edge. From `StreetRouter.route()` (R5 7.6)
+//! this module retains a state arena with back pointers, per-edge
+//! lists of `bestStatesAtEdge` in insertion order, the queue rules,
 //! the `StopVisitor` of transit stop searches (minimum five minutes
 //! by bicycle or car), reverse searches (for
 //! egress legs), and `getState(Split)` / `getStateAtVertex` with their
-//! tie rules.
+//! tie rules. Direct walking and bicycle searches use a [contracted
+//! plane](plane) for safe pruning and can keep separate [vertex
+//! arrivals](direct) when the next turn has no cost. Tied geometry can
+//! differ from an edge search. The elapsed time must agree.
 //!
 //! Every stop inside the travel budget remains eligible. The first
 //! 200 stops may all be closed, have the wrong modes or serve a
@@ -40,12 +43,15 @@
 //! the parts at the origin, and times the part at the destination by the
 //! mode of the state arriving at its vertex.
 
+mod direct;
 mod foot;
 
 fn end_seconds(distance_mm: i32, factor: f64, speed: f32) -> i32 {
     (f64::from(distance_mm) * factor / 1000.0 / f64::from(speed) + 0.5).floor() as i32
 }
 mod labels;
+mod plane;
+pub(crate) use plane::Plane;
 mod trace;
 use super::flags::*;
 use super::labels::cms_to_ms;
@@ -84,12 +90,6 @@ type EdgeMap<V> = HashMap<u32, V, std::hash::BuildHasherDefault<EdgeHash>>;
 
 /// No state (`backState == null`).
 pub(crate) const NONE: u32 = u32::MAX;
-
-/// `SphericalDistanceLibrary.EARTH_CIRCUMFERENCE_METERS * 1000 / (360 *
-/// VertexStore.FIXED_FACTOR)`.
-fn mm_per_unit_lat_fixed() -> f64 {
-    (40041.4385_f64 * 1000.0 * 1000.0) / (360.0 * 1e7)
-}
 
 /// What the estimate of a car search toward a destination needs, derived
 /// once per network ([`StreetNetwork::car_bound`]; a street scenario makes a
@@ -206,7 +206,6 @@ pub(crate) struct St {
     pub(crate) back: u32,
     /// Index into the restriction maps, or `NONE` (`turnRestrictions == null`).
     tr: u32,
-    heuristic: i32,
 }
 
 /// Restriction progress, `(restriction, position)` sorted by restriction
@@ -363,12 +362,10 @@ pub(crate) struct Router<'a> {
     pub(crate) target_vertex: Option<u32>,
     best_at_dest: i32,
     pub(crate) origin_split: Option<Split>,
-    max_abs_origin_lat: i32,
-    mm_per_lon_fixed: f64,
-    max_speed_s_per_mm: f64,
     /// A car search toward a destination (set by `route()`): see
     /// [`Router::car_estimate`].
     car: Option<CarEst<'a>>,
+    surface: Option<plane::Bound<'a>>,
     /// Restrictions by their last edge, for reverse searches (indices into
     /// `reverse_restrictions`).
     reverse_starts: Vec<(u32, u32)>,
@@ -474,10 +471,8 @@ impl<'a> Router<'a> {
             target_vertex: None,
             best_at_dest: i32::MAX,
             origin_split: None,
-            max_abs_origin_lat: i32::MIN,
-            mm_per_lon_fixed: 0.0,
-            max_speed_s_per_mm: 0.0,
             car: None,
+            surface: None,
             reverse_starts,
             unsupported: None,
             via_choices: None,
@@ -543,9 +538,18 @@ impl<'a> Router<'a> {
         debug_assert!(added);
     }
 
-    fn key(&self, id: u32) -> i32 {
+    /// Keep a potential on the queue only. Stored states and cached
+    /// paths need just the travelled time and predecessor.
+    fn offer(&mut self, id: u32) {
         let s = &self.states[id as usize];
-        s.dur.wrapping_add(s.heuristic)
+        let estimate = match (&self.car, self.dest) {
+            (Some(car), Some(d)) => self.car_estimate(car, &d, s.vertex as usize),
+            _ => self
+                .surface
+                .as_ref()
+                .map_or(0, |p| p.seconds(self.net, s.vertex)),
+        };
+        self.queue.offer((s.dur.saturating_add(estimate), id));
     }
 
     /// `setOrigin(lat, lon)` once the split is found: the two start states,
@@ -578,7 +582,6 @@ impl<'a> Router<'a> {
             mode: self.mode,
             back: NONE,
             tr: NONE,
-            heuristic: 0,
         };
         let mut s0 = mk(
             v0,
@@ -609,17 +612,15 @@ impl<'a> Router<'a> {
         self.start_turn_restriction(self.mode, &mut s1);
         let a = self.push_state(s0);
         let b = self.push_state(s1);
-        self.queue.offer((self.key(a), a));
-        self.queue.offer((self.key(b), b));
+        self.offer(a);
+        self.offer(b);
         self.put_at_edge(fwd as u32 + 1, a);
         self.put_at_edge(fwd as u32, b);
-        self.max_abs_origin_lat = split.fixed_lat;
     }
 
     /// `setOrigin(int fromVertex)`: one state with no back edge, queued but
     /// not recorded.
     pub(crate) fn set_origin_vertex(&mut self, v: u32) {
-        self.max_abs_origin_lat = self.net.v_lat[v as usize];
         let id = self.push_state(St {
             credit: 0,
             vertex: v,
@@ -629,9 +630,8 @@ impl<'a> Router<'a> {
             mode: self.mode,
             back: NONE,
             tr: NONE,
-            heuristic: 0,
         });
-        self.queue.offer((self.key(id), id));
+        self.offer(id);
     }
 
     /// The origin of an egress search: a reverse search from a point,
@@ -640,7 +640,6 @@ impl<'a> Router<'a> {
     pub(crate) fn set_egress_origin(&mut self, split: Split) -> bool {
         debug_assert!(self.reverse);
         self.origin_split = Some(split);
-        self.max_abs_origin_lat = split.fixed_lat;
         self.seed(
             split.vertex0,
             split.edge,
@@ -667,7 +666,6 @@ impl<'a> Router<'a> {
             mode: self.mode,
             back: NONE,
             tr: NONE,
-            heuristic: 0,
         };
         let mut probe = self.traverse_with(&probe_start, NONE, e, self.req.lts);
         if probe.is_none() && self.mode == Mode::Bicycle && self.req.lts > 0 && self.req.lts < 4 {
@@ -701,11 +699,10 @@ impl<'a> Router<'a> {
             mode: probe.mode,
             back: NONE,
             tr: NONE,
-            heuristic: 0,
         };
         self.start_turn_restriction(probe.mode, &mut st);
         let id = self.push_state(st);
-        self.queue.offer((self.key(id), id));
+        self.offer(id);
         self.put_at_edge(edge, id);
     }
 
@@ -878,7 +875,6 @@ impl<'a> Router<'a> {
             mode: self.mode,
             back: s0_id,
             tr: NONE,
-            heuristic: 0,
         };
         // the progress carried on (an empty map is dropped), then the
         // restrictions starting on this edge
@@ -961,10 +957,12 @@ impl<'a> Router<'a> {
                 s1.dur = s1.dur.saturating_add(1);
             }
         }
-        s1.dist = s1.dist.wrapping_add(len);
-        if s1.dist == s0.dist && flags & PATHWAY == 0 {
-            s1.dist += 1;
-        }
+        let advance = if flags & PATHWAY == 0 {
+            len.max(1)
+        } else {
+            len
+        };
+        s1.dist = s0.dist.saturating_add(advance);
         Some(s1)
     }
 
@@ -973,7 +971,7 @@ impl<'a> Router<'a> {
     fn admit(&mut self, candidate: &St) -> bool {
         let states = &self.states;
         let restrictions = &self.maps;
-        let distance_limited = self.target_vertex.is_some();
+        let distance_limited = self.distance_limit_m > 0;
         let car_target = self.car.is_some();
         let dominates = |a: &St, b: &St| {
             if a.tr == NONE && b.tr == NONE {
@@ -999,20 +997,6 @@ impl<'a> Router<'a> {
                     Comparison::Incomparable
                 }
             })
-    }
-
-    fn calc_heuristic(&self, s: &St) -> i32 {
-        let Some(d) = self.dest else { return 0 };
-        if let Some(c) = &self.car {
-            return self.car_estimate(c, &d, s.vertex as usize);
-        }
-        let v = s.vertex as usize;
-        let dlat = d.fixed_lat - self.net.v_lat[v];
-        let dlon = d.fixed_lon - self.net.v_lon[v];
-        let x = self.mm_per_lon_fixed * f64::from(dlon);
-        let y = mm_per_unit_lat_fixed() * f64::from(dlat);
-        let dist = (x * x + y * y).sqrt();
-        (dist * self.max_speed_s_per_mm) as i32
     }
 
     /// The estimate of a car search from vertex `v` to the destination
@@ -1105,12 +1089,11 @@ impl<'a> Router<'a> {
     }
 
     fn route_edges<const STATION_ONLY: bool>(&mut self, cancel: &crate::CancelToken) {
-        let (plain, r5) = (false, false);
-        if let (Some(d), Mode::Car, false) = (self.dest, self.mode, r5) {
+        if let (Some(d), Mode::Car) = (self.dest, self.mode) {
             let net = self.net;
             let bound = net.car_bound();
             let len = f64::from(net.pair_length_mm[d.edge as usize / 2]);
-            // the seconds `split_candidates` adds from each vertex of the
+            // the seconds `state_at_split` adds from each vertex of the
             // destination's edge, before the turn cost
             let partial = |edge: u32, dist_mm: i32| {
                 let speed = self.speed_on(edge as usize, Mode::Car);
@@ -1130,25 +1113,15 @@ impl<'a> Router<'a> {
                 ),
             ];
             self.car = Some(CarEst {
-                bound: (!plain && !self.reverse).then_some(bound),
+                bound: (!self.reverse).then_some(bound),
                 margin_mm: 0.01 * len + 1000.0,
                 ends,
             });
         } else if let Some(d) = self.dest {
-            let max_abs = d
-                .fixed_lat
-                .abs()
-                .max(self.max_abs_origin_lat.wrapping_abs());
-            let rad = (f64::from(max_abs) / 1e7).to_radians();
-            self.mm_per_lon_fixed = mm_per_unit_lat_fixed() * rad.cos();
-            let mut speed = f64::from(self.req.speed(self.mode));
-            if speed == 0.0 {
-                speed = 36.11;
-            }
-            self.max_speed_s_per_mm = 1.0 / (speed * 1000.0);
+            self.surface = plane::Bound::new(self, d);
         }
         let dist_limit_mm = if self.distance_limit_m > 0 {
-            self.distance_limit_m.wrapping_mul(1000)
+            self.distance_limit_m.saturating_mul(1000)
         } else {
             i32::MAX
         };
@@ -1157,6 +1130,20 @@ impl<'a> Router<'a> {
         } else {
             i32::MAX
         };
+        if let Some(d) = self.dest {
+            if !STATION_ONLY
+                && self.mode != Mode::Car
+                && !self.reverse
+                && self.origin_split.is_some()
+                && self.target_vertex.is_none()
+                && self.stop_search.is_none()
+                && self.distance_limit_m == 0
+                && !self.req.walk_intersections
+                && !(self.net.has_station_edges && self.req.rate.fractional())
+            {
+                return self.direct_vertices(d, time_limit, cancel);
+            }
+        }
         let net = self.net;
         let mut polled = 0usize;
         while let Some((key, id)) = self.queue.poll() {
@@ -1175,15 +1162,10 @@ impl<'a> Router<'a> {
             {
                 continue;
             }
-            // a car search toward a destination stops once no state left
-            // can arrive sooner (each state's key is a lower bound of the
-            // arrival of any path through it); R5 stops on the time so
-            // far, which is the same with no estimate and later with one
-            if self.car.is_some() {
-                if key > self.best_at_dest {
-                    break;
-                }
-            } else if s0.dur > self.best_at_dest {
+            // All remaining keys must bound arrival from below. A
+            // straight line on the original map can overestimate a
+            // journey through a station. Keep ties for reconstruction.
+            if key > self.best_at_dest || (self.surface.is_some() && key >= time_limit) {
                 break;
             }
             if self.target_vertex == Some(s0.vertex) {
@@ -1214,13 +1196,12 @@ impl<'a> Router<'a> {
                 if STATION_ONLY && net.edge_flags[e as usize] & PATHWAY == 0 {
                     continue;
                 }
-                let Some(mut s1) = self.traverse_with(&s0, id, e as usize, self.req.lts) else {
+                let Some(s1) = self.traverse_with(&s0, id, e as usize, self.req.lts) else {
                     continue;
                 };
                 if s1.dist <= dist_limit_mm && s1.dur < time_limit && self.admit(&s1) {
-                    s1.heuristic = self.calc_heuristic(&s1);
                     let nid = self.push_state(s1);
-                    self.queue.offer((self.key(nid), nid));
+                    self.offer(nid);
                 }
             }
         }
@@ -1275,9 +1256,10 @@ impl<'a> Router<'a> {
     /// timed at the speed of the arriving state's mode, as R5 times it, but
     /// for a bicycle, which travels it as the direction allows
     /// ([`bicycle_end_mode`], as the travel-time matrices time it).
-    fn split_candidates(&mut self, split: &Split) -> Vec<St> {
+    /// Compare in place. The last candidate wins a millisecond tie.
+    fn state_at_split(&mut self, split: &Split) -> Option<St> {
         let net = self.net;
-        let mut out = Vec::new();
+        let mut best: Option<St> = None;
         for (edge, from_v, dist) in [
             (split.edge, split.vertex0, split.distance0_mm),
             (split.edge + 1, split.vertex1, split.distance1_mm),
@@ -1289,6 +1271,12 @@ impl<'a> Router<'a> {
                 while let Some(&id) = self.at_edge.get(inc).and_then(|list| list.get(index)) {
                     index += 1;
                     let s = self.states[id as usize].clone();
+                    let distance = s.dist.saturating_add(dist);
+                    if self.distance_limit_m > 0
+                        && distance > self.distance_limit_m.saturating_mul(1000)
+                    {
+                        continue;
+                    }
                     if self.can_turn_from(&s, edge).is_none() {
                         continue;
                     }
@@ -1325,31 +1313,24 @@ impl<'a> Router<'a> {
                     } else {
                         (s.dur.saturating_add(turn.saturating_add(trav)), 0)
                     };
-                    out.push(St {
+                    let candidate = St {
                         credit,
                         vertex: u32::MAX,
                         back_edge: edge as i32,
                         dur,
-                        dist: s.dist.wrapping_add(dist),
+                        dist: distance,
                         mode,
                         back: id,
                         tr: NONE,
-                        heuristic: 0,
-                    });
+                    };
+                    if best
+                        .as_ref()
+                        .is_none_or(|b| candidate.millis() <= b.millis())
+                    {
+                        best = Some(candidate);
+                    }
                 }
             }
-        }
-        out
-    }
-
-    /// `getState(split)` without keeping the state.
-    fn state_at_split(&mut self, split: &Split) -> Option<St> {
-        let mut best: Option<St> = None;
-        for c in self.split_candidates(split) {
-            best = match best {
-                Some(b) if b.millis() < c.millis() => Some(b),
-                _ => Some(c),
-            };
         }
         best
     }
@@ -1454,3 +1435,6 @@ impl<'a> Router<'a> {
         &self.stops
     }
 }
+
+#[cfg(test)]
+mod tests;
