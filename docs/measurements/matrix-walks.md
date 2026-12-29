@@ -4,7 +4,8 @@ A process can retain memory after a worker releases its arrays.
 The [concurrent Python workload](python-readers.md) showed this after
 a burst. To choose what to reduce, compare the live allocations with
 the maximum during a search. Then use an ordinary, uninstrumented
-release for a CPU and latency comparison.
+release for a CPU and latency comparison. See [the next comparison](point-access.md)
+for smaller point labels and a queue ordered by walking time.
 
 ## Account for temporary memory
 

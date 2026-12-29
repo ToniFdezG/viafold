@@ -178,9 +178,12 @@ See [where to resume](#where-to-resume) for the first experiments.
   with one pool for pending edges. Reuse blocks across origins and
   [widen on either initial cost](crates/kernel/src/transit/walk/access_tests.rs).
   Preserve both link states without recording every visited vertex.
-- [ ] Investigate [wide walks and mixed p95](docs/measurements/matrix-walks.md#compare-the-ordinary-binaries).
-  Compare large and local walks separately. Check the cost of recording
-  every reached vertex for point access. Recheck CPU, peak RSS and p95.
+- [x] [Compare mixed and simultaneous point searches](docs/measurements/point-access.md).
+  Measure temporary memory, peak RSS, CPU and p95. Check large and
+  local walks separately across one to 32 simultaneous clients.
+- [ ] Recheck [mixed p95](docs/measurements/point-access.md#repeat-with-eight-clients)
+  on another host. Separate the two journey directions from matrices.
+  On one network the longer mixed run still showed a 3.1% increase.
 - [x] [Serve independent saved graphs](docs/graphs.md) through one
   loopback listener. Check [selection and cold loads](src/bin/viafold/http/graphs/tests/mod.rs)
   and compare [three isolated servers](scripts/check_graphs.py) with

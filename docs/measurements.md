@@ -791,6 +791,8 @@ with abandoned iterators, rejected queries, closed sockets and idle workers.
 [Measure matrix walking memory](measurements/matrix-walks.md).
 Separate live allocations from process RSS, then compare local walks,
 long walks and departure windows.
+[Compare point access](measurements/point-access.md) at the last
+reachable second, under mixed load and during simultaneous walks.
 
 [Measure the shared departure index](measurements/matrix-clocks.md)
 using the same mixed workload. Check memory after idle and compare

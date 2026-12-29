@@ -2,6 +2,16 @@
 
 ## 2026-12-30
 
+### Measure concurrent point searches
+
+[Compare origin walks](docs/measurements/point-access.md) between
+`ae35f1d` and `e599bae`. Check 66,764 native percentile positions,
+432 stream matrices and 60,660 HTTP replies on three networks.
+Measure temporary allocations separately from CPU, peak RSS and
+latency. For simultaneous wide walks the peak fell by 15–21% and
+p95 by 10–11%. Under mixed traffic one network still had a higher
+p95 with eight clients. Repeat on another host before generalizing.
+
 ### Reduce temporary storage and queue work during point access
 
 Share [street relaxation](crates/kernel/src/transit/walk/frontier.rs)
