@@ -2,6 +2,16 @@
 
 ## 2026-12-29
 
+### Split the admission wait from the rest of each reply
+
+[Repeat the paired test](docs/measurements/graph-admission.md#separate-admission-from-routing)
+on three graphs with 24 clients. Verify 24,576 mixed calls and
+98,304 inventory requests. Separate the wait for HTTP 100 from
+upload, processing and verification. The direction of the mixed p95
+change varies across pairs. The inventory control does not explain
+the increase seen in the earlier run. Check the distributions,
+response digests, links and diagrams.
+
 ### Bound submitted work when replaying an HTTP workload
 
 [Count outstanding calls, endpoints or pairs](docs/measurements.md#limit-the-work-in-flight-at-the-caller)

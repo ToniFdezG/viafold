@@ -319,3 +319,38 @@ Within pairs, p95 rose in nine of 16 comparisons. Deltas ranged from
 The direct baseline itself ranged from 125 to 185 ms. The change fixes
 a reproducible false refusal. The effect on tail latency needs another
 check separating admission delay from the time spent routing.
+
+## Separate admission from routing
+
+Repeat the [assignment comparison](#return-a-waiting-place-during-assignment)
+on 29 December 2026 using only uploads confirmed by HTTP 100. Keep the
+same host, three graphs, limits, warmup and 24 clients. Number the
+four cases mixed before, mixed after, inventory after and inventory
+before. Use the same trial order, exchanging binaries after four
+trials. In the mixed case each client runs 64 queries. In the
+inventory control, after warmup, send two `info` requests per graph
+and require agreement. Each client then sends 256 `info` requests by
+POST using the same body. Verify each against its graph's reference.
+
+Measure [time to admission](../measurements.md#measure-time-to-admission)
+from the start of the request to HTTP 100, including client and socket
+time. The rest covers uploading, decoding, graph access, any routing,
+response transfer and verification. The control follows the same path
+without a routing search. Take the median of eight runs per case.
+The three p95 values come from separate distributions. They do not add.
+
+| Workload | Revision | To HTTP 100 p95 ms | Rest p95 ms | Total p95 ms | Wall s | CPU s | Peak MiB |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Mixed | `92b1998` | 89.583 | 70.144 | 136.023 | 6.118 | 36.924 | 612.648 |
+| Mixed | `ae35f1d` | 89.843 | 70.058 | 133.238 | 6.086 | 36.92 | 608.453 |
+| Info | `92b1998` | 2.124 | 1.175 | 3.086 | 0.5 | 1.763 | 573.867 |
+| Info | `ae35f1d` | 2.095 | 1.181 | 3.117 | 0.497 | 1.774 | 573.391 |
+
+All 24,576 mixed and 98,304 inventory requests matched. For the mixed
+runs the median of the eight paired p95 changes was +2.12 ms to
+admission, +1.09 ms afterwards and +0.69 ms overall. The median of
+the eight total p95 values fell by 2.79 ms between revisions. The
+direction depends on how the trials are paired. Inventory p95 to
+admission changed by less than 0.03 ms. These trials do not isolate
+a consistent source for the [earlier increase](#return-a-waiting-place-during-assignment).
+Keep tracking admission separately on new workloads.

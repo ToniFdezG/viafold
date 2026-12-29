@@ -194,7 +194,9 @@ See [where to resume](#where-to-resume) for the first experiments.
   [Compare admission with an ordered scan](tests/support/http_admission_model.rs)
   and reuse capacity before a newly admitted caller resumes.
   [Repeat the completed workload](docs/measurements/graph-admission.md#return-a-waiting-place-during-assignment).
-- [ ] Isolate the rise in p95 by measuring admission and routing separately.
+- [x] [Separate admission delay from the rest of the response](docs/measurements/graph-admission.md#separate-admission-from-routing).
+  Compare an inventory control with the same mixed requests.
+  Recheck p95 on other hosts before attributing the earlier increase.
 - [x] [Compare mixed and single-graph arrivals](docs/measurements/graph-admission.md).
   Count responses on time, late, refused and never sent. Check
   [which calls benefit](docs/measurements/graph-admission.md#check-which-calls-benefit)
