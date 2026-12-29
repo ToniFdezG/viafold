@@ -148,7 +148,9 @@ evidence. The first changed response fails the run. To test a binary
 against itself, set `BASELINE=target/release/viafold`.
 
 To investigate a deliberate policy change, add `--compare-coverage`.
-This reports gained and lost journeys and clock differences. Each
+This reports gained and lost journeys and clock differences.
+`changed_replies` counts all changed responses, including different
+geometry with unchanged clocks. Each
 binary must still return identical bytes across its own repetitions.
 Review the changed journeys separately before accepting the change.
 Use the default strict comparison for performance work.
@@ -1258,3 +1260,74 @@ and warm p95 30%. At a fixed speed the four-client p95 changed by
 0.04 ms. The combined comparison measures one workload on one graph.
 Check [adoption criteria](../ROADMAP.md#conditions-for-adoption)
 separately for the intended service.
+
+## Check direct street searches
+
+The [native route driver](#compare-native-journeys) also accepts
+`mode` (`walk`, `bike`, `drive` or the default `transit`) and
+`walk_intersections` (boolean, default false, enabled only on foot
+or in transit). For a [fixture](#measuring-cost-and-accuracy-together)
+run, use two executables that read the same graph.
+
+```sh
+cat > "$D/direct.ndjson" <<'EOF'
+{"date":"2026-07-15","origin":[-77.05,38.9],"destination":[-77.04,38.905],"at_s":46500,"arrive_by":false,"mode":"walk","walk_intersections":true}
+{"date":"2026-07-15","origin":[-77.04,38.905],"destination":[-77.05,38.9],"at_s":46500,"arrive_by":true,"mode":"bike"}
+EOF
+uv run --no-project --python 3.13 python -IB scripts/compare_routes.py \
+  "$D/transfer.viafold" "$D/direct.ndjson" --baseline "$BASELINE" --compare-coverage
+```
+
+Compare `d45ba67` with the [direct search](../ARCHITECTURE.md#direct-walks-and-bicycle-rides).
+Use the same [machine, binaries and graph files](#compact-street-geometry)
+apart from the candidate build. Take the first 64 origin points and
+clock directions of each native panel. At 46,500 seconds, use Python
+3.13 `Random(920748)` reset per row of the table. Draw an angle uniformly
+from zero to 2π and a distance uniformly from zero to 1,200 metres on foot
+or 3,200 by bike. Move east by distance times cosine and north by
+distance times sine. Convert metres using 111,195 m per degree and
+the cosine of the origin latitude for longitude. Exchange endpoints
+on odd zero-based requests. The two walking panels differ only in
+turn costs.
+
+Alternate five fresh process pairs with three passes each. CPU, wall
+time, peak RSS and time to the first reply are medians. Warm p50 and
+p95 pool the two later passes. **Both** counts shared routes out of 64.
+All remaining pairs were unreachable in both builds. **Changed** counts
+different replies among these 64 requests, irrespective of repeats.
+
+| Input | CPU s | Wall s | Peak MiB | First ms | Warm p50 ms | Warm p95 ms | Both | Changed |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A walk | 0.144 → 0.059 | 0.149 → 0.064 | 70.6 → 69.9 | 24.9 → 26.7 | 0.252 → 0.153 | 2.230 → 0.389 | 40 | 7 |
+| A turns | 0.176 → 0.072 | 0.181 → 0.077 | 70.6 → 69.8 | 24.6 → 26.9 | 0.341 → 0.196 | 2.378 → 0.550 | 36 | 0 |
+| A bike | 0.404 → 0.217 | 0.413 → 0.226 | 81.0 → 72.3 | 26.0 → 27.2 | 1.131 → 0.647 | 5.563 → 2.882 | 62 | 18 |
+| B walk | 0.157 → 0.104 | 0.162 → 0.108 | 245.6 → 245.0 | 75.9 → 79.3 | 0.144 → 0.079 | 1.207 → 0.189 | 40 | 2 |
+| B turns | 0.164 → 0.116 | 0.168 → 0.121 | 245.5 → 245.2 | 76.4 → 81.0 | 0.147 → 0.107 | 1.265 → 0.343 | 39 | 0 |
+| B bike | 0.398 → 0.243 | 0.410 → 0.251 | 250.1 → 247.8 | 81.8 → 81.0 | 1.026 → 0.544 | 5.326 → 2.401 | 64 | 11 |
+| C walk | 0.175 → 0.148 | 0.180 → 0.155 | 267.6 → 267.3 | 101.0 → 111.3 | 0.142 → 0.123 | 1.419 → 0.479 | 41 | 5 |
+| C turns | 0.173 → 0.173 | 0.178 → 0.178 | 267.6 → 267.5 | 97.4 → 107.8 | 0.172 → 0.206 | 1.388 → 1.073 | 41 | 0 |
+| C bike | 0.385 → 0.378 | 0.394 → 0.389 | 272.5 → 269.9 | 100.2 → 108.0 | 0.789 → 0.759 | 5.708 → 4.284 | 64 | 12 |
+
+All 576 clock and reachability results matched. Inspecting all fields
+found 55 replies with a different shape or distance at the same time.
+The [unpruned tests](../crates/kernel/src/street/p2p/tests.rs) check
+the actual times on graphs with shortcuts and slopes. The p95 fell
+in all nine groups. On C the turn-aware median rose by 0.034 ms.
+Building the bound on first use can add about 10 ms there.
+
+Run the [individual transit panel](#measure-entrance-walks) at five
+pairs and three passes on the same files. No request gained or lost a
+journey. The times matched for all 267 shared journeys out of 288.
+Eight replies changed a street shape or distance. The 810 additional
+requests at seed 182148 had 12 such changes with the same clocks,
+vehicles and estimate decisions. The 240 reference replies remained
+byte-identical.
+
+| Panel | CPU s | Wall s | Peak MiB | First ms | Warm p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A | 0.461 → 0.461 | 0.485 → 0.480 | 77.3 → 77.3 | 29.1 → 31.3 | 3.10 → 3.15 |
+| B | 1.896 → 1.886 | 1.952 → 1.941 | 256.1 → 256.3 | 96.8 → 100.0 | 8.24 → 8.14 |
+| C | 0.499 → 0.509 | 0.521 → 0.530 | 271.2 → 271.0 | 106.6 → 107.8 | 3.07 → 3.09 |
+
+The direct improvements did not carry over to transit consistently.
+Access to many stops still uses separate walking trees.

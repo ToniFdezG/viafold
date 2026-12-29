@@ -1,4 +1,4 @@
-"""Replay synthetic transit requests against two Viafold releases on macOS or Linux.
+"""Replay synthetic journey requests against two Viafold releases on macOS or Linux.
 
 Require identical output by default. Use --compare-coverage to measure changes
 to journey selection or the requested end of each journey. Omit real locations,
@@ -43,11 +43,23 @@ class Case:
     reverse: bool
     origin: list[float]
     destination: list[float]
+    mode: str = "transit"
+    walk_intersections: bool = False
 
     @classmethod
     def parse(cls, row: Record) -> "Case":
-        if set(row) != {"date", "at_s", "arrive_by", "origin", "destination"}:
+        required = {"date", "at_s", "arrive_by", "origin", "destination"}
+        if (
+            not isinstance(row, dict)
+            or set(row) - {"mode", "walk_intersections"} != required
+        ):
             raise ValueError("expected date, at_s, arrive_by, origin and destination")
+        mode = row.get("mode", "transit")
+        turns = row.get("walk_intersections", False)
+        if mode not in ("walk", "bike", "drive", "transit"):
+            raise ValueError("invalid mode")
+        if type(turns) is not bool or (turns and mode not in ("walk", "transit")):
+            raise ValueError("walk_intersections requires a walk or transit request")
         if type(row["arrive_by"]) is not bool or type(row["at_s"]) is not int:
             raise ValueError("expected a boolean direction and integer clock")
         if not 0 <= row["at_s"] < 86_400:
@@ -69,10 +81,12 @@ class Case:
             row["arrive_by"],
             points[0],
             points[1],
+            mode,
+            turns,
         )
 
     def encode(self) -> bytes:
-        q = {
+        q: Record = {
             "op": "route",
             "origin": self.origin,
             "destination": self.destination,
@@ -89,6 +103,10 @@ class Case:
             },
             "policy": {"board_slack_s": 0, "transfer_slack_s": 0},
         }
+        if self.mode != "transit":
+            q["mode"] = self.mode
+        if self.walk_intersections:
+            q["policy"]["walk_intersections"] = True
         return json.dumps(q, separators=(",", ":")).encode() + b"\n"
 
 
@@ -134,8 +152,10 @@ def compare(
     cases: list[Case], before: list[Answer], after: list[Answer], exact: bool
 ) -> Record:
     differences = []
-    missing = added = lost = 0
+    missing = added = lost = changed = 0
     for i, (case, x, y) in enumerate(zip(cases, before, after, strict=True)):
+        if x != y:
+            changed += 1
         if exact and x != y:
             raise ValueError(f"Viafold response changed at request {i + 1}")
         if x.endpoint is None and y.endpoint is None:
@@ -147,6 +167,7 @@ def compare(
         else:
             differences.append((x.endpoint - y.endpoint) * (-1 if case.reverse else 1))
     return {
+        "changed_replies": changed,
         "neither": missing,
         "reference_only": lost,
         "viafold_only": added,

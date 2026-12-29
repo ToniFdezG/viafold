@@ -35,10 +35,24 @@ class ComparisonTests(unittest.TestCase):
             {"origin": [0, 91]},
             {"date": "2026-02-29"},
             {"unrecognized": True},
+            {"mode": "ride"},
+            {"mode": "bike", "walk_intersections": True},
+            {"walk_intersections": 1},
         ]
         for bad in invalid:
             with self.assertRaises((ValueError, TypeError)):
                 Case.parse({**request(), **bad})
+
+    def test_direct_modes_and_pedestrian_turns(self) -> None:
+        for mode in ("transit", "walk", "bike", "drive"):
+            turns = mode in ("transit", "walk")
+            row = {**request(), "mode": mode, "walk_intersections": turns}
+            wire = json.loads(Case.parse(row).encode())
+            self.assertEqual(wire.get("mode", "transit"), mode)
+            self.assertEqual(wire["policy"].get("walk_intersections", False), turns)
+        plain = json.loads(Case.parse(request()).encode())
+        self.assertNotIn("mode", plain)
+        self.assertNotIn("walk_intersections", plain["policy"])
 
     def test_a_missing_journey_is_distinct_from_a_failed_search(self) -> None:
         case = Case.parse(request())
@@ -60,7 +74,10 @@ class ComparisonTests(unittest.TestCase):
         self.assertEqual(a.endpoint, b.endpoint)
         with self.assertRaises(ValueError):
             compare([case], [a], [b], True)
-        self.assertEqual(compare([case], [a], [b], False)["neither"], 1)
+        coverage = compare([case], [a], [b], False)
+        self.assertEqual(coverage["neither"], 1)
+        self.assertEqual(coverage["changed_replies"], 1)
+        self.assertEqual(compare([case], [a], [a], True)["changed_replies"], 0)
 
     def test_detect_missed_deadlines_and_distinguish_coverage_from_timing(self) -> None:
         forward, reverse = (Case.parse(request(r)) for r in (False, True))

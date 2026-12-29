@@ -181,6 +181,13 @@ avoids repeating an edge expansion once an eligible walker reaches
 the vertex. [Tests](crates/kernel/src/street/p2p/foot/tests.rs) compare
 the entire state sequence against the retained edge search.
 
+The [direct street search](crates/kernel/src/street/p2p.rs) keeps
+the kernel's queue, turn checks and path reconstruction. Viafold adds
+a [contracted plane](crates/kernel/src/street/p2p/plane.rs) for pruning
+and [two arrivals per vertex](crates/kernel/src/street/p2p/direct.rs)
+for eligible walks and bicycle rides. [Tests](crates/kernel/src/street/p2p/tests.rs)
+check the unpruned edge search and the distance of transfer walks.
+
 Viafold's [endpoint cache](crates/kernel/src/itinerary/options/endpoints/cache.rs)
 retains a bounded set of projected walks and shared predecessor paths.
 [Tests](tests/walk_reuse.rs) compare concurrent calls with fresh graphs

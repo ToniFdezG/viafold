@@ -11,6 +11,11 @@ name, operator, host or benchmark.
 ## Project checkpoint
 
 **29 December 2026 · Development preview.** The
+[direct search](ARCHITECTURE.md#direct-walks-and-bicycle-rides)
+now checks fast station passages and transfer distances.
+[Street tests](docs/measurements.md#check-direct-street-searches)
+found a lower warm p95 on foot and by bike in all nine groups.
+The first request can take longer. The
 [street storage](docs/measurements.md#compact-street-geometry) and
 [transfer](docs/measurements.md#skip-impossible-transfers) changes
 keep the existing search policy. The
@@ -96,6 +101,9 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [ ] Profile individual routes in both directions. Improve pedestrian
   access indexes, reuse transfer calculations and reduce temporary
   allocations. Speed up reverse searches for the latest departure.
+- [x] Check [direct walks and bicycle rides](docs/measurements.md#check-direct-street-searches)
+  against an unpruned search. Include faster station passages,
+  slopes, distance budgets and the cost of the last partial edge.
 - [x] Measure [startup, CPU and peak memory](docs/measurements.md#compact-street-geometry)
   with one and four clients, separating the initial pass from replays.
   [New locations](docs/measurements.md#skip-impossible-transfers) and

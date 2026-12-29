@@ -17,7 +17,7 @@ struct Step {
 
 impl Step {
     fn save(s: &St, ids: &[u32]) -> Option<Self> {
-        if s.mode != Mode::Walk || s.tr != NONE || s.heuristic != 0 {
+        if s.mode != Mode::Walk || s.tr != NONE {
             return None;
         }
         let back = if s.back == NONE {
@@ -49,7 +49,6 @@ impl Step {
             credit: self.credit,
             mode: Mode::Walk,
             tr: NONE,
-            heuristic: 0,
         }
     }
 }

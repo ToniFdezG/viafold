@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+[Direct walks and bicycle rides](ARCHITECTURE.md#direct-walks-and-bicycle-rides)
+can use a faster station passage even if reaching it initially takes
+the traveller away from the destination. Transfer walks keep a slower
+approach when it saves enough distance for the last street. The
+reported shape or distance can change on an equal-time route.
+Existing graphs and requests remain compatible.
+
 Viafold stores [street geometry and way IDs](ARCHITECTURE.md#street-geometry-in-memory)
 more compactly in memory. All coordinate bits, signed IDs and point
 order are preserved. Existing format 7 and 8 graphs need no rebuild.

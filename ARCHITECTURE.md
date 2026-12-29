@@ -261,6 +261,47 @@ minimizes squared distance, then pair number, then segment number.
 Repeated pairs and cell order cannot change it. [Projection tests](crates/kernel/src/street/link/tests.rs)
 compare the indexed result with a scan of all eligible segments.
 
+### Direct walks and bicycle rides
+
+A projected point can be reached from either end of its segment.
+The [street router](crates/kernel/src/street/p2p.rs) compares those
+arrivals and, when possible, the path along one segment. A path
+through a station can beat a straight walk at the requested speed.
+
+To bound the time left, build a [second coordinate system](crates/kernel/src/street/p2p/plane.rs)
+on the first eligible search. Keep the original coordinates for all
+distances, projections and output. For each axis, lay out equal
+intervals. Collapse every interval crossed by a station pathway or
+by a traversable pair whose projected length exceeds its stored
+length. Prefix sums map an original coordinate to the retained length
+before it. The map is continuous, nondecreasing and has slope zero
+or one in each interval.
+
+Every pathway has zero displacement on this plane. Every other
+permitted edge is at most as long as its physical length. By the
+triangle inequality, the smaller distance to the two target vertices
+bounds the remaining whole edges. Subtract a millimetre for arithmetic
+rounding, divide by the fastest permitted speed and round down.
+A cyclist can dismount. A terminal partial edge, connector or turn
+can only add time. With slope costs the search uses elapsed time
+alone. Stop when every pending lower bound exceeds the best arrival
+or the inclusive time budget.
+
+Each axis holds up to 65,537 four-byte offsets. The immutable street
+graph owns both arrays. Street edits invalidate them together with
+other derived indexes. They contain no request or timetable data and
+do not appear in a saved file.
+
+Without turn delays, fractional station times or a distance budget,
+the [direct search](crates/kernel/src/street/p2p/direct.rs) needs up
+to two arrival times per vertex. A label reached by a connector
+cannot take another connector immediately. Keep a separate arrival
+that can. Only the destination vertices need all competing incoming
+edges for the final split. Searches with distance limits retain
+non-dominated time and distance pairs, including the distance of the
+last partial edge. [Tests](crates/kernel/src/street/p2p/tests.rs)
+compare the resulting walks and rides with an unpruned edge search.
+
 ## Last-mile distances
 
 The [kernel](crates/kernel/src) computes the 1 km transfer neighborhood
