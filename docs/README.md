@@ -5,6 +5,13 @@ evaluation and network analysis. Pick a question to get started.
 
 **[Work through a trip](first-journey.md)** · [Illustrated calculations](computations.md) · [Install Viafold](installation.md) · [Migrate an existing workload](migration.md) · [Protocol](protocol.md)
 
+## Compute a multimodal travel-time matrix in Python
+
+[Start offline with OpenStreetMap and GTFS](python.md#try-a-matrix-offline).
+Check the [two departures and the missed appointment](first-journey.md#compare-a-departure-with-a-deadline).
+Then [prepare local files](installation.md#your-first-network)
+and replace the synthetic points with longitude and latitude in that order.
+
 ## Plan a journey
 
 | Question | Guide | Result to check |

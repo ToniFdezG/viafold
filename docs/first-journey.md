@@ -4,9 +4,11 @@ Two buses connect Alpha to Bravo. You need to be at the destination
 by 08:30. A travel-time matrix shows a 35-minute trip from 07:55.
 Is that enough time?
 
-Use the synthetic street grid and scheduled services supplied with
-Viafold. Everything in this guide runs offline once the tools are
-installed. Run the commands from the repository root in one shell.
+With the Python package installed, [run the bundled example](python.md#try-a-matrix-offline)
+in an empty directory. It uses the same synthetic street grid and
+scheduled services as this guide. For the command-line steps below,
+run from the repository root in one shell. Both workflows run offline
+after installation.
 
 The [illustrated guide](computations.md) follows the street walk,
 transfer, percentile ranks, contours and passenger loads for this network.

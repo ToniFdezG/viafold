@@ -17,6 +17,10 @@ if [ -e .git ]; then
         fi
     fi
 fi
+# Keep the offline Python example identical to the regenerated test inputs.
+for fixture in grid.osm.pbf fixture.zip; do
+    cmp "tests/fixtures/$fixture" "python/viafold/_example_data/$fixture"
+done
 # Verify the project grant independently of the bundled notices.
 grep -Fxq 'MIT License' LICENSE
 grep -Fxq 'Copyright (c) 2026 Viafold contributors' LICENSE

@@ -7,6 +7,74 @@ Choose [`serve` or `HttpNetwork`](#share-one-graph-across-threads) for
 read-only queries from several threads. Use [one pool for several
 graph IDs](#select-independent-graphs) with `serve_graphs` or `HttpGraphs`.
 
+## Try a matrix offline
+
+An installed wheel includes a synthetic OpenStreetMap grid and GTFS
+timetable. Use them to compute multimodal travel times in Python
+without downloading inputs. Run the [first matrix](../examples/first_matrix.py)
+with the installed package or copy this code into a Python session.
+
+```python
+import viafold
+
+day = 20260715
+alpha = (-77.05, 38.900)
+transfer = (-77.04, 38.905)
+bravo = (-77.03, 38.910)
+limits: viafold.Limits = {
+    "walk_minutes": 5,
+    "trip_minutes": 60,
+    "rides": 2,
+}
+
+with viafold.example_network() as graph:
+    rows = graph.matrix(
+        date=day,
+        departures_s=[28500, 28800],
+        origins=[alpha],
+        destinations=[transfer, bravo],
+        limits=limits,
+    )
+    print("Minutes to [Transfer, Bravo]")
+    for time, row in zip(["07:55", "08:00"], rows, strict=True):
+        print(time, row["minutes"])
+
+    trip = graph.route(
+        date=day,
+        at_s=28500,
+        origin=alpha,
+        destination=bravo,
+        limits=limits,
+    )
+    if trip is not None:
+        clock = graph.clock(
+            date=day,
+            times=[{"at_s": trip["arrival_s"]}],
+        )
+        print("Arrival", clock["times"][0]["local"])
+```
+
+```text
+Minutes to [Transfer, Bravo]
+07:55 [15, 35]
+08:00 [None, None]
+Arrival 2026-07-15T08:30:01-04:00
+```
+
+The two columns stay in destination order. At 08:00 the first bus
+has already left by the time the traveler can board. There is no
+other path to either stop under these limits. Both values are
+`None`. A 35-minute display at 07:55 still misses an 08:30
+appointment by one second. [Follow the transfer and final walk](first-journey.md#compare-a-departure-with-a-deadline).
+
+`example_network()` opens a temporary [`Network`](#methods).
+Each context builds one graph, runs a local child and removes
+the files on exit. Finish a query before starting the next.
+It needs a writable temporary directory. Pass `binary=` to
+choose a compatible executable. File or process errors can raise
+`OSError`. A failed build or query raises `ViafoldError`.
+Use [your own files](#first-query) for actual service.
+
 ## Checking feeds
 
 Inspect one trusted GTFS Schedule ZIP before you compile the streets.

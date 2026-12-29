@@ -40,7 +40,12 @@ a shared connection pool. Run the
 with one wheel, then with a compatible previous build to exercise
 replacement and rollback without a compiler on the consumer PATH.
 Check supported interpreters, a missing graph and every protocol
-example. Keep the executable and wrapper at the same revision. Never
+example. Regenerate the synthetic street and schedule inputs with
+[`make_grid.py`](scripts/make_grid.py) and [`make_timetables.py`](scripts/make_timetables.py).
+Keep the copies of `grid.osm.pbf` and `fixture.zip` in
+`python/viafold/_example_data/` identical to the two in `tests/fixtures/`.
+Run [the offline example](examples/first_matrix.py) from an empty directory.
+Keep the executable and wrapper at the same revision. Never
 check wheels or command archives into source control.
 
 [Test the two Rust packages](docs/installation.md#verify-the-rust-packages)

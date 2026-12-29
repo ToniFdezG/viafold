@@ -95,6 +95,17 @@ def package(wheel: Path, folder: Path) -> Path:
         }
         if not (expected | {"viafold/py.typed"}) <= set(names):
             raise ValueError("Missing Python module or type marker")
+        # A second checked-in copy lets the ordinary build backend include
+        # only this tiny example on every platform, including Windows.
+        for name in ("grid.osm.pbf", "fixture.zip", "NOTICE.txt"):
+            relative = "viafold/_example_data/" + name
+            original = (
+                ROOT / "python" / relative
+                if name == "NOTICE.txt"
+                else ROOT / "tests/fixtures" / name
+            )
+            if source.read(relative) != original.read_bytes():
+                raise ValueError(f"Incorrect packaged example file {name}")
         check_cli(source, windows=os.name == "nt")
         table = io.StringIO(newline="")
         writer = csv.writer(table, lineterminator="\n")

@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tempfile
 import zipfile
+from contextlib import chdir
 from importlib.metadata import version
 from pathlib import Path
 
@@ -30,20 +31,19 @@ def checksum(path: Path) -> str:
 
 def check_bindings(package: Path, wheel: Path) -> None:
     """Catch obsolete modules even when two previews have the same version."""
-    suffixes = (".py", ".pyi", "/py.typed")
     installed = {
         file.relative_to(package.parent).as_posix(): file.read_bytes()
         for file in package.rglob("*")
-        if file.is_file() and file.as_posix().endswith(suffixes)
+        if file.is_file() and "__pycache__" not in file.relative_to(package).parts
     }
     with zipfile.ZipFile(wheel) as archive:
         expected = {
             name: archive.read(name)
             for name in archive.namelist()
-            if name.startswith("viafold/") and name.endswith(suffixes)
+            if name.startswith("viafold/") and not name.endswith("/")
         }
     if installed != expected:
-        raise RuntimeError("The installed Python files differ from the wheel")
+        raise RuntimeError("Installed modules or data files differ from the wheel")
 
 
 def probe(expected: str, wheel: Path) -> None:
@@ -65,6 +65,25 @@ def probe(expected: str, wheel: Path) -> None:
     actual = subprocess.check_output([binary, "--version"], text=True, timeout=15)
     if actual.strip() != f"viafold {version('viafold')}":
         raise RuntimeError("The Python and executable versions differ")
+
+    # Earlier compatible previews have no example module. Verify all
+    # installed files above even on rollback to one of these builds.
+    if (Path(viafold.__file__).parent / "_example.py").is_file():
+        with tempfile.TemporaryDirectory() as work, chdir(work):
+            with viafold.example_network() as example:
+                rows = list(
+                    example.matrix(
+                        date=20260715,
+                        departures_s=[28500, 28800],
+                        origins=[(-77.05, 38.9)],
+                        destinations=[(-77.04, 38.905), (-77.03, 38.91)],
+                        limits={"walk_minutes": 5, "trip_minutes": 60, "rides": 2},
+                    )
+                )
+                if [row["minutes"] for row in rows] != [[15, 35], [None, None]]:
+                    raise RuntimeError("Unexpected offline example matrix")
+            if list(Path.cwd().iterdir()):
+                raise RuntimeError("The example wrote to the working directory")
 
     graph = Path("saved.viafold")
     if not graph.exists():
