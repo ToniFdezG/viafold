@@ -248,9 +248,13 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [x] [Limit outstanding work at the caller](docs/measurements.md#limit-the-work-in-flight-at-the-caller).
   [Check charges, refusals and consecutive missed deadlines](scripts/test_http_work.py)
   in scheduled order, even when calls finish out of order.
-- [ ] Compare admission by requested work with one shared queue.
-  Report rejected routes as well as late matrices and check for
-  starvation, especially when request costs vary over time.
+- [x] [Compare admission by requested work](docs/measurements/work-admission.md)
+  with one shared queue. Count rejected routes, late matrices and
+  [consecutive misses](docs/measurements/work-admission.md#check-the-largest-charges).
+  [Vary the share of matrices](docs/measurements/work-admission.md#alternate-the-matrix-share).
+- [ ] Check whether a caller can protect an older large request
+  under a work limit without starving routes. Keep the queue bounded
+  and count waiting time against the original deadline.
 - [x] [Isolate journey latency](docs/measurements/matrix-clocks.md#isolate-journeys-from-sampled-matrices).
   Repeat departures, deadlines and matrices individually and together.
   Check every response on three graphs with the same thread budget.

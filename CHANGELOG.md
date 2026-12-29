@@ -1,5 +1,20 @@
 # Engineering log
 
+## 2026-12-30
+
+### Check large matrices under changing demand
+
+[Compare the shared queue and three caller limits](docs/measurements/work-admission.md)
+with the driver at `b9632e1` and the HTTP server at `ae35f1d`. Check
+196,608 scheduled arrivals. All 157,446 completed replies and 3,072
+additional checks matched. Report 11,723 refusals and 27,439
+requests skipped by callers. Under heavy load a weighted limit
+improved total deadline coverage but allowed 232 consecutive misses
+on one matrix shape. Keep these limits experimental. Run the
+workspace checks, demo, Python checks, documented commands and
+link checks. Verify that the release HTTP binary matches the one
+used for the trials.
+
 ## 2026-12-29
 
 ### Split the admission wait from the rest of each reply

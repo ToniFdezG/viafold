@@ -731,6 +731,9 @@ largest group. It counts consecutive scheduled calls in the group
 that did not return a verified reply in time, including calls skipped
 at the source. It follows scheduled order even when replies arrive
 out of order. An input count alone cannot predict routing cost.
+[Compare the limits on three graphs](measurements/work-admission.md).
+Check the [largest requests](measurements/work-admission.md#check-the-largest-charges)
+before choosing a budget.
 
 ### Measure time to admission
 
