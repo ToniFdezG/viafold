@@ -257,7 +257,7 @@ fn transfer_key_uses_both_speed_precisions_and_the_full_street_policy() {
 }
 
 #[test]
-fn passenger_adapters_share_walks_without_reusing_a_fare_or_trip() {
+fn passenger_options_share_walks_without_reusing_a_fare_or_trip() {
     let graph = crate::build_from_bytes(
         include_bytes!("../../../../../../../tests/fixtures/grid.osm.pbf"),
         &[(
@@ -267,7 +267,7 @@ fn passenger_adapters_share_walks_without_reusing_a_fare_or_trip() {
         &Default::default(),
     )
     .unwrap();
-    let mut p = crate::ItineraryParams {
+    let mut p = crate::TripOptionsParams {
         date: 20260715,
         departure_time: 28_500,
         transit_modes: crate::TransitMode::ALL.to_vec(),
@@ -278,11 +278,11 @@ fn passenger_adapters_share_walks_without_reusing_a_fare_or_trip() {
         n_threads: 1,
         ..Default::default()
     };
-    let run = |g: &crate::Network, p: &crate::ItineraryParams| {
-        crate::detailed_itineraries(g, &[(38.9, -77.05)], &[(38.91, -77.03)], p).unwrap()
+    let run = |g: &crate::Network, p: &crate::TripOptionsParams| {
+        crate::trip_options(g, &[(38.9, -77.05)], &[(38.91, -77.03)], p).unwrap()
     };
     let first = run(&graph, &p);
-    assert_eq!(first[0][0].total_duration_s, 2701);
+    assert_eq!(first[0][0].total_time_s, 2701);
     let entries = || {
         let store = graph.option_cache.walks.0.lock().unwrap();
         store
@@ -305,7 +305,7 @@ fn passenger_adapters_share_walks_without_reusing_a_fare_or_trip() {
     p.max_fare = 5.;
     p.departure_time = 28_858;
     let priced = run(&graph, &p);
-    assert_eq!(priced[0][0].total_fare, Some(5.));
+    assert_eq!(priced[0][0].fare, Some(5.));
     assert_eq!(priced[0][0].departure_s, p.departure_time);
     assert_eq!(
         priced,

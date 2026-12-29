@@ -31,6 +31,14 @@ impl Search {
         if self.dominated(ctx, &l) {
             return None;
         }
+        if ctx
+            .net
+            .margin
+            .is_some_and(|m| self.arena.len() >= m.max_labels as usize)
+        {
+            self.label_limit_hit = true;
+            return None;
+        }
         let s = l.stop as usize;
         // Never mutate the set until the candidate survives *all*
         // existing labels. Relink only survivors, newest first. Dead

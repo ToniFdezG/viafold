@@ -64,8 +64,18 @@ sample. See the [replay tests](../tests/journey_window.rs).
 When positions, speed and calendar stay fixed, prepare a `TransitBatch`.
 The CLI and Python APIs do this for [sampled matrices](protocol.md#matrix)
 and [accessibility](protocol.md#accessibility). In Rust the batch also
-lets you control which origins to return. This example uses the
-[demo graph](../README.md#try-it).
+lets you control which origins to return. Preparation checks that every
+active trip selected by mode and route has an arrival and a departure
+per stop. The same check applies to frequency templates with and
+without fares, even when the destination list is empty.
+
+For sampled fare matrices, a vehicle can be boarded exactly at the
+minimum boarding time. The last departure of a sampled period can
+fall on its end second, shifted to the boarding stop. This rule
+differs from [published frequency schedules](protocol.md#calendars-and-transfer-rules)
+in a detailed journey.
+
+This example uses the [demo graph](../README.md#try-it).
 
 ```rust
 use viafold::kernel::{TransitBatch, TransitParams};
@@ -124,42 +134,59 @@ to a new name to retain the modification history.
 ## Choose the Rust itinerary search
 
 Use [`Engine::route`](protocol.md#detailed-route) for one passenger
-clock. Use [`journey_window`](protocol.md#sample-a-journey-window)
-when callers need to choose the sampling interval and replay each
-returned alternative. The lower-level Rust functions
-`kernel::detailed_itineraries` and `kernel::detailed_itineraries_noted`
-match origins and destinations by index. They take latitude first and
-a departure second on the service date. A pair with no feasible
-itinerary has an empty list.
+clock and [`journey_window`](protocol.md#sample-a-journey-window)
+for explicit samples. Neither requires a migration. For a list of
+paired origins and destinations, replace `kernel::detailed_itineraries`
+and `kernel::detailed_itineraries_noted` with `kernel::trip_options`.
+Run the [complete Rust example](../examples/paired_itineraries.rs)
+on the [demo graph](installation.md#your-first-network).
 
-| Transit request | Departure clocks | Selection |
+```sh
+cargo run --locked --example paired_itineraries -- "$D/demo.viafold"
+```
+
+Start from `TripOptionsParams::default()` in place of `ItineraryParams`.
+Copy the modes, route selection, service date, departure second,
+window in minutes, leg and trip limits, speeds, cycling stress limit,
+scenario, fares, worker count, cancellation token and `osm_link_ids`.
+Keep `itineraries = true`. A finite `max_fare` requires a fare
+structure. The comparison rounds to cents. With a 2.50 price per
+boarding and no discounts, two boardings cost exactly 5.00.
+
+Select `criteria = vec![Criterion::Time]`. For priced alternatives
+include `Criterion::Fare` as well. Replace `shortest_path = true`
+with `max_options = 1` and the default stop grouping. For alternatives
+leave `max_options = 0` and choose the grouping below.
+
+| Former transit request | Sampling and direct street policy | Grouping for alternatives |
 | --- | --- | --- |
-| Frequency service, a positive transfer minimum or a prohibited change anywhere in the graph | Start at the specified second, advance in 60-second steps | Passenger search with trip, route and station rules. Only unscheduled frequency rides use expected waits. |
-| Other schedules, fastest unpriced result | The departure minutes of the window | Range RAPTOR. An unreadable path triggers a new search with the scheduled sampler. |
-| Other schedules, alternatives or a fare structure | Sample seconds within the window, one draw per requested minute | McRAPTOR. Sampling uses the origin as the seed. Individual draws can fall in the same minute. |
+| Frequency service, a positive transfer minimum or a prohibition anywhere in the layer, before filtering | Defaults, one clock per minute starting at the requested second, street and transit compete | `Routes` |
+| Other schedules, fastest unpriced result | Defaults. Set `timing.prefer_less_walking = true` to favor less walking on ties | Fastest only |
+| Other schedules, priced | `DepartureSampling::Origin { seed: None }` and `separate_street = true` | `Routes` |
+| Other schedules, unpriced alternatives | Same origin sampling and separate street trip | `RoutesWithin { seconds, max_labels }` |
 
-The choice applies to the graph before processing pairs. On both
-transit paths, `max_fare` requires a fare structure. The comparison
-uses a limit rounded to cents. With a price of 2.50 per boarding and
-no discounts, a two-boarding trip is unavailable at 4.99 and available
-at 5.00 if its clocks and transfers work.
+For the last row convert nonnegative `suboptimal_minutes` to seconds
+with checked multiplication by 60. Choose a [label budget](#retain-nearby-scheduled-departures)
+even for a zero margin. Require a zero margin for the other rows.
+Street-only requests use the defaults for sampling and grouping.
+An equal-duration representative or the order of tied alternatives
+[can change](accuracy.md#migrate-paired-itinerary-callers).
 
-With `shortest_path = false`, the passenger search considers the
-fastest result of each minute, or time and fare alternatives when
-priced. The scheduled sampler can also retain unpriced journeys within
-`suboptimal_minutes` of the best. Both paths keep the fastest
-representative for each ordered sequence of feed-scoped routes.
-A direct street trip comes first when available. Alternatives then
-sort by leg count and duration. Set `suboptimal_minutes = 0` for the
-passenger search, fare routing and fastest-only calls. A positive
-value there returns an input error.
+Supply equal-length arrays of `(latitude, longitude)`. The outer
+list follows input order, including repeated pairs. An empty inner list
+means no feasible trip. Map each `TripOption` to its `itinerary` for
+`kernel::write_itineraries_csv`. Treat a missing requested itinerary
+as an error. Propagate `RouteError::Invalid` and `RouteError::Cancelled`
+for the batch.
 
-Read `ItineraryNotes::transfer_constraints` to see whether a
-positive minimum or prohibition selected the passenger search.
-`expected_waits` independently signals frequency service on the
-graph. Inspect `ItineraryLeg::expected_wait` on individual rides.
-`mcraptor_fallbacks` lists the zero-based pair indices retried by
-the scheduled sampler.
+For calls requesting transit, replace `ItineraryNotes::expected_waits`
+and `transfer_constraints` with `TransitLayer::has_frequencies()` and
+`has_transfer_constraints()`. Inspect `ItineraryLeg::expected_wait`
+on each ride. A graph may contain both published and estimated rides.
+The passenger search uses the declared turn restriction order in both
+directions. It has no history-dependent warnings or scheduled search
+retry list. Remove `history_dependent`, `warnings()`, `expected_wait_note()`,
+`mcraptor_fallbacks` and the `fail_fast_raptor` test switch.
 
 In the [regression fixture](../tests/service/itineraries.rs), the
 first vehicle arrives at 08:10. A departure at 08:15 allows 300
@@ -170,6 +197,90 @@ The [sampled matrices](protocol.md#calendars-and-transfer-rules)
 can reach the destination via the earlier change in both cases.
 Run `cargo test --locked --test service itineraries::` to check
 the two contracts.
+
+## Group trips by route
+
+`kernel::trip_options` returns one list per input pair, in input order.
+The default `OptionGrouping::Stops` separates changes in boarding
+or alighting stops, fare, number of transfers or time on foot.
+`OptionGrouping::Routes` groups transit choices by their ordered,
+feed-scoped route IDs. Two feeds can use the same local ID without
+merging. Different vehicles, stops and walking times can share a group.
+
+For a route group, each departure appears once with its shortest
+duration. The representative minimizes duration, fare, transfers,
+walking and departure in that order. A feasible direct street trip
+appears once at the window start, followed by transit choices ordered
+by leg count and representative rank. Apply `max_options` after this
+ordering. Use the default grouping and `max_options = 1` for the fastest
+choice. Select `Criterion::Time` for a time-only search.
+
+By default the street trip competes with transit at every clock. Set
+`separate_street = true` to compute transit choices independently
+even when the direct trip beats them. This also fixes the street
+departure at the window start when using sampled transit departures.
+Both controls apply to departure windows. Arrival deadlines, explicit
+journey clocks and frequency assignment reject them.
+
+A selected trip must have one arrival and one departure per stop.
+An inconsistent timetable returns an input error even for an empty
+batch. A valid pair with no feasible itinerary has an empty list.
+
+Check the graph's `TransitLayer::has_transfer_constraints()` to learn
+whether a positive minimum or prohibition exists, independently of
+`has_frequencies()`. Only `ItineraryLeg::expected_wait` on an actual
+ride indicates use of an estimated wait. See the [paired tests](../tests/service/itineraries.rs).
+
+### Retain nearby scheduled departures
+
+Use `OptionGrouping::RoutesWithin { seconds: 60, max_labels: 100_000 }`
+to retain routes within a one-minute margin. The label budget is an
+example. Size it for the network, batch and available memory. Select
+only `Criterion::Time`. This mode requires scheduled transit without
+frequency periods, positive transfer minima, prohibitions or a fare
+model. It accepts both minute steps and origin-seeded departures.
+
+The margin is **inclusive** and evaluated per departure. At a shared
+stop, a passenger arriving no later with fewer boardings can displace
+a slower one even inside the margin. Two different feeder routes that
+survive at the stop remain distinct on a common onward vehicle. At the
+door the margin compares elapsed seconds after each final walk. Set
+`separate_street = true` to apply the margin to transit independently.
+A route outside the margin at an intermediate stop can disappear even
+if it could catch the same later connection. The preference for less
+walking can break a tie within a route. It cannot extend the margin.
+
+The worker compares route sequences through existing predecessor
+links. `max_labels` counts admitted states, including discarded states
+held for reconstruction, per scan of one departure. Zero or exhaustion
+returns an error for the batch. The output limit `max_options` applies
+after ranking. It cannot replace this work budget. See the [clock and
+limit tests](../tests/service/alternatives.rs).
+
+## Choose departure samples
+
+`kernel::trip_options` starts at `departure_time` and advances in
+60-second steps by default. To reproduce the clock draws of a fare
+matrix with one draw per minute, set `TripOptionsParams::sampling`
+to `DepartureSampling::Origin { seed: Some(1729) }` and use the same
+seed, origin, window length and starting second. Use `seed: None` to
+derive the departure sequence from the origin alone.
+
+The sampler draws as many clocks as there are minutes in the window.
+The seconds are ordered and two can fall in the same minute. For
+example, the [four-minute fixture](../tests/service/sampling.rs)
+starting at 28,500 with seed 1729 draws 28,516, 28,558, 28,622 and
+28,704 at its middle stop. `TripOption::departures` contains only the
+clocks at which that option was selected. `totals_s` is aligned with
+these clocks. The representative has the shortest duration and uses
+the earlier departure on a tie.
+
+This setting selects departures only. Passenger options still apply
+transfer restrictions and use expected waits for unscheduled service.
+Matrix headway offsets follow the [sampling rules](protocol.md#calendars-and-transfer-rules).
+The origin sampler rejects a window of exactly 200 minutes. Use the
+minute grid for arrival deadlines, explicit journey clocks and
+frequency assignment.
 
 ## Compare time and fare
 
@@ -194,7 +305,7 @@ the two trips contributes to ride time. A surcharge for crossing a zone
 or changing lines on the same vehicle needs a different fare policy.
 
 The starting model is a configurable assumption. It does not derive
-a verified local tariff from the service calendar. Fare-aware search
+a verified local tariff from the service calendar. A fare matrix
 samples departure instants within the minute and uses cent-rounded
 cutoffs. Even a one-minute window can differ from a fixed-second query.
 The fixture checks the 2.49 and 2.50 boundaries, enables and removes a

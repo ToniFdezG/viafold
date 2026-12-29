@@ -35,9 +35,8 @@ pub struct FrequencyEntry {
     pub end: i32,
     pub headway: i32,
     /// GTFS `exact_times = 1`: the vehicles leave at `start`, `start +
-    /// headway`, ... (before `end`) exactly. R5 ignores it, and so do all
-    /// the functions but `trip_options()` and, on a network with
-    /// frequency-based trips, `detailed_itineraries()`, which read it.
+    /// headway`, ... (before `end`) exactly. Passenger searches honor
+    /// these published departures. Sampled matrices retain their draw policy.
     pub exact: bool,
 }
 
@@ -70,6 +69,20 @@ pub struct TripSchedule {
 }
 
 impl TripSchedule {
+    /// Each selected trip must have one arrival and departure per stop.
+    /// A damaged timetable is a query error even for an empty batch.
+    pub(crate) fn check_stop_count(&self, stops: usize) -> Result<(), String> {
+        if self.arrivals().len() != stops || self.departures().len() != stops {
+            return Err(format!(
+                "trip {} has {} times for {} stops",
+                self.trip_id,
+                self.arrivals().len(),
+                stops
+            ));
+        }
+        Ok(())
+    }
+
     /// GTFS frequencies.txt starts the period at the first departure.
     /// Also used when reading older arrival-relative templates. Applying
     /// the transform twice leaves the second set of offsets unchanged.
@@ -629,6 +642,12 @@ impl TransitLayer {
     pub fn n_transfer_rules(&self) -> usize {
         self.changes.len()
     }
+    /// Whether this graph declares a positive change minimum or a
+    /// prohibited transfer, before route and calendar filtering.
+    pub fn has_transfer_constraints(&self) -> bool {
+        self.changes.constrains_changes()
+    }
+
     /// Number of scheduled (stay aboard, must reboard) pairs before day filtering.
     pub fn trip_links(&self) -> (usize, usize) {
         self.changes.links.counts()
@@ -680,9 +699,9 @@ impl TransitLayer {
             .count())
     }
 
-    /// Whether any trip runs by frequency (`frequencies.txt`) rather than
-    /// by timetable; their departures are drawn at random (see
-    /// [`TransitParams::seed`](crate::TransitParams::seed)).
+    /// Whether the graph has frequency periods, including scheduled
+    /// frequencies. Check [`crate::ItineraryLeg::expected_wait`] on
+    /// each ride to distinguish estimated waits from published clocks.
     pub fn has_frequencies(&self) -> bool {
         self.has_frequencies
     }

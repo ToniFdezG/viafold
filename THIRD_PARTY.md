@@ -246,8 +246,17 @@ extracts preparation and transit calls from `transit/matrix.rs`.
 It builds either the range or the fare timetable. The latter reuses
 the same immutable draw order across origins, with private offsets
 in `transit/mcraptor.rs`. [Preparation tests](crates/kernel/src/transit/raptor/preparation.rs)
-check table counts, excluded headways and invalid scheduled times.
+check table counts, excluded headways and missing stop clocks.
+In `transit/raptor.rs` both matrix searches now validate the dimensions
+of selected frequency templates before indexing them.
 [Native tests](tests/native.rs) check seeded fare draws across windows.
+
+[Departure draws](crates/kernel/src/transit/sampling.rs) extract the
+origin hash and constrained departure sequence from
+`transit/mcraptor.rs`. Matrix and passenger searches share this code.
+Each call reuses its own draw buffer across retries and checks for
+cancellation. [Clock tests](tests/service/sampling.rs) compare prior
+draws, independent seeds and concurrent readers.
 
 [Transit batches](crates/kernel/src/transit/matrix/batch.rs) reuse the
 destination and origin work from the point matrix across independent
@@ -284,13 +293,32 @@ index replacement, transfer costs and reverse hints. The local
 each earlier pickup at most once per pattern. The previous Dijkstra
 criterion provides a reference for both stop states.
 
-The [scheduled adapters](crates/kernel/src/itinerary/scheduled.rs)
-extract pair planning and fallback from `itinerary/mod.rs`. For
-transfer constraints the Rust API uses the existing passenger search
-in `itinerary/options.rs`. The [scheduled sampler](crates/kernel/src/itinerary/mc.rs)
-keeps the previous display-key order and separates structurally
-different routes within a key. [Adapter tests](tests/service/itineraries.rs)
-cover timing, fares, restrictions and reused feed-local names.
+The [passenger leg builder](crates/kernel/src/itinerary/options/reconstruct.rs)
+retains the geometry, street links and cumulative fare logic from the
+kernel revision above, originally in `itinerary/mc.rs` and
+`itinerary/options.rs`. It reads the passenger path directly and
+preserves the selected vehicle identity. Viafold removed the parallel
+scheduled planner, fallback and simulation of mutable turn restrictions.
+[Paired tests](tests/service/itineraries.rs) cover timing, restrictions
+and feed identity. [Street tests](crates/kernel/src/street/p2p/tests.rs)
+check both traversal directions under concurrent access.
+
+The [fare matrix search](crates/kernel/src/transit/mcraptor.rs) retains
+the fare lists and draw order of `transit/mcraptor.rs` from the same
+revision. It drops point-to-point pruning and path recovery. Viafold
+[passes the boarding charge](crates/kernel/src/transit/mcraptor/through.rs)
+through linked trips. [Tests](tests/linked.rs) check both sides of
+the fare cap and the cumulative charges during concurrent searches.
+The fare search locates the first sampled departure arithmetically
+and retains the vehicle offset for later calls. [Period tests](crates/kernel/src/transit/mcraptor/tests.rs)
+compare each boundary with individual departures.
+
+[Option groups](crates/kernel/src/itinerary/options/groups.rs) move
+path signatures and window aggregation out of `itinerary/options.rs`.
+Viafold uses typed keys for stop and route groups, records one duration
+per departure and draws the retained paths after ranking. [Paired
+tests](tests/service/itineraries.rs) compare the direct choice and
+feed-scoped alternatives with detailed legs and compact output.
 
 The [platform walks](crates/kernel/src/itinerary/options/endpoints.rs)
 extract the searches in `itinerary/options.rs` for direct use by

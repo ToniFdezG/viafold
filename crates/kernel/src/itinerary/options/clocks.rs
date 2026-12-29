@@ -8,7 +8,7 @@ mod targets;
 mod traces;
 pub use traces::{journey_series, journey_traces, JourneyRide, JourneyTrace};
 
-use super::{dispatch, JourneyScan, Point, Shared, Split, StopPaths, ViaOrders, Worker};
+use super::{dispatch, JourneyScan, Point, Shared, Split, StopPaths, Worker};
 use crate::options::bounds::Bounds;
 use crate::options::search::{Arrival, Correction, DepartureTable, Search, Step, StopLeg, NONE};
 use crate::street::link::find_split;
@@ -162,6 +162,7 @@ fn dispatch_clocks<T: Capture + Send, R: Send>(
     params: &TripOptionsParams,
     finish: impl Fn(Vec<T>) -> R + Sync,
 ) -> Result<Vec<R>, RouteError> {
+    params.require_fixed_clocks()?;
     let windows = schedule.all();
     if windows.is_empty()
         || windows.iter().any(|w| {
@@ -294,16 +295,15 @@ fn clocks<T: Capture>(
         );
         return Ok(street_times(windows, linked.then_some((0, 0))));
     }
-    let mut via = ViaOrders::as_stated();
-    let limit = sh.ip.direct_limit_s(sh.p.timing.direct_walk_s);
-    let direct = |scratch: &mut Vec<u32>, via: &mut ViaOrders| {
-        super::super::direct_path(sh.net, sh.ip, o, d, scratch, via, limit)
+    let limit = sh.p.direct_limit_s(sh.p.timing.direct_walk_s);
+    let direct = |scratch: &mut Vec<u32>| {
+        super::super::direct_path(sh.net, sh.p, o, d, scratch, limit)
             .map(|path| path.duration)
             .filter(|&t| t <= limit)
             .map(|t| (t, if sh.p.mode == Mode::Walk { t } else { 0 }))
     };
     let (Some(planner), Some(sn)) = (&sh.planner, &sh.search_net) else {
-        return Ok(street_times(windows, direct(scratch, &mut via)));
+        return Ok(street_times(windows, direct(scratch)));
     };
     // A window on one pair can share the detailed route's bounded
     // path cache with its later reconstruction. A matrix already has
@@ -316,7 +316,7 @@ fn clocks<T: Capture>(
     {
         Some(stored) => Cow::Borrowed(stored),
         None => {
-            let (walk, legs) = paths.access(o, scratch, &mut via);
+            let (walk, legs) = paths.access(o, scratch);
             Cow::Owned(Origin {
                 legs: legs.into_boxed_slice(),
                 area: WalkArea::from_access(&walk.street, limit),
@@ -328,7 +328,7 @@ fn clocks<T: Capture>(
         let split = endpoints
             .last
             .as_ref()
-            .filter(|last| last.key == key(d) && sh.ip.egress_mode == Mode::Walk)
+            .filter(|last| last.key == key(d) && sh.p.egress_mode == Mode::Walk)
             .map(|last| last.split)
             .unwrap_or_else(|| find_split(sh.net, d.0, d.1, Mode::Walk, scratch));
         split.is_some_and(|ds| area.possible(sh.net, &ds))
@@ -336,7 +336,7 @@ fn clocks<T: Capture>(
     let direct = if let Some(grid) = grid {
         grid.direct(o, d).map(|t| (t, t))
     } else if possible {
-        direct(scratch, &mut via)
+        direct(scratch)
     } else {
         None
     };
@@ -356,7 +356,7 @@ fn clocks<T: Capture>(
                 let col = grid.exit(d);
                 (col.split, col.legs.clone(), false)
             } else {
-                let (exit, split, legs) = paths.egress(d, scratch, &mut via)?;
+                let (exit, split, legs) = paths.egress(d, scratch);
                 (split, legs.into(), exit.street.replayed())
             };
             let reverse_pair =

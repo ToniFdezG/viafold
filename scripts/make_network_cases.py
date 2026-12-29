@@ -289,6 +289,38 @@ slow,08:00:00,09:00:00,100,0
 def generate(folder: Path) -> None:
     base = network()
     write(folder, "weekday", base)
+    # Feeder alternatives can share both their departure and onward trip.
+    # A minute of extra running time must be inclusive at a stop and the door.
+    tied = base.copy()
+    for route_id, trip_id, arrival in [
+        ("tie", "T", "08:10:00"),
+        ("plus|60", "U", "08:11:00"),
+        ("plus|61", "V", "08:11:01"),
+    ]:
+        tied["routes"] += f"{route_id},ops,1,3\n"
+        tied["trips"] += f"{route_id},S,{trip_id},駅\n"
+        tied["stop_times"] += (
+            f"{trip_id},08:00:00,08:00:00,A,1\n"
+            f"{trip_id},{arrival},{arrival},H:1,2\n"
+        )
+    write(folder, "route_ties", tied)
+    # Reaching the fastest feeder takes a longer access walk. A walking
+    # tie preference must not extend the requested arrival margin.
+    write(folder, "route_walk", tied | {
+        "stops": tied["stops"] + "D,Road,38.900,-77.049,0,\n",
+        "stop_times": tied["stop_times"].replace("08:00:00,A,1", "08:00:00,D,1", 2),
+    })
+    # A faster single vehicle ends at another stop by the destination.
+    # After the egress walk the route margin compares door clocks only.
+    write(folder, "route_egress", base | {
+        "stops": base["stops"] + "C,Gate,38.910,-77.030,0,\n",
+        "routes": base["routes"] + "L:3,ops,3,3\n",
+        "trips": base["trips"] + "L:3,S,C:1,Gate\n",
+        "stop_times": base["stop_times"] + (
+            "C:1,08:00:00,08:00:00,A,1\n"
+            "C:1,08:29:30,08:29:30,C,2\n"
+        ),
+    })
     crowded(folder, base)
     frequency_assignment(folder, base)
     stations(folder, base)

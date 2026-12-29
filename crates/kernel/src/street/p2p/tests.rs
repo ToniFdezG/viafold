@@ -406,3 +406,63 @@ fn a_timed_same_edge_walk_uses_the_stored_length_at_the_true_end_only() {
     net.geom.edit()[1] = (0, net.v_lon[last]);
     assert_eq!(seconds(&net, &end, true), 112);
 }
+#[test]
+fn forward_and_reverse_car_checks_share_only_immutable_turn_rules() {
+    use super::{St, NONE};
+    use crate::street::{flags::RESTRICTION_START, TurnRestriction};
+    let rule = TurnRestriction {
+        relation: 1,
+        only: false,
+        from_edge: 0,
+        via_edges: vec![2, 4, 6],
+        to_edge: 8,
+    };
+    let mut net = StreetNetwork::default();
+    net.edge_flags.push(RESTRICTION_START);
+    net.restrictions.push(rule.clone());
+    net.reverse_restrictions.push(rule.clone());
+    net.restriction_starts.push((0, 0));
+    let check = |reverse: bool| {
+        let edges = if reverse {
+            [8, 6, 4, 2, 0]
+        } else {
+            [0, 2, 4, 6, 8]
+        };
+        let mut router = Router::new(&net, Mode::Car, Req::new(3.6, 12., 2), reverse);
+        let mut state = St {
+            credit: 0,
+            vertex: 0,
+            back_edge: edges[0] as i32,
+            dur: 0,
+            dist: 0,
+            mode: Mode::Car,
+            back: NONE,
+            tr: NONE,
+        };
+        router.start_turn_restriction(Mode::Car, &mut state);
+        for &edge in &edges[1..4] {
+            let away = router.can_turn_from(&state, 10).unwrap().unwrap();
+            assert!(away.is_empty());
+            let next = router.can_turn_from(&state, edge).unwrap().unwrap();
+            assert_eq!(next.len(), 1);
+            state.tr = router.maps.len() as u32;
+            router.maps.push(next);
+        }
+        assert!(router.can_turn_from(&state, edges[4]).is_none());
+        assert!(router.can_turn_from(&state, 10).is_some());
+        state.mode = Mode::Bicycle;
+        assert!(router.can_turn_from(&state, edges[4]).is_some());
+    };
+    std::thread::scope(|scope| {
+        for worker in 0..8 {
+            let check = &check;
+            scope.spawn(move || {
+                for round in 0..32 {
+                    check((round + worker) % 2 == 0);
+                }
+            });
+        }
+    });
+    assert_eq!(net.restrictions.as_slice(), std::slice::from_ref(&rule));
+    assert_eq!(net.reverse_restrictions, [rule]);
+}

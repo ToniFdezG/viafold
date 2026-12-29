@@ -89,6 +89,52 @@ impl Criteria {
     }
 }
 
+/// How [`trip_options`] groups candidates from different departure clocks.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum OptionGrouping {
+    /// Match the ordered routes, boarding and alighting stops, fare,
+    /// transfer count and walking duration. Sort by duration first.
+    #[default]
+    Stops,
+    /// Keep one representative per ordered sequence of feed-scoped
+    /// routes on the selected frontiers. Always include a feasible direct
+    /// street trip at the start of the window, followed by transit options
+    /// ordered by leg count and duration.
+    Routes,
+    /// Keep tied and near-best route sequences on scheduled service.
+    /// Requires time as the sole criterion, no fare model, no frequency
+    /// periods and no mandatory change rules. Use a departure window.
+    /// Comparison uses exact seconds independently of the display resolution.
+    RoutesWithin {
+        /// Inclusive extra seconds at each stop and the destination.
+        /// At a shared stop, a path with fewer boardings that arrives
+        /// no later can still dominate. At the door only time matters.
+        seconds: u32,
+        /// Maximum admitted labels in one worker's scan of one clock.
+        /// A zero or exhausted budget returns an error for the whole call.
+        max_labels: u32,
+    },
+}
+
+/// Departure clocks used by [`trip_options`]. Frequency wait estimates
+/// are independent of this choice.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum DepartureSampling {
+    /// Start at the requested second and advance by 60 seconds.
+    #[default]
+    Minutes,
+    /// Draw one second per minute of window length, in ascending order.
+    /// Draws can share a minute. Repeat calls use the same origin and
+    /// optional seed, independently of worker count and pair order.
+    /// A window of exactly 200 minutes is unsupported by this sampler.
+    Origin {
+        /// Optional additional seed. The origin alone suffices to replay a draw.
+        seed: Option<i32>,
+    },
+}
+
 /// Event and station rules used only by detailed option searches.
 /// Apply the same rules in forward searches and all deadline probes.
 #[derive(Clone, Copy, Debug)]
@@ -154,10 +200,7 @@ impl Default for TimingPolicy {
     }
 }
 
-/// Parameters of [`trip_options`]. The street and public transport
-/// settings mean what they mean in [`ItineraryParams`](crate::ItineraryParams),
-/// with the same defaults. Fill it in by changing the fields of
-/// [`TripOptionsParams::default()`].
+/// Parameters of [`trip_options`]. Start with [`TripOptionsParams::default()`].
 #[derive(Debug, Clone)]
 #[non_exhaustive]
 pub struct TripOptionsParams {
@@ -178,8 +221,15 @@ pub struct TripOptionsParams {
     pub date: u32,
     /// First departure, seconds after midnight.
     pub departure_time: i32,
-    /// Departure window in minutes (default 10): the trips are searched
-    /// from each minute `departure_time`, `departure_time + 60`, ...
+    /// Choose the departure clocks independently of the transit wait policy.
+    pub sampling: DepartureSampling,
+    /// Which paths represent the same option and how to order the result.
+    pub grouping: OptionGrouping,
+    /// Compare transit candidates independently of the direct street trip.
+    /// Include that trip once at the window start, before applying the
+    /// requested ordering and option limit. Off by default.
+    pub separate_street: bool,
+    /// Length of the departure window in minutes (default 10).
     pub time_window: i32,
     /// Optional inclusive deadline. With one time sample, find the last
     /// feasible second starting at departure_time. The entire interval
@@ -231,12 +281,9 @@ pub struct TripOptionsParams {
     pub time_resolution: i32,
     /// Build each option's legs ([`TripOption::itinerary`], default true).
     pub itineraries: bool,
-    /// Fill in the street edges and OpenStreetMap ids of the street legs,
-    /// as [`ItineraryParams::osm_link_ids`](crate::ItineraryParams::osm_link_ids)
-    /// (default false).
+    /// Include street edges and OpenStreetMap way IDs on street legs (default false).
     pub osm_link_ids: bool,
-    /// Car speeds and levels of traffic stress changed for this call, as in
-    /// [`ItineraryParams::scenario`](crate::ItineraryParams::scenario).
+    /// Apply traffic stress and speed changes only to this request.
     pub scenario: crate::Scenario,
     /// Worker threads; 0 means all cores.
     pub n_threads: usize,
@@ -255,6 +302,9 @@ impl Default for TripOptionsParams {
             date: 0,
             departure_time: 0,
             time_window: 10,
+            sampling: DepartureSampling::Minutes,
+            grouping: OptionGrouping::Stops,
+            separate_street: false,
             arrive_by_s: None,
             criteria: Vec::new(),
             max_walk_time: 120,
@@ -280,6 +330,43 @@ impl Default for TripOptionsParams {
 }
 
 impl TripOptionsParams {
+    pub(crate) fn require_fixed_clocks(&self) -> Result<(), RouteError> {
+        if self.separate_street || self.grouping != OptionGrouping::Stops {
+            return Err(RouteError::Invalid(
+                "explicit clocks do not support route grouping or a separate street trip".into(),
+            ));
+        }
+        if self.sampling != DepartureSampling::Minutes {
+            return Err(RouteError::Invalid(
+                "explicit clocks do not support departure sampling".into(),
+            ));
+        }
+        Ok(())
+    }
+
+    /// The ordinary minute grid needs no heap allocation or generator.
+    pub(crate) fn departures(
+        &self,
+        origin: (f64, f64),
+        first: i32,
+    ) -> Result<impl Iterator<Item = i32>, RouteError> {
+        let draws = match self.sampling {
+            DepartureSampling::Minutes => None,
+            DepartureSampling::Origin { seed } => Some(crate::transit::sampling::departures(
+                origin,
+                seed,
+                first..first + self.time_window * 60,
+                self.time_window,
+                &self.cancel,
+            )?),
+        };
+        Ok((0..self.time_window).map(move |i| {
+            draws
+                .as_ref()
+                .map_or_else(|| first + i * 60, |d| d[i as usize])
+        }))
+    }
+
     /// The criteria a call uses: [`TripOptionsParams::criteria`], or its
     /// default; an error for none valid (`Fare` without a fare structure).
     pub fn resolved_criteria(&self) -> Result<Vec<Criterion>, RouteError> {
@@ -308,13 +395,15 @@ impl TripOptionsParams {
 /// One option of a pair: a way of making the trip that is not dominated
 /// on the chosen criteria at one or more departure minutes of the window.
 ///
-/// Two trips found at the same or different minutes are the same option
+/// By default, two trips found at the same or different clocks are the same option
 /// when they take the same street modes, ride the same routes between the
 /// same stops in the same order (whichever vehicles of those routes), and
 /// have the same fare, transfers and time on foot. Their total time,
 /// which counts the wait from the departure minute, changes from minute to
 /// minute; the option reports the trip of its *representative* minute, the
 /// one with the least total time (the earliest of equal ones).
+/// Route grouping also accepts different stops or walk times and
+/// resolves duration ties by fare, transfers, walking and departure.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub struct TripOption {
@@ -322,7 +411,7 @@ pub struct TripOption {
     pub pair: usize,
     /// Index within the pair, from 1, in the order of total time, then
     /// fare, transfers, time on foot, representative minute and
-    /// description.
+    /// description. Route grouping compares leg count first.
     pub option: u32,
     /// Door to door from the representative minute, seconds, and minutes
     /// with one decimal place.
@@ -343,7 +432,7 @@ pub struct TripOption {
     pub departure_s: i32,
     #[allow(missing_docs)]
     pub arrival_s: i32,
-    /// Every departure minute at which the option is on the frontier,
+    /// Every departure clock at which this option is retained,
     /// ascending (seconds after midnight).
     pub departures: Vec<i32>,
     /// The total time at each of [`TripOption::departures`], seconds, and
@@ -354,9 +443,7 @@ pub struct TripOption {
     /// The street modes and the rides in order, as `WALK > BUS 343 > RAIL
     /// LINHA1 > WALK` (route short names, else their ids).
     pub description: String,
-    /// The legs of the trip of the representative minute, in the format
-    /// of [`detailed_itineraries`](crate::detailed_itineraries) (with
-    /// [`TripOptionsParams::itineraries`]).
+    /// Detailed legs for the representative departure when [`TripOptionsParams::itineraries`] is set.
     pub itinerary: Option<Itinerary>,
 }
 
@@ -372,7 +459,7 @@ impl TripOption {
 /// dominated on the chosen criteria at each departure minute of the
 /// window, merged over the window into options.
 ///
-/// At each minute the result is the exact Pareto set of the trips the
+/// By default the result at each clock is the exact Pareto set of the trips the
 /// network allows (the direct trip by the street mode, and public
 /// transport trips from the stops of the access search to those of the
 /// egress search, subject to the selected boarding rules), one trip
@@ -382,18 +469,16 @@ impl TripOption {
 /// transfers, time on foot and fare is kept. Of that exact set, the trips
 /// are then compared with total time to a tenth of a minute and walking to
 /// [`TripOptionsParams::walk_resolution`] (a minute by default), and those
-/// beaten in those terms are left out; the values returned are exact. There are no random draws:
+/// beaten in those terms are left out; the values returned are exact. The departure sampler never changes frequency waits:
 /// frequency-based trips use half a headway by default or a full interval
 /// with [`TimingPolicy::full_headway`]. Scheduled frequencies (`exact_times = 1`)
 /// always use `start`, `start + headway`, ... strictly before `end`,
 /// so the result does not change from call to call and differs on purpose
-/// from the Monte Carlo draws of the other functions. See the guide of the packages for the
-/// definitions and how this differs from `pareto_frontier()` and
-/// `detailed_itineraries()`.
+/// from the Monte Carlo draws of sampled matrices.
 ///
-/// Errors: invalid parameters, the fare criterion without a fare
-/// structure, cancellation, and a car search that cannot be routed
-/// reproducibly (see [`detailed_itineraries`](crate::detailed_itineraries)).
+/// An unreachable pair keeps its position with an empty list. Invalid
+/// parameters, missing fare inputs, a failed reconstruction, a label
+/// budget overrun or cancellation fail the entire batch.
 pub fn trip_options(
     network: &crate::Network,
     origins: &[(f64, f64)],

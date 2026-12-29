@@ -50,6 +50,8 @@ mod frontier;
 #[cfg(test)]
 mod index_tests;
 mod linked;
+mod margin;
+pub(crate) use margin::Margin;
 mod periods;
 mod reverse;
 pub(crate) use reverse::DepartureTable;
@@ -175,6 +177,8 @@ pub(crate) fn station_costs(layer: &TransitLayer, timing: super::TimingPolicy) -
 
 /// The network side of a search, built once per call.
 pub(crate) struct Network<'a> {
+    /// Per-call route margin, never part of a shared service index.
+    pub(crate) margin: Option<Margin>,
     pub(crate) layer: &'a TransitLayer,
     pub(crate) transfers: &'a crate::transit::speed::Transfers,
     pub(crate) fare: Option<FareModel<'a>>,
@@ -198,6 +202,7 @@ impl<'a> Network<'a> {
         let mut cfg = self.cfg;
         cfg.timing.allow_estimates = true;
         Some(Network {
+            margin: self.margin,
             layer: self.layer,
             transfers: self.transfers,
             fare: None,
@@ -420,6 +425,7 @@ pub(crate) type Correction = ((u32, u32), i32);
 /// Reused buffers of one thread's searches.
 #[derive(Default)]
 pub(crate) struct Search {
+    pub(crate) label_limit_hit: bool,
     /// Exact seconds on the transfer arcs examined for this pair only.
     pub(crate) transfer_times: std::collections::HashMap<(u32, u32), i32>,
     pub(crate) arena: Vec<Label>,
@@ -442,6 +448,8 @@ pub(crate) struct Search {
 /// The trips to the destination kept so far, with their values.
 #[derive(Default)]
 struct Dest {
+    /// Fastest door-to-door duration for a bounded route comparison.
+    best: Option<i32>,
     trips: Vec<Arrival>,
     values: Vec<([i64; 4], [i64; 4])>,
 }
@@ -531,6 +539,8 @@ impl Search {
         self.arena.clear();
         self.dest.trips.clear();
         self.dest.values.clear();
+        self.dest.best = None;
+        self.label_limit_hit = false;
         for e in self.egress_at.iter_mut() {
             *e = NONE;
         }
@@ -618,6 +628,9 @@ impl Search {
                 }
                 self.scan(&ctx, p as u32, round as u32, egress);
                 self.scan_linked(&ctx, p as u32, round as u32, egress);
+                if self.label_limit_hit {
+                    return Vec::new();
+                }
             }
             if round < max_rides {
                 // Appended transfers belong to the next round. Only the
@@ -630,7 +643,7 @@ impl Search {
                 let new_rides = marked.len();
                 for i in 0..new_rides {
                     let id = marked[i];
-                    if i.is_multiple_of(128) && cancel.is_cancelled() {
+                    if self.label_limit_hit || (i.is_multiple_of(128) && cancel.is_cancelled()) {
                         return Vec::new();
                     }
                     if !self.active(id) {
@@ -659,6 +672,12 @@ impl Search {
             }
         }
         self.stats.labels += self.arena.len() as u64;
+        if let Some(margin) = net.margin {
+            let best = self.dest.best;
+            self.dest
+                .trips
+                .retain(|a| !margin.beaten(best, a.total.into()));
+        }
         let mut out = self.dest.trips.clone();
         // the order of insertion is the order kept; sort for the caller
         out.sort_by_key(|a| (a.total, a.transfers(), a.walk, a.fare, a.label));
@@ -769,10 +788,13 @@ impl Search {
                     false,
                     timing.equal_stops,
                 ));
-                if riding.iter().any(|o| ctx.riding_dominates(o, &r, now)) {
+                if riding
+                    .iter()
+                    .any(|o| ctx.riding_dominates(o, &r, now, &self.arena))
+                {
                     continue;
                 }
-                riding.retain(|o| !ctx.riding_dominates(&r, o, now));
+                riding.retain(|o| !ctx.riding_dominates(&r, o, now, &self.arena));
                 riding.push(r);
             }
         }
@@ -1208,6 +1230,9 @@ impl Ctx<'_, '_> {
                 return false;
             }
         }
+        if let Some(margin) = self.net.margin {
+            return margin.dominates(a, b, arena, self.net.layer, self.walk_ties);
+        }
         let c = &self.net.cfg.criteria;
         if (c.walk || (self.walk_ties && a.rides == b.rides)) && a.walk > b.walk {
             return false;
@@ -1229,8 +1254,19 @@ impl Ctx<'_, '_> {
     /// Dominance between two travellers on the same pattern, at the stop
     /// they are reached at `now`: on the same vehicle (a frequency-based one
     /// started no later), as labels there.
-    fn riding_dominates(&self, a: &Riding, b: &Riding, now: i32) -> bool {
+    fn riding_dominates(&self, a: &Riding, b: &Riding, now: i32, arena: &[Label]) -> bool {
         if a.trip != b.trip || a.vs > b.vs || a.rides > b.rides {
+            return false;
+        }
+        if self.net.margin.is_some()
+            && a.src != b.src
+            && !margin::same_routes(
+                &arena[a.src as usize],
+                &arena[b.src as usize],
+                arena,
+                self.net.layer,
+            )
+        {
             return false;
         }
         let c = &self.net.cfg.criteria;
@@ -1296,6 +1332,10 @@ impl Ctx<'_, '_> {
         if self.net.track_fare() && a.fare > self.net.cfg.max_fare {
             return;
         }
+        if let Some(margin) = self.net.margin {
+            margin.record(dest, a);
+            return;
+        }
         let va = self.values(a.total.into(), a.rides.into(), a.walk.into(), a.fare.into());
         if dest.values.iter().any(|&o| Self::arrival_dominates(o, va)) {
             return;
@@ -1351,6 +1391,9 @@ impl Ctx<'_, '_> {
         };
         if dest.trips.is_empty() {
             return false;
+        }
+        if let Some(margin) = self.net.margin {
+            return margin.beaten(dest.best, b.total);
         }
         let (chosen, full) = self.values(b.total, b.rides, b.walk, b.fare);
         if self.walk_ties {

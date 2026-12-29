@@ -1,6 +1,5 @@
 // Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
-//! R5's `StreetRouter` with its states kept, for the street legs of
-//! `detailed_itineraries()`.
+//! Street search retaining states for detailed passenger paths.
 //!
 //! The travel-time searches of [`super::router`] keep one time per edge and
 //! may pop equal times in any order, which gives the right times but not
@@ -63,7 +62,7 @@ use super::router::{bicycle_end_mode, bicycle_mode_on, car_turn_cost, Mode};
 use super::stops::StopIndex;
 use super::StreetNetwork;
 use labels::{Comparison, Labels};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 pub(crate) use trace::Trace;
 
 /// The hash of the edge keys of [`Router::at_edge`] (rustc's `FxHasher`
@@ -373,36 +372,6 @@ pub(crate) struct Router<'a> {
     /// Restrictions by their last edge, for reverse searches (indices into
     /// `reverse_restrictions`).
     reverse_starts: Vec<(u32, u32)>,
-    /// Set when the search met something R5 does not reproduce (see
-    /// [`Router::unsupported`]).
-    pub(crate) unsupported: Option<&'static str>,
-    /// The via edges of a turn restriction with two or more of them may
-    /// be in either order: R5 reverses that array in place, in the network
-    /// every search shares, on each check of a reverse car search
-    /// (`TurnRestriction.reverse` in `canTurnFrom`), so the order a check
-    /// sees depends on every earlier check, in this call or an earlier one,
-    /// on any thread. The arrays reversed are those of the `no_`
-    /// restrictions (forward and reverse searches share them) and of the
-    /// `no_` ones R5 derives from `only_` restrictions for reverse searches;
-    /// no search reverses the array of a forward `only_` restriction. A
-    /// check whose outcome depends on the order is "ambiguous".
-    ///
-    /// With `via_fresh`, the orders are those of a network on which no
-    /// reverse car search ran before the pair, each array reversed by every
-    /// check of the pair's own reverse searches, in the order they run:
-    /// `via_fresh` holds, per array ([`Router::via_key`]), whether it is
-    /// reversed now. With `via_choices`, the `i`-th ambiguous check met
-    /// takes the order `choices[i]` (`true`: reversed), or, past the end,
-    /// reversed in a reverse search and as built in a forward one. Both
-    /// record the orders their ambiguous checks took in `via_used`. With
-    /// neither, the order is the one built, and a reverse search that
-    /// checks such a restriction sets `unsupported`.
-    pub(crate) via_choices: Option<Vec<bool>>,
-    pub(crate) via_fresh: Option<HashMap<u64, bool>>,
-    pub(crate) via_used: Vec<bool>,
-    /// Relations of the network's `no_` restrictions with two or more via
-    /// edges, found on the first reverse check that needs them.
-    shared_via: Option<HashSet<i64>>,
 }
 
 impl<'a> Router<'a> {
@@ -511,11 +480,6 @@ impl<'a> Router<'a> {
             car: None,
             surface: None,
             reverse_starts,
-            unsupported: None,
-            via_choices: None,
-            via_fresh: None,
-            via_used: Vec::new(),
-            shared_via: None,
         }
     }
 
@@ -824,7 +788,7 @@ impl<'a> Router<'a> {
     /// `canTurnFrom(s0, s1)` for a step onto `edge`: `None` when forbidden,
     /// else the restriction progress the new state carries (`None` inside
     /// for no map).
-    fn can_turn_from(&mut self, s0: &St, edge: u32) -> Option<Option<RMap>> {
+    fn can_turn_from(&self, s0: &St, edge: u32) -> Option<Option<RMap>> {
         if s0.tr == NONE || s0.mode != Mode::Car {
             return Some(None);
         }
@@ -843,43 +807,10 @@ impl<'a> Router<'a> {
                 rest.to_edge
             };
             let p = (pos - 1) as usize;
-            // the order of the via edges R5 compares with: as built, or
-            // reversed (see `via_fresh`)
-            let mut reversed_now = false;
-            if k > 1 {
-                if let Some(key) = Self::via_key(self.net, &mut self.shared_via, self.reverse, r) {
-                    // whether the step's outcome depends on the order
-                    let ambiguous = p < k && {
-                        let (built, reversed) = (via[p], via[k - 1 - p]);
-                        built != reversed && ((edge == built) != (edge == reversed))
-                    };
-                    if let Some(fresh) = &mut self.via_fresh {
-                        let state = fresh.entry(key).or_insert(false);
-                        if self.reverse {
-                            *state = !*state; // TurnRestriction.reverse
-                        }
-                        reversed_now = *state;
-                        if ambiguous {
-                            self.via_used.push(reversed_now);
-                        }
-                    } else if let Some(choices) = &self.via_choices {
-                        if ambiguous {
-                            let i = self.via_used.len();
-                            reversed_now = choices.get(i).copied().unwrap_or(self.reverse);
-                            self.via_used.push(reversed_now);
-                        }
-                    } else if self.reverse {
-                        // the reversal changes the network for every later
-                        // search: see `via_fresh`
-                        self.unsupported = Some(
-                            "a car search backwards through a turn restriction with two or more \
-                             via ways",
-                        );
-                    }
-                }
-            }
+            // Read the immutable relation in traversal order. Opposite
+            // directions can check the same via edges concurrently.
             if p < k {
-                let expected = if reversed_now { via[k - 1 - p] } else { via[p] };
+                let expected = if self.reverse { via[k - 1 - p] } else { via[p] };
                 if edge != expected {
                     if rest.only {
                         return None;
@@ -896,39 +827,6 @@ impl<'a> Router<'a> {
             }
         }
         Some(Some(out))
-    }
-
-    /// The via edge array R5 may have reversed that restriction `r` of a
-    /// search (reverse or forward) checks, as a key of
-    /// [`Router::via_fresh`]: a `no_` restriction's relation (forward and
-    /// reverse searches share its array), or, with the top bit set, the
-    /// index of a reverse restriction derived from an `only_` one (its own
-    /// array). `None` for a forward `only_` restriction, whose array no
-    /// search reverses. `shared` caches the relations of the network's `no_`
-    /// restrictions with two or more via edges.
-    fn via_key(
-        net: &StreetNetwork,
-        shared: &mut Option<HashSet<i64>>,
-        reverse: bool,
-        r: u32,
-    ) -> Option<u64> {
-        if !reverse {
-            let rest = &net.restrictions[r as usize];
-            return (!rest.only).then_some(rest.relation as u64);
-        }
-        let rest = &net.reverse_restrictions[r as usize];
-        let shared = shared.get_or_insert_with(|| {
-            net.restrictions
-                .iter()
-                .filter(|t| !t.only && t.via_edges.len() > 1)
-                .map(|t| t.relation)
-                .collect()
-        });
-        Some(if shared.contains(&rest.relation) {
-            rest.relation as u64
-        } else {
-            (1 << 63) | u64::from(r)
-        })
     }
 
     /// `Edge.traverse(s0, streetMode, req, timeCalculator)` from state

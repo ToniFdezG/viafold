@@ -369,3 +369,76 @@ fn a_headway_template_cannot_identify_the_linked_vehicle() {
     assert!(graph.route(&request()).unwrap().is_none());
     assert_eq!(matrix(&graph, &request()), [None]);
 }
+
+#[test]
+fn shared_graph_keeps_fares_and_cancellation_local_to_the_caller() {
+    const A: (f64, f64) = (38.9, -77.05);
+    const B: (f64, f64) = (38.91, -77.03);
+    let engine = copy(&build(&[("line.zip", SPLIT)]).unwrap());
+    let net = engine.network();
+    let mut policy = k::setup_fare_structure(net, 2.50, "GENERIC").unwrap();
+    policy.max_discounted_transfers = 0.;
+    let rates = std::sync::Arc::new(policy);
+    let bytes = net.to_bytes();
+    let start = std::sync::Barrier::new(8);
+    std::thread::scope(|scope| {
+        for worker in 0..8 {
+            let start = &start;
+            let rates = rates.clone();
+            scope.spawn(move || {
+                let mut options = k::TripOptionsParams::default();
+                options.date = DAY;
+                options.departure_time = 28500;
+                options.time_window = 1;
+                options.max_walk_time = 3;
+                options.max_rides = 1;
+                options.n_threads = 1;
+                options.transit_modes = k::TransitMode::ALL.to_vec();
+                options.fare_structure = Some(rates.clone());
+                let mut matrix = k::TransitParams::default();
+                matrix.date = DAY;
+                matrix.departure_time = options.departure_time;
+                matrix.time_window = 1;
+                matrix.draws_per_minute = 1;
+                matrix.seed = Some(1729);
+                matrix.max_walk_time = 3;
+                matrix.max_rides = 1;
+                matrix.n_threads = 1;
+                matrix.fare_structure = Some(rates);
+                start.wait();
+                for iteration in 0..4 {
+                    let allowed = (worker + iteration) % 2 == 0;
+                    options.max_fare = if allowed { 2.50 } else { 2.49 };
+                    matrix.max_fare = options.max_fare;
+                    let choices = k::trip_options(net, &[A], &[B], &options).unwrap();
+                    let row = k::transit_travel_time_matrix(net, &[A], &[B], &matrix).unwrap();
+                    assert_eq!(row.row(0), [allowed.then_some(34)]);
+                    assert_eq!(choices[0].len(), usize::from(allowed));
+                    if allowed {
+                        let trip = choices[0][0].itinerary.as_ref().unwrap();
+                        assert_eq!(trip.departure_s + trip.total_duration_s, 30601);
+                        assert_eq!(trip.total_fare, Some(2.50));
+                        let charges: Vec<_> = trip
+                            .legs
+                            .iter()
+                            .filter(|l| l.pattern.is_some())
+                            .map(|l| (l.stay_seated, l.cumulative_fare))
+                            .collect();
+                        assert_eq!(
+                            charges,
+                            [(false, Some(2.50)), (true, Some(2.50)), (true, Some(2.50))]
+                        );
+                    }
+                    let mut cancelled = matrix.clone();
+                    cancelled.cancel = k::CancelToken::new();
+                    cancelled.cancel.cancel();
+                    assert!(matches!(
+                        k::transit_travel_time_matrix(net, &[A], &[B], &cancelled),
+                        Err(k::RouteError::Cancelled)
+                    ));
+                }
+            });
+        }
+    });
+    assert_eq!(bytes, net.to_bytes());
+}

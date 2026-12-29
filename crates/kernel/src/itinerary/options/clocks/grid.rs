@@ -4,8 +4,8 @@
 mod cache;
 use super::super::{workers, Router};
 use super::{
-    key, HashMap, Key, Origin, Point, RouteError, Shared, Split, StopLeg, StopPaths, ViaOrders,
-    MAX_LEG_BYTES, MAX_ORIGINS,
+    key, HashMap, Key, Origin, Point, RouteError, Shared, Split, StopLeg, StopPaths, MAX_LEG_BYTES,
+    MAX_ORIGINS,
 };
 use crate::itinerary::geom::off_street_s;
 pub(in crate::itinerary::options) use cache::Recent;
@@ -70,8 +70,8 @@ pub(super) fn walk_seconds(
     }
     let ds = split?;
     let mut t = walk.walk_to_split(&ds)?;
-    if !sh.ip.walk_intersections {
-        t = t.saturating_add(off_street_s(&ds, sh.ip.req().walk));
+    if !sh.p.timing.walk_intersections {
+        t = t.saturating_add(off_street_s(&ds, sh.p.req().walk));
     }
     (t <= limit).then_some(t)
 }
@@ -79,7 +79,7 @@ pub(super) fn walk_seconds(
 /// The first stop ID identifies the entire group of entrances sharing a
 /// coordinate on this immutable layer. Nearby points can have equal splits.
 fn entrance(sh: &Shared, point: Point) -> Option<u32> {
-    if !sh.ip.exact_entrances {
+    if !sh.p.timing.exact_entrances {
         return None;
     }
     sh.layer?.entrances_at(point).first().copied()
@@ -137,8 +137,7 @@ impl Grid {
         let remaining = AtomicUsize::new(MAX_LEG_BYTES);
         let exits = workers(sh, to.len(), |index, worker| {
             let d = to[index];
-            let (_, split, legs) =
-                paths.egress(d, &mut worker.splits, &mut ViaOrders::as_stated())?;
+            let (_, split, legs) = paths.egress(d, &mut worker.splits);
             Ok(reserve(&remaining, &legs).then(|| Column {
                 entrance: entrance(sh, d),
                 split,
@@ -158,7 +157,7 @@ impl Grid {
         let remaining = AtomicUsize::new(MAX_LEG_BYTES);
         let rows = workers(sh, from.len(), |i, worker| {
             let o = from[i];
-            let (mut walk, legs) = paths.access(o, &mut worker.splits, &mut ViaOrders::as_stated());
+            let (mut walk, legs) = paths.access(o, &mut worker.splits);
             if !reserve(&remaining, &legs) {
                 return Ok(None);
             }

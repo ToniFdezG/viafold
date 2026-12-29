@@ -2,6 +2,132 @@
 
 ## 2026-12-29
 
+### Check the fare change against individual journeys
+
+Repeat the [priced and unpriced controls](docs/measurements/paired-itineraries.md#advance-a-sampled-frequency-clock)
+on three graphs. The measured kernel sources match `7e6907f`.
+Individual journey replies matched the earlier version. Warm p95
+rose 0.249 ms on B. Leave the first batch on A and the tail on B
+open for further work. Checked local links and diagrams.
+
+### Skip missed headway departures in the fare matrix
+
+The [first comparison](docs/measurements/paired-itineraries.md)
+exposed higher CPU cost on the frequency workload. Specialize the fare
+update for each source and advance to the first possible departure
+arithmetically. Preserve the sampled offset and the inclusive period end.
+[Boundary tests](crates/kernel/src/transit/mcraptor/tests.rs) compare
+individual vehicles on short periods and cover long and overnight clocks.
+
+The full workspace passed 550 tests, Clippy, documentation checks and the
+demo. The native fare comparison passed on scheduled and frequency fixtures.
+In five more process pairs per configuration all 38,880 matrix values
+matched including nulls. On B with four workers, priced CPU fell from
+2.231 to 1.397 s and peak RSS from 297.8 to 290.3 MiB. The paired journey
+migration still increases first-batch cost on A.
+
+### Validate frequency templates in both matrix searches
+
+[An active template without stop clocks](crates/kernel/src/transit/raptor/preparation.rs)
+passed fare preparation. Check selected trips before constructing the
+frequency or scheduled layout. The selected case now fails cleanly and
+the excluded case succeeds, including an empty destination list.
+The RAPTOR, linked, native and reference tests passed. The change
+preserves the independent draw order and the check on all headways.
+
+### Retire the duplicate Rust itinerary API
+
+Remove both entry points, the extra parameter and warning types,
+the scheduled planner, fallback and turn order simulation. Read the
+passenger path once in [leg reconstruction](crates/kernel/src/itinerary/options/reconstruct.rs).
+Drop itinerary state from the fare matrix. Preserve the boarding
+charge on linked trips without storing a chain of parent states.
+[Eight readers](tests/linked.rs) share a reloaded graph, alternate
+a price cap and cancel independent queries. The graph bytes remain
+unchanged.
+
+The workspace passed 547 tests, Clippy, documentation checks and the
+demo. Compared 1,440 passenger rows on three graphs with one and four
+workers. Seven [tied results](docs/accuracy.md#migrate-paired-itinerary-callers)
+differ from the retired search. The 810 held-out queries, 1,440 walking
+policy cases and 240 earlier comparison cases retained the high-level
+engine's responses. This preserves existing reference disagreements.
+
+### Move paired itinerary callers to the passenger search
+
+Migrate the preparation, endpoint, service and export tests. Add a
+[paired example](examples/paired_itineraries.rs) and [migration guide](docs/advanced.md#choose-the-rust-itinerary-search).
+Compared both searches on 480 fixture pairs and checked exported rows
+with and without geometry. The [external comparison](docs/accuracy.md#migrate-paired-itinerary-callers)
+found seven tied rows with different ordering or legs. Checked the
+example, Clippy, service and export suites, endpoint reuse and turn
+restrictions in both directions with eight simultaneous readers.
+The inventory cannot identify downstream callers outside this tree.
+
+### Validate selected trips in the passenger service index
+
+The [preparation regression](crates/kernel/src/transit/raptor/preparation.rs)
+returned a successful empty batch after a selected trip lost its stop
+times. Share the arrival and departure count check with matrix preparation.
+Validate during construction of the service index. Keep excluded
+patterns out. Never publish a partial index. Verify selection, empty
+batches, frequency templates and that neither matrix timetable is built
+for paired options. Service, native and reference tests passed.
+
+### Enforce the stop margin before breaking walking ties
+
+A [longer walk to an earlier feeder](tests/service/alternatives.rs)
+exposed an extra route when the walking preference was enabled.
+Apply the [margin](docs/advanced.md#retain-nearby-scheduled-departures)
+before considering a shorter walk. The 59, 60 and 61 second cases
+and the native and service suites passed. Reproduced 54 GTFS files.
+With the preference enabled all 120 pairs on the scheduled graph
+matched the previous option counts and clock pairs. The representative
+itineraries within a tie can still change.
+
+### Preserve tied routes through common onward vehicles
+
+Two [synthetic cases](tests/service/alternatives.rs) reproduced a
+lost feeder and an incorrectly excluded arrival at the door. Compare
+histories through predecessor links and [bound the additional work](docs/advanced.md#retain-nearby-scheduled-departures).
+Use exact stop and destination margins without changing default
+Pareto ranking. Exhaustion fails the call.
+
+Reproduced 53 GTFS fixtures. Clippy, service, native and reference
+tests passed. The one- and four-worker comparison recovered all 124
+zero-margin and 166 one-minute alternatives on the scheduled graph.
+Duration ties can still change option order or the choice of platform.
+
+### Rank route alternatives before reconstructing legs
+
+Two [small cases](tests/service/itineraries.rs) exposed opposite
+losses. Transit could hide the direct choice and a faster walk could
+hide every transit choice. [Group by route](docs/advanced.md#group-trips-by-route)
+and allow an independent street comparison in the same pair search.
+Keep detailed stop grouping by default. Share output conversion and
+avoid a temporary vector per itinerary.
+
+Service tests, exports, journey windows and Clippy passed. Over 1,440
+paired calls with one and four workers, all fare results agreed with
+the previous API. Ten unpriced comparisons still lack tied alternatives.
+On two fastest-only ties, the optional walking preference saved 32 and
+55 seconds of walking with unchanged arrivals and boardings.
+
+### Share departure samples with paired trip options
+
+An ordinary scheduled fare search selected 28,539 seconds on the
+synthetic network. The minute grid started at 28,500. Add
+[origin-seeded clocks](docs/advanced.md#choose-departure-samples)
+to reproduce the former departure and all legs. Keep the fixed grid
+by default. Reject draws on explicit clocks and arrival deadlines.
+Reuse one buffer per draw sequence and keep headway offsets separate.
+
+The service, native, independent reference and Clippy checks passed.
+[Eight readers](tests/service/sampling.rs) shared a reloaded graph with
+two seeds. All 56 successful queries matched independent searches,
+and eight separate tokens cancelled only their own calls. The window
+of exactly 200 minutes is still unsupported for this sampler.
+
 ### Spend less CPU verifying unchanged sources
 
 Update the [SHA-2 dependency and notices](THIRD_PARTY.md) and share

@@ -1,20 +1,17 @@
 // Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
-//! The pairs of [`trip_options`](crate::trip_options): the street searches
-//! of the trip planner (direct trip, access and egress stop searches,
-//! reused from `transit` and `mc`), Viafold's multi-criteria search
-//! (`crate::options::search`) at every departure minute, the merge of the
-//! minutes into options, and their legs built as `detailed_itineraries()`
-//! builds them (`Planner::augment`).
+//! Pair street searches with a shared service index. Merge the selected
+//! clocks into options before reconstructing their detailed paths.
 
 mod clocks;
 mod endpoints;
 mod frequency;
+mod groups;
+mod reconstruct;
+
+use super::direct_trip;
 use super::geom::minutes_1dp;
-use super::mc::{RawLeg, RawTrip};
 use super::transfer_paths::TransferPaths;
-use super::transit::{Adapter, Planner};
-use super::via::ViaOrders;
-use super::{direct_trip, ItineraryParams, Trip};
+use super::transit::Planner;
 use crate::fares::incremental::FareModel;
 use crate::fares::FareCalculator;
 use crate::options::search::{self, Arrival, Search, Step, StopLeg, NONE};
@@ -23,7 +20,6 @@ use crate::street::link::Split;
 use crate::street::p2p::Router;
 use crate::street::{Mode, StreetNetwork};
 use crate::transit::matrix::TransitData;
-use crate::transit::raptor::route_type_mode;
 use crate::{RouteError, TransitLayer};
 pub use clocks::{
     journey_durations, journey_series, journey_times, journey_traces, JourneyDuration,
@@ -34,7 +30,8 @@ pub use endpoints::{stop_walks, StopWalk, StopWalkParams, StopWalks};
 pub use frequency::{
     frequency_assignment, ExpectedTime, FrequencyDemand, FrequencyResult, FrequencyRide,
 };
-use std::collections::BTreeMap;
+use groups::{Groups, Values};
+use reconstruct::build_trip;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// One leg between stops of a trip found by the search.
@@ -145,81 +142,6 @@ impl Path {
     }
 }
 
-/// What makes two trips of different minutes the same option, besides
-/// their values: the street modes, and the route and stops of each ride.
-fn signature(layer: Option<&TransitLayer>, p: &TripOptionsParams, path: Option<&Path>) -> Vec<u32> {
-    let code = |m: Mode| m as u32;
-    match path {
-        None => vec![0, code(p.mode)],
-        Some(path) => {
-            let layer = layer.expect("transit");
-            let mut v = vec![1, code(p.mode), code(p.egress_mode)];
-            for l in &path.legs {
-                if let PathLeg::Ride {
-                    pattern,
-                    board_pos,
-                    alight_pos,
-                    ..
-                } = *l
-                {
-                    let pat = &layer.patterns[pattern as usize];
-                    v.extend([
-                        layer.pattern_route[pattern as usize],
-                        pat.stops[board_pos as usize],
-                        pat.stops[alight_pos as usize],
-                    ]);
-                }
-            }
-            v
-        }
-    }
-}
-
-/// `WALK > BUS 343 > WALK`.
-fn description(layer: Option<&TransitLayer>, p: &TripOptionsParams, path: Option<&Path>) -> String {
-    let Some(path) = path else {
-        return p.mode.r5_name().to_string();
-    };
-    let layer = layer.expect("transit");
-    let mut parts = vec![p.mode.r5_name().to_string()];
-    for l in &path.legs {
-        if let PathLeg::Ride { pattern, .. } = *l {
-            let pat = &layer.patterns[pattern as usize];
-            let mode = match route_type_mode(pat.route_type) {
-                Some(Some(m)) => m.name(),
-                _ => "AIR",
-            };
-            let r = &layer.routes[layer.pattern_route[pattern as usize] as usize];
-            let name = r
-                .short_name
-                .as_deref()
-                .filter(|s| !s.is_empty())
-                .unwrap_or(&r.route_id);
-            parts.push(format!("{mode} {name}"));
-        }
-    }
-    parts.push(p.egress_mode.r5_name().to_string());
-    parts.join(" > ")
-}
-
-/// The values of an option: total seconds, fare cents (-1 without a fare
-/// structure), transfers, seconds on foot.
-type Values = (i32, i32, u32, i32);
-
-/// An option being merged over the minutes.
-struct Merged {
-    /// At the representative minute.
-    values: Values,
-    /// The representative minute: the least total time, the earliest of
-    /// equal ones.
-    departure: i32,
-    departures: Vec<i32>,
-    totals: Vec<i32>,
-    /// The trip at the representative minute (`None`: the direct trip).
-    path: Option<Path>,
-    description: String,
-}
-
 /// Per-network state. A street scenario bypasses the endpoint store.
 #[derive(Clone, Default)]
 pub(crate) struct Cache {
@@ -237,7 +159,6 @@ struct Shared<'a> {
     planner: Option<Planner<'a>>,
     search_net: Option<search::Network<'a>>,
     calc: Option<&'a FareCalculator>,
-    ip: &'a ItineraryParams,
     p: &'a TripOptionsParams,
 }
 
@@ -290,6 +211,7 @@ fn dispatch<R>(
     run: impl FnOnce(&Shared) -> Result<R, RouteError>,
 ) -> Result<R, RouteError> {
     if let Some(end) = p.arrive_by_s {
+        p.require_fixed_clocks()?;
         if p.time_window != 1
             || end < p.departure_time
             || end >= 48 * 3600
@@ -302,9 +224,12 @@ fn dispatch<R>(
             ));
         }
     }
-    let ip = itinerary_params(p);
-    ip.check().map_err(RouteError::Invalid)?;
+    p.check().map_err(RouteError::Invalid)?;
+    if matches!(p.sampling, crate::DepartureSampling::Origin { .. }) {
+        crate::transit::sampling::check(p.time_window * 60, p.time_window)?;
+    }
     let criteria = Criteria::of(&p.resolved_criteria()?);
+    let margin = search::Margin::for_options(p, transit.map(|(layer, _)| layer), criteria)?;
     if p.time_resolution < 1 {
         return Err(RouteError::Invalid(
             "time_resolution must be positive".into(),
@@ -342,7 +267,6 @@ fn dispatch<R>(
         planner: None,
         search_net: None,
         calc: calc.as_ref(),
-        ip: &ip,
         p,
     };
     if !p.transit_modes.is_empty() {
@@ -351,13 +275,13 @@ fn dispatch<R>(
                 "public transport options need the network's transit layer".into(),
             ));
         };
-        let planner = Planner::new(net, layer, data, &ip, calc.as_ref(), Adapter::Passenger)?;
+        let planner = Planner::new(net, layer, data, p)?;
         let track_fare = criteria.fare || p.max_fare.is_finite();
         let fare = match (&calc, track_fare) {
             (Some(c), true) => Some(FareModel::new(c)),
             _ => None,
         };
-        let walk_mms = (ip.req().walk * 1000.0f32) as i32;
+        let walk_mms = (p.req().walk * 1000.0f32) as i32;
         let cfg = search::Config {
             timing: p.timing,
             max_rides: p.max_rides,
@@ -371,12 +295,12 @@ fn dispatch<R>(
                 i32::MAX
             },
         };
-        let sn = match work {
+        let mut sn = match work {
             Work::Pairs(..) => search::Network::new(
                 layer,
                 &data.transfers,
-                &planner.mc_allowed,
-                &planner.mc_active,
+                &planner.allowed,
+                &planner.active,
                 fare,
                 cfg,
                 &cache.index,
@@ -384,13 +308,14 @@ fn dispatch<R>(
             Work::Frequency => search::Network::for_rates(
                 layer,
                 &data.transfers,
-                &planner.mc_allowed,
-                &planner.mc_active,
+                &planner.allowed,
+                &planner.active,
                 cfg,
                 &cache.index,
             ),
         }
         .map_err(RouteError::Invalid)?;
+        sn.margin = margin;
         shared.search_net = Some(sn);
         shared.layer = Some(layer);
         shared.planner = Some(planner);
@@ -432,160 +357,6 @@ fn workers<R: Send>(
         .into_iter()
         .map(|s| s.expect("every pair is planned"))
         .collect())
-}
-
-/// Detailed passenger itineraries for networks with mandatory change
-/// rules or frequency service. Keep the vehicle identity while routing
-/// so a later feasible inbound survives an earlier prohibited one.
-/// Departure minutes are deterministic. Only frequency rides are
-/// marked as estimates.
-///
-/// With `shortest_path`, the fastest trip of the pair over the departure
-/// minutes of the window (the first option on total time alone; within
-/// `max_fare` with a fare structure). Without it, the alternatives: the
-/// fastest trip of each departure minute (with a fare structure, the trips
-/// of each minute not dominated on time and fare), one per sequence of
-/// routes (the fastest of each), after the trip by the street mode alone
-/// (as a call without public transport gives it), in the order of the
-/// alternatives of a scheduled network (then by legs and duration).
-/// `suboptimal_minutes` above 0 is refused: the search keeps no trips
-/// slower than the best.
-pub(super) fn passenger_itineraries(
-    net: &StreetNetwork,
-    transit: (&TransitLayer, &TransitData),
-    origins: &[(f64, f64)],
-    destinations: &[(f64, f64)],
-    p: &ItineraryParams,
-    cache: &Cache,
-) -> Result<Vec<Vec<super::Itinerary>>, RouteError> {
-    use crate::options::Criterion;
-    if p.suboptimal_minutes > 0 {
-        let reason = if transit.0.has_frequencies {
-            "frequency-based trips"
-        } else {
-            "transfer minima or prohibitions"
-        };
-        return Err(RouteError::Invalid(format!(
-            "suboptimal_minutes must be 0 on a network with {reason}, got {}",
-            p.suboptimal_minutes
-        )));
-    }
-    let tp = TripOptionsParams {
-        mode: p.mode,
-        transit_modes: p.transit_modes.clone(),
-        routes: p.routes.clone(),
-        egress_mode: p.egress_mode,
-        date: p.date,
-        departure_time: p.departure_time,
-        time_window: p.time_window,
-        criteria: if !p.shortest_path && p.fare_structure.is_some() {
-            vec![Criterion::Time, Criterion::Fare]
-        } else {
-            vec![Criterion::Time]
-        },
-        max_walk_time: p.max_walk_time,
-        max_bike_time: p.max_bike_time,
-        max_car_time: p.max_car_time,
-        max_trip_duration: p.max_trip_duration,
-        walk_speed: p.walk_speed,
-        bike_speed: p.bike_speed,
-        max_rides: p.max_rides,
-        max_lts: p.max_lts,
-        fare_structure: p.fare_structure.clone(),
-        max_fare: p.max_fare,
-        max_options: usize::from(p.shortest_path),
-        itineraries: true,
-        osm_link_ids: p.osm_link_ids,
-        scenario: p.scenario.clone(),
-        n_threads: p.n_threads,
-        cancel: p.cancel.clone(),
-        ..TripOptionsParams::default()
-    };
-    let options = trip_options_impl(net, Some(transit), origins, destinations, &tp, cache)?;
-    if p.shortest_path {
-        return Ok(options
-            .into_iter()
-            .map(|opts| opts.into_iter().filter_map(|x| x.itinerary).collect())
-            .collect());
-    }
-    // the alternatives list the trip by the street mode alone, as on any
-    // network: at the departure time, whether or not it is the fastest of
-    // some minute
-    let street = ItineraryParams {
-        transit_modes: Vec::new(),
-        routes: None,
-        ..p.clone()
-    };
-    let (street, _) = super::detailed_itineraries_noted(
-        net,
-        Some(transit),
-        origins,
-        destinations,
-        &street,
-        cache,
-    )?;
-    Ok(options
-        .into_iter()
-        .zip(street)
-        .map(|(opts, street)| {
-            // one per sequence of routes: the options come fastest first
-            let mut keys = std::collections::HashSet::new();
-            let mut its: Vec<super::Itinerary> = street;
-            for it in opts.into_iter().filter_map(|x| x.itinerary) {
-                let key: Vec<u32> = it
-                    .legs
-                    .iter()
-                    .filter_map(|l| l.pattern)
-                    .map(|pi| transit.0.pattern_route[pi as usize])
-                    .collect();
-                if !key.is_empty() && keys.insert(key) {
-                    its.push(it);
-                }
-            }
-            its.sort_by_key(|it| {
-                let direct = it.legs.iter().all(|l| l.pattern.is_none());
-                (i32::from(!direct), it.legs.len(), it.total_duration_s)
-            });
-            for (k, it) in its.iter_mut().enumerate() {
-                it.option = k as u32 + 1;
-            }
-            its
-        })
-        .collect())
-}
-
-/// The trip planner's parameters for the same settings.
-fn itinerary_params(p: &TripOptionsParams) -> ItineraryParams {
-    ItineraryParams {
-        mode: p.mode,
-        transit_modes: p.transit_modes.clone(),
-        routes: p.routes.clone(),
-        egress_mode: p.egress_mode,
-        date: p.date,
-        departure_time: p.departure_time,
-        time_window: p.time_window,
-        suboptimal_minutes: 0,
-        max_walk_time: p.max_walk_time,
-        max_bike_time: p.max_bike_time,
-        max_car_time: p.max_car_time,
-        max_trip_duration: p.max_trip_duration,
-        walk_speed: p.walk_speed,
-        bike_speed: p.bike_speed,
-        max_rides: p.max_rides,
-        max_lts: p.max_lts,
-        shortest_path: false,
-        fare_structure: p.fare_structure.clone(),
-        max_fare: p.max_fare,
-        n_threads: p.n_threads,
-        cancel: p.cancel.clone(),
-        osm_link_ids: p.osm_link_ids,
-        scenario: p.scenario.clone(),
-        fail_fast_raptor: false,
-        walk_intersections: p.timing.walk_intersections,
-        stairs_time_factor: p.timing.stairs_time_factor,
-        pathway_timing: p.timing.pathway_timing,
-        exact_entrances: p.timing.exact_entrances,
-    }
 }
 
 /// The access and egress stop searches of a pair (`findAccessPaths`,
@@ -630,13 +401,12 @@ fn connected_stops<'a>(
     o: Point,
     d: Point,
     scratch: &mut Vec<u32>,
-    via: &mut ViaOrders,
     walks: Option<&endpoints::Walks>,
-) -> Result<StopSearches<'a>, RouteError> {
+) -> StopSearches<'a> {
     let paths = StopPaths::from_planner(planner, sn, walks);
-    let (access, access_legs) = paths.access(o, scratch, via);
-    let (egress, egress_split, egress_legs) = paths.egress(d, scratch, via)?;
-    Ok(StopSearches {
+    let (access, access_legs) = paths.access(o, scratch);
+    let (egress, egress_split, egress_legs) = paths.egress(d, scratch);
+    StopSearches {
         access,
         egress,
         egress_split,
@@ -644,7 +414,7 @@ fn connected_stops<'a>(
         egress_legs,
         traces: TransferPaths::default(),
         origin: o,
-    })
+    }
 }
 
 /// Street access, transfer replay and destination bounds for one pair.
@@ -689,6 +459,11 @@ impl JourneyScan<'_> {
                 &planner.p.cancel,
             );
             planner.p.cancel.check()?;
+            if search.label_limit_hit {
+                return Err(RouteError::Invalid(
+                    "route alternative search exceeded max_labels".into(),
+                ));
+            }
             if !sn.cfg.timing.replay_walks() && !planner.layer.has_station_edges() {
                 return Ok(results);
             }
@@ -746,12 +521,11 @@ fn plan_pair(
     if ![o.0, o.1, d.0, d.1].iter().all(|v| v.is_finite()) {
         return Ok(Vec::new());
     }
-    let mut via = ViaOrders::as_stated();
-    let direct_limit = sh.ip.direct_limit_s(p.timing.direct_walk_s);
+    let direct_limit = sh.p.direct_limit_s(p.timing.direct_walk_s);
     let mut searches = match (&sh.planner, &sh.search_net) {
-        (Some(planner), Some(sn)) if o != d => Some(connected_stops(
-            planner, sn, o, d, scratch, &mut via, sh.walks,
-        )?),
+        (Some(planner), Some(sn)) if o != d => {
+            Some(connected_stops(planner, sn, o, d, scratch, sh.walks))
+        }
         _ => None,
     };
     p.cancel.check()?;
@@ -759,7 +533,7 @@ fn plan_pair(
         .as_ref()
         .is_none_or(|s| s.can_walk_directly(direct_limit))
     {
-        direct_trip(sh.net, sh.ip, o, d, scratch, &mut via, direct_limit)
+        direct_trip(sh.net, sh.p, o, d, scratch, direct_limit)
     } else {
         None
     };
@@ -767,48 +541,16 @@ fn plan_pair(
         .as_ref()
         .map(|t| {
             (
-                t.sort_duration,
-                if p.mode == Mode::Walk {
-                    t.sort_duration
-                } else {
-                    0
-                },
+                t.duration,
+                if p.mode == Mode::Walk { t.duration } else { 0 },
             )
         })
         .filter(|&(secs, _)| secs <= direct_limit);
-    let fare_none = if p.fare_structure.is_some() { 0 } else { -1 };
-    // (signature, fare, transfers, time on foot) -> merged option: the
-    // same trip but for the vehicles and the wait, whose total time changes
-    // with the departure minute
-    type Key = (Vec<u32>, i32, u32, i32);
-    let mut merged: BTreeMap<Key, Merged> = BTreeMap::new();
-    let mut add = |values: Values, departure: i32, path: Option<Path>, sig: Vec<u32>| {
-        let key = (sig, values.1, values.2, values.3);
-        match merged.get_mut(&key) {
-            Some(m) => {
-                m.departures.push(departure);
-                m.totals.push(values.0);
-                if values.0 < m.values.0 {
-                    m.values = values;
-                    m.departure = departure;
-                    m.path = path;
-                }
-            }
-            None => {
-                merged.insert(
-                    key,
-                    Merged {
-                        values,
-                        departure,
-                        departures: vec![departure],
-                        totals: vec![values.0],
-                        description: description(sh.layer, p, path.as_ref()),
-                        path,
-                    },
-                );
-            }
-        }
-    };
+    let mut groups = Groups::new(sh);
+    let include_street = p.separate_street || p.grouping != crate::OptionGrouping::Stops;
+    if let Some((secs, walk)) = direct_values.filter(|_| include_street) {
+        groups.direct(p.departure_time, secs, walk);
+    }
     match (&sh.planner, &sh.search_net, &mut searches) {
         (Some(planner), Some(sn), Some(ss))
             if !ss.access_legs.is_empty() && !ss.egress_legs.is_empty() =>
@@ -835,7 +577,7 @@ fn plan_pair(
                 sn,
                 access: &ss.access_legs,
                 egress: &ss.egress_legs,
-                direct: direct_values,
+                direct: direct_values.filter(|_| !p.separate_street),
                 bounds: &bounds,
             };
             let (first, mut verified) = if let Some(deadline) = p.arrive_by_s {
@@ -848,26 +590,26 @@ fn plan_pair(
             } else {
                 (p.departure_time, None)
             };
-            for k in 0..p.time_window {
+            for dep in p.departures(o, first)? {
                 p.cancel.check()?;
-                let dep = first + k * 60;
                 let arrivals = match verified.take() {
                     Some(arrivals) => arrivals,
                     None => scan.arrivals(search, dep, p.arrive_by_s, table.as_ref())?,
                 };
-                let arrivals = sn.coarse_frontier(&arrivals, p.walk_resolution, p.time_resolution);
+                let arrivals = if sn.margin.is_none() {
+                    sn.coarse_frontier(&arrivals, p.walk_resolution, p.time_resolution)
+                } else {
+                    arrivals
+                };
                 for a in arrivals {
                     if p.arrive_by_s.is_some_and(|t| dep + a.total > t) {
                         continue;
                     }
                     if a.label == NONE {
-                        let (secs, walk) = direct_values.expect("direct");
-                        add(
-                            (secs, fare_none, 0, walk),
-                            dep,
-                            None,
-                            signature(sh.layer, p, None),
-                        );
+                        if !include_street {
+                            let (secs, walk) = direct_values.expect("direct");
+                            groups.direct(dep, secs, walk);
+                        }
                         continue;
                     }
                     let path = path_of(search, &a, &ss.egress_legs, dep);
@@ -875,53 +617,42 @@ fn plan_pair(
                         Some(c) => c.fare(&path.rides()).paid,
                         None => -1,
                     };
-                    let sig = signature(sh.layer, p, Some(&path));
-                    add((a.total, fare, a.transfers(), a.walk), dep, Some(path), sig);
+                    groups.add(
+                        Values {
+                            total: a.total,
+                            fare,
+                            transfers: a.transfers(),
+                            walk: a.walk,
+                        },
+                        dep,
+                        Some(path),
+                    );
                 }
             }
             p.cancel.check()?;
         }
         _ => {
-            if let Some((secs, walk)) = direct_values {
-                for k in 0..p.time_window {
-                    let dep = if let Some(deadline) = p.arrive_by_s {
-                        let latest = deadline - secs;
-                        if latest < p.departure_time {
-                            return Ok(Vec::new());
-                        }
-                        latest
-                    } else {
-                        p.departure_time + k * 60
-                    };
-                    add(
-                        (secs, fare_none, 0, walk),
-                        dep,
-                        None,
-                        signature(sh.layer, p, None),
-                    );
+            if let Some((secs, walk)) = direct_values.filter(|_| !include_street) {
+                let first = p.arrive_by_s.map_or(p.departure_time, |t| t - secs);
+                if first < p.departure_time {
+                    return Ok(Vec::new());
+                }
+                for dep in p.departures(o, first)? {
+                    p.cancel.check()?;
+                    groups.direct(dep, secs, walk);
                 }
             }
         }
     }
-    let mut list: Vec<Merged> = merged.into_values().collect();
-    list.sort_by(|a, b| {
-        let (ta, fa, xa, wa) = a.values;
-        let (tb, fb, xb, wb) = b.values;
-        (ta, fa, xa, wa, a.departure, &a.description).cmp(&(
-            tb,
-            fb,
-            xb,
-            wb,
-            b.departure,
-            &b.description,
-        ))
-    });
-    if p.max_options > 0 {
-        list.truncate(p.max_options);
-    }
+    let list = groups.ranked();
     let mut out = Vec::with_capacity(list.len());
     for (k, m) in list.into_iter().enumerate() {
-        let (total, fare, transfers, walk) = m.values;
+        let Values {
+            total,
+            fare,
+            transfers,
+            walk,
+        } = m.values;
         let departure = m.departure;
         let itinerary = if p.itineraries {
             let trip = match &m.path {
@@ -931,18 +662,14 @@ fn plan_pair(
                     if p.fare_structure.is_some() {
                         t.fares = Some((0, vec![0; t.legs.len()]));
                     }
-                    Some(t)
+                    t
                 }
                 Some(path) => {
                     let ss = searches.as_ref().expect("stop searches");
-                    build_trip(sh, path, departure, total, ss, d, scratch)?
+                    build_trip(sh, path, departure, ss, d, scratch)?
                 }
             };
-            trip.map(|t| {
-                let mut it = super::finish(pair, vec![t]).remove(0);
-                it.option = k as u32 + 1;
-                it
-            })
+            Some(trip.finish(pair, k as u32 + 1))
         } else {
             None
         };
@@ -965,87 +692,4 @@ fn plan_pair(
         });
     }
     Ok(out)
-}
-
-/// The legs of a trip found by the search, as `Trip.augment` builds those
-/// of R5's McRAPTOR trips.
-fn build_trip(
-    sh: &Shared,
-    path: &Path,
-    departure: i32,
-    total: i32,
-    ss: &StopSearches,
-    d: (f64, f64),
-    scratch: &mut Vec<u32>,
-) -> Result<Option<Trip>, RouteError> {
-    let planner = sh.planner.as_ref().expect("planner");
-    let rides = path.rides();
-    let mut n_rides = 0;
-    let mut fare_now = 0;
-    let mut legs = Vec::with_capacity(path.legs.len());
-    for l in &path.legs {
-        match *l {
-            PathLeg::Ride {
-                trip,
-                pattern,
-                board_pos,
-                alight_pos,
-                board_time,
-                alight_time,
-                wait,
-                expected,
-                stay_seated,
-            } => {
-                n_rides += usize::from(!stay_seated);
-                fare_now = sh.calc.map_or(0, |c| c.fare(&rides[..n_rides]).paid);
-                legs.push(RawLeg::Ride {
-                    stay_seated,
-                    pattern,
-                    board_pos,
-                    alight_pos,
-                    trip: trip as i32,
-                    duration: alight_time - board_time,
-                    wait,
-                    fare: fare_now,
-                    expected,
-                });
-            }
-            PathLeg::Walk { from, to, secs } => legs.push(RawLeg::Walk {
-                from,
-                to,
-                duration: secs,
-                fare: fare_now,
-            }),
-        }
-    }
-    let raw = RawTrip {
-        direct: None,
-        departure,
-        duration: total,
-        fare: fare_now,
-        legs,
-    };
-    let mut result = planner.augment(
-        raw,
-        ss.access.for_stop(path.access_stop),
-        ss.egress.for_stop(path.egress_stop),
-        ss.egress_split.as_ref(),
-        ss.origin,
-        d,
-        sh.calc.is_some(),
-        Some(&ss.traces),
-        scratch,
-    )?;
-    // Street geometry excludes station traversal. Preserve the searched
-    // duration, including that traversal, for both boundary legs.
-    if let Some(trip) = &mut result {
-        if let Some(first) = trip.legs.first_mut().filter(|l| l.ride.is_none()) {
-            first.duration = path.access_secs;
-        }
-        if let Some(last) = trip.legs.last_mut().filter(|l| l.ride.is_none()) {
-            last.duration = path.egress_secs;
-        }
-        trip.duration = trip.legs.iter().map(|l| l.duration + l.wait).sum();
-    }
-    Ok(result)
 }

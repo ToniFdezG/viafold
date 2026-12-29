@@ -1,7 +1,6 @@
 //! Cache exit walks and one set of optimistic reverse bounds per worker.
 use super::{
-    key, Bounds, HashMap, Key, Point, RouteError, Shared, StopLeg, StopPaths, ViaOrders,
-    MAX_LEG_BYTES,
+    key, Bounds, HashMap, Key, Point, RouteError, Shared, StopLeg, StopPaths, MAX_LEG_BYTES,
 };
 
 const MAX_EXITS: usize = 1024;
@@ -31,7 +30,7 @@ impl Exits {
         Ok(match self.entries.entry(key(d)) {
             Entry::Occupied(hit) => hit.into_mut(),
             Entry::Vacant(slot) => {
-                let (_, _, legs) = paths.egress(d, scratch, &mut ViaOrders::as_stated())?;
+                let (_, _, legs) = paths.egress(d, scratch);
                 let bytes = std::mem::size_of_val(legs.as_slice());
                 if space && bytes <= MAX_LEG_BYTES - self.bytes {
                     self.bytes += bytes;
