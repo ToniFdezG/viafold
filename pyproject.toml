@@ -30,10 +30,12 @@ license-files = [
     "licenses/cpufeatures/LICENSE-MIT",
     "licenses/crypto-common/LICENSE-MIT",
     "licenses/digest/LICENSE-MIT",
+    "licenses/errno/LICENSE-MIT",
     "licenses/hybrid-array/LICENSE-MIT",
     "licenses/hyper/LICENSE",
     "licenses/hyper-util/LICENSE",
     "licenses/sha2/LICENSE-MIT",
+    "licenses/signal-hook-registry/LICENSE-MIT",
 ]
 
 [project.urls]

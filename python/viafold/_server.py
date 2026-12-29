@@ -24,7 +24,9 @@ def _read_port(child: subprocess.Popen[bytes], port: Queue[int]) -> None:
 
 
 @contextmanager
-def _listen(command: list[PathLike], timeout: float) -> Iterator[int]:
+def _listen(
+    command: list[PathLike], timeout: float, shutdown_timeout_s: int | None
+) -> Iterator[int]:
     owner = os.getpid()
     port: Queue[int] = Queue(maxsize=1)
     try:
@@ -51,7 +53,9 @@ def _listen(command: list[PathLike], timeout: float) -> Iterator[int]:
             if child.poll() is None:
                 child.terminate()
             try:
-                child.wait(timeout=3)
+                # Give an explicitly requested drain time to finish. The
+                # existing three-second limit remains for ordinary contexts.
+                child.wait(timeout=(shutdown_timeout_s or 0) + 3)
             except subprocess.TimeoutExpired:
                 child.kill()
                 child.wait()
@@ -71,6 +75,7 @@ def serve(
     query_timeout_s: int | None = None,
     max_connections: int | None = None,
     connection_timeout_s: int | None = None,
+    shutdown_timeout_s: int | None = None,
     timeout_s: float = 120,
     startup_timeout_s: float = 120,
     max_record_bytes: int = 64 << 20,
@@ -83,7 +88,11 @@ def serve(
 
     Local processes can access the unauthenticated service. Use only on
     trusted hosts. Join client threads and finish or close row iterators
-    before exiting this context. Exiting terminates the child process.
+    before exiting this context. On POSIX, the child stops accepting
+    connections on exit. Set shutdown_timeout_s to allow extra time
+    for requests in progress. The parent force-stops the child after
+    the requested interval plus three seconds, or after three seconds
+    if no interval is given. Windows termination is immediate.
 
     max_connections limits accepted sockets and can reduce the client
     pool below the worker and queue capacity. connection_timeout_s
@@ -115,6 +124,7 @@ def serve(
         ("query-timeout-s", query_timeout_s, 86_400),
         ("max-connections", max_connections, 65_535),
         ("connection-timeout-s", connection_timeout_s, 86_400),
+        ("shutdown-timeout-s", shutdown_timeout_s, 86_400),
         ("refresh-s", refresh_s, 86_400),
     ):
         if value is not None:
@@ -128,7 +138,7 @@ def serve(
     capacity = workers * (2 if queue_timeout_ms is not None else 1)
     if max_connections is not None:
         capacity = min(capacity, max_connections)
-    with _listen(command, startup_timeout_s) as port:
+    with _listen(command, startup_timeout_s, shutdown_timeout_s) as port:
         with HttpNetwork(
             port,
             max_connections=capacity,

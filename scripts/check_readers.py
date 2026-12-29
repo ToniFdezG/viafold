@@ -117,6 +117,9 @@ class ClientLimits(unittest.TestCase):
             for options in (
                 {"max_connections": 0},
                 {"max_connections": 65536},
+                {"shutdown_timeout_s": 0},
+                {"shutdown_timeout_s": 86401},
+                {"shutdown_timeout_s": True},
                 {"connection_timeout_s": 0},
                 {"connection_timeout_s": 86401},
                 {"workers": 0},
@@ -246,6 +249,7 @@ class Loopback(unittest.TestCase):
             routing_threads=6,
             queue_timeout_ms=5000,
             query_timeout_s=10,
+            shutdown_timeout_s=2,
         ) as client:
             start = Barrier(8, timeout=10)
 

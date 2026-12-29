@@ -6,6 +6,7 @@ mod tests;
 mod admission;
 mod config;
 mod output;
+mod shutdown;
 mod transport;
 use admission::Admission;
 pub(super) use config::Config;
@@ -50,30 +51,44 @@ pub(super) fn serve(base: Engine, sources: Sources, config: Config) -> Result<()
         .max_blocking_threads(config.workers + usize::from(config.refresh_s.is_some()))
         .build()
         .map_err(|e| e.to_string())?;
-    runtime.block_on(async {
+    let result = runtime.block_on(async {
         let listener = tokio::net::TcpListener::bind((Ipv4Addr::LOCALHOST, config.port))
             .await
             .map_err(|e| e.to_string())?;
         let addr = listener.local_addr().map_err(|e| e.to_string())?;
-        if let Some(seconds) = config.refresh_s {
-            let shared = engine.clone();
-            tokio::spawn(async move {
-                loop {
-                    tokio::time::sleep(Duration::from_secs(seconds)).await;
-                    let current = shared.clone();
-                    if !matches!(
-                        tokio::task::spawn_blocking(move || current.refresh()).await,
-                        Ok(Ok(_))
-                    ) {
-                        eprintln!("GTFS-Realtime refresh failed. Retained previous revision.");
-                    }
-                }
-            });
-        }
+        let stop = shutdown::listen().map_err(|_| "could not install HTTP shutdown handlers")?;
+        let refresh = config
+            .refresh_s
+            .map(|seconds| refresh_task(engine.clone(), Duration::from_secs(seconds)));
         let admission = Admission::new(config.workers, config.queue_timeout);
         let app = router(engine, admission, addr.port(), config.query_timeout);
         eprintln!("Listening on http://{addr}");
-        transport::serve(listener, app, config.transport).await
+        transport::serve(listener, app, config.transport, async move {
+            stop.await;
+            if let Some(task) = refresh {
+                task.abort();
+            }
+        })
+        .await
+    });
+    // This is the CLI's sole runtime. Detached blocking work (for
+    // example, a file read during refresh) must not prevent process exit.
+    runtime.shutdown_background();
+    result
+}
+
+fn refresh_task(engine: Arc<Graph>, interval: Duration) -> tokio::task::JoinHandle<()> {
+    tokio::spawn(async move {
+        loop {
+            tokio::time::sleep(interval).await;
+            let current = engine.clone();
+            if !matches!(
+                tokio::task::spawn_blocking(move || current.refresh()).await,
+                Ok(Ok(_))
+            ) {
+                eprintln!("GTFS-Realtime refresh failed. Retained previous revision.");
+            }
+        }
     })
 }
 

@@ -21,7 +21,37 @@ viafold serve demo.viafold --port 8787 --workers 1 --query-timeout-s 60
 The server reads the graph once, binds to IPv4 loopback and writes its
 listening URL to standard error. Use `--port 0` to let the OS choose an
 available port. The default is 8787. Stop the process with Ctrl-C.
-A graph update requires a restart. In-flight work is lost on shutdown.
+A change of base graph requires a restart. [Let active requests finish](#stop-a-server)
+while routing new work to another process.
+
+## Stop a server
+
+To replace the graph, build and test the next file separately, start a
+second server on another port and check [readiness](#check-readiness).
+Move callers to it before stopping the old process. Account for both
+graphs in the memory budget during this overlap.
+
+Send SIGTERM or SIGINT on Unix, or use Ctrl-C or Ctrl-Break in a
+Windows console. The server stops accepting connections, stops
+scheduling refreshes and closes idle sockets. It can finish the
+current request on each connection. This includes an upload whose
+headers were received and a request waiting for a worker. The usual
+queue, body, routing and socket timeouts still apply. Start a fresh
+connection to the new server for subsequent work.
+
+```sh
+viafold serve demo.viafold --workers 4 --query-timeout-s 20 --shutdown-timeout-s 30
+```
+
+The shutdown deadline covers all connections together, including
+the final response writes. Set 1 to 86,400 seconds. The default is
+30 seconds. If time runs out the process exits unsuccessfully and
+reports `HTTP shutdown deadline reached`. A forceful stop can also
+interrupt a response. Discard incomplete records and any stream
+missing its terminal count. A successful process exit does not
+guarantee delivery to a disconnected client.
+[Check shutdown under load](measurements/concurrent-routing.md#verify-shutdown-with-pending-uploads)
+with the synthetic matrix.
 
 ## Live schedules
 

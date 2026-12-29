@@ -63,7 +63,8 @@ fn serve_flags_are_bounded_and_unambiguous() {
             routing_threads: None,
             transport: transport::Limits {
                 connections: 128,
-                timeout: Duration::from_secs(120)
+                timeout: Duration::from_secs(120),
+                shutdown: Duration::from_secs(30)
             },
             refresh_s: None,
             queue_timeout: None,
@@ -78,7 +79,8 @@ fn serve_flags_are_bounded_and_unambiguous() {
             routing_threads: None,
             transport: transport::Limits {
                 connections: 128,
-                timeout: Duration::from_secs(120)
+                timeout: Duration::from_secs(120),
+                shutdown: Duration::from_secs(30)
             },
             refresh_s: None,
             queue_timeout: None,
@@ -104,6 +106,10 @@ fn serve_flags_are_bounded_and_unambiguous() {
             Some(Duration::from_millis(ms))
         );
     }
+    for seconds in [1, 86400] {
+        let config = parse(&format!("--shutdown-timeout-s {seconds}")).unwrap();
+        assert_eq!(config.transport.shutdown, Duration::from_secs(seconds));
+    }
     for n in [1, 65535] {
         let config = parse(&format!(
             "--max-connections {n} --connection-timeout-s 86400"
@@ -117,6 +123,10 @@ fn serve_flags_are_bounded_and_unambiguous() {
         "--max-connections 0",
         "--max-connections 65536",
         "--max-connections 10 --max-connections 1",
+        "--shutdown-timeout-s",
+        "--shutdown-timeout-s 0",
+        "--shutdown-timeout-s 86401",
+        "--shutdown-timeout-s 10 --shutdown-timeout-s 2",
         "--connection-timeout-s",
         "--connection-timeout-s 0",
         "--connection-timeout-s 86401",

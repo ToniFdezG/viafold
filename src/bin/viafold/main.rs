@@ -20,7 +20,8 @@ fn usage() -> String {
         "
        viafold serve NETWORK.viafold [--port PORT] [--workers N]
            [--routing-threads N] [--queue-timeout-ms MS] [--query-timeout-s SECONDS]
-           [--max-connections N] [--connection-timeout-s SECONDS] [--refresh-s SECONDS]
+           [--max-connections N] [--connection-timeout-s SECONDS]
+           [--shutdown-timeout-s SECONDS] [--refresh-s SECONDS]
 
 Serve listens on 127.0.0.1 only. The port defaults to 8787. Use 0 for an available port.
 Set 1 to 8 simultaneous queries per graph (default 1).
@@ -29,6 +30,7 @@ A queue timeout of 1 to 10000 ms allows one waiting request per worker (default 
 A query timeout of 1 to 86400 seconds limits routing work (default off).
 Set 1 to 65535 accepted connections (default 128). Each complete request header
 and stalled socket write has 1 to 86400 seconds (default 120).
+On shutdown allow 1 to 86400 seconds for active requests (default 30).
 Use --refresh-s with --updates to reload every 1 to 86400 seconds."
     } else {
         ""
@@ -194,6 +196,7 @@ mod tests {
             "viafold serve",
             "--max-connections",
             "--connection-timeout-s",
+            "--shutdown-timeout-s",
             "--refresh-s",
         ] {
             assert_eq!(help.contains(option), cfg!(feature = "http"), "{option}");

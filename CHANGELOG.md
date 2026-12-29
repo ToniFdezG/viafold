@@ -2,6 +2,25 @@
 
 ## 2026-12-29
 
+### Let active HTTP responses finish on shutdown
+
+The server closes its listener on a stop signal, gives each
+connection a chance to finish the current request and applies a
+single deadline to the [whole service](docs/http.md#stop-a-server).
+A first test exposed an incomplete header consuming the entire
+shutdown period. Track the first completed head before asking the
+HTTP connection to finish.
+
+Checked partial headers, a pipelined second request, an upload in
+progress, a timed-out drain and keep-alive closure. Verified SIGINT
+and SIGTERM on loopback. In [32 shutdowns under load](docs/measurements/concurrent-routing.md#verify-shutdown-with-pending-uploads),
+all 512 active or queued matrix streams matched the CLI. Added the
+multi-client case to CI and checked both HTTP scripts with strict
+Python types. The workspace, feature combinations, demo, installed
+Python tests and license checks passed. A forced stop can still
+truncate a stream. The Python owner on Windows terminates its child
+immediately.
+
 ### Check graph readiness without taking a worker
 
 Added a [readiness probe](docs/http.md#check-readiness) that tries a

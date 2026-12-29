@@ -3,8 +3,10 @@
 import argparse
 import http.client
 import json
+import os
 import re
 import selectors
+import signal
 import shutil
 import socket
 import subprocess
@@ -16,30 +18,36 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
+INVENTORY = b'{"op":"info"}'
+
+
+def upload_headers(port: int, size: int = len(INVENTORY)) -> bytes:
+    return (
+        f"POST /v1/query HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n"
+        f"Content-Type: application/json\r\nContent-Length: {size}\r\n"
+        "Expect: 100-continue\r\n\r\n"
+    ).encode()
+
+
+def admitted(client: socket.socket) -> None:
+    # Only an admitted upload can receive permission to send a body.
+    with client.makefile("rb") as stream:
+        assert stream.readline(1024).startswith(b"HTTP/1.1 100 ")
+        assert stream.readline(1024) == b"\r\n"
+
+
+def finish(client: socket.socket, inventory: bytes) -> None:
+    client.sendall(INVENTORY)
+    with http.client.HTTPResponse(client) as response:
+        response.begin()
+        assert response.status == 200 and response.read() == inventory
+
 
 def check_admission(
     port: int, inventory: bytes, probe: Callable[[str, int], bytes], queued: bool
 ) -> None:
     """Hold each slot before its body and keep a health probe independent."""
-    body = b'{"op":"info"}'
-    headers = (
-        f"POST /v1/query HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n"
-        f"Content-Type: application/json\r\nContent-Length: {len(body)}\r\n"
-        "Expect: 100-continue\r\n\r\n"
-    ).encode()
-
-    def admitted(client: socket.socket) -> None:
-        # Only an admitted upload can receive permission to send a body.
-        with client.makefile("rb") as stream:
-            assert stream.readline(1024).startswith(b"HTTP/1.1 100 ")
-            assert stream.readline(1024) == b"\r\n"
-
-    def finish(client: socket.socket) -> None:
-        client.sendall(body)
-        with http.client.HTTPResponse(client) as response:
-            response.begin()
-            assert response.status == 200 and response.read() == inventory
-
+    headers = upload_headers(port)
     with ExitStack() as stack:
         first, second, extra = [
             stack.enter_context(
@@ -66,10 +74,10 @@ def check_admission(
             }
         assert json.loads(probe("/healthz", 200)) == {"status": "ok"}
         assert json.loads(probe("/readyz", 200)) == {"status": "ready"}
-        finish(first)
+        finish(first, inventory)
         if queued:
             admitted(extra)
-            finish(extra)
+            finish(extra, inventory)
         # The second client still occupies a slot.
         assert probe("/v1/info", 200) == inventory
         second.close()
@@ -95,8 +103,11 @@ def verify(binary: Path, graph: Path, port: int, updates: Path | None) -> None:
         finally:
             connection.close()
 
-    url = "/v1/query"
-    content = {"Content-Type": "application/json"}
+    def post(body: bytes, status: int = 200) -> bytes:
+        return request(
+            "POST", "/v1/query", body, status, **{"Content-Type": "application/json"}
+        )
+
     health = request("GET", "/healthz")
     assert json.loads(health) == {"status": "ok"}
     inventory = request("GET", "/v1/info")
@@ -108,27 +119,27 @@ def verify(binary: Path, graph: Path, port: int, updates: Path | None) -> None:
     )
     assert json.loads(inventory)["linked_stops"] > 0
     assert json.loads(inventory)["dropped_trips"][0]["feed"] == "fixture"
-    assert inventory == request("POST", url, b'{"op":"info"}', **content)
+    assert inventory == post(b'{"op":"info"}')
     clock = b'{"op":"clock","date":20260715,"times":[{"local":"2026-07-15T07:55:00"},{"at_s":30601},{"instant":"2026-07-15T12:30:01Z"},{"unix_s":1784118601}]}'
-    conversions = json.loads(request("POST", url, clock, **content))
+    conversions = json.loads(post(clock))
     assert conversions["type"] == "clock"
     assert [row["at_s"] for row in conversions["times"]] == [28500, 30601, 30601, 30601]
     assert conversions["times"][1]["local"] == "2026-07-15T08:30:01-04:00"
     nearby = b'{"op":"stops","near":{"point":[-77.05,38.9],"radius_m":0}}'
-    locations = json.loads(request("POST", url, nearby, **content))
+    locations = json.loads(post(nearby))
     assert locations["type"] == "stops" and locations["next"] is None
     assert [s["id"] for s in locations["stops"]] == ["A"]
     first = b'{"op":"routes","feed":"fixture","stop":"X","max_results":1}'
-    lines = json.loads(request("POST", url, first, **content))
+    lines = json.loads(post(first))
     assert lines["type"] == "routes" and lines["next"] == {
         "feed": "fixture",
         "id": "R1",
     }
     second = json.dumps({**json.loads(first), "after": lines["next"]}).encode()
-    lines = json.loads(request("POST", url, second, **content))
+    lines = json.loads(post(second))
     assert lines["next"] is None and lines["routes"][0]["id"] == "R2"
     access = b'{"op":"stop_access","point":[-77.05,38.9],"walk_minutes":5}'
-    stops = json.loads(request("POST", url, access, **content))
+    stops = json.loads(post(access))
     assert stops["type"] == "stop_access" and stops["status"] == "connected"
     assert stops["matched"] == 1 and not stops["truncated"]
     assert stops["snap"]["connector_ms"] == 0
@@ -136,7 +147,7 @@ def verify(binary: Path, graph: Path, port: int, updates: Path | None) -> None:
         walk = json.dumps(
             {**json.loads(access), "pathway_timing": timing, "exact_entrances": True}
         ).encode()
-        assert stops == json.loads(request("POST", url, walk, **content))
+        assert stops == json.loads(post(walk))
         station = json.dumps(
             {
                 "op": "station_path",
@@ -146,9 +157,9 @@ def verify(binary: Path, graph: Path, port: int, updates: Path | None) -> None:
                 "pathway_timing": timing,
             }
         ).encode()
-        assert json.loads(request("POST", url, station, **content))["path"] is None
+        assert json.loads(post(station))["path"] is None
     board = b'{"op":"stop_board","date":20260715,"feed":"fixture","stop":"X","start_s":29400,"end_s":29701,"event":"arrival"}'
-    arrivals = json.loads(request("POST", url, board, **content))
+    arrivals = json.loads(post(board))
     assert arrivals["type"] == "stop_board" and arrivals["matched"] == 1
     assert arrivals["entries"][0]["time_s"] == 29400
     assert (stops["stops"][0]["id"], stops["stops"][0]["seconds"]) == ("A", 1)
@@ -163,7 +174,7 @@ def verify(binary: Path, graph: Path, port: int, updates: Path | None) -> None:
         },
         "demand": [5],
     }
-    for op, opts in [
+    studies: list[tuple[str, dict[str, object]]] = [
         (
             "facilities",
             {
@@ -176,9 +187,10 @@ def verify(binary: Path, graph: Path, port: int, updates: Path | None) -> None:
             },
         ),
         ("catchment", {"cutoff_s": 900, "supply": [15]}),
-    ]:
+    ]
+    for op, opts in studies:
         body = json.dumps({"op": op, **study, **opts}).encode()
-        result = json.loads(request("POST", url, body, **content))
+        result = json.loads(post(body))
         assert result["type"] == op and result["costs"]["resolution_s"] == 60
         assert result["sites"] == [0] if op == "facilities" else result["index"] == [3]
     request("GET", "/healthz", status=403, Host="example.org")
@@ -186,38 +198,33 @@ def verify(binary: Path, graph: Path, port: int, updates: Path | None) -> None:
     request("GET", "/readyz", status=403, Origin="null")
     request("GET", "/readyz", status=403, Host="example.org")
     request("GET", "/readyz?x=1", status=403)
-    request("POST", url, b"{}", 415)
-    bad = request("POST", url, b'{"op":"info","untrusted":1234}', 400, **content)
+    request("POST", "/v1/query", b"{}", 415)
+    bad = post(b'{"op":"info","untrusted":1234}', 400)
     assert b"untrusted" not in bad and b"1234" not in bad
-    request("POST", url, b"x" * ((1 << 20) + 1), 413, **content)
-    request("POST", url, b'{"op":"refresh"}', 400, **content)
+    post(b"x" * ((1 << 20) + 1), 413)
+    post(b'{"op":"refresh"}', 400)
     window = b'{"op":"journey_window","query":{"origin":[-77.05,38.9],"destination":[-77.03,38.91],"date":20260715,"at_s":28737,"limits":{"walk_minutes":5,"trip_minutes":60,"rides":2}},"through_s":28739,"step_s":1,"max_results":3}'
     if updates:
 
-        def snapshots() -> list:
-            return json.loads(request("GET", "/v1/info"))["snapshots"]
+        def snapshot() -> dict[str, object]:
+            [item] = json.loads(request("GET", "/v1/info"))["snapshots"]
+            assert isinstance(item, dict)
+            return item
 
-        assert snapshots()[0]["changed"] == 1
-        assert (
-            len(
-                json.loads(request("POST", url, b'{"op":"alerts"}', **content))[
-                    "alerts"
-                ]
-            )
-            == 1
-        )
+        assert snapshot()["changed"] == 1
+        assert len(json.loads(post(b'{"op":"alerts"}'))["alerts"]) == 1
         ready = updates.with_suffix(".ready")
         shutil.copyfile(ROOT / "tests/fixtures/cancel.pb", ready)
         ready.replace(updates)
         deadline = time.monotonic() + 12
-        while not snapshots()[0]["cancelled"]:
+        while not snapshot()["cancelled"]:
             if time.monotonic() > deadline:
                 raise TimeoutError("Timed out waiting for a replacement snapshot")
             time.sleep(0.1)
         assert json.loads(request("GET", "/readyz")) == {"status": "ready"}
         route = (ROOT / "examples/transfer.ndjson").read_bytes().splitlines()[1]
-        assert json.loads(request("POST", url, route, **content))["candidate"] is None
-        missing = json.loads(request("POST", url, window, **content))
+        assert json.loads(post(route))["candidate"] is None
+        missing = json.loads(post(window))
         assert (
             missing["distinct"] == 0
             and missing["samples"] == [{"status": "unreachable"}] * 3
@@ -227,20 +234,18 @@ def verify(binary: Path, graph: Path, port: int, updates: Path | None) -> None:
     scheduled = json.loads(examples[1])
     scheduled["policy"] = {"frequency_wait": "full_headway"}
     payload = json.dumps(scheduled).encode()
-    assert request("POST", url, payload, **content) == request(
-        "POST", url, examples[1], **content
-    )
+    assert post(payload) == post(examples[1])
     scheduled["policy"]["frequency_wait"] = "private-wait"
-    bad = request("POST", url, json.dumps(scheduled).encode(), 400, **content)
+    bad = post(json.dumps(scheduled).encode(), 400)
     assert json.loads(bad)["error"] and b"private-wait" not in bad
     filtered = json.loads(examples[1])
     filtered["limits"]["route_filter"] = {
         "exclude": [{"feed": "fixture", "route": "R2"}]
     }
-    denied = request("POST", url, json.dumps(filtered).encode(), **content)
+    denied = post(json.dumps(filtered).encode())
     assert json.loads(denied)["candidate"] is None
     filtered["limits"]["route_filter"]["exclude"][0]["route"] = "missing"
-    bad = request("POST", url, json.dumps(filtered).encode(), **content)
+    bad = post(json.dumps(filtered).encode())
     assert json.loads(bad)["type"] == "error" and b"missing" not in bad
     clocks = json.loads(examples[0])
     del clocks["departures_s"]
@@ -257,7 +262,7 @@ def verify(binary: Path, graph: Path, port: int, updates: Path | None) -> None:
         }
     ).encode()
     unsupported = json.dumps({**json.loads(frequency), "by_trip": True}).encode()
-    assert json.loads(request("POST", url, unsupported, 400, **content))["error"]
+    assert json.loads(post(unsupported, 400))["error"]
     crowding = json.dumps({**json.loads(assign), "capacity": {"default": 16}}).encode()
     for line in [
         *examples,
@@ -273,7 +278,7 @@ def verify(binary: Path, graph: Path, port: int, updates: Path | None) -> None:
         fixed = subprocess.check_output(
             [binary, "stream", graph], input=line + b"\n", timeout=15
         )
-        assert fixed == request("POST", url, line, **content)
+        assert fixed == post(line)
         if line == window:
             assert json.loads(fixed)["choices"][0]["at_s"] == 28738
         if line == frequency:
@@ -287,7 +292,7 @@ def verify(binary: Path, graph: Path, port: int, updates: Path | None) -> None:
     invalid = json.dumps(
         {**json.loads(assign), "capacity": {"rules": [bad_rule]}}
     ).encode()
-    bad = request("POST", url, invalid, **content)
+    bad = post(invalid)
     assert json.loads(bad)["type"] == "error" and b"private-id" not in bad
     export = json.dumps(
         {
@@ -298,9 +303,9 @@ def verify(binary: Path, graph: Path, port: int, updates: Path | None) -> None:
             ),
         }
     ).encode()
-    assert b"table.parquet" not in request("POST", url, export, 400, **content)
+    assert b"table.parquet" not in post(export, 400)
     many = json.dumps({"op": "snap", "points": [[-77.05, 38.9]] * 4096}).encode()
-    assert len(json.loads(request("POST", url, many, **content))["projections"]) == 4096
+    assert len(json.loads(post(many))["projections"]) == 4096
     assert request("GET", "/healthz") == health
     assert json.loads(request("GET", "/readyz")) == {"status": "ready"}
 
@@ -349,6 +354,62 @@ def check_socket_limit(port: int) -> None:
         fresh.close()
 
 
+def check_shutdown(child: subprocess.Popen[bytes], port: int, signum: int) -> None:
+    """Finish an admitted upload after closing an idle keep-alive connection."""
+    host = ("127.0.0.1", port)
+    with (
+        socket.create_connection(host, timeout=5) as idle,
+        socket.create_connection(host, timeout=5) as active,
+    ):
+        idle.sendall(
+            f"GET /v1/info HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n".encode()
+        )
+        with http.client.HTTPResponse(idle) as response:
+            response.begin()
+            assert response.status == 200 and not response.will_close
+            inventory = response.read()
+        active.sendall(upload_headers(port))
+        admitted(active)
+        child.send_signal(signum)
+        # EOF synchronizes with the listener closing, without a sleep.
+        assert idle.recv(1) == b""
+        assert child.poll() is None
+        try:
+            extra = socket.create_connection(host, timeout=2)
+        except ConnectionRefusedError:
+            pass
+        else:
+            extra.close()
+            raise AssertionError("listener still accepts new clients while draining")
+        finish(active, inventory)
+        assert active.recv(1) == b""
+    assert child.wait(timeout=5) == 0
+
+
+def check_shutdown_timeout(child: subprocess.Popen[bytes], port: int) -> None:
+    """An incomplete body outlives the one-second shutdown budget."""
+    with socket.create_connection(("127.0.0.1", port), timeout=5) as client:
+        client.sendall(upload_headers(port))
+        admitted(client)
+        child.send_signal(signal.SIGTERM)
+        assert child.wait(timeout=5) == 1
+        assert client.recv(1) == b""
+
+
+def listening_port(child: subprocess.Popen[bytes]) -> int:
+    assert child.stderr is not None
+    with selectors.DefaultSelector() as selector:
+        selector.register(child.stderr, selectors.EVENT_READ)
+        if not selector.select(timeout=15):
+            raise TimeoutError("Server startup timed out")
+    address = re.fullmatch(
+        rb"Listening on http://127\.0\.0\.1:(\d+)\n", child.stderr.readline()
+    )
+    if not address:
+        raise RuntimeError("Server did not start on IPv4 loopback")
+    return int(address[1])
+
+
 def exercise(
     binary: Path, graph: Path, updates: Path | None = None, *, limited: bool = False
 ) -> None:
@@ -381,6 +442,8 @@ def exercise(
             "2",
             "--query-timeout-s",
             "60",
+            "--shutdown-timeout-s",
+            "1" if limited else "10",
             *flags,
         ],
         stdin=subprocess.DEVNULL,
@@ -388,20 +451,19 @@ def exercise(
         stderr=subprocess.PIPE,
     ) as child:
         try:
-            assert child.stderr is not None
-            with selectors.DefaultSelector() as selector:
-                selector.register(child.stderr, selectors.EVENT_READ)
-                if not selector.select(timeout=15):
-                    raise TimeoutError("Server startup timed out")
-            address = re.fullmatch(
-                rb"Listening on http://127\.0\.0\.1:(\d+)\n", child.stderr.readline()
-            )
-            if not address:
-                raise RuntimeError("Server did not start on IPv4 loopback")
+            port = listening_port(child)
             if limited:
-                check_socket_limit(int(address[1]))
+                check_socket_limit(port)
+                if os.name == "posix":
+                    check_shutdown_timeout(child, port)
             else:
-                verify(binary, graph, int(address[1]), updates)
+                verify(binary, graph, port, updates)
+                if os.name == "posix":
+                    check_shutdown(
+                        child,
+                        port,
+                        signal.SIGINT if updates else signal.SIGTERM,
+                    )
         finally:
             child.terminate()
             try:
@@ -410,7 +472,12 @@ def exercise(
                 child.kill()
                 child.communicate()
                 raise
-        if stdout or stderr:
+        expected = (
+            b"HTTP shutdown deadline reached\n"
+            if limited and os.name == "posix"
+            else b""
+        )
+        if stdout or stderr != expected:
             raise RuntimeError("Server emitted unexpected output during requests")
 
 

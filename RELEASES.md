@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+**HTTP shutdown.** On a [stop signal](docs/http.md#stop-a-server)
+the standalone server stops accepting connections and gives current
+requests up to 30 seconds in total to finish. Use `--shutdown-timeout-s`
+to change this deadline. The Python service owner accepts
+`shutdown_timeout_s` and still limits the wait on context exit.
+
 **HTTP readiness.** The new [`GET /readyz` probe](docs/http.md#check-readiness)
 checks the active graph without waiting for a worker. It returns 503
 during publication or when the snapshot age policy fails. Continue

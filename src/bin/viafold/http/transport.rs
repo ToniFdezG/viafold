@@ -10,17 +10,19 @@ use hyper_util::{
 use std::io::{self, IoSlice};
 use std::pin::Pin;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::task::{Context, Poll};
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::TcpListener;
-use tokio::sync::Semaphore;
+use tokio::sync::{Semaphore, watch};
 use tokio::time::{Sleep, sleep};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) struct Limits {
     pub(super) connections: u16,
     pub(super) timeout: Duration,
+    pub(super) shutdown: Duration,
 }
 
 impl Limits {
@@ -33,9 +35,34 @@ impl Limits {
 }
 
 pub(super) async fn serve(
+    listener: TcpListener,
+    app: Router,
+    limits: Limits,
+    stop: impl Future<Output = ()>,
+) -> Result<(), String> {
+    let (closing, _) = watch::channel(());
+    // Drop the accept future and its listener before notifying existing
+    // sockets. This also releases a slot reserved for the next accept.
+    tokio::select! {
+        biased;
+        () = stop => {}
+        result = accept(listener, app, limits, &closing) => return result,
+    }
+    finish(closing, limits.shutdown).await
+}
+
+async fn finish(closing: watch::Sender<()>, limit: Duration) -> Result<(), String> {
+    closing.send_replace(());
+    tokio::time::timeout(limit, closing.closed())
+        .await
+        .map_err(|_| "HTTP shutdown deadline reached".to_owned())
+}
+
+async fn accept(
     mut listener: TcpListener,
     app: Router,
     limits: Limits,
+    closing: &watch::Sender<()>,
 ) -> Result<(), String> {
     let slots = Arc::new(Semaphore::new(usize::from(limits.connections)));
     let http = limits.protocol();
@@ -48,15 +75,47 @@ pub(super) async fn serve(
             .await
             .map_err(|_| "HTTP listener closed")?;
         let (socket, _) = Listener::accept(&mut listener).await;
-        let io = TokioIo::new(Writer::new(socket, limits.timeout));
-        let service = TowerToHyperService::new(app.clone());
-        let connection = http.serve_connection(io, service);
+        let router = app.clone();
+        let http = http.clone();
+        let closing = closing.subscribe();
         tokio::spawn(async move {
             let _slot = slot;
-            // A disconnect or protocol error ends only this client.
-            // Hyper errors can contain client data. Keep logs empty.
-            let _ = connection.await;
+            drive(socket, router, http, limits.timeout, closing).await;
         });
+    }
+}
+
+/// Hold one receiver until the socket finishes. A disconnect or protocol
+/// error ends only this client. Hyper errors can contain request data.
+async fn drive<T: AsyncRead + AsyncWrite + Unpin>(
+    socket: T,
+    app: Router,
+    http: http1::Builder,
+    timeout: Duration,
+    mut closing: watch::Receiver<()>,
+) {
+    let io = TokioIo::new(Writer::new(socket, timeout));
+    // Hyper treats even an incomplete first header as a busy socket.
+    // Wait only after the service has received a complete request head.
+    let started = AtomicBool::new(false);
+    let service = TowerToHyperService::new(app);
+    let connection = http.serve_connection(
+        io,
+        hyper::service::service_fn(|request| {
+            started.store(true, Ordering::Relaxed);
+            hyper::service::Service::call(&service, request)
+        }),
+    );
+    tokio::pin!(connection);
+    tokio::select! {
+        biased;
+        _ = closing.changed() => {
+            if started.load(Ordering::Relaxed) {
+                connection.as_mut().graceful_shutdown();
+                let _ = connection.await;
+            }
+        }
+        _ = &mut connection => {}
     }
 }
 

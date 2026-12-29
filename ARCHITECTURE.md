@@ -1356,6 +1356,10 @@ the vehicle selection is unchanged.
   bypass query slots. Readiness tries the graph read lock once, checks
   the active timestamps and releases the lock. The event loop never
   waits for publication, opens an update or owns the outgoing graph.
+  On a [stop signal](src/bin/viafold/http/shutdown.rs) the event loop
+  drops the listener, then notifies the accepted connections. Each
+  socket holds a receiver for its lifetime. The server waits for the
+  last receiver to drop or one shared deadline to expire.
   See [HTTP and backpressure](docs/http.md) for admission limits.
 
 - [Python query methods](python/viafold/_queries.py) share one
