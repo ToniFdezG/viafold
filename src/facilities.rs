@@ -1,7 +1,7 @@
 //! Study one routing slice at a time. Both analyses operate on the same
 //! demand-to-site direction and keep the detailed clock in integer seconds.
 use crate::{
-    CancelToken, Decay, Engine, JourneyCell, JourneyMatrixRequest, MatrixRequest, checkpoint,
+    CancelToken, Decay, Engine, JourneyDuration, JourneyMatrixRequest, MatrixRequest, checkpoint,
 };
 use serde::{Deserialize, Serialize};
 use viafold_kernel::{self as kernel, CostTable, LocationModel};
@@ -73,19 +73,22 @@ impl CostQuery {
                 let mut rows = kernel::SecondRows::new(m).map_err(|e| e.to_string())?;
                 let mut count = 0;
                 let mut seconds = Vec::with_capacity(m);
-                engine.journey_matrix_with_cancel(q,cancel,|row|{
+                engine.journey_durations_with_cancel(q, cancel, |row| {
                     seconds.clear();
-                    for cell in row.cells {
-                        seconds.push(match *cell{
-                            JourneyCell::Found{duration_s,estimated,..}=>{
-                                count+=usize::from(estimated);
+                    for &cell in row.cells {
+                        let time = match cell {
+                            JourneyDuration::Found { duration_s, estimated } => {
+                                count += usize::from(estimated);
                                 Some(duration_s)
                             }
-                            JourneyCell::Unreachable=>None,
-                            JourneyCell::EstimatesRequired=>return Err("only estimated service for a facility pair, review allow_estimates".into()),
-                        });
+                            JourneyDuration::Unreachable => None,
+                            JourneyDuration::EstimatesRequired => {
+                                return Err("only estimated service for a facility pair, review allow_estimates".into());
+                            }
+                        };
+                        seconds.push(time);
                     }
-                    rows.push(&seconds).map_err(|e|e.to_string())
+                    rows.push(&seconds).map_err(|e| e.to_string())
                 })?;
                 (rows.finish(), Some(count), None)
             }

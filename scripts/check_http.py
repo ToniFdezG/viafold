@@ -176,6 +176,7 @@ def verify(binary: Path, graph: Path, port: int, updates: Path | None) -> None:
     for line in [
         *examples,
         json.dumps(clocks).encode(),
+        json.dumps({**clocks, "op": "journey_durations"}).encode(),
         service,
         fleet,
         assign,

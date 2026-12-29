@@ -51,7 +51,12 @@ def inputs(axis: int) -> dict[str, dict]:
     }
     deadlines = {k: v for k, v in small.items() if k != "departures_s"}
     deadlines.update(op="journey_matrix", at_s=[30600, 30601, 30600], arrive_by=True)
-    return {"matrix": matrix, "scores": scores, "deadlines": deadlines}
+    return {
+        "matrix": matrix,
+        "scores": scores,
+        "deadlines": deadlines,
+        "durations": {**deadlines, "op": "journey_durations"},
+    }
 
 
 def run(binary: Path, graph: Path, request: Path, table: Path) -> dict:

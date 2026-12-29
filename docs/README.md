@@ -24,7 +24,8 @@ evaluation and network analysis. Pick a question to get started.
 | Trace passenger demand through transfers | [Passenger assignment](assignment.md) | Loads by segment, departure, line and stop, plus vehicle occupancy |
 | Check scheduled service and fleet needs | [Service and fleet](service.md) | Departure gaps, running time, simultaneous and distinct vehicles |
 | Compare departure windows or headways | [Sampled matrix](protocol.md#matrix) | Whole minutes per percentile |
-| Check many fixed times or deadlines | [Journey matrix](protocol.md#journey-matrix) | Status and seconds per pair |
+| Check many fixed times or deadlines | [Journey matrix](protocol.md#journey-matrix) | Departure, arrival, duration, walking, boardings and status |
+| Reduce journey output | [Duration only](protocol.md#duration-only) | Elapsed seconds and status per pair |
 | Count jobs or services within a budget | [Accessibility](protocol.md#accessibility) | Weighted totals by cutoff |
 | Choose sites and measure local supply | [Facility planning](facilities.md) | Coverage, assignments, travel time and supply per resident |
 | Map reachable areas | [Reach](protocol.md#reach) | A sampled surface and GeoJSON contours |

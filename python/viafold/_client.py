@@ -25,6 +25,7 @@ from ._types import (
     ClockQuery,
     ServiceClock,
     Decay,
+    DurationRow,
     ExportSummary,
     FeedCheck,
     Interpolation,
@@ -73,6 +74,7 @@ _STREAMED = {
     "supply": "supply_row",
     "fleet": "fleet_row",
     "journey_matrix": "journey_row",
+    "journey_durations": "duration_row",
     "matrix": "row",
     "accessibility": "score",
 }
@@ -411,6 +413,21 @@ class Network:
             Generator[JourneyRow, None, None],
             self.records({**query, "op": "journey_matrix"}),
         )
+
+    def journey_durations(
+        self, **query: Unpack[JourneyMatrixQuery]
+    ) -> Generator[DurationRow, None, None]:
+        """Stream seconds with the destination indices of estimates and strict misses."""
+        return cast(
+            Generator[DurationRow, None, None],
+            self.records({**query, "op": "journey_durations"}),
+        )
+
+    def export_journey_durations(
+        self, file: str, **query: Unpack[JourneyMatrixQuery]
+    ) -> ExportSummary:
+        """Write elapsed seconds and status to Parquet or CSV in the output directory."""
+        return self._export(file, {**query, "op": "journey_durations"})
 
     def export_journey_matrix(
         self, file: str, **query: Unpack[JourneyMatrixQuery]

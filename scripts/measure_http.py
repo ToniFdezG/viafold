@@ -20,7 +20,12 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from threading import Barrier
 
-STREAMS = {"matrix": "row", "journey_matrix": "journey_row", "accessibility": "score"}
+STREAMS = {
+    "matrix": "row",
+    "journey_matrix": "journey_row",
+    "journey_durations": "duration_row",
+    "accessibility": "score",
+}
 SINGLE = {
     "info",
     "alerts",

@@ -36,6 +36,15 @@ class MeasureTests(unittest.TestCase):
         self.assertEqual(report["matrix_rows_per_pass"], 0)
         self.assertNotIn("private-value", output.getvalue())
 
+    def test_duration_rows_count_exact_zero_and_exclude_missing_cells(self) -> None:
+        child = MagicMock()
+        child.stdout = io.BytesIO(
+            b'{"type":"duration_row","duration_s":[0,null,1]}\n'
+            b'{"type":"end","rows":1}\n'
+        )
+        _, rows, found = measure.replay(child, [b'{"op":"journey_durations"}'])
+        self.assertEqual((rows, found), (1, 2))
+
     def test_inventory_cannot_finish_a_route_or_partial_matrix(self) -> None:
         for query, prefix in [
             (b'{"op":"route"}', b""),

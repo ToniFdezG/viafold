@@ -310,6 +310,26 @@ The first row reports `unreachable`. The second gives a departure of
 28,738 and an arrival of 30,601. `estimates_required` means a strict
 search returned no trip and an estimate would allow one.
 
+### Read elapsed seconds
+
+Use [`journey_durations`](protocol.md#duration-only) with the same arguments
+when the output you need is travel time. The two index lists distinguish
+estimates from strict rejections. An unreachable destination is `None`
+and absent from both lists. A zero is a valid result.
+
+```python
+import viafold
+
+with viafold.Network("demo.viafold") as net:
+    rows = list(net.journey_durations(
+        date=20260715, at_s=[30600, 30659], arrive_by=True,
+        origins=[(-77.05, 38.9)], destinations=[(-77.03, 38.91), (0, 0)],
+        limits={"walk_minutes": 5, "trip_minutes": 60, "rides": 2},
+    ))
+    assert [r["duration_s"] for r in rows] == [[None, None], [1863, None]]
+    assert all(not r["estimated"] and not r["estimates_required"] for r in rows)
+```
+
 ## What if a line closes?
 
 For the [demo](../examples/transfer.py), compare the same two
@@ -362,6 +382,8 @@ as keyword arguments. Use `arrive_by=True` for an arrival deadline.
 | `network.supply(**query)` | [Service bands](protocol.md#service-and-fleet) with frequency, running times and cycle estimates |
 | `network.fleet(**query)` | [Vehicle assignments and summaries](protocol.md#service-and-fleet) by line and for the network |
 | `network.journey_matrix(**query)` | Iterator of [journey rows](protocol.md#journey-matrix) for fixed departures or arrival deadlines |
+| `network.journey_durations(**query)` | Iterator of [duration rows](#read-elapsed-seconds) with nullable seconds and destination indices |
+| `network.export_journey_durations(file, **query)` | [File summary](export.md#journey-times) for elapsed seconds and status |
 | `network.export_journey_matrix(file, **query)` | [File summary](export.md#journey-times) for detailed times and status |
 | `network.export_matrix(file, **matrix)` | [File summary](export.md) for all OD cells |
 | `network.export_accessibility(file, **fields)` | [File summary](export.md) for scores by cutoff |

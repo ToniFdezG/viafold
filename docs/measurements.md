@@ -70,7 +70,7 @@ figures within each experiment.
 ## Compare journey matrices with single trips
 
 After building the graph above, use the [deadline workload](../examples/deadlines.ndjson)
-to compare the same 18 cells using both interfaces.
+to compare the same 18 cells using full rows, compact rows and individual trips.
 
 ```sh
 uv run --no-project --python 3.13 scripts/compare_journeys.py "$D/transfer.viafold" examples/deadlines.ndjson
@@ -78,19 +78,94 @@ uv run --no-project --python 3.13 scripts/compare_journeys.py "$D/transfer.viafo
 
 Expect 12 trips and six missing cells. The [comparison](../scripts/compare_journeys.py)
 checks axis order, all status values, both clocks, duration, walking,
-boardings and estimates. It stops on the first differing row. It
+boardings and estimates. For compact rows it derives the expected
+nullable seconds and both index lists from the full result.
+It stops on the first differing row. It
 recognizes only the documented strict rejection as an estimated-only
 cell. Each other search error fails the comparison.
 
 To use another network, replace the example with one
 [journey matrix](protocol.md#journey-matrix) request per line. Use
 synthetic or public points on the same calendar. Each run starts a new
-process including graph loading. The order alternates over three pairs
-by default. Set `--repeats` for longer tests. Elapsed time includes
+process including graph loading. The three operations rotate through
+first, second and third place over three runs by default. Set `--repeats` for longer tests. Elapsed time includes
 the client and pipes. CPU and peak RSS refer to the engine child only.
-The tool keeps one digest per row without printing inputs or paths.
+The tool keeps two digests per row without printing inputs or paths.
 Each method handles different response volumes. Compare times on the
 same host and check coverage before drawing conclusions.
+
+### Compare compact journey rows
+
+Use the [duration operation](protocol.md#duration-only) when the clocks,
+walking time and boarding count would go unused. The benchmark compares
+two outputs from the same search. Each held the same graph resident
+through one workload. The time to read, decode and check the replies
+affects elapsed time. The child CPU and peak RSS columns exclude that
+Python work. Sizes include newlines and the final record.
+
+On 29 December 2026 use the duration change based on `e698c5f`,
+Rust 1.97.1, the [HTTP release build](reference-checks.md#routing-setup)
+and Python 3.13 on macOS ARM64 with ten logical CPUs and 24 GiB.
+The executable was 9,018,000 bytes. Graphs A, B and C occupied
+50.0, 168.3 and 216.1 MiB respectively. The generated grid occupied
+15,328 bytes. Both matrix calls use the same graph on disk.
+
+| Full → duration, six runs each | Reply bytes | CPU ms | Elapsed ms | Peak RSS MiB |
+| --- | ---: | ---: | ---: | ---: |
+| A, 504 cells | 61,393 → 12,310 | 120.6 → 118.4 | 90.0 → 87.6 | 73.81 → 73.88 |
+| B, 504 cells | 47,302 → 12,532 | 868.4 → 861.9 | 627.0 → 618.5 | 261.09 → 261.30 |
+| C, 504 cells | 40,996 → 12,596 | 240.8 → 241.1 | 196.7 → 196.5 | 270.98 → 270.97 |
+| Generated grid, 65,536 cells | 5,929,949 → 463,099 | 9.72 → 4.54 | 64.34 → 11.55 | 6.78 → 5.97 |
+
+On A, B and C the requests use six synthetic origins and six destinations
+plus an unlinked column. For each direction use a strict search at
+28,799, 28,800 and 28,800 with one worker, then allow estimates at
+30,059, 30,119 and 30,059 with four workers and a 42-cell budget.
+Allow 20 minutes per walk, 120 minutes per trip and three rides.
+No random draws are involved. A total of 930 times, 330 strict
+rejections and 252 unreachable cells matched independent `route`
+calls. Replies shrank by 69–80%. On these small matrices the searches
+dominate. Differences in CPU were under 2% and two RSS peaks rose.
+
+The grid tests the request limit with one block and 64 different
+departure times. All 43,344 trips and 22,192 unreachable cells agreed
+with individual calls. Recreate it from the example above.
+
+```sh
+uv run --no-project --python 3.13 python -IB - > "$D/dense.ndjson" <<'PY'
+import json
+from pathlib import Path
+q = json.loads(Path("examples/deadlines.ndjson").read_text().splitlines()[1])
+q["origins"] = [[-77.05 + i / 100000, 38.9] for i in range(16)]
+q["destinations"] = [
+    [-77.03, 38.91 - i / 100000] for i in range(63)
+] + [[0, 0]]
+q["at_s"] = list(range(28690, 28754))
+q["limits"]["threads"] = 1
+q["cell_budget"] = 65536
+print(json.dumps(q))
+PY
+uv run --no-project --python 3.13 scripts/compare_journeys.py "$D/transfer.viafold" "$D/dense.ndjson" --repeats 6
+```
+
+A separate replay compared the previous full matrix (`e698c5f`),
+the new full matrix and compact output. Rotate those three processes
+over six trials. Keep each open for six passes. Read and hash each
+line, parsing only the end record. The first pass includes loading.
+Warm time is the median of the next five passes, then the median
+across trials. CPU, elapsed time and RSS cover the complete process.
+
+| Grid, 65,536 cells per pass | First ms | Warm ms | CPU ms | Elapsed ms | Peak RSS MiB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Previous full | 8.26 | 6.47 | 40.41 | 41.67 | 8.52 |
+| One reusable row, full | 8.38 | 6.45 | 40.74 | 42.03 | 7.06 |
+| One reusable row, duration | 4.09 | 2.28 | 15.81 | 16.78 | 6.25 |
+
+Full outputs stayed byte-identical across versions on all four
+workloads. Warm full passes on A, B and C changed from 55.38, 530.05
+and 84.78 ms to 55.38, 529.51 and 84.65 ms. On these inputs even the
+compact output took 55.21, 529.62 and 84.27 ms. The grid stresses
+output volume and cannot predict journey latency on a larger network.
 
 ### When a matrix can skip a walk
 

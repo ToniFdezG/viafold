@@ -327,6 +327,40 @@ The network can retain one set of directed street projections and
 walking times in memory. A new layout replaces it. See [process
 isolation](../SECURITY.md) for sensitive locations.
 
+#### Duration only
+
+Use `journey_durations` with the same request fields when you need
+elapsed seconds without the two clocks, walking time or boarding count.
+The search, limits, ordering and strict estimate policy stay the same.
+
+```json
+{"op":"journey_durations","date":20260715,"at_s":[30600,30659],"arrive_by":true,"origins":[[-77.05,38.9]],"destinations":[[-77.03,38.91],[0,0]],"limits":{"walk_minutes":5,"trip_minutes":60,"rides":2}}
+```
+
+```json
+{"type":"duration_row","origin":0,"sample":0,"at_s":30600,"arrive_by":true,"duration_s":[null,null],"estimated":[],"estimates_required":[]}
+{"type":"duration_row","origin":0,"sample":1,"at_s":30659,"arrive_by":true,"duration_s":[1863,null],"estimated":[],"estimates_required":[]}
+{"type":"end","rows":2}
+```
+
+The earliest feasible trip arrives at 30,601. The later deadline leaves 58 seconds
+unused. Its duration stays 1,863 seconds. The other point is outside
+this graph. Read each `duration_s` entry in destination order.
+
+- A number, including zero, is a feasible duration. A destination index
+  in `estimated` means the selected trip relies on an estimate.
+- A null at an index in `estimates_required` means the strict search
+  rejected the only available service. Other nulls mean unreachable.
+- Both lists contain sorted, unique, zero-based destination indices
+  within **this row**. Both are present even when empty. Check the
+  terminal row count and discard incomplete output on error.
+
+Rust callers receive a borrowed `DurationRow` of tagged
+[`JourneyDuration` cells](../tests/journey_matrix.rs). The
+[Python iterator](python.md#read-elapsed-seconds) and HTTP service
+return the arrays above. [Table exports](export.md#journey-times)
+store the status for each destination explicitly.
+
 ### Accessibility
 
 ```json
@@ -655,7 +689,8 @@ path or connector, and `omitted_walk_shapes` stays empty. Both snaps
 still describe the projection. Invalid service queries, missing street
 links and `max_snap_m` exclusions keep their normal behavior. Sharing
 a projection alone does not make two points equal. This applies to
-`route`, `plan`, the legs of `via`, `journey_matrix` and `assign`.
+`route`, `plan`, the legs of `via`, `journey_matrix`, `journey_durations` and
+`assign`.
 The sampled `matrix` retains its separate network cost model.
 
 Use `gap_m` for the straight-line distance check. The clock uses
@@ -782,7 +817,8 @@ street walk covering its horizontal span. Matrix samples
 remain independent of these detailed rules.
 
 Use `stairs_time_factor` with `walk` or `transit` in `route`, `plan`,
-`via` and `journey_matrix` under `policy`. With a factor above 1,
+`via`, `journey_matrix` and `journey_durations` under `policy`. With a
+factor above 1,
 `info.osm_stairs` must be true. Rebuild older graphs to recover the
 missing tags. The multiplier applies in both directions to the portion
 of a `highway=steps` way you traverse when `conveying` is absent or
@@ -836,8 +872,8 @@ the ride and `quality.frequency_wait` records the chosen rule.
 Scheduled legs omit the latter field. Disallowing estimates excludes
 unscheduled periods under both rules.
 
-Use the same policy for `route`, `plan`, `via`, `journey_matrix`
-and the nested `assign` query. Arrival deadlines use repeated forward
+Use the same policy for `route`, `plan`, `via`, `journey_matrix`,
+`journey_durations` and the nested `assign` query. Arrival deadlines use repeated forward
 searches under the same policy. This setting leaves the random draws
 of `matrix`, fleet projections and stop boards unchanged.
 

@@ -2,7 +2,10 @@
 //! percentile reduction. Each cell has explicit reachability and provenance.
 use crate::{Coordinate, Engine, Limits, RoutePolicy, RouteRequest, TravelMode, location, search};
 use serde::{Deserialize, Serialize};
-use viafold_kernel::{CancelToken, JourneyOutcome, JourneyWindow, journey_times};
+pub use viafold_kernel::JourneyDuration;
+use viafold_kernel::{
+    CancelToken, JourneyOutcome, JourneyWindow, journey_durations, journey_times,
+};
 
 fn budget() -> usize {
     4096
@@ -98,6 +101,69 @@ pub struct JourneyRow<'a> {
     pub cells: &'a [JourneyCell],
 }
 
+/// One duration per destination, valid during the sink callback.
+///
+/// JSON emits a nullable `duration_s` array and two lists of zero-based
+/// destination indices. `estimated` qualifies a time. `estimates_required`
+/// qualifies a null. Other nulls indicate unreachable destinations.
+#[derive(Debug)]
+pub struct DurationRow<'a> {
+    /// Index into the request's origins.
+    pub origin: usize,
+    /// Index into the request's clocks.
+    pub sample: usize,
+    /// Requested second on the service clock.
+    pub at_s: u32,
+    /// True for a latest-departure search.
+    pub arrive_by: bool,
+    /// One tagged duration per destination in input order.
+    pub cells: &'a [JourneyDuration],
+}
+
+impl Serialize for DurationRow<'_> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeStruct;
+        // Stream each array from the borrowed row without another result buffer.
+        struct Series<I>(I);
+        impl<I: Iterator + Clone> Serialize for Series<I>
+        where
+            I::Item: Serialize,
+        {
+            fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+                serializer.collect_seq(self.0.clone())
+            }
+        }
+        let seconds = self.cells.iter().map(|cell| match cell {
+            JourneyDuration::Found { duration_s, .. } => Some(*duration_s),
+            _ => None,
+        });
+        let estimated = self.cells.iter().enumerate().filter_map(|(i, cell)| {
+            matches!(
+                cell,
+                JourneyDuration::Found {
+                    estimated: true,
+                    ..
+                }
+            )
+            .then_some(i)
+        });
+        let required = self
+            .cells
+            .iter()
+            .enumerate()
+            .filter_map(|(i, cell)| (*cell == JourneyDuration::EstimatesRequired).then_some(i));
+        let mut row = serializer.serialize_struct("DurationRow", 7)?;
+        row.serialize_field("origin", &self.origin)?;
+        row.serialize_field("sample", &self.sample)?;
+        row.serialize_field("at_s", &self.at_s)?;
+        row.serialize_field("arrive_by", &self.arrive_by)?;
+        row.serialize_field("duration_s", &Series(seconds))?;
+        row.serialize_field("estimated", &Series(estimated))?;
+        row.serialize_field("estimates_required", &Series(required))?;
+        row.end()
+    }
+}
+
 impl JourneyMatrixRequest {
     pub(crate) fn check_axes(&self) -> Result<(), String> {
         let rows = self.origins.len();
@@ -116,7 +182,7 @@ impl JourneyMatrixRequest {
         let rows = self.origins.len();
         let width = self.destinations.len() * self.at_s.len();
         if !(width..=65536).contains(&self.cell_budget) || rows * width > 65536 {
-            return Err("journey_matrix requires one origin across all clocks to fit cell_budget and at most 65536 cells per request".into());
+            return Err("journey matrices require one origin across all clocks to fit cell_budget and at most 65536 cells per request".into());
         }
         Ok(width)
     }
@@ -229,54 +295,120 @@ impl Engine {
         cancel: &CancelToken,
         mut emit: impl FnMut(JourneyRow<'_>) -> Result<(), String>,
     ) -> Result<(), String> {
+        self.visit_journey_rows(
+            q,
+            cancel,
+            JourneyCell::Unreachable,
+            |p, from, to| journey_times(&p.network, from, to, &p.windows, &p.params),
+            |origin, sample, cells| {
+                emit(JourneyRow {
+                    origin,
+                    sample,
+                    at_s: q.at_s[sample],
+                    arrive_by: q.arrive_by,
+                    cells,
+                })
+            },
+        )
+    }
+
+    /// Like [journey_matrix](Self::journey_matrix), with only elapsed
+    /// seconds and status. Retain the selected trip's estimate flag and
+    /// distinguish strict misses from unreachable pairs. Each duration
+    /// excludes unused time after actual arrival at a deadline.
+    pub fn journey_durations(
+        &self,
+        q: &JourneyMatrixRequest,
+        emit: impl FnMut(DurationRow<'_>) -> Result<(), String>,
+    ) -> Result<(), String> {
+        self.journey_durations_with_cancel(q, &CancelToken::new(), emit)
+    }
+
+    /// As [journey_durations](Self::journey_durations), with cooperative
+    /// cancellation. Discard partial output on any search or sink error.
+    pub fn journey_durations_with_cancel(
+        &self,
+        q: &JourneyMatrixRequest,
+        cancel: &CancelToken,
+        mut emit: impl FnMut(DurationRow<'_>) -> Result<(), String>,
+    ) -> Result<(), String> {
+        self.visit_journey_rows(
+            q,
+            cancel,
+            JourneyDuration::Unreachable,
+            |p, from, to| journey_durations(&p.network, from, to, &p.windows, &p.params),
+            |origin, sample, cells| {
+                emit(DurationRow {
+                    origin,
+                    sample,
+                    at_s: q.at_s[sample],
+                    arrive_by: q.arrive_by,
+                    cells,
+                })
+            },
+        )
+    }
+
+    // Keep projection, chunking, search order and scattering identical.
+    // The kernel captures the requested payload before allocating result rows.
+    fn visit_journey_rows<C: Copy, T: Copy + Into<C>>(
+        &self,
+        q: &JourneyMatrixRequest,
+        cancel: &CancelToken,
+        missing: C,
+        query: impl Fn(
+            &Prepared<'_>,
+            &[Point],
+            &[Point],
+        ) -> Result<Vec<Vec<T>>, viafold_kernel::RouteError>,
+        mut emit: impl FnMut(usize, usize, &[C]) -> Result<(), String>,
+    ) -> Result<(), String> {
         crate::checkpoint(cancel)?;
         let width = q.dimensions()?;
-        let Prepared {
-            network,
-            windows,
-            origins,
-            destinations,
-            params,
-        } = q.prepare(self, cancel)?;
-        let columns = destinations.len();
+        let prepared = q.prepare(self, cancel)?;
+        let targets: Vec<_> = prepared
+            .destinations
+            .iter()
+            .enumerate()
+            .filter_map(|(j, &point)| point.map(|p| (j, p)))
+            .collect();
+        // Keep only one output row. Unprojectable columns stay missing.
+        let mut cells = vec![missing; prepared.destinations.len()];
         let chunk_size = q.cell_budget / width;
-        for (block, chunk) in origins.chunks(chunk_size).enumerate() {
+        for (block, chunk) in prepared.origins.chunks(chunk_size).enumerate() {
             crate::checkpoint(cancel)?;
-            let mut cells = vec![JourneyCell::Unreachable; chunk.len() * width];
-            let mut from = Vec::new();
-            let mut to = Vec::new();
-            let mut slots = Vec::new();
-            for (j, &destination) in destinations.iter().enumerate() {
-                let Some(d) = destination else { continue };
-                for (i, &origin) in chunk.iter().enumerate() {
-                    if let Some(o) = origin {
-                        from.push(o);
-                        to.push(d);
-                        slots.push(i * width + j);
-                    }
+            let sources: Vec<_> = chunk.iter().copied().flatten().collect();
+            let pairs = sources.len() * targets.len();
+            let answers = if pairs == 0 {
+                Vec::new()
+            } else {
+                // A contiguous destination run reuses bounds and predictions.
+                // Drop both coordinate buffers before emitting any rows.
+                let mut from = Vec::with_capacity(pairs);
+                let mut to = Vec::with_capacity(pairs);
+                for &(_, point) in &targets {
+                    from.extend_from_slice(&sources);
+                    to.resize(from.len(), point);
                 }
-            }
-            if !slots.is_empty() {
-                let values = journey_times(&network, &from, &to, &windows, &params)
-                    .map_err(|e| e.to_string())?;
-                for (offset, samples) in slots.into_iter().zip(values) {
-                    for (k, t) in samples.into_iter().enumerate() {
-                        cells[offset + k * columns] = t.into();
-                    }
-                }
-            }
-            for (i, answers) in cells.chunks_exact(width).enumerate() {
+                query(&prepared, &from, &to).map_err(|e| e.to_string())?
+            };
+            let mut source = 0;
+            for (i, point) in chunk.iter().enumerate() {
                 let origin = block * chunk_size + i;
-                for (sample, values) in answers.chunks_exact(columns).enumerate() {
-                    crate::checkpoint(cancel)?;
-                    emit(JourneyRow {
-                        origin,
-                        sample,
-                        at_s: q.at_s[sample],
-                        arrive_by: q.arrive_by,
-                        cells: values,
-                    })?;
+                if point.is_none() {
+                    cells.fill(missing);
                 }
+                for (sample, _) in q.at_s.iter().enumerate() {
+                    crate::checkpoint(cancel)?;
+                    if point.is_some() {
+                        for (column, &(j, _)) in targets.iter().enumerate() {
+                            let pair = column * sources.len() + source;
+                            cells[j] = answers[pair][sample].into();
+                        }
+                    }
+                    emit(origin, sample, &cells)?;
+                }
+                source += usize::from(point.is_some());
             }
         }
         crate::checkpoint(cancel)

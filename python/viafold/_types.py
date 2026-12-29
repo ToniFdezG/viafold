@@ -376,6 +376,19 @@ class JourneyRow(TypedDict):
     cells: list[JourneyCell]
 
 
+class DurationRow(TypedDict):
+    """Seconds in destination order. Both index lists are zero-based and sorted."""
+
+    type: Literal["duration_row"]
+    origin: int
+    sample: int
+    at_s: int
+    arrive_by: bool
+    duration_s: list[int | None]
+    estimated: list[int]
+    estimates_required: list[int]
+
+
 class MatrixRow(TypedDict):
     type: Literal["row"]
     sample: int

@@ -1,6 +1,8 @@
 //! Second-resolution clocks must be the same as the full itinerary search.
 use viafold::kernel::{self as k, BuildOptions};
-use viafold::{Engine, JourneyCell, JourneyMatrixRequest, RouteRequest, TravelMode};
+use viafold::{
+    Engine, JourneyCell, JourneyDuration, JourneyMatrixRequest, RouteRequest, TravelMode,
+};
 
 fn network(file: &[u8]) -> Engine {
     let base = k::build_from_bytes(
@@ -36,6 +38,36 @@ fn run(net: &Engine, q: &JourneyMatrixRequest) -> Vec<Vec<JourneyCell>> {
     })
     .unwrap();
     assert_eq!(rows.len(), q.origins.len() * q.at_s.len());
+    let mut count = 0;
+    net.journey_durations(q, |r| {
+        let i = count / q.at_s.len();
+        let k = count % q.at_s.len();
+        assert_eq!(
+            (r.origin, r.sample, r.at_s, r.arrive_by),
+            (i, k, q.at_s[k], q.arrive_by)
+        );
+        assert_eq!(r.cells.len(), q.destinations.len());
+        for (j, (&short, &full)) in r.cells.iter().zip(&rows[count]).enumerate() {
+            let expected = match full {
+                JourneyCell::Found {
+                    departure_s,
+                    arrival_s,
+                    estimated,
+                    ..
+                } => JourneyDuration::Found {
+                    duration_s: arrival_s - departure_s,
+                    estimated,
+                },
+                JourneyCell::Unreachable => JourneyDuration::Unreachable,
+                JourneyCell::EstimatesRequired => JourneyDuration::EstimatesRequired,
+            };
+            assert_eq!(short, expected, "origin {i} destination {j} sample {k}");
+        }
+        count += 1;
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(count, rows.len());
     rows
 }
 
@@ -291,6 +323,10 @@ fn validate_the_whole_request_before_emitting_any_rows_and_respect_cancellation(
         }
         assert!(
             net.journey_matrix(&q, |_| panic!("partial output"))
+                .is_err()
+        );
+        assert!(
+            net.journey_durations(&q, |_| panic!("partial output"))
                 .is_err()
         );
     }
@@ -737,4 +773,118 @@ fn mixed_margins_and_headway_clocks_agree_at_the_last_second() {
             }
         }
     }
+}
+
+#[test]
+fn compact_rows_keep_zero_estimates_and_missing_values_separate() {
+    use JourneyDuration::*;
+    use serde_json::json;
+    use viafold::DurationRow;
+    let row = DurationRow {
+        origin: 2,
+        sample: 1,
+        at_s: 61,
+        arrive_by: true,
+        cells: &[
+            Found {
+                duration_s: 0,
+                estimated: false,
+            },
+            Unreachable,
+            EstimatesRequired,
+            Found {
+                duration_s: 1,
+                estimated: true,
+            },
+            EstimatesRequired,
+            Found {
+                duration_s: 1,
+                estimated: true,
+            },
+        ],
+    };
+    assert_eq!(
+        serde_json::to_value(row).unwrap(),
+        json!({
+            "origin":2, "sample":1, "at_s":61, "arrive_by":true,
+            "duration_s":[0,null,null,1,null,1], "estimated":[3,5], "estimates_required":[2,4]
+        })
+    );
+    assert!(std::mem::size_of::<JourneyDuration>() <= 8);
+}
+
+#[test]
+fn compact_rows_discard_unused_deadline_slack_and_stop_on_errors() {
+    let net = network(include_bytes!("fixtures/fixture.zip"));
+    let mut q = query();
+    q.arrive_by = true;
+    q.at_s = vec![30600, 30601, 30659, 30659];
+    q.cell_budget = q.at_s.len() * q.destinations.len();
+    let mut seen = 0;
+    net.journey_durations(&q, |r| {
+        if r.origin == 0 {
+            assert_eq!(
+                r.cells[1],
+                if r.sample == 0 {
+                    JourneyDuration::Unreachable
+                } else {
+                    JourneyDuration::Found {
+                        duration_s: 1863,
+                        estimated: false,
+                    }
+                }
+            );
+        }
+        seen += 1;
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(seen, 8);
+    let stopped = net.journey_durations(&q, |_| Err("reader gone".into()));
+    assert_eq!(stopped.unwrap_err(), "reader gone");
+    for cancel_at in [0, 1, 4, 8] {
+        let token = k::CancelToken::new();
+        if cancel_at == 0 {
+            token.cancel();
+        }
+        let mut count = 0;
+        let error = net
+            .journey_durations_with_cancel(&q, &token, |_| {
+                count += 1;
+                if count == cancel_at {
+                    token.cancel();
+                }
+                Ok(())
+            })
+            .unwrap_err();
+        assert!(error.contains("cancelled"));
+        assert_eq!(count, cancel_at);
+    }
+    verify(&net, &q);
+}
+
+#[test]
+fn reusable_rows_clear_misses_inside_and_between_chunks() {
+    let net = network(include_bytes!("fixtures/fixture.zip"));
+    let mut q = query();
+    let a = q.origins[0];
+    let b = q.origins[1];
+    let off = q.destinations[2];
+    let last = q.destinations[1];
+    q.destinations = vec![off, last, off, b, last];
+    q.origins = vec![a, off, b, off, off, off, a, b];
+    for arrive_by in [false, true] {
+        q.arrive_by = arrive_by;
+        q.at_s = if arrive_by {
+            vec![30600, 30601, 30600]
+        } else {
+            vec![28500, 28739, 28500]
+        };
+        for size in [1, 3, 8] {
+            q.cell_budget = size * q.destinations.len() * q.at_s.len();
+            verify(&net, &q);
+        }
+    }
+    q.destinations.fill(off);
+    verify(&net, &q);
 }

@@ -177,8 +177,10 @@ and [native CPU, memory and accuracy results](docs/measurements.md#native-result
 
 ## Limits that matter
 
-- Use `journey_matrix` or `route` for deadlines. Both exclude estimated
-  events by default. `matrix` samples travel times in whole minutes.
+- Use `route` or `journey_matrix` for deadlines. For elapsed seconds
+  alone use [`journey_durations`](docs/protocol.md#duration-only).
+  All three exclude estimated events by default. `matrix` samples
+  travel times in whole minutes.
 - One network has one agency time zone. For [overnight trips](docs/protocol.md#overnight-trips),
   select extended service hours or combine adjacent service dates.
 - Street projections and contours can miss barriers. Inspect walking

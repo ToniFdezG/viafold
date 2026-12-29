@@ -1,7 +1,7 @@
 //! Explicit clock/status fields for detailed queries. Keep analytical
 //! percentiles and their whole-minute columns out of this schema.
 use super::{Engine, ExportSummary, TableFormat};
-use crate::{JourneyCell, JourneyMatrixRequest};
+use crate::{JourneyCell, JourneyDuration, JourneyMatrixRequest};
 use std::fs::File;
 use std::io::{self, BufWriter, Write};
 
@@ -16,39 +16,21 @@ impl Status {
     const NAMES: [&'static str; 3] = ["found", "unreachable", "estimates_required"];
 }
 
-struct Record {
+struct Record<const N: usize> {
     axes: [i32; 5],
     arrive_by: bool,
     status: Status,
-    values: Option<([i32; 5], bool)>,
+    values: Option<([i32; N], bool)>,
 }
 
-impl Record {
+impl<const N: usize> Record<N> {
     fn new(
         q: &JourneyMatrixRequest,
         origin: usize,
         sample: usize,
         destination: usize,
-        cell: JourneyCell,
+        (status, data): (Status, Option<([u32; N], bool)>),
     ) -> Self {
-        let (status, values) = match cell {
-            JourneyCell::Unreachable => (Status::Unreachable, None),
-            JourneyCell::EstimatesRequired => (Status::EstimatesRequired, None),
-            JourneyCell::Found {
-                departure_s,
-                arrival_s,
-                duration_s,
-                walking_s,
-                boardings,
-                estimated,
-            } => (
-                Status::Found,
-                Some((
-                    [departure_s, arrival_s, duration_s, walking_s, boardings].map(|n| n as i32),
-                    estimated,
-                )),
-            ),
-        };
         // Query validation bounds all indices and clocks below INT32_MAX.
         Self {
             axes: [
@@ -60,7 +42,7 @@ impl Record {
             ],
             arrive_by: q.arrive_by,
             status,
-            values,
+            values: data.map(|(fields, estimated)| (fields.map(|n| n as i32), estimated)),
         }
     }
 
@@ -80,7 +62,10 @@ impl Record {
             }
             writeln!(out, ",{estimated}")
         } else {
-            writeln!(out, ",,,,,,")
+            for _ in 0..N {
+                out.write_all(b",")?;
+            }
+            writeln!(out, ",")
         }
     }
 }
@@ -91,37 +76,100 @@ pub(super) fn write(
     file: &mut File,
     format: TableFormat,
 ) -> io::Result<ExportSummary> {
+    let fields = [
+        "departure_s",
+        "arrival_s",
+        "duration_s",
+        "walking_s",
+        "boardings",
+    ];
+    write_columns(file, format, "journey_matrix", fields, |sink| {
+        engine.journey_matrix(q, |r| {
+            for (j, &cell) in r.cells.iter().enumerate() {
+                let item = match cell {
+                    JourneyCell::Unreachable => (Status::Unreachable, None),
+                    JourneyCell::EstimatesRequired => (Status::EstimatesRequired, None),
+                    JourneyCell::Found {
+                        departure_s,
+                        arrival_s,
+                        duration_s,
+                        walking_s,
+                        boardings,
+                        estimated,
+                    } => (
+                        Status::Found,
+                        Some((
+                            [departure_s, arrival_s, duration_s, walking_s, boardings],
+                            estimated,
+                        )),
+                    ),
+                };
+                sink(Record::new(q, r.origin, r.sample, j, item))?;
+            }
+            Ok(())
+        })
+    })
+}
+
+pub(super) fn durations(
+    engine: &Engine,
+    q: &JourneyMatrixRequest,
+    file: &mut File,
+    format: TableFormat,
+) -> io::Result<ExportSummary> {
+    write_columns(file, format, "journey_durations", ["duration_s"], |sink| {
+        engine.journey_durations(q, |r| {
+            for (j, &cell) in r.cells.iter().enumerate() {
+                let item = match cell {
+                    JourneyDuration::Unreachable => (Status::Unreachable, None),
+                    JourneyDuration::EstimatesRequired => (Status::EstimatesRequired, None),
+                    JourneyDuration::Found {
+                        duration_s,
+                        estimated,
+                    } => (Status::Found, Some(([duration_s], estimated))),
+                };
+                sink(Record::new(q, r.origin, r.sample, j, item))?;
+            }
+            Ok(())
+        })
+    })
+}
+
+fn write_columns<const N: usize>(
+    file: &mut File,
+    format: TableFormat,
+    _name: &str,
+    fields: [&str; N],
+    rows: impl FnOnce(&mut dyn FnMut(Record<N>) -> Result<(), String>) -> Result<(), String>,
+) -> io::Result<ExportSummary> {
     let mut summary = ExportSummary {
         format,
         rows: 0,
         nulls: 0,
     };
-    let mut run = |sink: &mut dyn FnMut(Record) -> io::Result<()>| {
-        engine
-            .journey_matrix(q, |r| {
-                for (j, &cell) in r.cells.iter().enumerate() {
-                    let item = Record::new(q, r.origin, r.sample, j, cell);
-                    summary.rows += 1;
-                    summary.nulls += u64::from(item.values.is_none());
-                    sink(item).map_err(|e| e.to_string())?;
-                }
-                Ok(())
-            })
-            .map_err(io::Error::other)
+    let run = |sink: &mut super::Sink<'_, Record<N>>| {
+        rows(&mut |record| {
+            summary.rows += 1;
+            summary.nulls += u64::from(record.values.is_none());
+            sink(record).map_err(|e| e.to_string())
+        })
+        .map_err(io::Error::other)
     };
     match format {
         TableFormat::Csv => {
             let mut out = BufWriter::with_capacity(64 * 1024, file);
             writeln!(
                 out,
-                "date,origin,sample,at_s,destination,arrive_by,status,departure_s,arrival_s,duration_s,walking_s,boardings,estimated"
+                "date,origin,sample,at_s,destination,arrive_by,status,{},estimated",
+                fields.join(",")
             )?;
             run(&mut |record| record.csv(&mut out))?;
             out.flush()?;
         }
         #[cfg(feature = "parquet")]
         TableFormat::Parquet => {
-            super::columnar::write_groups(file, typed::SCHEMA, run, typed::group)?
+            let schema = typed::schema(_name, &fields);
+            super::columnar::write_groups(file, &schema, run, typed::group)?
         }
         #[cfg(not(feature = "parquet"))]
         TableFormat::Parquet => return Err(io::Error::other("rebuild with the parquet feature")),
@@ -139,7 +187,14 @@ mod typed {
         file::writer::SerializedFileWriter,
     };
 
-    pub(super) const SCHEMA: &str = "message journey_matrix {
+    pub(super) fn schema(name: &str, fields: &[&str]) -> String {
+        let optional = fields
+            .iter()
+            .map(|n| format!("OPTIONAL INT32 {n};"))
+            .collect::<Vec<_>>()
+            .join(" ");
+        format!(
+            "message {name} {{
         REQUIRED INT32 date;
         REQUIRED INT32 origin;
         REQUIRED INT32 sample;
@@ -147,17 +202,15 @@ mod typed {
         REQUIRED INT32 destination;
         REQUIRED BOOLEAN arrive_by;
         REQUIRED BINARY status (UTF8);
-        OPTIONAL INT32 departure_s;
-        OPTIONAL INT32 arrival_s;
-        OPTIONAL INT32 duration_s;
-        OPTIONAL INT32 walking_s;
-        OPTIONAL INT32 boardings;
+        {optional}
         OPTIONAL BOOLEAN estimated;
-    }";
+    }}"
+        )
+    }
 
-    pub(super) fn group(
+    pub(super) fn group<const N: usize>(
         writer: &mut SerializedFileWriter<&mut File>,
-        rows: &[Record],
+        rows: &[Record<N>],
     ) -> Result<()> {
         let mut g = writer.next_row_group()?;
         let mut ints = Vec::with_capacity(rows.len());
@@ -175,7 +228,7 @@ mod typed {
             .collect();
         column::<ByteArrayType>(&mut g, &status, None)?;
         let present: Vec<_> = rows.iter().map(|r| i16::from(r.values.is_some())).collect();
-        for i in 0..5 {
+        for i in 0..N {
             ints.clear();
             ints.extend(rows.iter().filter_map(|r| r.values.map(|(v, _)| v[i])));
             column::<Int32Type>(&mut g, &ints, Some(&present))?;

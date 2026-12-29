@@ -356,3 +356,112 @@ fn journey_parquet_preserves_status_and_nullable_seconds() {
     );
     assert!(!r.get_bool(12).unwrap());
 }
+
+#[test]
+fn duration_csv_omits_unused_columns_and_distinguishes_strict_misses() {
+    let c = Context::new("durations");
+    let updated = Engine::new(
+        kernel::apply_trip_updates(
+            c.engine.network(),
+            "fixture",
+            20260715,
+            &[kernel::TripUpdate {
+                trip: "T2".into(),
+                delay_s: Some(60),
+                ..Default::default()
+            }],
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let mut m = matrix();
+    m.as_object_mut().unwrap().remove("departures_s");
+    m["op"] = json!("journey_durations");
+    m["at_s"] = json!([28500]);
+    m["destinations"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!([0, 0]));
+    for allow in [false, true] {
+        let path = c.dir.join(format!("seconds-{allow}.csv"));
+        m["allow_estimates"] = json!(allow);
+        let summary = updated.export(&query(m.clone()), &path).unwrap();
+        assert_eq!(
+            (summary.rows, summary.nulls),
+            (3, if allow { 1 } else { 2 })
+        );
+        let csv = fs::read_to_string(path).unwrap();
+        let rows: Vec<_> = csv.lines().collect();
+        assert_eq!(
+            rows[0],
+            "date,origin,sample,at_s,destination,arrive_by,status,duration_s,estimated"
+        );
+        assert_eq!(rows[1], "20260715,0,0,28500,0,false,found,901,false");
+        assert_eq!(
+            rows[2],
+            if allow {
+                "20260715,0,0,28500,1,false,found,2161,true"
+            } else {
+                "20260715,0,0,28500,1,false,estimates_required,,"
+            }
+        );
+        assert_eq!(rows[3], "20260715,0,0,28500,2,false,unreachable,,");
+    }
+    let invalid = c.dir.join("invalid.csv");
+    m["cell_budget"] = json!(1);
+    assert!(updated.export(&query(m), &invalid).is_err());
+    assert!(!invalid.exists());
+}
+
+#[cfg(feature = "parquet")]
+#[test]
+fn duration_parquet_keeps_axes_flags_and_nulls_across_a_row_group() {
+    use parquet::file::reader::{FileReader, SerializedFileReader};
+    use parquet::record::{Field, RowAccessor};
+    let c = Context::new("duration-parquet");
+    let path = c.dir.join("duration.parquet");
+    let mut m = matrix();
+    m.as_object_mut().unwrap().remove("departures_s");
+    m["op"] = json!("journey_durations");
+    m["arrive_by"] = json!(true);
+    m["at_s"] = json!(vec![30659; 64]);
+    m["destinations"] = json!(
+        (0..257)
+            .map(|i| if i % 2 == 0 {
+                [-77.03, 38.91]
+            } else {
+                [0., 0.]
+            })
+            .collect::<Vec<_>>()
+    );
+    m["cell_budget"] = json!(257 * 64);
+    let summary = c.engine.export(&query(m), &path).unwrap();
+    assert_eq!((summary.rows, summary.nulls), (257 * 64, 128 * 64));
+    let reader = SerializedFileReader::new(fs::File::open(path).unwrap()).unwrap();
+    assert_eq!(reader.num_row_groups(), 2);
+    let mut count = 0;
+    for (i, entry) in reader.get_row_iter(None).unwrap().enumerate() {
+        let r = entry.unwrap();
+        assert_eq!(r.get_column_iter().count(), 9);
+        let j = (i % 257) as i32;
+        assert_eq!(
+            [0, 1, 2, 3, 4].map(|n| r.get_int(n).unwrap()),
+            [20260715, 0, (i / 257) as i32, 30659, j]
+        );
+        assert!(r.get_bool(5).unwrap());
+        if j % 2 == 0 {
+            assert_eq!(r.get_string(6).unwrap(), "found");
+            assert_eq!(r.get_int(7).unwrap(), 1863);
+            assert!(!r.get_bool(8).unwrap());
+        } else {
+            assert_eq!(r.get_string(6).unwrap(), "unreachable");
+            assert!(
+                r.get_column_iter()
+                    .skip(7)
+                    .all(|(_, v)| matches!(v, Field::Null))
+            );
+        }
+        count += 1;
+    }
+    assert_eq!(count, 257 * 64);
+}

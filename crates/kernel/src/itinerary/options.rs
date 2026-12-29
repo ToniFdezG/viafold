@@ -25,8 +25,8 @@ use crate::transit::matrix::TransitData;
 use crate::transit::raptor::route_type_mode;
 use crate::{RouteError, TransitLayer};
 pub use clocks::{
-    journey_times, journey_traces, JourneyOutcome, JourneyRide, JourneyTime, JourneyTrace,
-    JourneyWindow,
+    journey_durations, journey_times, journey_traces, JourneyDuration, JourneyOutcome, JourneyRide,
+    JourneyTime, JourneyTrace, JourneyWindow,
 };
 use endpoints::StopPaths;
 pub use endpoints::{stop_walks, StopWalk, StopWalkParams, StopWalks};
