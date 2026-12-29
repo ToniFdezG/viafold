@@ -58,7 +58,7 @@ fn pareto_chains_keep_all_and_only_live_records() {
         &vec![true; layer.n_services()],
         None,
         cfg,
-        &Cache::default(),
+        Cache::default().reader(&crate::CancelToken::new()),
     )
     .unwrap();
     let ctx = Ctx {

@@ -168,6 +168,15 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [x] [Count static boarding bounds by stop](docs/measurements.md#count-boardings-by-stop).
   Compare both stop states with an expanded shortest path search.
   Verify transfers, through vehicles, loops and resource use.
+- [x] [Compare simultaneous service changes with independent requests](docs/measurements/service-index.md).
+  With eight synchronized clients alternating interpolation rules, CPU
+  fell by 34–56%. Fixed-service results varied. Investigate [destination
+  bounds](crates/kernel/src/options/bounds/destinations.rs) on warm reads.
+- [x] [Share simultaneous service index builds](crates/kernel/src/options/search/index/cache.rs)
+  for matching requests. Verify [independent cancellation, retry and
+  eviction](crates/kernel/src/options/search/index/cache/tests.rs).
+- [x] [Synchronize clients on identical requests](docs/measurements.md#send-one-request-to-all-clients-together).
+  Compare alternating service policies under simultaneous and independent arrivals.
 - [x] [Verify overnight calendars under concurrent load](docs/measurements/concurrent-routing.md#read-calendars-during-a-replacement).
   All 6,000 responses matched. Timing and memory varied across graphs.
   Measure repeated service index construction before retaining more dates.

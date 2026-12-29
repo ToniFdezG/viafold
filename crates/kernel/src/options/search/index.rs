@@ -4,18 +4,34 @@
 //! within a proven interval. Each new policy gets fresh destination bounds.
 use super::{periods, station_costs, Config, FareModel, Network, PatternRun, Runs, TransitLayer};
 use crate::options::bounds::Graph;
-use std::sync::{Arc, Mutex};
+use crate::{CancelToken, RouteError};
+use std::sync::Arc;
 
-/// Only pattern/trip indices and admissible lower-bound edges survive a
-/// query. The key compares exact masks, so dates with the same services
-/// may share work without storing a date or any passenger information.
-#[derive(Clone, Default)]
-pub(crate) struct Cache(Arc<Mutex<Option<Index>>>);
+mod cache;
+pub(crate) use cache::Cache;
+use cache::{Action, Reader};
+
+#[derive(PartialEq, Eq)]
+struct Service {
+    allowed: Box<[bool]>,
+    active: Box<[bool]>,
+    equal_stops: bool,
+}
+
+impl Service {
+    fn matches(&self, allowed: &[bool], active: &[bool], equal_stops: bool) -> bool {
+        self.equal_stops == equal_stops
+            && self.active.as_ref() == active
+            && self.allowed.as_ref() == allowed
+    }
+
+    fn bytes(&self) -> usize {
+        self.allowed.len() + self.active.len()
+    }
+}
 
 struct Index {
-    allowed: Vec<bool>,
-    active: Vec<bool>,
-    equal_stops: bool,
+    service: Arc<Service>,
     // A rates-only query has not attempted to build a routing graph.
     // A full query can also have no graph after exceeding the budget.
     walks: Option<WalkKey>,
@@ -32,12 +48,6 @@ struct WalkKey {
 }
 
 impl Index {
-    fn same_service(&self, allowed: &[bool], active: &[bool], cfg: &Config) -> bool {
-        self.equal_stops == cfg.timing.equal_stops
-            && self.active == active
-            && self.allowed == allowed
-    }
-
     fn payload(&self) -> usize {
         std::mem::size_of_val(&*self.runs)
             + self
@@ -47,8 +57,7 @@ impl Index {
                 .map(|r| (r.sched.len() + r.freq.len()) * size_of::<u32>() + r.periods.payload())
                 .sum::<usize>()
             + self.links.payload()
-            + self.allowed.capacity()
-            + self.active.capacity()
+            + self.service.bytes()
             + self.graph.as_ref().map_or(0, |g| g.payload())
     }
 }
@@ -69,8 +78,8 @@ impl<'a> Network<'a> {
         active: &[bool],
         fare: Option<FareModel<'a>>,
         cfg: Config,
-        cache: &Cache,
-    ) -> Result<Self, String> {
+        reader: Reader<'_>,
+    ) -> Result<Self, RouteError> {
         Self::prepare(
             layer,
             transfers,
@@ -78,7 +87,7 @@ impl<'a> Network<'a> {
             active,
             Purpose::Journey(fare),
             cfg,
-            cache,
+            reader,
         )
     }
 
@@ -90,8 +99,8 @@ impl<'a> Network<'a> {
         allowed: &[bool],
         active: &[bool],
         cfg: Config,
-        cache: &Cache,
-    ) -> Result<Self, String> {
+        reader: Reader<'_>,
+    ) -> Result<Self, RouteError> {
         Self::prepare(
             layer,
             transfers,
@@ -99,7 +108,7 @@ impl<'a> Network<'a> {
             active,
             Purpose::Rates,
             cfg,
-            cache,
+            reader,
         )
     }
 
@@ -110,8 +119,8 @@ impl<'a> Network<'a> {
         active: &[bool],
         purpose: Purpose<'a>,
         cfg: Config,
-        cache: &Cache,
-    ) -> Result<Self, String> {
+        reader: Reader<'_>,
+    ) -> Result<Self, RouteError> {
         let (fare, walks) = match purpose {
             Purpose::Journey(fare) => (
                 fare,
@@ -123,33 +132,23 @@ impl<'a> Network<'a> {
             ),
             Purpose::Rates => (None, None),
         };
-        let station = station_costs(layer, cfg.timing);
-        // Acquire immutable references only. Repricing can visit the
-        // street graph, so release the lock before building any rows.
-        let prior = cache.0.lock().ok().and_then(|guard| {
-            let hit = guard
-                .as_ref()
-                .filter(|x| x.same_service(allowed, active, &cfg))?;
-            Some((
+        let cancel = reader.cancel;
+        let selection = reader.lookup(allowed, active, cfg.timing.equal_stops, walks)?;
+        let (runs, links, graph) = match selection.prior {
+            Some(hit) => (
                 Arc::clone(&hit.runs),
                 Arc::clone(&hit.links),
                 walks.and_then(|_| hit.graph.clone()),
-                walks.is_none() || hit.walks == walks,
-            ))
-        });
-
-        let (runs, links, graph, ready) = match prior {
-            Some(parts) => parts,
+            ),
             None => (
-                active_patterns(layer, allowed, active, cfg.timing.equal_stops)?,
+                active_patterns(layer, allowed, active, cfg.timing.equal_stops, cancel)?,
                 Arc::new(Runs::new(layer, allowed, active)),
                 None,
-                false,
             ),
         };
         let mut net = Network {
             margin: None,
-            station: station.into(),
+            station: station_costs(layer, cfg.timing).into(),
             layer,
             transfers,
             fare,
@@ -158,39 +157,19 @@ impl<'a> Network<'a> {
             links,
             graph,
         };
-        if ready {
-            return Ok(net);
-        }
-        if walks.is_some() {
+        if !matches!(selection.action, Action::Reuse) && walks.is_some() {
+            cancel.check()?;
             net.graph = match &net.graph {
                 Some(prior) => prior.reprice(&net),
                 None => Graph::new(&net),
             }
             .map(Arc::new);
         }
-        let entry = Index {
-            allowed: allowed.to_vec(),
-            active: active.to_vec(),
-            equal_stops: net.cfg.timing.equal_stops,
-            walks,
-            runs: Arc::clone(&net.runs),
-            links: Arc::clone(&net.links),
-            graph: net.graph.clone(),
-        };
-        if !net.transfers.cancelled() && entry.payload() <= 16 * 1024 * 1024 {
-            let previous = cache.0.lock().ok().and_then(|mut slot| {
-                // A concurrent journey may have completed the index while
-                // we prepared rates. Keep its extra work on the same service.
-                if walks.is_none()
-                    && slot
-                        .as_ref()
-                        .is_some_and(|s| s.same_service(allowed, active, &net.cfg))
-                {
-                    return None;
-                }
-                slot.replace(entry)
-            });
-            drop(previous);
+        cancel.check()?;
+        if let Action::Prepare(reservation) = selection.action {
+            if !net.transfers.cancelled() {
+                reservation.publish(&net);
+            }
         }
         Ok(net)
     }
@@ -201,28 +180,36 @@ fn active_patterns(
     allowed: &[bool],
     active: &[bool],
     equal_stops: bool,
-) -> Result<Arc<[Option<PatternRun>]>, String> {
+    cancel: &CancelToken,
+) -> Result<Arc<[Option<PatternRun>]>, RouteError> {
     if let Some((trip, h)) = layer.non_positive_headway() {
-        return Err(format!(
+        return Err(RouteError::Invalid(format!(
             "trip '{trip}' runs by frequency with a headway_secs of {h}, which cannot be \
                  boarded"
-        ));
+        )));
     }
     layer
         .patterns
         .iter()
         .enumerate()
         .map(|(pi, p)| {
+            if pi % 64 == 0 {
+                cancel.check()?;
+            }
             if !allowed[pi] {
                 return Ok(None);
             }
             let mut sched = Vec::new();
             let mut freq = Vec::new();
             for (ti, t) in p.trips.iter().enumerate() {
+                if ti % 256 == 0 {
+                    cancel.check()?;
+                }
                 if !active[t.service as usize] {
                     continue;
                 }
-                t.check_stop_count(p.stops.len())?;
+                t.check_stop_count(p.stops.len())
+                    .map_err(RouteError::Invalid)?;
                 if t.is_frequency() {
                     freq.push(ti as u32);
                 } else {

@@ -2,6 +2,51 @@
 
 ## 2026-12-29
 
+### Check service index sharing under bursts and independent arrivals
+
+[Compared `9fd588a` with `10ad920`](docs/measurements/service-index.md).
+All 73,776 HTTP and 6,912 native replies matched. With eight synchronized
+clients alternating interpolation rules, paired CPU time fell by 34–56%,
+peak RSS by 5–11% and p95 by 16–31%. Independent four-client calls
+alternating overnight dates used 8–35% less CPU.
+
+The fixed-service control gave mixed results. With one client the longer
+run still showed a higher median p95 on two graphs. First native replies
+took longer on all three. Link checks and 31 installed package tests
+passed. Verify the cost of unpacking cached destinations separately.
+
+### Share service indexes across simultaneous passenger searches
+
+[Sixteen cold callers](crates/kernel/src/options/search/index_tests.rs)
+used different copies of the running vehicles. Coordinate one build
+per matching service, interpolation and walking policy. The directory
+tracks up to eight keys and 16 MiB of masks. Further unmatched work
+runs privately. Keep one resident entry up to 16 MiB. A larger result
+can serve callers already waiting for it. A failed builder allows the
+remaining readers to retry. Check the original token even when no
+alternate transfer table is present.
+
+All 576 workspace tests, Clippy, documentation checks and demo passed.
+[Controlled interleavings](crates/kernel/src/options/search/index/cache/tests.rs)
+cover cancellation, takeover, unwind, eviction, capacity and rates
+finishing after journeys. Compared 810 held-out journeys, 1,440 walking
+policy requests and 240 saved reference cases. No answer changed. One
+latest departure still differs from the reference by one second.
+Cancellation can still wait for the vehicle graph to finish.
+
+### Measure simultaneous requests for the same service data
+
+[Coordinate the clients](docs/measurements.md#send-one-request-to-all-clients-together)
+at every request and release the group after a failed comparison.
+Keep rotation as the default. Report the schedule alongside the worker
+count. Include both schedules in the HTTP checks.
+
+Python lint, formatting, strict typing and 40 script tests passed.
+Verified 40 warm replies on the documented example. Two pairs of runs per group
+with one binary at one, four and eight clients agreed on 3,456 serial and
+warm replies across four workloads. This checks the driver. Timings
+include coordination and cannot predict independent arrivals.
+
 ### Compare calendar cache hits and replacements under load
 
 At `9fd588a` [6,000 HTTP responses](docs/measurements/concurrent-routing.md#read-calendars-during-a-replacement)

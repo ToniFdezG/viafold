@@ -138,6 +138,7 @@ def measure(
     timeout: float,
     reference: Path | None,
     retries: int = 0,
+    synchronize_clients: bool = False,
 ) -> dict[str, int | float | str]:
     def connection() -> http.client.HTTPConnection:
         return http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
@@ -160,6 +161,7 @@ def measure(
     # Release the clients together. Rotate the first request so that
     # independent loads do not always hit the same cache entry at once.
     ready = Barrier(clients + 1, timeout=timeout)
+    group = Barrier(clients, timeout=timeout) if synchronize_clients else None
 
     def worker(offset: int) -> tuple[list[float], int]:
         conn = connection()
@@ -168,7 +170,11 @@ def measure(
         try:
             ready.wait()
             for step in range(len(workload) * (passes // clients)):
-                i = (step + offset) % len(workload)
+                if group is not None:
+                    group.wait()
+                    i = step % len(workload)
+                else:
+                    i = (step + offset) % len(workload)
                 data, op = workload[i]
                 start = time.perf_counter()
                 actual, refused = request_with_retry(conn, data, op, retries, offset)
@@ -176,6 +182,11 @@ def measure(
                 latencies.append(time.perf_counter() - start)
                 if actual != expected[i]:
                     raise RuntimeError(f"Response changed for workload line {i + 1}")
+        except BaseException:
+            # A failed client must not strand its peers at the next request.
+            if group is not None:
+                group.abort()
+            raise
         finally:
             conn.close()
         return latencies, busy
@@ -193,6 +204,7 @@ def measure(
         raise RuntimeError("Incomplete workload")
     return {
         "clients": clients,
+        "synchronize_clients": synchronize_clients,
         "requests_per_pass": len(workload),
         "serial_reference_ms": round(first * 1000, 3),
         "reference_sha256": response_id,
@@ -214,6 +226,11 @@ def main() -> None:
     parser.add_argument("workload", type=Path)
     parser.add_argument("--binary", type=Path, default=Path("target/release/viafold"))
     parser.add_argument("--clients", type=int, default=1, choices=range(1, 65))
+    parser.add_argument(
+        "--synchronize-clients",
+        action="store_true",
+        help="Send the same request together and wait for every client before advancing",
+    )
     parser.add_argument("--workers", type=int, choices=range(1, 9))
     parser.add_argument("--routing-threads", type=int)
     parser.add_argument("--retry-busy", type=int, default=0)
@@ -286,6 +303,7 @@ def main() -> None:
                 args.timeout_s,
                 args.reference,
                 args.retry_busy,
+                args.synchronize_clients,
             )
         finally:
             child.terminate()

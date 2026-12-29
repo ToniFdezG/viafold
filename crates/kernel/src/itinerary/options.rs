@@ -303,7 +303,7 @@ fn dispatch<R>(
                 &planner.active,
                 fare,
                 cfg,
-                &cache.index,
+                cache.index.reader(&p.cancel),
             ),
             Work::Frequency => search::Network::for_rates(
                 layer,
@@ -311,10 +311,9 @@ fn dispatch<R>(
                 &planner.allowed,
                 &planner.active,
                 cfg,
-                &cache.index,
+                cache.index.reader(&p.cancel),
             ),
-        }
-        .map_err(RouteError::Invalid)?;
+        }?;
         sn.margin = margin;
         shared.search_net = Some(sn);
         shared.layer = Some(layer);
