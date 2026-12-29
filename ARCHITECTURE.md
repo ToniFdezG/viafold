@@ -898,11 +898,12 @@ See the [flow example](docs/assignment.md).
 
   A [matrix worker](crates/kernel/src/itinerary/options/clocks/hints.rs)
   starts with the pair-specific prediction. On a repeated destination
-  it can retain the latest boarding and latest alighting at each stop
-  across rounds. This scan cannot prune using any one origin. The lookup subtracts
+  it can retain the latest boarding, latest alighting and fewest
+  remaining boardings per stop across rounds. This scan cannot
+  prune using any one origin. The lookup subtracts
   that origin's access and first boarding margin and competes with
   the direct walk. The worker keeps at most 64 rows and 512 KiB of
-  clocks per destination, keyed by both window limits and the event
+  data per destination, keyed by both window limits and the event
   eligibility policy. Changing the destination or finishing the batch
   drops every row. A full table falls back to individual predictions.
 
@@ -912,13 +913,21 @@ See the [flow example](docs/assignment.md).
   exit walk, another boarding or a directed transfer. The reverse
   scan takes the latest time across ride counts and ignores stricter
   transfer rules. Walking estimates are lower bounds on the charged
-  time. Therefore each limit can admit extra journeys. Reject only
-  labels strictly later than the corresponding limit. Check direct
-  walks separately.
+  time. Therefore each limit can admit extra journeys. A clock equal
+  to the limit is still feasible. Check direct walks separately.
+
+  Record a stop's first reverse round, zero for an exit walk.
+  Additional rounds can improve its clock without increasing this
+  minimum. A directed transfer costs no boarding, and staying on board
+  adds none. Saturate at 255 for longer chains. Before a forward
+  alighting, compare this lower bound with the boarding budget left.
+  The clock and boarding limits may come from different paths.
+  They can rule out an exit but cannot certify one. A prediction
+  for a single origin needs no extra boarding array.
 
   A dense all-deadline batch can skip the static lower bounds if the
   network permits a reverse scan and every row fits.
-  Reserve eight bytes per stop per window, counting strict queries
+  Reserve nine bytes per stop per window, counting strict queries
   twice for a possible retry with estimates. The other cases retain
   static bounds and can still use any complete rows that fit.
   A worker without static bounds allocates no placeholder arrays.

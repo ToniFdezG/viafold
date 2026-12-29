@@ -109,7 +109,7 @@ fn reverse_rounds_match_unpruned_clocks_and_steps_on_timetables_and_headways() {
                                 end,
                                 None,
                                 |departure| {
-                                    let mut probe = |ceiling| {
+                                    let mut probe = |ceiling, bounds: &Bounds| {
                                         let winners = search.run(
                                             &sn,
                                             Probe {
@@ -120,7 +120,7 @@ fn reverse_rounds_match_unpruned_clocks_and_steps_on_timetables_and_headways() {
                                             &access,
                                             &egress,
                                             None,
-                                            &unpruned,
+                                            bounds,
                                             &cancel,
                                         );
                                         winners.first().map(|a| {
@@ -134,8 +134,12 @@ fn reverse_rounds_match_unpruned_clocks_and_steps_on_timetables_and_headways() {
                                             (departure, departure + a.total, a.walk, a.rides, steps)
                                         })
                                     };
-                                    let expected = probe(None);
-                                    assert_eq!(probe(table.as_ref()), expected);
+                                    let expected = probe(None, &unpruned);
+                                    assert_eq!(probe(table.as_ref(), &unpruned), expected);
+                                    assert_eq!(
+                                        probe(table.as_ref(), &Bounds::without_rows()),
+                                        expected
+                                    );
                                     Ok(expected)
                                 },
                                 |result| result.1,
@@ -292,6 +296,66 @@ fn reverse_schedule_matches_all_legal_pairs_within_the_window() {
                         "{allow_estimates} {closed} {start}..={deadline}"
                     );
                 }
+            }
+        }
+    }
+}
+
+#[test]
+fn first_reverse_round_limits_the_boardings_left_after_alighting() {
+    use super::super::Ctx;
+
+    let graph = network(include_bytes!(
+        "../../../../../../tests/fixtures/fixture.zip"
+    ));
+    let mut sn = run(
+        &graph,
+        TimingPolicy {
+            board_slack_s: 0,
+            transfer_slack_s: 0,
+            ..Default::default()
+        },
+    );
+    sn.cfg.max_transfer_mm = 0;
+    let token = CancelToken::new();
+    let index = |id: &str| sn.layer.stop_ids.iter().position(|k| k == id).unwrap();
+    let (a, x, b) = (index("line:A"), index("line:X"), index("line:B"));
+    // A -> X -> B needs two additional boardings after reaching A.
+    // Leaving on foot at A is possible at 07:55 if offered. The two
+    // subsequent rounds improve the last clock at A to 08:00, but the
+    // minimum number of boardings must remain zero in that case.
+    for exit_at_a in [false, true] {
+        let mut exit = vec![leg(b, 0)];
+        if exit_at_a {
+            exit.push(leg(a, 2100));
+        }
+        let row = sn
+            .departure_table(&exit, 28_000, 30_600, &token)
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            row.hint(&[leg(a, 0)], None, 28_000, 30_600, 0),
+            Some(28_800)
+        );
+        let bounds = Bounds::without_rows();
+        for start in [28_799, 28_800, 28_801] {
+            let ctx = Ctx {
+                ceiling: Some(&row),
+                net: &sn,
+                departure: start,
+                limit: 30_600 - start,
+                horizon: 30_601,
+                bounds: &bounds,
+                group: false,
+                walk_ties: false,
+            };
+            for taken in 1..=3 {
+                assert!(ctx.can_finish(b as u32, taken));
+                assert_eq!(ctx.can_finish(x as u32, taken), taken <= 2);
+                assert_eq!(
+                    ctx.can_finish(a as u32, taken),
+                    start <= 28_800 && (taken == 1 || exit_at_a)
+                );
             }
         }
     }

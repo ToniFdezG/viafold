@@ -2,6 +2,22 @@
 
 ## 2026-12-29
 
+### Reject exits beyond the boarding budget
+
+Keep the first [reverse round](crates/kernel/src/options/search/reverse.rs)
+at each alighting stop. Later rounds can improve a clock without
+increasing the minimum number of boardings. Check a final walk
+against a later two-ride connection and compare all replayed steps
+with and without static bounds. Charge the extra byte per stop
+against the worker's existing row budget.
+
+[Six panels](docs/measurements.md#count-remaining-boardings) produced
+9–32% fewer forward labels. CPU fell on all six, with higher p95
+on C. Trace the shift in cold transfer costs and retain the second
+measurement. Check the workspace, demo, 7,200 paired replies, 1,440
+policy checks, 240 reference cases and 810 held-out journeys including
+430 latest departures.
+
 ### Narrow the boarding window on busy patterns
 
 Store two outward-rounded buckets per [period block](crates/kernel/src/options/search/periods.rs).

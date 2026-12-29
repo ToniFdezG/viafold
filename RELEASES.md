@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+Deadline searches can [skip stops that need too many boardings](docs/measurements.md#count-remaining-boardings).
+The reverse table now uses nine bytes per stop. Fewer windows may
+fit in a worker's cache. The full search remains available.
+
 On services with many departures, detailed journeys can skip
 [boardings that cannot reach the destination in time](docs/measurements.md#limit-the-last-useful-boarding).
 The frequency index uses half the previous space for period bounds.

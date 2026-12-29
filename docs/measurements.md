@@ -2174,3 +2174,77 @@ rules. One template may have multiple periods.
 
 Outward rounding admits a few more candidates. The new boarding
 limit cuts forward visits by 47–51%. Reverse visits do not change.
+
+## Count remaining boardings
+
+On 29 December 2026 compare `56111f6` and the [first reverse round](../crates/kernel/src/options/search/reverse.rs)
+with the [same host, graph files](#compare-compact-journey-rows) and
+[new and repeated pairs](#time-limited-pedestrian-access). Use five
+alternating pairs of fresh processes. Control and candidate binaries
+occupied 9,188,352 and 9,188,176 bytes. All 7,200 replies matched.
+
+| Input | CPU s | Elapsed s | Peak MiB | Median ms | p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A new | 0.506 → 0.496 | 0.515 → 0.505 | 74.8 → 75.1 | 3.41 → 3.45 | 9.65 → 7.66 |
+| B new | 1.207 → 1.118 | 1.230 → 1.140 | 255.3 → 255.3 | 7.70 → 7.79 | 18.72 → 13.23 |
+| C new | 1.387 → 1.323 | 1.399 → 1.336 | 275.7 → 276.6 | 3.97 → 4.23 | 18.86 → 21.03 |
+| A repeated | 0.243 → 0.226 | 0.252 → 0.235 | 74.2 → 74.3 | 0.79 → 0.79 | 5.23 → 4.62 |
+| B repeated | 1.054 → 0.972 | 1.070 → 0.989 | 254.8 → 254.8 | 6.57 → 6.61 | 15.16 → 11.25 |
+| C repeated | 1.077 → 0.951 | 1.089 → 0.963 | 275.2 → 275.3 | 0.83 → 0.86 | 11.34 → 11.44 |
+
+On new points, time to the first information reply was 26.6 → 26.6,
+88.3 → 88.2 and 107.7 → 107.3 ms. First routes took 12.9 → 13.4,
+24.5 → 24.6 and 373.9 → 370.8 ms. A second comparison on C, seven
+pairs, confirmed the higher p95 on new points (18.69 → 21.03 ms)
+and repeated points (11.33 → 11.57 ms). CPU fell on both.
+
+In separate builds, record arena lengths at the end of each forward
+probe and actual allocation capacities for each reverse table. Sum
+labels over one pass of the 120 queries. The first round adds one
+byte per stop per active table plus a 16-byte slice descriptor on
+this host. A worker sharing multiple windows counts the array against
+the [same 512 KiB limit](../crates/kernel/src/itinerary/options/clocks/hints.rs).
+An individual prediction without a table uses no additional array.
+
+| Network | Extra bytes per table | Labels, new | Labels, repeated |
+| --- | ---: | ---: | ---: |
+| A | 2,916 | 193,747 → 176,159 | 233,835 → 197,674 |
+| B | 23,229 | 418,638 → 355,335 | 430,176 → 383,693 |
+| C | 10,336 | 361,513 → 253,417 | 367,585 → 249,757 |
+
+The first round reduces label counts by 9–32% at equal probe counts.
+On B, forward frequency template visits fell from 10,033,248 to
+5,900,715 on new points and from 9,700,756 to 6,688,593 on repeated
+points. A separate prototype kept an extra pickup limit per pattern
+position. Its p95 rose from 8.92 to 9.17 ms on the 48 default-policy
+deadlines. Leave that array out.
+
+For the [default native queries](#compare-native-journeys), use four
+pairs of processes with three passes of all 96 queries. Replay p95
+changed from 1.54 to 1.54, 8.40 to 8.74 and 2.47 to 2.39 ms.
+For the 48 deadlines alone, five pairs of three passes each gave
+2.71 → 2.55, 9.25 → 9.17 and 2.00 → 1.92 ms. Small differences
+depend on the mix and order of calls.
+
+### When transfer costs are paid
+
+On C split the 120 mixed-policy requests into two groups of 60 by
+clock direction. Use five pairs of fresh processes with two passes.
+The first pass below includes the very first journey. The second
+pass repeats all requests in order.
+
+| Input | First pass p95 ms | Repeat pass p95 ms |
+| --- | ---: | ---: |
+| New points, departure | 35.49 → 35.55 | 4.76 → 4.70 |
+| New points, deadline | 26.92 → 27.88 | 8.28 → 6.49 |
+| Repeated points, deadline | 13.59 → 8.58 | 5.25 → 3.38 |
+
+Count newly priced [transfer rows](../crates/kernel/src/transit/speed.rs)
+in separate builds in the original mixed order. Both prices and
+arrival limits depend on the request. The number of rows fell from
+1,817 to 1,691 on new points and 1,395 to 1,008 on repeated points.
+Some work shifted to later queries. For example, the second new
+query prepared 512 → 266 rows but the 45th prepared 22 → 64,
+including 3.1 → 13.6 ms of transfer searches in that instrumented
+pass. Compare cold and warm queries separately when changing the
+transfer search.
