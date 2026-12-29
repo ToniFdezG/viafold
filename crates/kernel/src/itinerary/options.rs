@@ -234,6 +234,7 @@ fn dispatch<R>(
         crate::transit::sampling::check(p.time_window * 60, p.time_window)?;
     }
     let criteria = Criteria::of(&p.resolved_criteria()?);
+    let margin = search::Margin::for_options(p, transit.map(|(layer, _)| layer), criteria)?;
     if p.time_resolution < 1 {
         return Err(RouteError::Invalid(
             "time_resolution must be positive".into(),
@@ -300,7 +301,7 @@ fn dispatch<R>(
                 i32::MAX
             },
         };
-        let sn = match work {
+        let mut sn = match work {
             Work::Pairs(..) => search::Network::new(
                 layer,
                 &data.transfers,
@@ -320,6 +321,7 @@ fn dispatch<R>(
             ),
         }
         .map_err(RouteError::Invalid)?;
+        sn.margin = margin;
         shared.search_net = Some(sn);
         shared.layer = Some(layer);
         shared.planner = Some(planner);
@@ -618,6 +620,11 @@ impl JourneyScan<'_> {
                 &planner.p.cancel,
             );
             planner.p.cancel.check()?;
+            if search.label_limit_hit {
+                return Err(RouteError::Invalid(
+                    "route alternative search exceeded max_labels".into(),
+                ));
+            }
             if !sn.cfg.timing.replay_walks() && !planner.layer.has_station_edges() {
                 return Ok(results);
             }
@@ -755,7 +762,11 @@ fn plan_pair(
                     Some(arrivals) => arrivals,
                     None => scan.arrivals(search, dep, p.arrive_by_s, table.as_ref())?,
                 };
-                let arrivals = sn.coarse_frontier(&arrivals, p.walk_resolution, p.time_resolution);
+                let arrivals = if sn.margin.is_none() {
+                    sn.coarse_frontier(&arrivals, p.walk_resolution, p.time_resolution)
+                } else {
+                    arrivals
+                };
                 for a in arrivals {
                     if p.arrive_by_s.is_some_and(|t| dep + a.total > t) {
                         continue;

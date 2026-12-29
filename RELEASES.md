@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+**Scheduled route margins.** `OptionGrouping::RoutesWithin` keeps
+[distinct route sequences](docs/advanced.md#retain-nearby-scheduled-departures)
+within a caller-supplied time margin and label budget. An exhausted
+budget fails the request.
+
 **Route alternatives.** Rust callers can [group trips by route](docs/advanced.md#group-trips-by-route)
 and compare direct street travel independently of transit. The default
 grouping still distinguishes boarding and alighting stops. Inspect

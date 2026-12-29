@@ -1,4 +1,6 @@
 //! Independent multi-operator, service-day, and GTFS transfer regressions.
+#[path = "service/alternatives.rs"]
+mod alternatives;
 #[path = "service/itineraries.rs"]
 mod itineraries;
 #[path = "service/sampling.rs"]

@@ -200,6 +200,31 @@ whether a positive minimum or prohibition exists, independently of
 `has_frequencies()`. Only `ItineraryLeg::expected_wait` on an actual
 ride indicates use of an estimated wait. See the [paired tests](../tests/service/itineraries.rs).
 
+### Retain nearby scheduled departures
+
+Use `OptionGrouping::RoutesWithin { seconds: 60, max_labels: 100_000 }`
+to retain routes within a one-minute margin. The label budget is an
+example. Size it for the network, batch and available memory. Select
+only `Criterion::Time`. This mode requires scheduled transit without
+frequency periods, positive transfer minima, prohibitions or a fare
+model. It accepts both minute steps and origin-seeded departures.
+
+The margin is **inclusive** and evaluated per departure. At a shared
+stop, a passenger arriving no later with fewer boardings can displace
+a slower one even inside the margin. Two different feeder routes that
+survive at the stop remain distinct on a common onward vehicle. At the
+door the margin compares elapsed seconds after each final walk. Set
+`separate_street = true` to apply the margin to transit independently.
+A route outside the margin at an intermediate stop can disappear even
+if it could catch the same later connection.
+
+The worker compares route sequences through existing predecessor
+links. `max_labels` counts admitted states, including discarded states
+held for reconstruction, per scan of one departure. Zero or exhaustion
+returns an error for the batch. The output limit `max_options` applies
+after ranking. It cannot replace this work budget. See the [clock and
+limit tests](../tests/service/alternatives.rs).
+
 ## Choose departure samples
 
 `kernel::trip_options` starts at `departure_time` and advances in

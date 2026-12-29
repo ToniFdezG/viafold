@@ -2,6 +2,19 @@
 
 ## 2026-12-29
 
+### Preserve tied routes through common onward vehicles
+
+Two [synthetic cases](tests/service/alternatives.rs) reproduced a
+lost feeder and an incorrectly excluded arrival at the door. Compare
+histories through predecessor links and [bound the additional work](docs/advanced.md#retain-nearby-scheduled-departures).
+Use exact stop and destination margins without changing default
+Pareto ranking. Exhaustion fails the call.
+
+Reproduced 53 GTFS fixtures. Clippy, service, native and reference
+tests passed. The one- and four-worker comparison recovered all 124
+zero-margin and 166 one-minute alternatives on the scheduled graph.
+Duration ties can still change option order or the choice of platform.
+
 ### Rank route alternatives before reconstructing legs
 
 Two [small cases](tests/service/itineraries.rs) exposed opposite

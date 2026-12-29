@@ -148,6 +148,7 @@ impl<'a> Network<'a> {
             ),
         };
         let mut net = Network {
+            margin: None,
             station: station.into(),
             layer,
             transfers,

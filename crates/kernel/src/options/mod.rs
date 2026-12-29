@@ -102,6 +102,19 @@ pub enum OptionGrouping {
     /// street trip at the start of the window, followed by transit options
     /// ordered by leg count and duration.
     Routes,
+    /// Keep tied and near-best route sequences on scheduled service.
+    /// Requires time as the sole criterion, no fare model, no frequency
+    /// periods and no mandatory change rules. Use a departure window.
+    /// Comparison uses exact seconds independently of the display resolution.
+    RoutesWithin {
+        /// Inclusive extra seconds at each stop and the destination.
+        /// At a shared stop, a path with fewer boardings that arrives
+        /// no later can still dominate. At the door only time matters.
+        seconds: u32,
+        /// Maximum admitted labels in one worker's scan of one clock.
+        /// A zero or exhausted budget returns an error for the whole call.
+        max_labels: u32,
+    },
 }
 
 /// Departure clocks used by [`trip_options`]. Frequency wait estimates
