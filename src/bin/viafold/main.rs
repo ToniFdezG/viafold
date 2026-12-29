@@ -12,7 +12,7 @@ use viafold::Engine;
 
 fn usage() -> String {
     let extra = if cfg!(feature = "http") {
-        "\n       viafold serve NETWORK.viafold [--port PORT] [--workers N] [--query-timeout-s SECONDS]\n\nServe listens on 127.0.0.1 only. Port defaults to 8787. Use 0 for an available port.\nSet 1 to 8 simultaneous queries per graph (default 1)."
+        "\n       viafold serve NETWORK.viafold [--port PORT] [--workers N] [--routing-threads N] [--query-timeout-s SECONDS]\n\nServe listens on 127.0.0.1 only. Port defaults to 8787. Use 0 for an available port.\nSet 1 to 8 simultaneous queries per graph (default 1).\nRouting threads include the workers and default to available CPUs within the worker limits."
     } else {
         ""
     };
@@ -125,7 +125,9 @@ fn run() -> Result<ExitCode, String> {
         [cmd, file, flags @ ..] if cmd == "serve" => {
             let (sources, remaining) = live::Sources::split(flags)?;
             let config = http::Config::parse(&remaining)?;
-            http::serve(live::Graph::load(Path::new(file), sources)?, config)
+            let base =
+                Engine::load(Path::new(file))?.with_max_extra_threads(config.extra_threads());
+            http::serve(live::Graph::with_sources(base, sources)?, config)
         }
         _ => Err(usage()),
     }?;

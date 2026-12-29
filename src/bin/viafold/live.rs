@@ -171,7 +171,11 @@ impl From<Engine> for Graph {
 }
 impl Graph {
     pub(super) fn load(path: &Path, sources: Sources) -> Result<Self, String> {
-        let base = Arc::new(Engine::load(path)?);
+        Self::with_sources(Engine::load(path)?, sources)
+    }
+
+    pub(super) fn with_sources(engine: Engine, sources: Sources) -> Result<Self, String> {
+        let base = Arc::new(engine);
         let active = RwLock::new(sources.load(&base)?);
         Ok(Self {
             base,

@@ -1257,6 +1257,10 @@ the vehicle selection is unchanged.
 - [The HTTP server](src/bin/viafold/http.rs) shares one graph across
   bounded blocking workers. It uses the same decoder, dispatch functions
   and response writer as standard I/O. It serves only loopback programs.
+  A slot covers body reads, decoding, graph selection and production.
+  A worker sends the status separately before streaming records through
+  the [bounded queue](src/bin/viafold/http/output.rs). The worker releases
+  the slot before a normal end of stream. Health checks bypass the slots.
   See [HTTP and backpressure](docs/http.md) for admission limits.
 
 ## Accuracy contract

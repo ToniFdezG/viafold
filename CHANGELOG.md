@@ -2,6 +2,24 @@
 
 ## 2026-12-29
 
+### Bound concurrent HTTP routing and stalled writes
+
+Add [a shared thread limit](docs/http.md#capacity-and-privacy)
+and keep the JSON decoder off the event loop. The producer owns one
+slot until it stops writing. Preserve 400 for malformed requests and
+503 for expired snapshots. A 50 ms deadline used to leave a full queue
+blocked for over two seconds in the [regression test](tests/support/http_output.rs).
+Use the remaining deadline for backpressure and keep cancellation
+records deliverable when the queue has room.
+
+All ten binary tests passed, including health, release of eight
+simultaneously stalled readers and rejection of partial output.
+The [loopback test](scripts/check_http.py) held both slots with
+incomplete uploads, verified overload and recovered on the first
+completion. The release service, CLI, embedded build, Clippy and
+Python checks passed. The service remains for trusted local programs.
+The routing limit does not bound open sockets or total memory.
+
 ### Limit parallel work across Rust queries
 
 [Share extra workers](docs/installation.md#share-routing-threads) by

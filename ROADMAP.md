@@ -168,6 +168,9 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [x] [Count static boarding bounds by stop](docs/measurements.md#count-boardings-by-stop).
   Compare both stop states with an expanded shortest path search.
   Verify transfers, through vehicles, loops and resource use.
+- [x] [Bound routing threads in the HTTP service](docs/http.md#capacity-and-privacy).
+  Keep health checks available when queries fill the [output queues](tests/support/http.rs).
+  Limit [blocked writes](tests/support/http_output.rs) by the request deadline.
 - [x] [Share spare routing threads](docs/installation.md#share-routing-threads)
   across requests and realtime snapshots. [Check cancellation, sink failures
   and overlapping streams](tests/support/parallelism.rs).
