@@ -208,6 +208,8 @@ impl Service {
 /// network; read-only once built.
 #[derive(Debug, Clone, Default)]
 pub struct TransitLayer {
+    /// Query-only selection order. A cloned or reloaded layer starts empty.
+    pub(super) departure_orders: super::raptor::OrderCache,
     pub(crate) feed_ids: Vec<String>,
     pub(crate) zone: String,
     pub(crate) changes: Shared<super::rules::Rules>,

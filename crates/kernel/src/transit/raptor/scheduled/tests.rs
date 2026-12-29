@@ -1,6 +1,7 @@
 //! Exercise the scheduled scan before transfer propagation or percentile reduction.
 
 use super::*;
+use crate::transit::events::EventTimes;
 use crate::transit::raptor::{Filtered, RaptorRequest, UNREACHED};
 use crate::{build_from_bytes, BuildOptions};
 
@@ -146,5 +147,101 @@ fn an_earlier_run_or_shorter_access_can_change_the_boarding_stop() {
             assert_eq!(result.best_nt[end], 1300);
             assert_eq!(scan::<false>(worker, &access).best_nt, result.best_nt);
         }
+    });
+}
+
+const CROSSING: [(u32, i32, i32, i32, i32); 4] = [
+    (0, 900, 930, 1140, 1390),
+    (1, 960, 960, 1095, 1210),
+    (0, 970, 980, 1100, 1410),
+    (0, 980, 980, 1100, 1220),
+];
+
+#[test]
+fn overtaking_at_the_second_stop_can_switch_to_a_later_run() {
+    // At the first call the trips are in order. At the second call two
+    // of them pass the boarded trip and tie. Their last arrivals differ.
+    check_round(&CROSSING, |worker, [start, middle, end]| {
+        for (ready, board, time, final_time) in [
+            (1099, middle, 1100, 1410),
+            (1100, start, 930, 1390),
+            (1101, start, 930, 1390),
+            (1139, start, 930, 1390),
+            (1140, start, 930, 1390),
+            (1141, start, 930, 1390),
+        ] {
+            let access = [(start, 929), (middle, ready)];
+            let result = scan::<true>(worker, &access);
+            assert_eq!(
+                (
+                    result.prev_stop[end],
+                    result.prev_board[end],
+                    result.best_nt[end]
+                ),
+                (board as i32, time, final_time)
+            );
+            assert_eq!(scan::<false>(worker, &access).best_nt, result.best_nt);
+        }
+    });
+}
+
+#[test]
+fn exclude_the_unreached_sentinel_in_both_departure_orders() {
+    let mut runs = [(0, 900, 950, 1000, 1050), (0, 950, i32::MAX, 1100, 1150)];
+    for swap in [false, true] {
+        if swap {
+            runs.swap(0, 1);
+        }
+        check_round(&runs, |worker, [start, _, end]| {
+            for (ready, expected) in [(949, 1050), (950, UNREACHED), (951, UNREACHED)] {
+                assert_eq!(
+                    scan::<true>(worker, &[(start, ready)]).best_nt[end],
+                    expected
+                );
+            }
+        });
+    }
+}
+
+#[test]
+fn competing_service_masks_and_route_filters_keep_their_own_ranks() {
+    check_round(&CROSSING, |original, [_, middle, end]| {
+        let access = [(middle, 1094)];
+        let pinned = || scan::<true>(original, &access).best_nt[end];
+        assert_eq!(pinned(), 1410);
+        let included: Vec<_> = original
+            .filtered
+            .patterns
+            .iter()
+            .map(Option::is_some)
+            .collect();
+        let excluded = vec![false; included.len()];
+        let start = std::sync::Barrier::new(8);
+        std::thread::scope(|scope| {
+            for id in 0..8 {
+                let masks = [&included[..], &excluded[..]];
+                let start = &start;
+                scope.spawn(move || {
+                    start.wait();
+                    for i in 0..24 {
+                        let k = (i + id) % 8;
+                        let active = [k & 1 != 0, k & 2 != 0];
+                        let filtered =
+                            Filtered::new(original.layer, &active, masks[k / 4]).unwrap();
+                        let worker = Worker {
+                            filtered: &filtered,
+                            ..*original
+                        };
+                        let expected = CROSSING
+                            .iter()
+                            .filter(|&&(s, _, _, dep, _)| k < 4 && active[s as usize] && dep > 1094)
+                            .min_by_key(|&&(_, _, _, dep, _)| dep)
+                            .map_or(UNREACHED, |&(_, _, _, _, arr)| arr);
+                        assert_eq!(scan::<false>(&worker, &access).best_nt[end], expected);
+                    }
+                });
+            }
+        });
+        assert_eq!(pinned(), 1410);
     });
 }

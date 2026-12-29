@@ -13,7 +13,27 @@ pub(crate) struct EventTimes {
     departure_at: usize,
 }
 
+/// One borrowed block in the scheduled selection. With a validated
+/// pattern length, arrivals are always the first n values and departures
+/// the last n, even when both sets coincide.
+#[derive(Clone, Copy)]
+pub(super) struct TripClocks<'a>(&'a [i32]);
+
+impl<'a> TripClocks<'a> {
+    pub(super) fn arrival(self, pos: usize) -> i32 {
+        self.0[pos]
+    }
+
+    pub(super) fn departures(self, stops: usize) -> &'a [i32] {
+        &self.0[self.0.len() - stops..]
+    }
+}
+
 impl EventTimes {
+    pub(super) fn clocks(&self) -> TripClocks<'_> {
+        TripClocks(&self.values)
+    }
+
     pub(crate) fn new(mut arrivals: Vec<i32>, departures: Vec<i32>) -> Self {
         assert_eq!(arrivals.len(), departures.len());
         let departure_at = if arrivals == departures {

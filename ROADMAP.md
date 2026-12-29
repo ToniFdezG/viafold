@@ -172,6 +172,9 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [ ] Investigate [wide walks and mixed p95](docs/measurements/matrix-walks.md#compare-the-ordinary-binaries).
   Compare large and local walks separately. Check the cost of recording
   every reached vertex for point access. Recheck CPU, peak RSS and p95.
+- [x] [Share departure order when vehicles overtake](ARCHITECTURE.md#arrival-and-departure-storage).
+  Check simultaneous initialization, equal departures, a change in
+  service, graph replacement and fallback at the memory limit.
 - [x] [Read scheduled trips without copying their clocks](crates/kernel/src/transit/raptor/scheduled.rs)
   in an unpriced matrix. Check ties and dwell, inactive and overtaking
   trips, the last boarding second, reboarding and fare preparation.

@@ -3,10 +3,11 @@
 ## Unreleased
 
 **Matrix timetables.** Searches without fares now read scheduled
-vehicle times directly from the graph. Concurrent queries keep their
-own active trip selection, boarding state and headway draws. Fare
-queries retain their table of departures by stop. Existing saved
-graphs and request formats are unchanged.
+vehicle times directly from the graph. Readers on the same calendar
+share a [bounded departure index](ARCHITECTURE.md#arrival-and-departure-storage)
+for vehicles that can overtake. Each query keeps its own trip selection,
+boarding state and headway draws. Fare queries retain their table of
+departures by stop. Existing saved graphs and requests are unchanged.
 
 **Matrix memory.** Workers now allocate walking costs in blocks as
 they reach streets during access and egress. This reduces temporary

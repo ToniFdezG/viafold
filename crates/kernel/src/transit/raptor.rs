@@ -6,10 +6,13 @@
 //! in R5's order so results are reproducible with a seed.
 
 mod grouped;
+mod order;
 #[cfg(test)]
 mod preparation;
 mod scheduled;
 mod through;
+use order::Order;
+pub(super) use order::OrderCache;
 use std::{collections::HashMap, sync::Arc};
 use through::Trail;
 
@@ -340,10 +343,10 @@ fn stop_was_updated<const P: bool>(
 }
 
 /// One pattern on a service date. A window only changes the range
-/// into the flat selection buffer. Keep the dated source in trip order.
-struct RunningTrips {
-    scheduled: Vec<u32>,
-    overtakes: bool,
+/// of frequency templates. Scheduled trips always keep selection order.
+struct RunningTrips<'a> {
+    scheduled: Vec<super::events::TripClocks<'a>>,
+    order: Order,
     templates: Vec<Template>,
     selected: std::ops::Range<usize>,
 }
@@ -372,11 +375,11 @@ impl Template {
 }
 
 /// Patterns running on the request date (R5 `FilteredPatterns`).
-pub struct Filtered {
+pub struct Filtered<'a> {
     draw_plan: std::sync::Arc<DrawPlan>,
-    /// Per pattern, indices into `pattern.trips` of running scheduled and
-    /// frequency trips, and whether scheduled runs can overtake.
-    patterns: Vec<Option<RunningTrips>>,
+    /// Only allowed patterns contribute. Service dates select the
+    /// active trips inside each pattern, independently of the route filter.
+    patterns: Vec<Option<RunningTrips<'a>>>,
     /// Local template indices, grouped by pattern. Refilled for each
     /// independent window without rebuilding the scheduled selection.
     selected: Vec<u32>,
@@ -421,16 +424,15 @@ pub(crate) fn check_mc_timetable(
     Ok(())
 }
 
-impl Filtered {
+impl<'a> Filtered<'a> {
     /// Select running trips only on patterns allowed for this request.
-    pub fn new(
-        layer: &TransitLayer,
-        active: &[bool],
-        allowed: &[bool],
-    ) -> Result<Filtered, String> {
+    pub fn new(layer: &'a TransitLayer, active: &[bool], allowed: &[bool]) -> Result<Self, String> {
         check_headways(layer)?;
         #[cfg(test)]
         preparation::FAST.set(preparation::FAST.get() + 1);
+        let calendar = layer
+            .departure_orders
+            .calendar(active, layer.patterns.len());
         let mut f = Filtered {
             draw_plan: std::sync::Arc::new(DrawPlan::new(layer)),
             patterns: Vec::with_capacity(layer.patterns.len()),
@@ -453,22 +455,25 @@ impl Filtered {
                     if t.is_frequency() {
                         freq.push(Template::new(ti, t));
                     } else {
-                        sched.push(ti as u32);
+                        sched.push(t.times.clocks());
                     }
                 }
             }
-            let overtakes = sched.windows(2).any(|w| {
-                let (a, b) = (&p.trips[w[0] as usize], &p.trips[w[1] as usize]);
-                a.departures()
-                    .iter()
-                    .zip(b.departures())
-                    .any(|(x, y)| x > y)
+            let stops = p.stops.len();
+            let order = calendar.order(pi, stops, sched.len(), || {
+                sched.windows(2).any(|pair| {
+                    pair[0]
+                        .departures(stops)
+                        .iter()
+                        .zip(pair[1].departures(stops))
+                        .any(|(a, b)| a > b)
+                })
             });
             let start = f.selected.len();
             f.selected.extend(0..freq.len() as u32);
             f.patterns.push(Some(RunningTrips {
                 scheduled: sched,
-                overtakes,
+                order,
                 templates: freq,
                 selected: start..f.selected.len(),
             }));
@@ -696,7 +701,7 @@ impl RaptorRequest {
 struct Worker<'a> {
     layer: &'a TransitLayer,
     transfers: &'a crate::transit::speed::Transfers,
-    filtered: &'a Filtered,
+    filtered: &'a Filtered<'a>,
     req: &'a RaptorRequest,
     n_stops: usize,
 }
@@ -708,7 +713,7 @@ impl Worker<'_> {
         r: usize,
         running: &[bool],
         within_minute: bool,
-    ) -> Vec<usize> {
+    ) -> BitSet {
         let mut set = BitSet::new(self.layer.patterns.len());
         let mut add = |stop: usize| {
             for &p in &self.layer.patterns_for_stop[stop] {
@@ -727,7 +732,7 @@ impl Worker<'_> {
                 }
             }
         }
-        set.ones().collect()
+        set
     }
 
     fn frequency_round<const P: bool>(
@@ -745,7 +750,7 @@ impl Worker<'_> {
             &self.filtered.running_frequency,
             within_minute,
         );
-        for pi in patterns {
+        for pi in patterns.ones() {
             let Some(running) = &self.filtered.patterns[pi] else {
                 continue;
             };
@@ -1138,7 +1143,7 @@ impl StopTimes {
 pub(crate) fn route_stop_major(
     layer: &TransitLayer,
     transfers: &crate::transit::speed::Transfers,
-    filtered: &Filtered,
+    filtered: &Filtered<'_>,
     access: &[(u32, i32)],
     req: &RaptorRequest,
     cancel: &CancelToken,
@@ -1182,7 +1187,7 @@ pub(crate) fn route_stop_major(
 pub(crate) fn route_paths_into(
     layer: &TransitLayer,
     transfers: &crate::transit::speed::Transfers,
-    filtered: &Filtered,
+    filtered: &Filtered<'_>,
     access: &[(u32, i32)],
     req: &RaptorRequest,
     retain: &[bool],
@@ -1216,7 +1221,7 @@ pub(crate) fn route_paths_into(
 pub(crate) fn route_expected_paths_into(
     layer: &TransitLayer,
     transfers: &crate::transit::speed::Transfers,
-    filtered: &Filtered,
+    filtered: &Filtered<'_>,
     access: &[(u32, i32)],
     req: &RaptorRequest,
     retain: &[bool],
@@ -1247,7 +1252,7 @@ pub(crate) fn route_expected_paths_into(
 fn route_impl<const P: bool>(
     layer: &TransitLayer,
     transfers: &crate::transit::speed::Transfers,
-    filtered: &Filtered,
+    filtered: &Filtered<'_>,
     access: &[(u32, i32)],
     req: &RaptorRequest,
     cancel: &CancelToken,

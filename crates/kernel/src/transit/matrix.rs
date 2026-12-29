@@ -507,7 +507,7 @@ pub(crate) struct Query<'a> {
     data: TransitData,
     departure: i32,
     p: &'a TransitParams,
-    timetable: Timetable,
+    timetable: Timetable<'a>,
     /// The access and direct street search.
     access: Access,
     /// Links of the destinations by the access mode, for the direct times

@@ -2,6 +2,20 @@
 
 ## 2026-12-29
 
+### Index scheduled departures only where the vehicle order changes
+
+Added a [shared index](crates/kernel/src/transit/raptor/order.rs)
+for unpriced searches. Readers on the same service mask share each
+sorted column. Keep natural order otherwise, with a full scan for
+overtaking runs beyond the 16 MiB budget. A reader can pin columns
+from an evicted calendar until its search finishes.
+
+Checked 625 four-trip columns against enumeration, including ties,
+negative clocks and the unreachable sentinel. Eight simultaneous
+readers built the requested column once. Alternating service masks
+and route filters kept the original reader's results. Checked both
+search layouts, workspace tests, demo and the loopback server.
+
 ### Read scheduled clocks directly from the selected graph
 
 The [scheduled round](crates/kernel/src/transit/raptor/scheduled.rs)

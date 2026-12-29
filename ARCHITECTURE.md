@@ -112,16 +112,36 @@ A [matrix query](crates/kernel/src/transit/matrix/timetable.rs)
 chooses one timetable for every origin and fare cap.
 
 - Without fares, [range RAPTOR](crates/kernel/src/transit/raptor/scheduled.rs)
-  stores the active trip indices in pattern order. A boarding holds
-  a reference to the original clocks on the pinned graph. Ordered
-  departures allow a binary search at the first boarding. Once aboard,
-  only earlier trips in the selection can improve that choice. With
-  overtaking, check every selected run. Equal departures keep the
-  first eligible run in selection order.
+  borrows one block of clocks per active trip. It verifies the stop
+  count before reading the first and last `n` clocks. Ordered departures
+  allow a binary search at the first boarding. Once aboard, only earlier
+  trips in that order can improve the choice. If two trips can overtake,
+  look up the departure at the boarding stop and use the original
+  rank to break ties and identify the vehicle at subsequent stops.
 - With fares, [McRAPTOR](crates/kernel/src/transit/mcraptor.rs) reads
   active scheduled trips side by side at a stop. Its stop table uses
   both columns if even one active trip has separate clocks. Mixed
   patterns still read directly from the graph.
+
+The [departure index](crates/kernel/src/transit/raptor/order.rs)
+retains one set of active services per transit layer. A route filter
+selects whole patterns. It never changes the active ranks within one.
+A different service mask replaces the entry. A derived timetable
+or a graph reload starts empty. A query already in progress can finish
+reading the old columns.
+
+Only the active mask and the current entry change under the layer
+lock. Each pattern determines its order once. Only patterns with
+overtaking reserve columns. On the first boarding search at a stop,
+one reader sorts pairs of departure second and original rank.
+Other readers at that stop wait for the same column. A reader at a
+different stop can proceed independently. The 16 MiB payload limit
+includes the service mask, pattern slots and space for every possible
+column of admitted patterns. Allocation overhead, reference counts
+and old entries pinned by readers are additional. If the directory
+or a pattern does not fit, search every eligible run in order.
+[Tests](crates/kernel/src/transit/raptor/order/tests.rs) compare both
+methods against enumeration.
 
 A new window can change which frequency templates the range search
 visits. The whole feed still needs positive headways, even outside

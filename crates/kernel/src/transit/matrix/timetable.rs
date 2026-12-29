@@ -36,13 +36,13 @@ impl FareSetup {
 }
 
 /// Only one of the two timetable layouts is ever read by a query.
-pub(super) enum Timetable {
-    Fast(Filtered),
+pub(super) enum Timetable<'a> {
+    Fast(Filtered<'a>),
     Fares(FareSetup),
 }
 
-impl Timetable {
-    pub(super) fn new(layer: &TransitLayer, p: &TransitParams) -> Result<Self, RouteError> {
+impl<'a> Timetable<'a> {
+    pub(super) fn new(layer: &'a TransitLayer, p: &TransitParams) -> Result<Self, RouteError> {
         let active = layer.active_services(p.date, weekday(p.date));
         let allowed = layer
             .allowed_patterns(&active, &p.transit_modes, p.routes.as_ref())

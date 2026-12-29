@@ -260,7 +260,11 @@ from `transit/raptor.rs`. The selection reads each trip's original
 clock columns. The adapted [fare search](crates/kernel/src/transit/mcraptor.rs)
 keeps the stop table. [Boarding tests](crates/kernel/src/transit/raptor/scheduled/tests.rs)
 check the strict time limit, overtaking, selection order and reboarding
-with a shorter walk.
+with a shorter walk. Viafold's [departure index](crates/kernel/src/transit/raptor/order.rs)
+replaces repeated scans of crossing runs with a lookup by time and
+rank. The original enumeration remains available when the index
+would exceed its memory limit. Scheduled and frequency rounds read
+the pattern marks directly in ascending order.
 
 [Departure draws](crates/kernel/src/transit/sampling.rs) extract the
 origin hash and constrained departure sequence from
