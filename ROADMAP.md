@@ -172,6 +172,13 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [ ] Investigate [wide walks and mixed p95](docs/measurements/matrix-walks.md#compare-the-ordinary-binaries).
   Compare large and local walks separately. Check the cost of recording
   every reached vertex for point access. Recheck CPU, peak RSS and p95.
+- [x] [Share auxiliary routing threads](docs/installation.md#share-capacity-across-networks)
+  between independent Rust engines and their realtime revisions.
+  [Check concurrent reservations](tests/support/parallelism.rs) and
+  leave application caller admission explicit.
+- [x] [Check the saved size before loading](docs/installation.md#pin-an-open-graph).
+  [Pin the open file](crates/kernel/src/saved/tests/file.rs) through
+  replacement and retain validation of the payload and checksum.
 - [x] [Expire queued calls](tests/support/http_admission.rs) even when a
   worker becomes available on the same wake-up. Check the last millisecond,
   the deadline and the next millisecond for [uploads](tests/support/http.rs)

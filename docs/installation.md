@@ -433,6 +433,60 @@ short and give each caller a deadline. Resource checks still use the
 requested maximum. A busy service cannot bypass a memory check.
 The budget excludes graph construction and calls to the raw kernel.
 
+### Share capacity across networks
+
+Use one `RoutingBudget` for several engines. Bound the total number of
+calls across all of them. The budget counts extra computation threads.
+It never spawns threads or queues requests. For example, an application
+with four worker threads can allow two extra threads in total.
+
+```rust
+use viafold::{Engine, RoutingBudget};
+
+fn share(first: Engine, second: Engine) -> Result<[Engine; 2], String> {
+    let budget = RoutingBudget::new(4, 6)?;
+    Ok([first, second].map(|graph| graph.with_routing_budget(&budget)))
+}
+```
+
+Clone the same budget when adding a graph or replacing a revision.
+A fresh `RoutingBudget::new` creates an independent allowance. A
+realtime view keeps the budget of its base at creation. Reassigning
+one engine leaves earlier views and active callers alone. Assign the
+budget before serving requests to include those older readers.
+Use [separate admission](http.md#capacity-and-privacy) for loading,
+query count and memory. The [reservation tests](../tests/support/parallelism.rs)
+exercise simultaneous readers and release on cancellation.
+
+### Pin an open graph
+
+When loading operator-managed files, use `viafold::kernel::GraphFile`
+to check the saved size and header before allocating the network.
+
+```rust
+use std::path::Path;
+use viafold::{Engine, kernel::{GraphFile, GraphRevision}};
+
+fn load(path: &Path, max_bytes: u64) -> Result<(GraphRevision, Engine), String> {
+    let file = GraphFile::open(path, max_bytes).map_err(|e| e.to_string())?;
+    let revision = file.revision();
+    let graph = file.load().map_err(|e| e.to_string())?;
+    Ok((revision, Engine::new(graph)?))
+}
+```
+
+The size limit includes the header. Reserve space separately for decoded
+tables, temporary buffers and indexes. Use regular files in a trusted
+directory. Publish a complete replacement with `Network::save`. Keep
+each published file immutable. The open descriptor continues reading
+the selected revision even after the name points to another one.
+
+An unchanged header allows a trusted publisher's reader to skip work.
+It includes a non-cryptographic checksum. Only `load` checks the payload
+and tables. Keep the last working graph until the new one has loaded
+and passed application validation. [Tests](../crates/kernel/src/saved/tests/file.rs)
+cover same-size replacements, size limits and invalid contents.
+
 ## Verify the Rust packages
 
 For a preview install, use a checkout or the [standalone command](#build-a-command-archive).

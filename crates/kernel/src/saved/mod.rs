@@ -54,6 +54,8 @@
 //! bounded preallocation. Readers still check for short reads and extra data.
 
 pub(crate) mod columns;
+mod file;
+pub use file::{GraphFile, GraphRevision};
 pub(crate) mod io;
 #[cfg(test)]
 mod tests;
@@ -168,7 +170,7 @@ fn write_sections(
 
 /// The header's fields, checked: the length of the sections and the
 /// checksum and whether the station tables have legacy precision.
-fn read_header(h: &[u8]) -> Result<(u64, u64, bool), Bad> {
+fn read_header(h: &[u8], file_len: Option<u64>) -> Result<(u64, u64, bool), Bad> {
     if h.len() < HEADER || h[..8] != MAGIC {
         return Err(
             "not a Viafold network. Rebuild the graph from the original OSM and GTFS inputs"
@@ -193,7 +195,11 @@ fn read_header(h: &[u8]) -> Result<(u64, u64, bool), Bad> {
     if word(8) >> 32 != 0 {
         return Err(damaged());
     }
-    Ok((word(48), word(56), format == LEGACY))
+    let payload = word(48);
+    if payload % 8 != 0 || file_len.is_some_and(|n| n.checked_sub(HEADER as u64) != Some(payload)) {
+        return Err(cut_short());
+    }
+    Ok((payload, word(56), format == LEGACY))
 }
 
 fn damaged() -> Bad {
@@ -348,11 +354,8 @@ fn in_section(e: Bad) -> Bad {
 }
 
 fn from_bytes(bytes: &[u8]) -> Result<Network, Bad> {
-    let (payload, checksum, legacy) = read_header(bytes)?;
+    let (_, checksum, legacy) = read_header(bytes, Some(bytes.len() as u64))?;
     let rest = &bytes[HEADER..];
-    if rest.len() as u64 != payload || payload % 8 != 0 {
-        return Err(cut_short());
-    }
     let mut sum = Checksum::new();
     sum.update(rest);
     sum.update(&bytes[..56]);
@@ -418,13 +421,10 @@ fn from_reader(
 ) -> Result<Result<Network, Bad>, std::io::Error> {
     let mut h = Vec::new();
     file.by_ref().take(HEADER as u64).read_to_end(&mut h)?;
-    let (payload, checksum, legacy) = match read_header(&h) {
+    let (payload, checksum, legacy) = match read_header(&h, file_len) {
         Ok(x) => x,
         Err(e) => return Ok(Err(e)),
     };
-    if payload % 8 != 0 || file_len.is_some_and(|n| n.checked_sub(HEADER as u64) != Some(payload)) {
-        return Ok(Err(cut_short()));
-    }
     let mut file = Summed {
         from: file,
         sum: Checksum::new(),

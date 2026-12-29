@@ -23,13 +23,50 @@ impl Engine {
     /// adds calling threads but cannot increase the number of extras.
     /// Graph construction and raw calls through [Self::network] are outside
     /// this budget. Request validation still uses the original limits.
-    pub fn with_routing_threads(mut self, callers: usize, total: usize) -> Result<Self, String> {
+    pub fn with_routing_threads(self, callers: usize, total: usize) -> Result<Self, String> {
+        Ok(self.with_routing_budget(&RoutingBudget::new(callers, total)?))
+    }
+
+    /// Join the same budget as other engines and their realtime snapshots.
+    /// This replaces any previous assignment on this engine. Existing views
+    /// retain their own assignment. Limit callers across the entire group.
+    #[must_use]
+    pub fn with_routing_budget(mut self, budget: &RoutingBudget) -> Self {
+        self.parallelism = budget.0.clone();
+        self
+    }
+}
+
+/// A shared allowance for auxiliary routing threads across networks.
+///
+/// Cloning a budget shares its remaining capacity. Constructing another
+/// budget creates an independent allowance. The caller must bound admission
+/// separately, including calls on older revisions. Queries never queue here.
+/// A smaller grant changes the worker count, not the requested search limits.
+///
+/// ```
+/// use viafold::{Engine, RoutingBudget};
+///
+/// fn share(first: Engine, second: Engine) -> Result<[Engine; 2], String> {
+///     let budget = RoutingBudget::new(4, 6)?;
+///     Ok([first, second].map(|graph| graph.with_routing_budget(&budget)))
+/// }
+/// ```
+#[derive(Clone)]
+pub struct RoutingBudget(Parallelism);
+
+impl RoutingBudget {
+    /// Reserve room for `callers` simultaneous application threads within
+    /// `total` routing threads. Returns an error for zero callers or a total
+    /// below that count. Equal counts disable auxiliary threads. This value
+    /// holds counters only. It never creates or owns worker threads.
+    pub fn new(callers: usize, total: usize) -> Result<Self, String> {
         if callers == 0 || total < callers {
             return Err(
                 "routing threads must cover at least one caller and all admitted calls".into(),
             );
         }
-        self.parallelism = if callers == total {
+        let pool = if callers == total {
             Parallelism::CallerOnly
         } else {
             Parallelism::Shared(Arc::new(Mutex::new(Capacity {
@@ -38,7 +75,7 @@ impl Engine {
                 free: total - callers,
             })))
         };
-        Ok(self)
+        Ok(Self(pool))
     }
 }
 

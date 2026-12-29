@@ -44,6 +44,11 @@ hooks, cache manager, bindings, benchmark data, upstream tests and data.
 [Independent comparisons](tests/reference.rs) exercise the production
 code against [independent outputs](tests/reference/README.md) for the same small inputs.
 
+The [open graph reader](crates/kernel/src/saved/file.rs) is a local
+addition to the saved format implementation. The [file tests](crates/kernel/src/saved/tests/file.rs)
+check the same header and section validation during replacement and
+bounded loading.
+
 The [boarding calculation](crates/kernel/src/options/search/frequency.rs)
 retains the original half-headway and exact schedule arithmetic from
 `options/search.rs`. Viafold adds an explicit full-interval model and

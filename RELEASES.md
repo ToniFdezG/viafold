@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+**Saved graphs.** [Open a graph with a byte limit](docs/installation.md#pin-an-open-graph)
+and keep the same file descriptor through validation. The new
+`GraphFile` API supports both existing file formats.
+
+**Shared CPU budgets.** Assign the same [`RoutingBudget`](docs/installation.md#share-capacity-across-networks)
+to independent Rust engines and their realtime views. Continue to
+bound simultaneous application callers separately.
+
 **Local Rust packages.** [Verify both preview source archives](docs/installation.md#verify-the-rust-packages)
 outside the checkout. The main crate requires its matching kernel
 version. Publishing remains disabled.

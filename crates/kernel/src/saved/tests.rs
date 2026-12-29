@@ -1,4 +1,6 @@
 //! File and byte readers must preserve the graph and reject the same damage.
+mod file;
+
 use super::{from_bytes, from_reader, HEADER, SECTION_HEADER};
 use std::io::{self, Read};
 

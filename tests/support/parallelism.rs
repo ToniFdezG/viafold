@@ -3,16 +3,19 @@ use crate::{CancelToken, JourneyMatrixRequest, MatrixRequest};
 use std::sync::Barrier;
 
 fn engine(callers: usize, total: usize) -> Engine {
+    network(include_bytes!("../fixtures/fixture.zip"))
+        .with_routing_threads(callers, total)
+        .unwrap()
+}
+
+fn network(zip: &[u8]) -> Engine {
     let source = crate::kernel::build_from_bytes(
         include_bytes!("../fixtures/grid.osm.pbf"),
-        &[("city.zip", include_bytes!("../fixtures/fixture.zip"))],
+        &[("city.zip", zip)],
         &Default::default(),
     )
     .unwrap();
-    Engine::new(source)
-        .unwrap()
-        .with_routing_threads(callers, total)
-        .unwrap()
+    Engine::new(source).unwrap()
 }
 
 fn matrix() -> MatrixRequest {
@@ -138,20 +141,20 @@ fn zero_extras_keep_work_on_the_caller() {
     assert_eq!(journey.params.n_threads, 1);
 }
 
+fn collect(engine: &Engine, q: &MatrixRequest) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    engine
+        .matrix(q, |row| {
+            serde_json::to_writer(&mut bytes, &row).unwrap();
+            bytes.push(b'\n');
+            Ok(())
+        })
+        .unwrap();
+    bytes
+}
+
 #[test]
 fn overlapping_streams_match_serial_calls_when_capacity_is_tight() {
-    fn collect(engine: &Engine, q: &MatrixRequest) -> Vec<u8> {
-        let mut bytes = Vec::new();
-        engine
-            .matrix(q, |row| {
-                serde_json::to_writer(&mut bytes, &row).unwrap();
-                bytes.push(b'\n');
-                Ok(())
-            })
-            .unwrap();
-        bytes
-    }
-
     let graph = engine(16, 18);
     let mut m = matrix();
     m.cell_budget = m.destinations.len() * 2;
@@ -241,4 +244,75 @@ fn a_smaller_thread_grant_cannot_bypass_the_stop_clock_limit() {
     assert!(error.contains("64 MiB"), "{error}");
     q.limits.threads = 1;
     assert!(graph.prepare(&q, columns, &CancelToken::new()).is_ok());
+}
+
+#[test]
+fn independent_networks_and_snapshots_cannot_each_spend_the_full_budget() {
+    assert!(RoutingBudget::new(0, 0).is_err());
+    assert!(RoutingBudget::new(3, 2).is_err());
+    let budget = RoutingBudget::new(3, 8).unwrap();
+    let first = network(include_bytes!("../fixtures/headways.zip")).with_routing_budget(&budget);
+    let second = engine(1, 8).with_routing_budget(&budget.clone());
+    let next = second
+        .with_realtime(
+            "city",
+            20260715,
+            include_bytes!("../fixtures/delayed.pb"),
+            None,
+        )
+        .unwrap();
+    let barrier = Barrier::new(3);
+    std::thread::scope(|scope| {
+        let jobs = [&first, &second, &next].map(|graph| {
+            let barrier = &barrier;
+            scope.spawn(move || {
+                let reservation = graph.parallelism.reserve(8);
+                barrier.wait();
+                reservation.count()
+            })
+        });
+        let mut granted = jobs.map(|job| job.join().unwrap());
+        granted.sort_unstable();
+        assert_eq!(granted, [2, 3, 3]);
+    });
+    let borrowed = first.parallelism.reserve(8);
+    assert_eq!(borrowed.count(), 3);
+    assert_eq!(second.parallelism.reserve(8).count(), 3);
+    assert_eq!(next.parallelism.reserve(8).count(), 3);
+    let other = engine(1, 8);
+    assert_eq!(other.parallelism.reserve(8).count(), 8);
+    drop(borrowed);
+    let reservations = [&first, &second, &next].map(|graph| graph.parallelism.reserve(8));
+    assert_eq!(reservations.iter().map(Workers::count).sum::<usize>(), 8);
+}
+
+#[test]
+fn separate_feeds_share_workers_but_keep_their_own_answers() {
+    let budget = RoutingBudget::new(8, 11).unwrap();
+    let mut serial = matrix();
+    serial.limits.threads = 1;
+    let graphs = [
+        network(include_bytes!("../fixtures/fixture.zip")),
+        network(include_bytes!("../fixtures/headways.zip")),
+    ];
+    let expected = graphs.each_ref().map(|g| collect(g, &serial));
+    assert_ne!(expected[0], expected[1]);
+    let graphs = graphs.map(|g| g.with_routing_budget(&budget));
+
+    let ready = Barrier::new(8);
+    std::thread::scope(|scope| {
+        for worker in 0..8 {
+            let (graphs, expected, ready) = (&graphs, &expected, &ready);
+            scope.spawn(move || {
+                let request = matrix();
+                ready.wait();
+                for pass in 0..8 {
+                    let i = (worker + pass) % graphs.len();
+                    assert_eq!(collect(&graphs[i], &request), expected[i]);
+                }
+            });
+        }
+    });
+    let reserved = [0, 1, 1, 0].map(|i| graphs[i].parallelism.reserve(8));
+    assert_eq!(reserved.each_ref().map(Workers::count), [2, 2, 2, 1]);
 }
