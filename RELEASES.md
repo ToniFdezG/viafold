@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+Changing walking speed can now reuse previously computed station
+transfers. Up to four previous clocks share 512 KiB of extra payload
+per graph. [Retention and eviction](ARCHITECTURE.md#station-transfer-rows)
+leave the input, saved graph and walking rules unchanged.
+
 Changing walking speed, station timing or transfer distance can reuse
 the active vehicles in a detailed search. Walking costs and destination
 bounds are recomputed for the new request. The reverse search stores

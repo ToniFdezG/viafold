@@ -2,6 +2,25 @@
 
 ## 2026-12-29
 
+### Keep recent station transfer rows within a shared allowance
+
+The [reproduction](crates/kernel/src/transit/speed/tests.rs) found
+all eleven slots empty on switching back after computing one. Retain
+up to four previous rates in 512 KiB. Check the exact cutoff, late
+growth and completion, pinned views, fractional clocks, cancellation,
+reloads and eight readers sharing one workspace.
+
+[Compare with `87f9a59`](docs/measurements.md#retain-recent-station-clocks).
+Rows computed on the mixed station replay fell from 4,860 to 1,309.
+Four-client p95 fell from 347 to 10 ms and peak RSS rose by 7.7 MiB.
+The increase in fixed-speed CPU on B did not repeat with executable
+order reversed. Correct the previous breakdown of transfer bytes by
+measuring the arrays directly. The index totals remain unchanged.
+
+All 18,240 HTTP answers and 1,440 policy checks matched. Run the
+full suite (472 Rust tests), demo, loopback, three native comparisons,
+the 240-request passenger panel and 2,400 new and repeated replies.
+
 ### Pack incoming walks without spare slots
 
 A [three-feed test](crates/kernel/src/options/bounds/transfers.rs)

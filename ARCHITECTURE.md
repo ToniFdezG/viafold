@@ -464,10 +464,25 @@ mask of marked stops. Counting set bits below a stop gives its offset
 in the block. The eight bytes per block are separate from the lower
 row budget. See the [concurrent measurements](docs/measurements.md#skip-impossible-transfers).
 
-A graph retains at most one alternate speed after its readers finish.
-On the first completed row of a pending speed, that speed replaces the
-previous entry. Concurrent readers can continue using their pinned
-rows. Cold computations share a single workspace. A waiting reader
+A graph keeps the current alternate clock and a bounded
+[history of completed transfers](crates/kernel/src/transit/speed/history.rs).
+Each key includes the station timing rule, millimetres per second and,
+for fractional rules, the full speed. A new clock becomes current when
+the latest pending reader completes its first exact row. A request
+that needs no rows, or is cancelled before completing one, cannot
+displace the current clock. A later hit does not change this order.
+
+Up to four previous clocks share 512 KiB per graph. Charge the full
+slot array and every completed row, including rows filled after a clock
+moves into the history. Remove an entry that exceeds the allowance on
+its own. If the total or count is still too large, evict the oldest
+first. The limit excludes the current clock, shared positions, cache
+metadata and rows pinned by active requests. An evicted reader can
+finish but cannot put its table back into the history. The
+[station workload](docs/measurements.md#retain-recent-station-clocks)
+measures how often this avoids a new street search.
+
+Cold computations share a single workspace. A waiting reader
 checks its own cancellation token. Reads of completed rows bypass the
 workspace lock. [Walking labels](crates/kernel/src/transit/walk/labels.rs)
 allocate a block of 64 vertices on first write. The workspace survives

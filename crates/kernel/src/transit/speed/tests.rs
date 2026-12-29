@@ -97,6 +97,12 @@ fn materialize_only_requested_origins_and_keep_order_after_reload_and_eviction()
         let expected = fresh(graph, 2000);
         assert_ne!(expected, reference);
         assert_eq!(fast.row(stop), Some(expected[stop].as_slice()));
+        let retained = rows(graph, 4.4, &token);
+        assert_eq!(cold(&retained), count - 1);
+        for i in 0..history::PREVIOUS {
+            let newer = rows(graph, 5.0 + i as f64 / 10.0, &token);
+            newer.row(stop).unwrap();
+        }
         let again = rows(graph, 4.4, &token);
         assert_eq!(cold(&again), count);
         for i in (0..graph.layer().n_stops()).rev() {
@@ -192,7 +198,7 @@ fn concurrent_misses_for_one_speed_share_the_completed_rows_and_release_scratch(
     assert_eq!(cold(&table), 0);
     drop(table);
     assert!(workspace.upgrade().is_none());
-    assert!(cache.state.lock().unwrap().current.is_some());
+    assert_eq!(cache.state.lock().unwrap().history.len(), 1);
     let reopened = rows(&graph, 4.4, &token);
     assert_eq!(cold(&reopened), 0);
     for (i, row) in expected.iter().enumerate() {
@@ -478,4 +484,111 @@ fn cancellation_does_not_publish_partial_bounds_or_wait_for_complete_rows() {
     assert!(table.lower_bound_row(ids[1]).is_some());
     assert_eq!(cold(&table), ids.len());
     assert_eq!(cold(&faster), ids.len());
+}
+
+#[test]
+fn keep_small_timed_rows_between_walking_profiles() {
+    let graph = source();
+    let token = CancelToken::new();
+    let initial = graph.to_bytes();
+    let mut readers = Vec::new();
+    for kmh in [4.4, 5.4, 7.2] {
+        let t = rows(&graph, kmh, &token);
+        let id = marked(&t)[0];
+        let reference = fresh(&graph, t.rate().unwrap().mms);
+        assert_eq!(t.row(id), Some(reference[id].as_slice()));
+        readers.push((kmh, t, id));
+    }
+    for (kmh, original, stop) in &readers {
+        let next = rows(&graph, *kmh, &token);
+        assert_eq!(cold(&next), cold(original));
+        assert!(std::ptr::eq(
+            next.row(*stop).unwrap(),
+            original.row(*stop).unwrap()
+        ));
+    }
+    let reloaded = Network::from_bytes(&graph.to_bytes()).unwrap();
+    let t = rows(&reloaded, 5.4, &token);
+    assert_eq!(cold(&t), marked(&t).len());
+    assert_eq!(graph.to_bytes(), initial);
+}
+
+#[test]
+fn fractional_profiles_with_the_same_integer_speed_never_mix() {
+    use crate::PathwayTiming::{Otp, WalkSpeed};
+    let graph = source();
+    let token = CancelToken::new();
+    let view = |kmh, timing| {
+        graph
+            .at_pathway_speed(kmh, timing, &token)
+            .unwrap()
+            .unwrap()
+            .transfers
+    };
+    let a = view(4.5, Otp);
+    let stop = marked(&a)[0];
+    let missing = cold(&a) - 1;
+    a.row(stop).unwrap();
+    let b = view(4.5001, Otp);
+    b.row(stop).unwrap();
+    let c = view(4.5, WalkSpeed);
+    assert_eq!(a.rate().unwrap().mms, b.rate().unwrap().mms);
+    assert_ne!(a.rate(), b.rate());
+    assert_ne!(a.rate(), c.rate());
+    c.row(stop).unwrap();
+    for (kmh, clock) in [(4.5, Otp), (4.5001, Otp), (4.5, WalkSpeed)] {
+        let saved = view(kmh, clock);
+        assert_eq!(cold(&saved), missing);
+        let reset = Network::from_bytes(&graph.to_bytes()).unwrap();
+        let other = reset
+            .at_pathway_speed(kmh, clock, &token)
+            .unwrap()
+            .unwrap()
+            .transfers;
+        for i in 0..graph.layer().n_stops() {
+            assert_eq!(saved.row(i), other.row(i));
+        }
+    }
+}
+
+#[test]
+fn different_clocks_share_one_workspace_and_keep_their_own_results() {
+    let source = source();
+    let data = source.to_bytes();
+    let speeds = [4.4, 5.4, 6.3, 7.2, 4.4, 5.4, 6.3, 7.2];
+    let barrier = std::sync::Barrier::new(speeds.len());
+    let first = rows(&source, speeds[0], &CancelToken::new());
+    let saved = Arc::downgrade(&first.view.as_ref().unwrap().work);
+    std::thread::scope(|s| {
+        for (n, kmh) in speeds.into_iter().enumerate() {
+            let graph = &source;
+            let wait = &barrier;
+            let original = &data;
+            let work = &saved;
+            s.spawn(move || {
+                let token = CancelToken::new();
+                let actual = rows(graph, kmh, &token);
+                wait.wait();
+                let reference = fresh(
+                    &Network::from_bytes(original).unwrap(),
+                    actual.rate().unwrap().mms,
+                );
+                assert!(Arc::ptr_eq(
+                    &actual.view.as_ref().unwrap().work,
+                    &work.upgrade().unwrap()
+                ));
+                for j in 0..reference.len() {
+                    let i = (j + n) % reference.len();
+                    assert_eq!(actual.row(i), Some(reference[i].as_slice()));
+                }
+                let again = rows(graph, kmh, &token);
+                for (i, row) in reference.iter().enumerate().rev() {
+                    assert_eq!(again.row(i), Some(row.as_slice()));
+                }
+            });
+        }
+    });
+    drop(first);
+    assert!(saved.upgrade().is_none());
+    assert_eq!(source.to_bytes(), data);
 }
