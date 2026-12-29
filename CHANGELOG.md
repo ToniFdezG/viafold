@@ -2,6 +2,22 @@
 
 ## 2026-12-29
 
+### Exercise offline wheel replacement and rollback
+
+Added a [consumer check](scripts/check_wheel.py) for a disposable
+project with a tool-free PATH. Two preview builds can have the same
+name. Reusing the same source path triggered a lock hash mismatch.
+Keep each wheel under its own digest. Check all Python sources,
+the type marker and the executable after every switch.
+
+On macOS ARM64, Python 3.11, 3.13 and 3.14 reproduced the two matrix
+rows, deadline and isochrones with the same graph through replacement
+and rollback. The workspace, demo, Python checks, wheel and installed
+tests passed. The [command checks](scripts/test_package.py) cover
+Windows names and POSIX execute permissions. A synthetic archive
+cannot establish that a native Windows build runs. The preview
+upload guards remain enabled.
+
 ### Let active HTTP responses finish on shutdown
 
 The server closes its listener on a stop signal, gives each

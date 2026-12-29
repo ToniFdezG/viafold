@@ -51,6 +51,36 @@ If using `uv add`, run it in the consuming project, using the path to the
 wheel from that project. Do not add Viafold to its own dependencies.
 Follow the installer instructions for your executable search path.
 
+## Verify an offline installation
+
+From a checkout, use an already installed Python interpreter and
+[the consumer check](../scripts/check_wheel.py). Place one trusted
+wheel in each directory. Verify checksums separately before running
+downloaded code.
+
+```sh
+uv run --offline --no-project --python 3.13 python -IB scripts/check_wheel.py dist/*.whl
+uv run --offline --no-project --python 3.13 python -IB scripts/check_wheel.py \
+  dist/*.whl --previous previous/*.whl
+```
+
+The first command creates a temporary application outside the checkout.
+The consumer runs with an empty executable search path, an isolated
+interpreter and no package index, compilation, cache or downloads. It
+checks the installed paths, Python files, version and binary digest.
+It builds the [transfer graph](first-journey.md)
+and verifies [two matrix rows and the deadline](../examples/transfer.py)
+and the 10- and 40-minute isochrones.
+
+The second command installs the previous build, the candidate and the
+previous build again in one environment. The two wheels must have
+different executables and support the same saved graph. Each script
+run checks the installed binary against its wheel. The graph must
+remain byte-identical. Two previews can have the same version and
+filename. Keep them at distinct paths so the package manager can
+identify the correct hash. This tests local replacement. Registry
+version selection requires a separate check after publication.
+
 ## Build from source
 
 Use [rustup](https://rustup.rs/) and a C linker. Install Apple's Command

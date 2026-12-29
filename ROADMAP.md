@@ -416,6 +416,13 @@ still apply to p95, CPU and peak memory.
 - [ ] Prepare PyPI and crates.io releases and binaries for Linux, macOS
   and Windows. Test clean installs, upgrades and rollback on each platform.
   Publishing requires separate approval.
+- [x] [Verify offline replacement and rollback](docs/installation.md#verify-an-offline-installation)
+  with two local preview builds on macOS ARM64. Test the installed
+  command and Python library on the same saved graph with an empty
+  executable search path.
+- [ ] Repeat replacement on Linux and Windows with native binaries.
+  Check the [synthetic example](examples/transfer.py) and the CLI
+  independently of Python. Keep registry resolution separate.
 - [ ] Define API and graph compatibility across versions. Publish
   searchable documentation with tested end-to-end integration examples.
 - [x] [Check regressions in latency, CPU and peak memory](docs/measurements.md#detect-performance-regressions)

@@ -49,6 +49,25 @@ def digest(data: bytes) -> str:
     )
 
 
+def check_cli(source: zipfile.ZipFile, *, windows: bool) -> None:
+    """Check the native command name and executable marker for this platform."""
+    scripts = [
+        name
+        for name in source.namelist()
+        if name.endswith((".data/scripts/viafold", ".data/scripts/viafold.exe"))
+    ]
+    suffix = "viafold.exe" if windows else "viafold"
+    if len(scripts) != 1 or not scripts[0].endswith(f"/{suffix}"):
+        raise ValueError("Expected one native Viafold command for this platform")
+    script = scripts[0]
+    if windows:
+        with source.open(script) as binary:
+            if binary.read(2) != b"MZ":
+                raise ValueError("Missing Windows executable header")
+    elif not (source.getinfo(script).external_attr >> 16) & 0o111:
+        raise ValueError("Missing executable permission")
+
+
 def package(wheel: Path, folder: Path) -> Path:
     """Keep the original notice files, SBOM graph and executable permissions."""
     target = folder / wheel.name
@@ -76,9 +95,7 @@ def package(wheel: Path, folder: Path) -> Path:
         }
         if not (expected | {"viafold/py.typed"}) <= set(names):
             raise ValueError("Missing Python module or type marker")
-        (script,) = (name for name in names if name.endswith(".data/scripts/viafold"))
-        if not (source.getinfo(script).external_attr >> 16) & 0o111:
-            raise ValueError("Missing executable permission")
+        check_cli(source, windows=os.name == "nt")
         table = io.StringIO(newline="")
         writer = csv.writer(table, lineterminator="\n")
         for entry in source.infolist():

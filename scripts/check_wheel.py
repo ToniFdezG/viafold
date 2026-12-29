@@ -1,0 +1,201 @@
+"""Install a local Viafold wheel offline, with no toolchain on PATH.
+
+Run from a checkout. Only a wheel, two synthetic input files, this
+probe and the public example cross into the consumer directory.
+"""
+
+import argparse
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import zipfile
+from importlib.metadata import version
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+WINDOWS = os.name == "nt"
+CLI = "viafold.exe" if WINDOWS else "viafold"
+PYTHON = Path("Scripts/python.exe" if WINDOWS else "bin/python")
+EXPECTED = ["[15, 35]", "[null, null]", "28738 30601 False"]
+
+
+def checksum(path: Path) -> str:
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def check_bindings(package: Path, wheel: Path) -> None:
+    """Catch obsolete modules even when two previews have the same version."""
+    suffixes = (".py", ".pyi", "/py.typed")
+    installed = {
+        file.relative_to(package.parent).as_posix(): file.read_bytes()
+        for file in package.rglob("*")
+        if file.is_file() and file.as_posix().endswith(suffixes)
+    }
+    with zipfile.ZipFile(wheel) as archive:
+        expected = {
+            name: archive.read(name)
+            for name in archive.namelist()
+            if name.startswith("viafold/") and name.endswith(suffixes)
+        }
+    if installed != expected:
+        raise RuntimeError("The installed Python files differ from the wheel")
+
+
+def probe(expected: str, wheel: Path) -> None:
+    """Run only with the new interpreter inside the disposable project."""
+    import viafold
+
+    if any(shutil.which(name) for name in ("cargo", "rustc", "viafold")):
+        raise RuntimeError("Unexpected executable on the consumer PATH")
+    prefix = Path(".venv").resolve(strict=True)
+    binary = viafold.executable()
+    if not all(
+        path.resolve().is_relative_to(prefix)
+        for path in (Path(sys.prefix), Path(viafold.__file__), binary)
+    ):
+        raise RuntimeError("The consumer did not use its isolated installation")
+    check_bindings(Path(viafold.__file__).parent, wheel)
+    if checksum(binary) != expected:
+        raise RuntimeError("The bundled executable does not match the wheel")
+    actual = subprocess.check_output([binary, "--version"], text=True, timeout=15)
+    if actual.strip() != f"viafold {version('viafold')}":
+        raise RuntimeError("The Python and executable versions differ")
+
+    graph = Path("saved.viafold")
+    if not graph.exists():
+        viafold.build("input", graph)
+    with viafold.Network(graph) as network:
+        collection = network.reach(
+            date=20260715, at_s=28500, origin=(-77.05, 38.9), cutoffs=[10, 40], zoom=12
+        )["collection"]
+        if collection["type"] != "FeatureCollection" or [
+            (feature["properties"]["cutoff_minutes"], feature["geometry"]["type"])
+            for feature in collection["features"]
+        ] != [(40, "MultiPolygon"), (10, "MultiPolygon")]:
+            raise RuntimeError("Unexpected isochrones")
+    output = subprocess.check_output(
+        [sys.executable, "-IB", "transfer.py", graph], text=True, timeout=30
+    )
+    if output.splitlines() != EXPECTED:
+        raise RuntimeError("Unexpected transfer or matrix result")
+
+
+def consumer_env(folder: Path) -> dict[str, str]:
+    """Keep OS settings while removing the caller's tool and Python overrides."""
+    env = {
+        key: value
+        for key, value in os.environ.items()
+        if not key.upper().startswith(("UV_", "PYTHON", "RUST", "CARGO", "VIRTUAL_ENV"))
+    }
+    empty = folder / "empty"
+    empty.mkdir()
+    env["PATH"] = str(empty)
+    return env
+
+
+def install(uv: str, folder: Path, env: dict[str, str], wheel: Path) -> str:
+    # Preview builds may share their version and filename. Keep each
+    # wheel at a distinct source URL so uv can check its locked hash.
+    local = folder / checksum(wheel) / wheel.name
+    local.parent.mkdir(exist_ok=True)
+    if not local.exists():
+        shutil.copyfile(wheel, local)
+    if checksum(local) != local.parent.name:
+        raise RuntimeError("The wheel changed during the copy")
+    with zipfile.ZipFile(local) as package:
+        (name,) = (n for n in package.namelist() if n.endswith(f".data/scripts/{CLI}"))
+        expected = hashlib.sha256(package.read(name)).hexdigest()
+    (folder / "pyproject.toml").write_text(
+        '[project]\nname = "viafold-consumer"\nversion = "0"\n'
+        'requires-python = ">=3.11"\ndependencies = ["viafold"]\n'
+        f"[tool.uv.sources]\nviafold = {{ path = {json.dumps(local.relative_to(folder).as_posix())} }}\n",
+        encoding="utf-8",
+    )
+    subprocess.run(
+        [
+            uv,
+            "sync",
+            "--quiet",
+            "--offline",
+            "--no-cache",
+            "--no-index",
+            "--no-python-downloads",
+            "--no-build",
+            "--no-install-project",
+            "--reinstall-package",
+            "viafold",
+            "--python",
+            sys.executable,
+        ],
+        env=env,
+        cwd=folder,
+        check=True,
+        timeout=60,
+    )
+    subprocess.run(
+        [
+            folder / ".venv" / PYTHON,
+            "-IB",
+            "check_wheel.py",
+            "--probe",
+            expected,
+            local,
+        ],
+        env=env,
+        cwd=folder,
+        check=True,
+        timeout=60,
+    )
+    return expected
+
+
+def check(wheel: Path, previous: Path | None) -> None:
+    uv = shutil.which("uv")
+    if not uv:
+        raise RuntimeError("uv is required to exercise the offline install")
+    with tempfile.TemporaryDirectory(prefix="viafold consumer ") as tmp:
+        folder = Path(tmp).resolve()
+        source = folder / "input"
+        source.mkdir()
+        for fixture in ("grid.osm.pbf", "fixture.zip"):
+            shutil.copyfile(ROOT / "tests/fixtures" / fixture, source / fixture)
+        shutil.copyfile(ROOT / "examples/transfer.py", folder / "transfer.py")
+        shutil.copyfile(__file__, folder / "check_wheel.py")
+        env = consumer_env(folder)
+        graph = folder / "saved.viafold"
+        if previous is None:
+            install(uv, folder, env, wheel)
+            print("Offline consumer install and synthetic results verified.")
+            return
+
+        original = install(uv, folder, env, previous)
+        before = checksum(graph)
+        if install(uv, folder, env, wheel) == original:
+            raise RuntimeError("Use two wheels with different executables")
+        if checksum(graph) != before:
+            raise RuntimeError("The upgrade modified the saved graph")
+        if install(uv, folder, env, previous) != original or checksum(graph) != before:
+            raise RuntimeError("Rollback failed to restore the previous installation")
+        print("Offline replacement, graph reuse and rollback verified.")
+
+
+def main() -> None:
+    if len(sys.argv) == 4 and sys.argv[1] == "--probe":
+        probe(sys.argv[2], Path(sys.argv[3]))
+        return
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("wheel", type=Path)
+    parser.add_argument(
+        "--previous", type=Path, help="Compatible earlier platform wheel"
+    )
+    args = parser.parse_args()
+    check(args.wheel, args.previous)
+
+
+if __name__ == "__main__":
+    main()
