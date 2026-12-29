@@ -15,7 +15,7 @@ from collections.abc import Iterator
 
 if sys.flags.isolated:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check_http import ROOT, listening_port
+from check_http import ROOT, check_admission, listening_port
 
 FIXTURES = ROOT / "tests/fixtures"
 DEMO = (ROOT / "examples/transfer.ndjson").read_bytes().splitlines()
@@ -148,6 +148,31 @@ def wait_for(
     raise TimeoutError("Expected revision did not become available")
 
 
+def check_group_capacity(
+    command: Path, manifest: Path, expected: dict[str, list[bytes]]
+) -> None:
+    """Hold two uploads and queue three more on one ID with two workers spare."""
+    plan = json.loads(manifest.read_text(encoding="utf-8"))
+    plan["graphs"][0]["admission"] = {"workers": 2, "max_queued": 3}
+    limited = manifest.with_name("limited.json")
+    limited.write_text(json.dumps(plan), encoding="utf-8")
+    with serve(command, "--graphs", str(limited)) as port:
+        with closing(HTTPConnection("127.0.0.1", port, timeout=5)) as client:
+
+            def probe(path: str, status: int) -> bytes:
+                # The other IDs must still accept both routes and matrices.
+                for name in ("headways", "offset"):
+                    for i in (2, 3):
+                        if request(client, name, REQUESTS[i]) != expected[name][i]:
+                            raise ValueError("A saturated graph affected another ID")
+                graph = "scheduled" if path == "/v1/info" else None
+                return request(client, graph, path=path, status=status)
+
+            check_admission(
+                port, expected["scheduled"][0], probe, queued=3, graph_id="scheduled"
+            )
+
+
 def exercise(command: Path, folder: Path) -> None:
     manifest = setup(command, folder)
     scheduled = folder / "private-scheduled.viafold"
@@ -160,6 +185,7 @@ def exercise(command: Path, folder: Path) -> None:
         "offset": reference(command, offset),
         "headways": reference(command, headways),
     }
+    check_group_capacity(command, manifest, expected)
     cancelled = reference(command, scheduled, *options, str(FIXTURES / "cancel.pb"))
     assert json.loads(expected["scheduled"][1])["agency_timezone"] == "America/New_York"
     assert json.loads(expected["offset"][1])["agency_timezone"] == "Asia/Tokyo"

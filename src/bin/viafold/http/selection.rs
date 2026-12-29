@@ -2,6 +2,7 @@
 //! The selected service owns all operator paths.
 use super::{
     Graph,
+    admission::Group,
     graphs::{self, Directory, Failure, Key, Lease},
     json,
 };
@@ -90,6 +91,13 @@ impl Networks {
 }
 
 impl Selection {
+    pub(super) fn group(&self) -> Option<&Group> {
+        match self {
+            Self::Single(_) => None,
+            Self::Named(directory, key) => directory.group(*key),
+        }
+    }
+
     pub(super) fn read(&self, closed: impl Fn() -> bool) -> Result<View, Failure> {
         match self {
             Self::Single(graph) => graph

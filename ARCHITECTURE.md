@@ -101,9 +101,13 @@ without evicting peers. A changed revision reserves both resident
 and temporary space while the previous view is still charged. Publish
 only if the slot still points to the original view and the configured
 source clocks did not regress. Keep the last clocks across eviction.
-[One admission pool](src/bin/viafold/http/refresh.rs) covers loads,
-searches and refreshes. Separate thread budgets and memory limits
-remain the responsibility of an embedded caller.
+One [admission pool](src/bin/viafold/http/admission.rs) covers loads,
+searches and refreshes. Optional [limits on each ID](docs/graphs.md#limit-requests-per-graph)
+live in the directory, outside the replaceable view. Acquire the ID
+before the shared worker. A waiter holds both queue places under one
+deadline. Cancellation drops those places and any partially acquired
+permit. A [refresh pass](src/bin/viafold/http/refresh.rs) tries both
+without waiting. An embedded caller sets its own admission policy.
 
 ## Timetable rows
 

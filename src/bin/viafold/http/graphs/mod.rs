@@ -7,7 +7,7 @@ mod refresh;
 #[cfg(test)]
 mod tests;
 
-use super::{Config, output, wire};
+use super::{Config, admission::Group, output, wire};
 use flight::{Flight, Loader};
 use manifest::{Plan, Profile};
 use memory::{Charge, Memory};
@@ -87,7 +87,7 @@ impl Directory {
         // Queued chunks can outlive the worker, so count them per socket.
         let buffers = config.workers as u64 * (2 * wire::MAX_LINE + 2 * output::CHUNK as u64)
             + u64::from(config.transport.connections) * output::QUEUED_BYTES as u64;
-        let plan = Plan::read(path, buffers)?;
+        let plan = Plan::read(path, buffers, config)?;
         let budget = RoutingBudget::new(config.workers, config.total_threads())?;
         Ok(Self::new(plan, budget))
     }
@@ -108,6 +108,10 @@ impl Directory {
 
     pub(super) fn key(&self, id: &str) -> Option<Key> {
         self.lookup.get(id).copied()
+    }
+
+    pub(super) fn group(&self, key: Key) -> Option<&Group> {
+        self.specs[key.0].admission.as_ref()
     }
 
     /// Probe without loading a graph, changing recency or retaining a view.

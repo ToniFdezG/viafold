@@ -159,12 +159,56 @@ choosing a layout. In the three-graph test, the shared process reduced
 the total warm wall time but used more CPU and increased p95 latency
 on two of the three graphs.
 
+## Limit requests per graph
+
+By default every ID can use the full worker pool and queue. To prevent
+one ID from taking every slot, add `admission` to its manifest entry.
+With the four workers and four waiting places from the first example,
+replace the entry for `early` with
+
+```json
+{
+  "id": "early", "file": "first.viafold",
+  "resident_bytes": 12582912, "load_bytes": 4194304,
+  "query_bytes": 8388608,
+  "admission": {"workers": 2, "max_queued": 3}
+}
+```
+
+Restart the server. At most two calls can work on `early` and three
+more can wait. A sixth receives `503` even if other workers are idle.
+Without its own limit, `late` can still use all four workers when
+`early` is idle. Both IDs keep the same limits across reloads.
+
+- Set `workers` from 1 through the server worker count. This covers
+  inventory, uploads, loading or joining a load, routing and response
+  production. A refresh also needs a slot.
+- Set `max_queued` from 0 through the server's waiting capacity.
+  Zero means refuse immediately if either limit blocks the call.
+  Use zero when the [server queue](http.md#absorb-a-short-burst)
+  is disabled. A waiting call counts against both queues.
+- Give both fields as integers. Omit the entire object to inherit
+  the server policy. Null, missing fields and excess limits fail
+  startup.
+
+Callers wait first for the ID, then for a shared worker. The second
+wait holds a slot on the ID. Both waits share one deadline, **100 ms**
+in the example. Neither reads the body. A refusal at either limit
+returns the same [busy response](http.md#handle-failures). Health and
+readiness probes still need a connection but bypass both limits.
+
+Limits reserve no capacity for other IDs. They cannot divide the CPU,
+routing threads, memory or socket pool. A busy ID may still delay
+others, and a quiet server can leave workers idle. Measure both a mix
+of graphs and one active graph before setting a limit.
+
 ## Replace a graph or update a timetable
 
 Publish immutable files by atomic replacement in a private directory.
 With `--refresh-s`, one background pass checks resident graphs after
-each interval. The pass uses the same worker limit, yields between
-graphs and resumes at the next ID if busy. Continuous saturation can
+each interval. The pass skips IDs at their own limit, releases the
+worker between graphs and stops at the first ID that cannot get a
+shared worker. The next pass resumes there. Continuous saturation can
 delay a refresh. Without the option a resident graph retains its files
 until eviction or restart. Replacing a file does not change the path
 configured in the manifest.

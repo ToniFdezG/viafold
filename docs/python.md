@@ -244,7 +244,9 @@ owns one bounded pool. `graphs.network(name)` returns a read-only
 `HttpGraph` view. Share it across threads. Selecting another ID
 opens no new pool. The ID goes on every request, even when two
 views reuse a socket. Finish readers before closing the pool.
-Views stop accepting requests when their pool closes.
+Views stop accepting requests when their pool closes. Set optional
+[per-ID limits](graphs.md#limit-requests-per-graph) in the manifest
+to bound active and waiting requests across all clients.
 
 To use one ID with its own pool, pass `graph_id="early"` to
 `HttpNetwork`. Omit the argument for the original fixed server.

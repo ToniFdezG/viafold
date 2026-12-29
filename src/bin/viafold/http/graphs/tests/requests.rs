@@ -192,3 +192,44 @@ fn buffer_reservations_grow_with_each_worker_and_each_accepted_connection() {
         assert!(Directory::open(&file, &larger).is_err());
     }
 }
+
+#[test]
+fn graph_limits_cover_info_and_streams_without_blocking_other_ids() {
+    run(async {
+        let folder = Folder::new();
+        folder.save("one", "one");
+        folder.save("two", "two");
+        let mut plan = folder.config(2 * RESIDENT + 2 * EXTRA, &["one", "two"]);
+        plan["graphs"][0]["admission"] = json!({"workers":1,"max_queued":0});
+        let graphs = Arc::new(folder.directory(plan));
+        let state = service(graphs.clone());
+        let app = routes(state.clone(), 8080);
+        let bulk = json!({"op":"snap","points":vec![[-77.05,38.9];4096]}).to_string();
+        let held = app
+            .clone()
+            .oneshot(selected(post_body(bulk), "one"))
+            .await
+            .unwrap();
+        assert_eq!(held.status(), StatusCode::OK);
+        let snapshot = free(&graphs);
+        for request in [get("/v1/info"), post_body("invalid")] {
+            let refusal = response(
+                &app,
+                selected(request, "one"),
+                StatusCode::SERVICE_UNAVAILABLE,
+            )
+            .await;
+            assert_eq!(refusal, br#"{"error":"all query slots busy"}"#);
+            assert_eq!(free(&graphs), snapshot);
+        }
+        response(&app, selected(get("/readyz"), "one"), StatusCode::OK).await;
+        response(&app, selected(get("/v1/info"), "two"), StatusCode::OK).await;
+        drop(held);
+        let workers = tokio::time::timeout(Duration::from_secs(5), state.admission.reserve_all(2))
+            .await
+            .unwrap()
+            .unwrap();
+        drop(workers);
+        response(&app, selected(get("/v1/info"), "one"), StatusCode::OK).await;
+    });
+}

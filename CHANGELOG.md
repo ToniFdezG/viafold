@@ -2,6 +2,27 @@
 
 ## 2026-12-29
 
+### Limit concurrent and queued calls on an independent graph
+
+Keep [per-ID admission](docs/graphs.md#limit-requests-per-graph)
+outside replaceable revisions. Acquire a graph slot before a worker.
+Use one deadline and count waiters against both limits. Skip a busy
+ID during refresh. Preserve the shared defaults when the setting is
+absent. Reproduce an explicit null disabling a limit and reject it,
+positional pairs and invalid bounds at startup.
+
+[Test queue order, cancellation and release](tests/support/http_admission.rs)
+before, at and after a wait deadline with a paused clock. Stall two
+uploads and queue three requests on one ID while verifying matrices
+and journeys on two others. Check refusals and recovery from the
+installed Python client. Repeat the 53 HTTP tests 32 times and run
+the full workspace, demo, package checks and loopback tests.
+
+These controls limit requests. They do not guarantee fairness or
+set CPU and RSS ceilings. A separate TCP test found that callers
+disconnecting before upload can still occupy a waiting place until
+the server polls the body or the queue deadline expires.
+
 ### Verify the Python project page from the wheel
 
 Give the package its own [description](python/PYPI.md), metadata

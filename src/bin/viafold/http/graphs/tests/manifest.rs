@@ -12,7 +12,12 @@ fn one() -> Value {
 }
 
 fn parse(data: &Value) -> Result<Plan, String> {
-    Plan::parse(&serde_json::to_vec(data).unwrap(), Path::new("root"), 11)
+    Plan::parse(
+        &serde_json::to_vec(data).unwrap(),
+        Path::new("root"),
+        11,
+        &Config::parse(&[]).unwrap(),
+    )
 }
 
 #[test]
@@ -81,12 +86,28 @@ fn malformed_plans_never_disclose_operator_input() {
     setup["hidden"] = json!("private");
     let err = parse(&setup).err().unwrap();
     assert!(!err.contains("hidden") && !err.contains("private"));
-    assert!(Plan::parse(br#"{"graphs":[],"graphs":[]}"#, Path::new("."), 0).is_err());
+    assert!(
+        Plan::parse(
+            br#"{"graphs":[],"graphs":[]}"#,
+            Path::new("."),
+            0,
+            &Config::parse(&[]).unwrap()
+        )
+        .is_err()
+    );
     setup = one();
     setup["graphs"] = Value::Array(vec![setup["graphs"][0].clone(); MAX_GRAPHS + 1]);
     assert!(parse(&setup).is_err());
-    assert!(Plan::parse(&vec![b' '; MAX_PLAN_BYTES + 1], Path::new("."), 0).is_err());
-    assert!(Plan::read(Path::new("."), 0).is_err());
+    assert!(
+        Plan::parse(
+            &vec![b' '; MAX_PLAN_BYTES + 1],
+            Path::new("."),
+            0,
+            &Config::parse(&[]).unwrap()
+        )
+        .is_err()
+    );
+    assert!(Plan::read(Path::new("."), 0, &Config::parse(&[]).unwrap()).is_err());
 }
 
 #[test]
@@ -114,4 +135,55 @@ fn validate_the_whole_snapshot_set_per_graph() {
     setup["graphs"][0]["updates"] = json!([]);
     // A saved graph may already carry snapshots. Check freshness on load.
     assert!(parse(&setup).is_ok());
+}
+
+#[test]
+fn accept_explicit_graph_admission_and_reject_invalid_limits() {
+    let mut setup = one();
+    let limit = |workers, max_queued| json!({"workers":workers, "max_queued":max_queued});
+    setup["graphs"][0]["admission"] = limit(1, 0);
+    assert!(parse(&setup).is_ok());
+    for bad in [
+        limit(0, 0),
+        limit(2, 0),
+        limit(1, 1),
+        limit(-1, 0),
+        limit(1, -1),
+        json!({"workers":1}),
+        json!({"max_queued":0}),
+        json!({"workers":1,"max_queued":0,"other":true}),
+    ] {
+        setup["graphs"][0]["admission"] = bad;
+        assert!(parse(&setup).is_err());
+    }
+}
+
+#[test]
+fn explicit_limits_are_objects_and_use_the_configured_queue_capacity() {
+    let mut setup = one();
+    let config = Config::parse(&[
+        "--workers".into(),
+        "4".into(),
+        "--queue-timeout-ms".into(),
+        "100".into(),
+        "--max-queued".into(),
+        "3".into(),
+    ])
+    .unwrap();
+    for (value, accepted) in [
+        (json!({"workers":4,"max_queued":3}), true),
+        (json!({"workers":4,"max_queued":4}), false),
+        (json!({"workers":5,"max_queued":3}), false),
+        (json!({"workers":1,"max_queued":0}), true),
+        (json!(null), false),
+        (json!([1, 0]), false),
+    ] {
+        setup["graphs"][0]["admission"] = value.clone();
+        let data = serde_json::to_vec(&setup).unwrap();
+        assert_eq!(
+            Plan::parse(&data, Path::new("root"), 11, &config).is_ok(),
+            accepted,
+            "{value}"
+        );
+    }
 }

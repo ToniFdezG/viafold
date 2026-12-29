@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+**Per-graph admission.** Add [`admission` to a graph](docs/graphs.md#limit-requests-per-graph)
+to cap its workers and waiting requests. Both waits use one queue
+timeout. The existing `503` busy response covers either limit.
+Omit the field to keep sharing all slots.
+
 **Python project page.** The [preview description](python/PYPI.md)
 walks through installation, two departures, a missed connection,
 a route closure and a local build. Compare the examples with the

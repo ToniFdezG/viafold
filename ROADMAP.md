@@ -186,6 +186,10 @@ See [where to resume](#where-to-resume) for the first experiments.
   Verify every reply against the same graph revision. [Hold readers
   across replacement](docs/measurements/independent-graphs.md#replace-a-graph-with-readers-in-flight)
   and compare idle eviction and refusal with the same reservations.
+- [x] [Limit active and waiting calls by graph](docs/graphs.md#limit-requests-per-graph).
+  [Test cancellation and a shared wait deadline](tests/support/http_admission.rs).
+  [Serve other IDs](scripts/check_graphs.py) under a stalled upload
+  and [skip busy IDs during refresh](src/bin/viafold/http/graphs/tests/refresh.rs).
 - [ ] Reduce the [extra CPU and wait on smaller jobs](docs/measurements/independent-graphs.md#check-each-graphs-wait)
   when sharing capacity. Compare equal arrival rates, overload,
   queue fairness, graph churn and deadlines across request mixes.

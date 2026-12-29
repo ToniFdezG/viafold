@@ -267,12 +267,15 @@ Count refused and unsent calls as missed demand. The
 shows how a longer queue can reduce the number of timely replies.
 
 The same limit covers `GET /v1/info` and `POST /v1/query` together.
-Waiters are admitted in queue order. Each waiting request occupies
-one pending slot. It holds no routing thread, body buffer allocated by
-the application or graph revision. Transport buffers can still hold
-incoming data. The body read deadline starts at admission. The routing
-deadline starts after decoding and graph selection. A realtime update
-during the wait can therefore affect the answer.
+Waiters for a shared worker enter in queue order. With optional
+[per-graph limits](graphs.md#limit-requests-per-graph), callers first
+wait for their ID. This can change the order across IDs. Each waiting
+request occupies one shared pending slot. It holds no routing thread,
+body buffer allocated by the application or graph revision. Transport
+buffers can still hold incoming data. The body read deadline starts
+at admission. The routing deadline starts after decoding and graph
+selection. A realtime update during the wait can therefore affect
+the answer.
 
 A full queue or an expired wait returns the same busy response as an
 immediate refusal. A waiting request must obtain a worker before its

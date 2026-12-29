@@ -21,10 +21,13 @@ ROOT = Path(__file__).resolve().parents[1]
 INVENTORY = b'{"op":"info"}'
 
 
-def upload_headers(port: int, size: int = len(INVENTORY)) -> bytes:
+def upload_headers(
+    port: int, size: int = len(INVENTORY), *, graph_id: str | None = None
+) -> bytes:
+    selector = "" if graph_id is None else f"Viafold-Graph: {graph_id}\r\n"
     return (
         f"POST /v1/query HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n"
-        f"Content-Type: application/json\r\nContent-Length: {size}\r\n"
+        f"{selector}Content-Type: application/json\r\nContent-Length: {size}\r\n"
         "Expect: 100-continue\r\n\r\n"
     ).encode()
 
@@ -44,10 +47,15 @@ def finish(client: socket.socket, inventory: bytes) -> None:
 
 
 def check_admission(
-    port: int, inventory: bytes, probe: Callable[[str, int], bytes], queued: int
+    port: int,
+    inventory: bytes,
+    probe: Callable[[str, int], bytes],
+    queued: int,
+    *,
+    graph_id: str | None = None,
 ) -> None:
     """Hold both workers and fill every waiting slot with incomplete uploads."""
-    headers = upload_headers(port)
+    headers = upload_headers(port, graph_id=graph_id)
     with ExitStack() as stack:
 
         def connect() -> socket.socket:

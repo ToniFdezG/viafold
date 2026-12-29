@@ -12,7 +12,7 @@ mod selection;
 use selection::{Networks, Selection};
 mod shutdown;
 mod transport;
-use admission::Admission;
+use admission::{Admission, Permit};
 pub(super) use config::Config;
 
 use super::live::{Graph, Sources};
@@ -30,7 +30,7 @@ use std::io::Write;
 use std::net::Ipv4Addr;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use tokio::sync::{OwnedSemaphorePermit, oneshot};
+use tokio::sync::oneshot;
 use viafold::{CancelToken, Engine};
 
 const READ_TIMEOUT: Duration = Duration::from_secs(10);
@@ -184,7 +184,7 @@ async fn info(State(service): State<Shared>, request: Request) -> Response {
         Ok(selected) => selected,
         Err(error) => return error.response(),
     };
-    let Some(slot) = service.admission.enter().await else {
+    let Some(slot) = service.admission.enter(selected.group()).await else {
         return busy();
     };
     respond(selected, service.query_timeout, slot, Input::Info).await
@@ -208,7 +208,7 @@ async fn query(State(service): State<Shared>, request: Request) -> Response {
         Err(error) => return unread_body(error.response()),
     };
     // Reserve capacity before reading or decoding a body. No unbounded job queue.
-    let Some(slot) = service.admission.enter().await else {
+    let Some(slot) = service.admission.enter(selected.group()).await else {
         return unread_body(busy());
     };
     let bytes = match before_timeout(
@@ -253,7 +253,7 @@ impl Input {
 async fn respond(
     selected: Selection,
     timeout: Option<Duration>,
-    slot: OwnedSemaphorePermit,
+    slot: Permit,
     input: Input,
 ) -> Response {
     let (reply, response) = oneshot::channel();
@@ -269,7 +269,7 @@ async fn respond(
 fn produce(
     selected: Selection,
     timeout: Option<Duration>,
-    slot: OwnedSemaphorePermit,
+    slot: Permit,
     input: Input,
     reply: oneshot::Sender<Response>,
 ) {
