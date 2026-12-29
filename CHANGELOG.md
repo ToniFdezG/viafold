@@ -2,6 +2,19 @@
 
 ## 2026-12-29
 
+### Exercise fare matrices in the native comparison
+
+Add an optional per-boarding fare, cap, window and percentile set
+to the [matrix example](examples/compare_kernels.rs). Verify the
+percentile order before comparing every value. Keep the existing
+input defaults and add the [fare workload](examples/fare-matrices.json)
+to the current verification job.
+
+Run three process pairs per fixture. Each fare run matched 300
+entries, including 116 reachable values on scheduled service and
+124 on frequency service. The original 250-entry workload also
+matched on both graphs. Check 14 invalid cases, formatting and Clippy.
+
 ### Prepare only the timetable used by a matrix
 
 A two-origin test with three fare caps used to construct an unused

@@ -18,6 +18,17 @@ struct Workload {
     // Public coordinates are longitude first. The kernel expects latitude first.
     points: Vec<[f64; 2]>,
     threads: usize,
+    time_window: Option<i32>,
+    draws_per_minute: Option<i32>,
+    percentiles: Option<Vec<i32>>,
+    fare: Option<Fare>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Fare {
+    per_boarding: f64,
+    limit: f64,
 }
 
 impl Workload {
@@ -37,20 +48,30 @@ impl Workload {
     }
 }
 
-fn params(w: &Workload) -> kernel::TransitParams {
+fn params(w: &Workload, net: &kernel::Network) -> Result<kernel::TransitParams> {
     let mut p = kernel::TransitParams::default();
     p.date = w.date;
     p.departure_time = w.departures_s[0];
-    p.time_window = 1;
-    p.draws_per_minute = 1;
-    p.percentiles = vec![50];
+    p.time_window = w.time_window.unwrap_or(1);
+    p.draws_per_minute = w.draws_per_minute.unwrap_or(1);
+    p.percentiles = w.percentiles.clone().unwrap_or_else(|| vec![50]);
+    if let Some(fare) = &w.fare {
+        if fare.per_boarding < 0. {
+            return Err("negative boarding price".into());
+        }
+        let mut policy = kernel::setup_fare_structure(net, fare.per_boarding, "GENERIC")?;
+        policy.max_discounted_transfers = 0.;
+        p.fare_structure = Some(std::sync::Arc::new(policy));
+        p.max_fare = fare.limit;
+    }
     p.max_walk_time = 20;
     p.max_trip_duration = 120;
     p.max_rides = 3;
     p.walk_speed = 3.6;
     p.seed = Some(1729);
     p.n_threads = w.threads;
-    p
+    p.validate()?;
+    Ok(p)
 }
 
 #[derive(Default)]
@@ -62,14 +83,24 @@ struct Samples {
 }
 
 impl Samples {
-    fn record(&mut self, start: Instant, values: &[Option<u32>]) {
+    fn record(
+        &mut self,
+        start: Instant,
+        matrix: &kernel::TransitMatrix,
+        expected: &[i32],
+    ) -> Result<()> {
         self.times.push(start.elapsed().as_secs_f64());
+        if matrix.percentiles() != expected {
+            return Err("wrong order or number of percentiles".into());
+        }
+        let values = matrix.as_slice();
         self.cells += values.len() as u64;
         for cell in values {
             self.digest.update([u8::from(cell.is_some())]);
             self.digest.update(cell.unwrap_or_default().to_le_bytes());
             self.reachable += u64::from(cell.is_some());
         }
+        Ok(())
     }
 }
 
@@ -79,14 +110,16 @@ fn search(engine: &str, graph: &Path, w: Workload) -> Result<()> {
     let load = Instant::now();
     let net = kernel::Network::load(graph)?;
     let load_s = load.elapsed().as_secs_f64();
-    let mut p = params(&w);
+    let mut p = params(&w, &net)?;
+    let mut expected = p.percentiles.clone();
+    expected.sort_unstable();
     match engine {
         "single" => {
             for &time in &w.departures_s {
                 p.departure_time = time;
                 let start = Instant::now();
                 let matrix = kernel::transit_travel_time_matrix(&net, &points, &points, &p)?;
-                samples.record(start, matrix.as_slice());
+                samples.record(start, &matrix, &expected)?;
             }
         }
         "batch" => {
@@ -95,14 +128,16 @@ fn search(engine: &str, graph: &Path, w: Workload) -> Result<()> {
             let mut batch = kernel::TransitBatch::new(&net, &points, &points, &p)?.reuse_access();
             for &time in &w.departures_s {
                 let matrix = batch.matrix(time, 0..points.len())?;
-                samples.record(start, matrix.as_slice());
+                samples.record(start, &matrix, &expected)?;
                 drop(matrix);
                 start = Instant::now();
             }
         }
         _ => return Err("unknown engine".into()),
     }
-    if samples.cells != (points.len() as u64).pow(2) * w.departures_s.len() as u64 {
+    if samples.cells
+        != (points.len() as u64).pow(2) * w.departures_s.len() as u64 * expected.len() as u64
+    {
         return Err("wrong number of output cells".into());
     }
     let report = json!({

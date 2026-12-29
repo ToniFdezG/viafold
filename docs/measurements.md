@@ -495,6 +495,7 @@ cells.
 ```sh
 cargo build --locked --release --no-default-features --example compare_kernels
 uv run --no-project --python 3.13 python -IB scripts/compare_kernels.py "$D/transfer" examples/kernels.json --repeats 3
+uv run --no-project --python 3.13 python -IB scripts/compare_kernels.py "$D/transfer" examples/fare-matrices.json --repeats 3
 ```
 
 For a larger test, point the [driver](../scripts/compare_kernels.py)
@@ -508,8 +509,24 @@ at a read-only directory with one PBF and static GTFS feeds. Keep the
 | `departures_s` | 1–1,440 independent service clocks in 0–86,399 seconds, preserving repetitions |
 | `threads` | 1–64 query workers. Graph construction uses the kernel defaults. |
 
-Each clock starts a one-minute window with one frequency draw, seed
-1729 and a single median travel time. The limits are three boardings,
+The optional fields below apply to both execution strategies.
+
+| Field | Meaning |
+| --- | --- |
+| `time_window` | Positive minutes per call. Defaults to one. |
+| `draws_per_minute` | Positive number of frequency or fare draws. Defaults to one. |
+| `percentiles` | One to five integers in 1–99. Defaults to `[50]`. Results are sorted with duplicates preserved. |
+| `fare` | Optional object with nonnegative `per_boarding` and `limit` in the same currency. Uses one price without transfer discounts. |
+
+The [fare example](../examples/fare-matrices.json) checks 300 values
+in each process. Five origins, five destinations, three clocks and
+four percentile entries include a repeated point, clock and percentile.
+The `cells` and `reachable` counts refer to individual percentile
+values. The driver checks their order before hashing them. The generic
+policy is created once after loading the graph. CPU and total elapsed
+time include that setup.
+
+Both workloads use seed 1729. The limits are three boardings,
 120 minutes per trip and 20 minutes per walk at 3.6 km/h. Provision
 memory for a full square of results and graph construction. Compilation
 occurs before the measurement.

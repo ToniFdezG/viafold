@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+The [native matrix comparison](docs/measurements.md#compare-native-routers)
+can exercise time windows, repeated percentiles and a per-boarding
+fare limit. Existing workloads keep their previous defaults.
+
 [Fare matrices](docs/advanced.md#compare-time-and-fare) now prepare
 only the timetable they read. Workers share the draw order and
 sample independently. Public inputs, graph files and seeded results
