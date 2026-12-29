@@ -67,6 +67,9 @@ the full date in each [clock record](protocol.md#convert-a-service-clock).
 Use the same header with any [query](http.md#send-one-query).
 Press Ctrl-C in the first terminal to [drain the service](http.md#stop-a-server).
 
+From Python, [select an ID on a shared pool](python.md#select-independent-graphs).
+The same manifest works with `viafold.serve_graphs`.
+
 ## Select a graph
 
 Send exactly one `Viafold-Graph` header for inventory or computation.

@@ -429,6 +429,9 @@ still apply to p95, CPU and peak memory.
 - [x] [Check Python clients under sustained load](docs/measurements/python-readers.md).
   Verify thread and socket counts after closing readers. Separate live
   cache allocations from allocator retention in a follow-up profile.
+- [x] [Select independent graphs from Python](docs/python.md#select-independent-graphs).
+  Bound all IDs in one pool. [Check cold probes, socket reuse and interrupted reads](scripts/check_readers.py)
+  with both upload modes and compare concurrent queries with serial calls.
 - [x] [Share one graph from Python](docs/python.md#share-one-graph-across-threads).
   Check admission, cancellation and server lifetime with concurrent
   readers from an installed wheel.

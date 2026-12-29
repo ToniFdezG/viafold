@@ -4,7 +4,8 @@
 Open the graph outside your loop and use a context manager. Choose
 `Network` for a single stream, exports and manual snapshot refresh.
 Choose [`serve` or `HttpNetwork`](#share-one-graph-across-threads) for
-read-only queries from several threads.
+read-only queries from several threads. Use [one pool for several
+graph IDs](#select-independent-graphs) with `serve_graphs` or `HttpGraphs`.
 
 ## Checking feeds
 
@@ -130,9 +131,64 @@ files. For [live schedules](http.md#live-schedules), pass `updates`,
 `max_age_s` and `refresh_s` to `serve`. An active query pins its own
 revision. Successive calls can use different revisions.
 
+### Select independent graphs
+
+Build the two [example graphs and their manifest](graphs.md#start-with-two-networks).
+For this example, stop the command-line server and run Python from
+the directory containing `graphs.json`. Both timetables use the same
+feed key. Ask what 08:00 means for each agency.
+
+```python
+from concurrent.futures import ThreadPoolExecutor
+
+import viafold
+
+with viafold.serve_graphs("graphs.json", workers=2) as graphs:
+    def utc(name: str) -> str:
+        graph = graphs.network(name)
+        clock = graph.clock(date=20260715, times=[{"at_s": 28800}])
+        return clock["times"][0]["utc"]
+
+    with ThreadPoolExecutor(max_workers=2) as clients:
+        print(list(clients.map(utc, ["early", "late"])))
+```
+
+```text
+['2026-07-15T12:00:00Z', '2026-07-14T23:00:00Z']
+```
+
+Use `viafold.HttpGraphs(8787, max_connections=4)` in place of
+`serve_graphs(...)` to connect to a running directory. The context
+owns one bounded pool. `graphs.network(name)` returns a read-only
+`HttpGraph` view. Share it across threads. Selecting another ID
+opens no new pool. The ID goes on every request, even when two
+views reuse a socket. Finish readers before closing the pool.
+Views stop accepting requests when their pool closes.
+
+To use one ID with its own pool, pass `graph_id="early"` to
+`HttpNetwork`. Omit the argument for the original fixed server.
+Use the [ID syntax and sizing rules](graphs.md#select-a-graph).
+The client checks the ID locally. The server checks its existence
+on each request. An ID is public to local clients who know it.
+It grants no access control.
+
+Call `graph.ready()` to probe a named graph without warming it.
+A cold, expired or temporarily unavailable view returns `False`.
+Use `graph.info()` to load it. Probes share the connection limit
+and can fail if the pool is full. A probe without an ID on a
+multi-graph service reports only directory readiness. Queries
+still require the ID.
+
+`serve_graphs` and `serve` accept the same [server options](#capacity-and-failures)
+typed by `ServerOptions`. With `serve_graphs`, put the files,
+updates and maximum ages in the manifest. Set `refresh_s` on
+the service to check resident files periodically. Each call uses
+one graph and pins its own revision. There are no transfers
+between independent graphs.
+
 ### Capacity and failures
 
-- `serve` uses one worker by default. Choose 1–8 workers, a shared
+- `serve` and `serve_graphs` default to one worker. Choose 1–8 workers, a shared
   [routing thread limit](http.md#capacity-and-privacy) and an optional
   `query_timeout_s` from 1 to 86,400. The client can hold one connection
   per worker. Setting [`queue_timeout_ms`](http.md#absorb-a-short-burst)
@@ -150,7 +206,7 @@ revision. Successive calls can use different revisions.
   Without this option it waits at most three seconds in total.
   On Windows the parent terminates the child immediately. Always
   finish readers before leaving the context.
-- On a standalone `HttpNetwork`, `max_connections` limits only that pool
+- On `HttpNetwork` or `HttpGraphs`, `max_connections` limits only that pool
   (default eight). An idle socket can expire between calls. The client
   discards sockets that already show a disconnect before it sends the
   next request. A peer can still disconnect during the call.
@@ -168,10 +224,14 @@ revision. Successive calls can use different revisions.
   an explicit refusal. The client never retries. Apply a bounded retry
   policy only for a known refusal. A transmission failure cannot tell
   you whether the server ran the query.
-- `SnapshotUnavailableError` means the operator must refresh the
-  service data. `QueryError` covers rejected queries. All three
-  exceptions inherit from `ViafoldError`. A malformed reply, timeout
-  or transport failure raises `ViafoldError`. Discard partial results.
+- `GraphCapacityError` means there is insufficient reserved memory
+  for the request. `SnapshotUnavailableError` means the graph or
+  its configured inputs are unavailable or expired. Neither error
+  represents an unreachable destination.
+- `QueryError` covers rejected queries. Its subclass `UnknownGraphError`
+  identifies an unknown graph ID. All these service exceptions inherit
+  from `ViafoldError`. A malformed reply, timeout or transport failure
+  raises `ViafoldError`. Discard partial results.
 - Requests are limited to 1 MiB. Each HTTP response line including its
   newline defaults to at most 64 MiB. Set `max_record_bytes` to adjust
   this limit. A large record can require additional memory for decoded

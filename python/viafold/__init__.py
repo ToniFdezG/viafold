@@ -42,8 +42,16 @@ from ._client import (
     executable,
     validate_gtfs,
 )
-from ._http import BusyError, HttpNetwork, SnapshotUnavailableError
-from ._server import serve
+from ._admission import UnknownGraphError
+from ._http import (
+    BusyError,
+    GraphCapacityError,
+    HttpGraph,
+    HttpGraphs,
+    HttpNetwork,
+    SnapshotUnavailableError,
+)
+from ._server import ServerOptions, serve, serve_graphs
 from ._wire import QueryError, ViafoldError
 from ._types import (
     AccessibleStop,
@@ -184,7 +192,11 @@ __all__ = [
     "MatrixRow",
     "Mode",
     "BusyError",
+    "GraphCapacityError",
+    "HttpGraph",
+    "HttpGraphs",
     "HttpNetwork",
+    "UnknownGraphError",
     "Network",
     "SnapshotUnavailableError",
     "Point",
@@ -219,6 +231,8 @@ __all__ = [
     "build",
     "build_cached",
     "executable",
+    "ServerOptions",
     "serve",
+    "serve_graphs",
     "validate_gtfs",
 ]

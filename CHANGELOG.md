@@ -2,6 +2,23 @@
 
 ## 2026-12-29
 
+### Share Python connections across graph IDs
+
+Use one [bounded pool](docs/python.md#select-independent-graphs)
+for direct and confirmed uploads. Carry selection on every request.
+Probe a named revision without loading it. Separate graph capacity,
+selection, snapshot, admission and transport errors. Check process
+ownership again after encoding user-supplied mappings.
+
+Pass Python formatting, strict typing, 84 script tests, 32 installed
+package tests and 24 reader tests. Run the operator example and
+repeat [the installed graph tests](scripts/check_readers.py) twelve
+times. With the [three independent graphs](docs/measurements/independent-graphs.md)
+and 24 threads, compare 6,144 completed responses with serial calls.
+Close 492 partial readers. All active counts and sockets are released
+at exit in both upload modes. The fork test simulates a changed PID.
+The pool bounds one client process. Server limits apply across clients.
+
 ### Compare concurrent deployments and isolate rebuild differences
 
 [Measure independent, shared and merged graphs](docs/measurements/independent-graphs.md)

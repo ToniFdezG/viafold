@@ -1,16 +1,23 @@
 """Concurrent, read-only client for a trusted local Viafold server."""
 
 import http.client
-import sys
 import os
+import re
 import select
+import sys
 from collections.abc import Generator, Iterator, Mapping
 from contextlib import contextmanager
 from threading import Lock
 from types import TracebackType
 from typing import Literal, Self
 
-from ._admission import BUSY_RESPONSE, admitted, refusal_headers, upload
+from ._admission import (
+    BUSY_RESPONSE,
+    admitted,
+    check_selection,
+    refusal_headers,
+    upload,
+)
 from ._queries import Queries
 from ._types import Record
 from ._wire import QueryError, Reply, ViafoldError, encode
@@ -25,7 +32,11 @@ class BusyError(ViafoldError):
 
 
 class SnapshotUnavailableError(ViafoldError):
-    """The operator must provide a current realtime snapshot."""
+    """The selected graph or its updates were unavailable or expired."""
+
+
+class GraphCapacityError(ViafoldError):
+    """The service could not reserve enough memory to run this query."""
 
 
 def _positive(value: int, name: str) -> int:
@@ -57,6 +68,7 @@ def _check(response: http.client.HTTPResponse, *, confirmed: bool) -> None:
         if response.getheader("Content-Type") != "application/x-ndjson":
             raise ViafoldError("Invalid response type from Viafold")
         return
+    check_selection(response)
     if response.status == 503:
         body = response.read(128)
         if response.length:
@@ -69,7 +81,9 @@ def _check(response: http.client.HTTPResponse, *, confirmed: bool) -> None:
         ):
             raise BusyError("server")
         if body == b'{"error":"snapshot unavailable"}':
-            raise SnapshotUnavailableError("Realtime snapshot unavailable")
+            raise SnapshotUnavailableError("Viafold graph or snapshot unavailable")
+        if body == b'{"error":"graph capacity unavailable"}' and response.length == 0:
+            raise GraphCapacityError("Viafold graph capacity unavailable")
     if response.status in (400, 413):
         raise QueryError("Viafold rejected the request")
     raise ViafoldError(f"Unexpected Viafold HTTP status {response.status}")
@@ -90,8 +104,8 @@ def _alive(connection: http.client.HTTPConnection) -> bool:
     return not readable and not failed
 
 
-class HttpNetwork(Queries):
-    """Share a bounded pool of connections to 127.0.0.1 across threads.
+class HttpGraphs:
+    """Share one bounded connection pool across threads and graph IDs.
 
     Construct a new handle after forking. Use a context manager and finish
     or close each iterator. Opening a handle starts no child process. The
@@ -129,7 +143,7 @@ class HttpNetwork(Queries):
 
     def _check_owner(self) -> None:
         if self._owner != os.getpid():
-            raise ViafoldError("Open a new HttpNetwork in the child process")
+            raise ViafoldError("Open a new HTTP pool in the child process")
 
     @property
     def closed(self) -> bool:
@@ -160,64 +174,138 @@ class HttpNetwork(Queries):
         for connection in idle:
             connection.close()
 
+    def network(self, graph_id: str) -> "HttpGraph":
+        """Select one ID without opening a socket or allocating a new pool."""
+        return HttpGraph(self, graph_id)
+
     @contextmanager
-    def _response(
-        self, request: Mapping[str, object]
-    ) -> Iterator[tuple[str, http.client.HTTPResponse]]:
+    def _slot(self) -> Iterator[None]:
+        # Admit before encoding. A rejected caller never holds another
+        # copy of the input or waits for a busy network to finish.
         self._check_owner()
-        # Reserve capacity before encoding. A rejected caller never holds
-        # an additional copy of its payload or waits behind another query.
         with self._lock:
             if self._closed:
                 raise ViafoldError("The network is closed")
             if self._active >= self._capacity:
                 raise BusyError("client")
-            connection = self._idle.pop() if self._idle else None
             self._active += 1
-        reusable = connection is not None
         try:
-            op, body = encode(request, local=False)
+            yield
+        finally:
+            if os.getpid() == self._owner:
+                with self._lock:
+                    self._active -= 1
+
+    @contextmanager
+    def _connection(self) -> Iterator[http.client.HTTPConnection]:
+        # Independent views can borrow the same socket in turn. Selection
+        # is always per request, including the first after reconnection.
+        # Encoding a caller's mapping may have invoked arbitrary Python.
+        self._check_owner()
+        with self._lock:
+            connection = self._idle.pop() if self._idle else None
+        try:
             if connection is not None and not _alive(connection):
-                reusable = False
                 connection.close()
                 connection = None
             if connection is None:
                 connection = http.client.HTTPConnection(
                     "127.0.0.1", self._port, timeout=self._timeout
                 )
-            reusable = False
-            if self._wait:
-                if not admitted(connection, len(body)):
-                    raise BusyError("server")
-                connection.send(body)
-            elif not upload(connection, body):
-                raise BusyError("server")
-            del body
-            with connection.getresponse() as response:
-                _check(response, confirmed=self._wait)
-                yield op, response
-            reusable = connection.sock is not None
+            yield connection
+            if os.getpid() == self._owner and connection.sock is not None:
+                with self._lock:
+                    if not self._closed:
+                        self._idle.append(connection)
+                        connection = None
         except (OSError, http.client.HTTPException):
             raise ViafoldError("Cannot complete the local Viafold response") from None
         finally:
             # An inherited lock might be held by a thread that only
             # exists in the parent. Close the local file descriptor.
-            if os.getpid() == self._owner:
-                with self._lock:
-                    self._active -= 1
-                    if connection is not None and reusable and not self._closed:
-                        self._idle.append(connection)
-                        connection = None
             if connection is not None:
                 connection.close()
+
+
+def _selection(graph_id: str) -> str:
+    if (
+        type(graph_id) is not str
+        or re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", graph_id) is None
+    ):
+        raise ValueError(
+            "Use 1 to 64 ASCII letters, digits, hyphens or underscores for graph_id"
+        )
+    return graph_id
+
+
+class _Reader(Queries):
+    _pool: HttpGraphs
+    _id: str | None
+
+    @property
+    def port(self) -> int:
+        """Local server port."""
+        return self._pool.port
+
+    @property
+    def graph_id(self) -> str | None:
+        """ID sent with every request, or None for a fixed server."""
+        return self._id
+
+    @property
+    def closed(self) -> bool:
+        """Whether the owning pool has stopped admitting queries."""
+        return self._pool.closed
+
+    def ready(self) -> bool:
+        """Probe readiness without loading or retaining a graph.
+
+        For a named view, False includes cold, expired or publishing
+        revisions. Unknown IDs and failed probes raise exceptions.
+        """
+        headers = {} if self._id is None else {"Viafold-Graph": self._id}
+        with self._pool._slot(), self._pool._connection() as connection:
+            connection.request("GET", "/readyz", headers=headers)
+            with connection.getresponse() as response:
+                check_selection(response)
+                if response.status == 400:
+                    raise QueryError("Invalid Viafold graph selection")
+                body = response.read(128)
+                if (
+                    response.length == 0
+                    and response.getheader("Content-Type") == "application/json"
+                ):
+                    if response.status == 200 and body == b'{"status":"ready"}':
+                        return True
+                    if response.status == 503 and body == b'{"status":"unavailable"}':
+                        return False
+                raise ViafoldError("Unexpected Viafold readiness response")
+
+    @contextmanager
+    def _response(
+        self, request: Mapping[str, object]
+    ) -> Iterator[tuple[str, http.client.HTTPResponse]]:
+        with self._pool._slot():
+            op, body = encode(request, local=False)
+            with self._pool._connection() as connection:
+                if self._pool._wait:
+                    if not admitted(connection, len(body), self._id):
+                        raise BusyError("server")
+                    connection.send(body)
+                elif not upload(connection, body, self._id):
+                    raise BusyError("server")
+                del body
+                with connection.getresponse() as response:
+                    _check(response, confirmed=self._pool._wait)
+                    yield op, response
 
     def records(self, request: Mapping[str, object]) -> Generator[Record, None, None]:
         """Stream a single operation. Only a verified response can reuse its socket."""
         with self._response(request) as (op, response):
             reply = Reply(op)
             while not reply.complete:
-                line = response.readline(self._limit + 1)
-                if len(line) > self._limit:
+                line = response.readline(self._pool._limit + 1)
+                if len(line) > self._pool._limit:
                     raise ViafoldError("Viafold record exceeds max_record_bytes")
                 record = reply.read(line)
                 del line
@@ -225,5 +313,57 @@ class HttpNetwork(Queries):
                     raise ViafoldError("Unexpected data after the final record")
                 if record is not None:
                     yield record
-                    self._check_owner()
+                    self._pool._check_owner()
                     del record
+
+
+class HttpGraph(_Reader):
+    """A read-only graph view. Its HttpGraphs owner controls all connections."""
+
+    def __init__(self, pool: HttpGraphs, graph_id: str) -> None:
+        self._id = _selection(graph_id)
+        self._pool = pool
+
+
+class HttpNetwork(_Reader):
+    """A thread-safe client with its own bounded connection pool.
+
+    Omit graph_id for a fixed graph or pass a configured ID for a
+    multi-graph server. Use HttpGraphs for multiple IDs in one pool.
+    Close iterators before exiting the context. Requests never retry.
+    """
+
+    def __init__(
+        self,
+        port: int = 8787,
+        *,
+        graph_id: str | None = None,
+        max_connections: int = 8,
+        wait_for_admission: bool = False,
+        timeout_s: float = 120,
+        max_record_bytes: int = 64 << 20,
+    ) -> None:
+        self._id = None if graph_id is None else _selection(graph_id)
+        self._pool = HttpGraphs(
+            port,
+            max_connections=max_connections,
+            wait_for_admission=wait_for_admission,
+            timeout_s=timeout_s,
+            max_record_bytes=max_record_bytes,
+        )
+
+    def __enter__(self) -> Self:
+        self._pool.__enter__()
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        self.close()
+
+    def close(self) -> None:
+        """Close idle sockets and let active readers finish independently."""
+        self._pool.close()
