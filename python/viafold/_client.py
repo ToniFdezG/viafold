@@ -32,6 +32,7 @@ from ._types import (
     PathwayTiming,
     JourneyMatrixQuery,
     JourneyRow,
+    JourneyWindowResult,
     MatrixQuery,
     MatrixRow,
     Mode,
@@ -66,6 +67,7 @@ _SINGLE = {
     "timetable",
     "route",
     "plan",
+    "journey_window",
     "via",
     "reach",
 }
@@ -362,6 +364,28 @@ class Network:
             self._one({"op": "plan", "query": query, "max_options": max_options})[
                 "candidates"
             ],
+        )
+
+    def journey_window(
+        self,
+        *,
+        through_s: int,
+        step_s: int,
+        max_results: int,
+        **query: Unpack[RouteQuery],
+    ) -> JourneyWindowResult:
+        """Sample from at_s through through_s in seconds and return distinct winners."""
+        return cast(
+            JourneyWindowResult,
+            self._one(
+                {
+                    "op": "journey_window",
+                    "query": query,
+                    "through_s": through_s,
+                    "step_s": step_s,
+                    "max_results": max_results,
+                }
+            ),
         )
 
     def via(

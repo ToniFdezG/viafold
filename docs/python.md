@@ -192,6 +192,31 @@ Pass `allow_estimates=True` to include predictions and headway periods.
 Read `entry["period"]` if `time_s` is `None`. No individual departure
 is known for that interval.
 
+## Compare departure times
+
+Use the [journey window](protocol.md#sample-a-journey-window) to
+sample a range and retrieve each winning vehicle sequence once.
+
+```python
+import viafold
+
+with viafold.Network("demo.viafold") as net:
+    window = net.journey_window(
+        origin=[-77.05, 38.9], destination=[-77.03, 38.91],
+        date=20260715, at_s=28737, through_s=28739, step_s=1,
+        max_results=3, limits={"walk_minutes": 5, "trip_minutes": 60, "rides": 2},
+    )
+    for choice in window["choices"]:
+        trip = choice["candidate"]
+        print(choice["at_s"], trip["departure_s"], trip["arrival_s"])
+```
+
+This prints `28738 28738 30601`. Inspect `window["samples"]` for the
+two clocks selecting that trip and the third, unreachable clock.
+With `arrive_by=True`, `at_s` is an arrival deadline. Ranks start
+at one. A rank larger than the length of `choices` describes an
+omitted itinerary when `truncated` is true.
+
 ## Compare service and vehicle needs
 
 The [service guide](service.md) explains why distinct vehicles and the
@@ -383,6 +408,7 @@ as keyword arguments. Use `arrive_by=True` for an arrival deadline.
 | `network.timetable(date=…, feed=…, trip=…)` | Dated trip or frequency template, or `None` |
 | `network.route(**query)` | One candidate or `None` |
 | `network.plan(max_options=5, **query)` | List of alternatives |
+| `network.journey_window(through_s=…, step_s=…, max_results=…, **query)` | [Distinct journeys across sampled clocks](#compare-departure-times) |
 | `network.via(visits=stays, **query)` | Chain of journeys with visit times, or `None` |
 | `network.assign(**query)` | [Weighted passengers](assignment.md) on segments, vehicles, lines and platforms |
 | `network.supply(**query)` | [Service bands](protocol.md#service-and-fleet) with frequency, running times and cycle estimates |

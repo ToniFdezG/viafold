@@ -368,6 +368,38 @@ class MissingJourney(TypedDict):
 JourneyCell = JourneyTime | MissingJourney
 
 
+class WindowWinner(TypedDict):
+    """One-based rank in the complete ordering, before the result limit."""
+
+    status: Literal["found"]
+    rank: int
+
+
+WindowSample = WindowWinner | MissingJourney
+
+
+class WindowChoice(TypedDict):
+    """One representative at its original sampled clock."""
+
+    at_s: int
+    candidate: Candidate
+
+
+class JourneyWindowResult(TypedDict):
+    """Distinct winners on a discrete grid of service seconds."""
+
+    type: Literal["journey_window"]
+    from_s: int
+    through_s: int
+    step_s: int
+    max_results: int
+    arrive_by: bool
+    samples: list[WindowSample]
+    distinct: int
+    truncated: bool
+    choices: list[WindowChoice]
+
+
 class JourneyRow(TypedDict):
     type: Literal["journey_row"]
     origin: int

@@ -681,6 +681,25 @@ class Wheel(unittest.TestCase):
                 self.assertEqual(trip["journey"]["clockDate"], "2026-07-17")
                 self.assertEqual(trip["journey"]["arrivalTime"], "24:30:01")
 
+    def test_journey_windows_replay_and_report_rejected_clocks(self) -> None:
+        query: viafold.RouteQuery = {**ROUTE, "at_s": 28737}
+        with viafold.Network(self.graph) as net:
+            result: viafold.JourneyWindowResult = net.journey_window(
+                **query, through_s=28739, step_s=1, max_results=3
+            )
+            self.assertEqual(result["distinct"], 1)
+            self.assertFalse(result["truncated"])
+            self.assertEqual(
+                result["samples"],
+                [{"status": "found", "rank": 1}] * 2 + [{"status": "unreachable"}],
+            )
+            choice: viafold.WindowChoice = result["choices"][0]
+            self.assertEqual(choice["at_s"], 28738)
+            self.assertEqual(choice["candidate"], net.route(**{**query, "at_s": 28738}))
+            with self.assertRaises(viafold.QueryError):
+                net.journey_window(**query, through_s=28739, step_s=0, max_results=3)
+            self.assertEqual(net.info()["feeds"], ["fixture"])
+
     def test_journey_clocks_preserve_deadlines_and_estimated_only_cells(self) -> None:
         query = {k: v for k, v in MATRIX.items() if k != "departures_s"}
         query.update(at_s=[30600, 30601, 30600], arrive_by=True)

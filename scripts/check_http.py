@@ -120,6 +120,7 @@ def verify(binary: Path, graph: Path, port: int, updates: Path | None) -> None:
     assert b"untrusted" not in bad and b"1234" not in bad
     request("POST", url, b"x" * ((1 << 20) + 1), 413, **content)
     request("POST", url, b'{"op":"refresh"}', 400, **content)
+    window = b'{"op":"journey_window","query":{"origin":[-77.05,38.9],"destination":[-77.03,38.91],"date":20260715,"at_s":28737,"limits":{"walk_minutes":5,"trip_minutes":60,"rides":2}},"through_s":28739,"step_s":1,"max_results":3}'
     if updates:
 
         def snapshots() -> list:
@@ -144,6 +145,11 @@ def verify(binary: Path, graph: Path, port: int, updates: Path | None) -> None:
             time.sleep(0.1)
         route = (ROOT / "examples/transfer.ndjson").read_bytes().splitlines()[1]
         assert json.loads(request("POST", url, route, **content))["candidate"] is None
+        missing = json.loads(request("POST", url, window, **content))
+        assert (
+            missing["distinct"] == 0
+            and missing["samples"] == [{"status": "unreachable"}] * 3
+        )
         return
     examples = (ROOT / "examples/transfer.ndjson").read_bytes().splitlines()
     scheduled = json.loads(examples[1])
@@ -175,6 +181,7 @@ def verify(binary: Path, graph: Path, port: int, updates: Path | None) -> None:
     crowding = json.dumps({**json.loads(assign), "capacity": {"default": 16}}).encode()
     for line in [
         *examples,
+        window,
         json.dumps(clocks).encode(),
         json.dumps({**clocks, "op": "journey_durations"}).encode(),
         service,
@@ -186,6 +193,8 @@ def verify(binary: Path, graph: Path, port: int, updates: Path | None) -> None:
             [binary, "stream", graph], input=line + b"\n", timeout=15
         )
         assert fixed == request("POST", url, line, **content)
+        if line == window:
+            assert json.loads(fixed)["choices"][0]["at_s"] == 28738
         if line == crowding:
             assert json.loads(fixed.splitlines()[-2])["crowding"]["over_capacity"] == 1
     bad_rule = {"kind": "trip", "feed": "fixture", "trip": "private-id", "capacity": 18}

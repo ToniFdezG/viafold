@@ -24,6 +24,7 @@ enum Request {
     Timetable(viafold::TimetableRequest),
     Route(RouteRequest),
     Plan(Plan),
+    JourneyWindow(viafold::JourneyWindowRequest),
     Via(viafold::ViaRequest),
     Matrix(MatrixRequest),
     JourneyMatrix(viafold::JourneyMatrixRequest),
@@ -60,6 +61,7 @@ enum Response<'a> {
     Refresh {
         snapshots: &'a [viafold::SnapshotInfo],
     },
+    JourneyWindow(viafold::JourneyWindowResult),
     Plan {
         candidates: Vec<Candidate>,
     },
@@ -178,6 +180,10 @@ pub(super) fn dispatch(
         },
         Request::Timetable(q) => match engine.timetable(&q) {
             Ok(schedule) => write(out, Response::Timetable { schedule }),
+            Err(message) => write(out, Response::Error { message: &message }),
+        },
+        Request::JourneyWindow(q) => match engine.journey_window_with_cancel(&q, cancel) {
+            Ok(window) => write(out, Response::JourneyWindow(window)),
             Err(message) => write(out, Response::Error { message: &message }),
         },
         Request::Plan(q) => match engine.plan_with_cancel(&q.query, q.max_options, cancel) {

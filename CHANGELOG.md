@@ -2,6 +2,24 @@
 
 ## 2026-12-29
 
+### Compare journeys across sampled departure times and deadlines
+
+[Journey windows](docs/protocol.md#sample-a-journey-window) keep the
+winner at each sampled clock. Replay only the ranked representatives.
+A loop can use distinct boarding positions. Several expected waits
+on one template need not identify separate runs. Share endpoint paths
+for a single pair without using a partial path's bounding box to
+exclude a direct walk.
+
+[Compared](docs/measurements.md#compare-journey-windows) 1,440 samples
+with individual trips and replayed all 278 choices, including 134
+next-second deadline checks. CPU fell 14–28% for the five-clock ranges
+with fewer complete itineraries serialized. Peak RSS increased slightly
+in four groups. Ordinary route p95 increased 0.09 ms on C. Verified
+1,512 matrix cells, 810 additional routes, 240 reference replies,
+the workspace, demo, Python checks, installed package, documentation
+examples and loopback. Nothing is inferred between samples.
+
 ### Prefer shorter walks at equal arrival and boarding count
 
 Retain walking choices until a transfer or boarding can no longer

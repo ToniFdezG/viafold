@@ -7,7 +7,7 @@ pub(super) use grid::Recent;
 mod hints;
 mod targets;
 mod traces;
-pub use traces::{journey_traces, JourneyRide, JourneyTrace};
+pub use traces::{journey_series, journey_traces, JourneyRide, JourneyTrace};
 
 use super::{dispatch, JourneyScan, Point, Shared, Split, StopPaths, ViaOrders, Worker};
 use crate::options::bounds::Bounds;
@@ -274,9 +274,9 @@ fn street_times<T: Capture>(windows: &[JourneyWindow], direct: Option<(i32, i32)
 
 fn clocks<T: Capture>(
     sh: &Shared,
-    o: Point,
-    d: Point,
+    (o, d): (Point, Point),
     windows: &[JourneyWindow],
+    single_pair: bool,
     worker: &mut Worker,
     initial: &[Correction],
     grid: Option<&grid::Grid>,
@@ -307,7 +307,11 @@ fn clocks<T: Capture>(
     let (Some(planner), Some(sn)) = (&sh.planner, &sh.search_net) else {
         return Ok(street_times(windows, direct(scratch, &mut via)));
     };
-    let paths = StopPaths::from_planner(planner, sn, None);
+    // A window on one pair can share the detailed route's bounded
+    // path cache with its later reconstruction. A matrix already has
+    // endpoint storage and must not evict these paths with each cell.
+    let walks = if single_pair { sh.walks } else { None };
+    let paths = StopPaths::from_planner(planner, sn, walks);
     let origin = match grid
         .map(|g| g.access(o))
         .or_else(|| endpoints.access.get(&key(o)))
@@ -350,19 +354,21 @@ fn clocks<T: Capture>(
             // Release old bounds before allocating the next reverse search.
             endpoints.last.take();
             endpoints.targets.take();
-            let (split, legs) = if let Some(grid) = grid {
+            let (split, legs, replayed) = if let Some(grid) = grid {
                 let col = grid.exit(d);
-                (col.split, col.legs.clone())
+                (col.split, col.legs.clone(), false)
             } else {
-                let (_, split, legs) = paths.egress(d, scratch, &mut via)?;
-                (split, legs.into())
+                let (exit, split, legs) = paths.egress(d, scratch, &mut via)?;
+                (split, legs.into(), exit.street.replayed())
             };
-            let bounds = if grid.is_some() && hints::Rows::covers(sn, windows) {
+            let reverse_pair =
+                single_pair && sn.graph.is_some() && windows.iter().all(|w| w.arrive_by);
+            let bounds = if reverse_pair || (grid.is_some() && hints::Rows::covers(sn, windows)) {
                 // All pairs for this destination can use the stronger
                 // timetable clocks. The unbounded fallback is exact too.
                 Bounds::without_rows()
             } else {
-                Bounds::new(sn, &legs)
+                Bounds::for_pair(sn, &legs, replayed)
             };
             endpoints.last = Some(Destination {
                 key: key(d),
@@ -487,8 +493,20 @@ impl JourneyScan<'_> {
         if !w.arrive_by {
             return self.fastest(search, w.start_s, w.deadline_s, None);
         }
+        let table;
         let (hint, ceiling) = match hints {
             Some(rows) => rows.predict(self, w)?,
+            None if self.bounds.off.is_empty() => {
+                // A single pair needs one live row at a time, regardless
+                // of how many deadlines are requested.
+                table = self.sn.departure_table(
+                    self.egress,
+                    w.start_s,
+                    w.deadline_s,
+                    &self.planner.p.cancel,
+                )?;
+                (self.prediction(w, table.as_ref()), table.as_ref())
+            }
             None => (self.single_hint(w)?, None),
         };
         crate::options::deadline::latest(

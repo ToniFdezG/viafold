@@ -8,6 +8,52 @@
 use crate::{Limits, RouteRequest, TravelMode};
 use viafold_kernel::{Criterion, Itinerary, TripOptionsParams, trip_options, validate_date};
 
+/// One pair of projected locations on the same calendar view. The
+/// timetable, route mask and endpoint evidence stay fixed for a range.
+pub(crate) struct Pair<'a> {
+    pub(crate) view: crate::calendar::View<'a>,
+    pub(crate) origin: (f64, f64),
+    pub(crate) destination: (f64, f64),
+    pub(crate) snaps: [crate::Projection; 2],
+}
+
+impl crate::Engine {
+    pub(crate) fn prepare_pair<'a>(
+        &'a self,
+        q: &RouteRequest,
+        through: u32,
+        cancel: &crate::CancelToken,
+    ) -> Result<Option<Pair<'a>>, String> {
+        q.mode.check(&q.limits)?;
+        q.policy.check_walk(&self.network, q.mode)?;
+        let view = self.view(q.mode, q.date, &q.limits, through)?;
+        let origin = crate::location(&q.origin)?;
+        let destination = crate::location(&q.destination)?;
+        let projections = self.timed_projections(
+            &[origin, destination],
+            q.mode,
+            q.limits.walk_kmh,
+            q.policy.walk_intersections,
+        )?;
+        crate::checkpoint(cancel)?;
+        let [Some(a), Some(b)] = projections.as_slice() else {
+            return Ok(None);
+        };
+        if q.limits
+            .max_snap_m
+            .is_some_and(|max| a.gap_m > max || b.gap_m > max)
+        {
+            return Ok(None);
+        }
+        Ok(Some(Pair {
+            view,
+            origin,
+            destination,
+            snaps: [*a, *b],
+        }))
+    }
+}
+
 /// Keep paired clocks and detailed searches on the same boarding,
 /// walking, mode and horizon policy.
 pub(crate) fn parameters(
@@ -60,21 +106,50 @@ pub(crate) fn parameters(
 /// integer seconds on the query clock. Project adjacent service dates
 /// onto that axis before entering the search.
 pub(crate) fn search(
-    net: &crate::calendar::View<'_>,
-    origin: (f64, f64),
-    destination: (f64, f64),
+    pair: &Pair<'_>,
     q: &RouteRequest,
     allow_estimates: bool,
     max_options: usize,
     cancel: &crate::CancelToken,
 ) -> Result<Vec<Itinerary>, String> {
     crate::checkpoint(cancel)?;
-    let (mut p, deadline) = parameters(q, allow_estimates, max_options)?;
-    p.routes = net.routes.clone();
+    let (p, deadline) = parameters(q, allow_estimates, max_options)?;
+    reconstruct(pair, &q.limits, p, deadline, cancel)
+}
+
+/// Replay an already selected departure without repeating the deadline
+/// search. Retain the original upper clock, even near the service-day end.
+pub(crate) fn replay(
+    pair: &Pair<'_>,
+    q: &RouteRequest,
+    departure: i32,
+    cancel: &crate::CancelToken,
+) -> Result<Itinerary, String> {
+    let (mut p, deadline) = parameters(q, q.allow_estimates, 1)?;
+    if !(p.departure_time..=deadline).contains(&departure)
+        || (!q.arrive_by && p.departure_time != departure)
+    {
+        return Err("selected departure outside the sampled window".into());
+    }
+    p.departure_time = departure;
+    p.arrive_by_s = None;
+    reconstruct(pair, &q.limits, p, deadline, cancel)?
+        .pop()
+        .ok_or_else(|| "selected departure could not be replayed".into())
+}
+
+fn reconstruct(
+    pair: &Pair<'_>,
+    limits: &Limits,
+    mut p: TripOptionsParams,
+    deadline: i32,
+    cancel: &crate::CancelToken,
+) -> Result<Vec<Itinerary>, String> {
+    p.routes = pair.view.routes.clone();
     p.cancel = cancel.clone();
     let start = p.departure_time;
-    let (arrive_by, limits) = (q.arrive_by, &q.limits);
-    let choices = trip_options(net, &[origin], &[destination], &p)
+    let arrive_by = p.arrive_by_s.is_some();
+    let choices = trip_options(&pair.view, &[pair.origin], &[pair.destination], &p)
         .map_err(|e| e.to_string())?
         .pop()
         .ok_or("missing result for requested pair")?
@@ -94,7 +169,7 @@ pub(crate) fn search(
         let direct = trip.legs.len() == 1 && trip.legs[0].mode == "WALK";
         let walk_s = limits.walk_minutes * 60;
         let walk_s = if direct {
-            q.policy.direct_walk_s.unwrap_or(walk_s)
+            p.timing.direct_walk_s.unwrap_or(walk_s)
         } else {
             walk_s
         };

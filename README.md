@@ -31,7 +31,9 @@ Viafold uses the [MIT License](#license).
   lines, geometry, waits and transfers of one journey. Choose how
   to [estimate waits](docs/computations.md#estimate-a-wait-between-vehicles)
   on services without a fixed timetable. Compare
-  [alternatives](docs/protocol.md#compare-alternatives), follow a
+  [alternatives at a single time](docs/protocol.md#compare-alternatives)
+  or [sample a range of departures](docs/protocol.md#sample-a-journey-window).
+  Follow a
   [through service](docs/protocol.md#staying-on-board) or fit a
   [sequence of visits](docs/protocol.md#visit-a-sequence) into opening hours.
 - **[Individual samples](docs/advanced.md#inspect-individual-samples) and

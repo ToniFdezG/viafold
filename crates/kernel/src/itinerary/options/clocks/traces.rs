@@ -108,3 +108,69 @@ pub fn journey_traces(
         |mut rows: Vec<JourneyTrace>| rows.pop().expect("one result for the selected window"),
     )
 }
+
+/// Query a single pair at several departure times or arrival deadlines.
+/// The order and cardinality match `windows`, including repeated clocks,
+/// unreachable trips and refusals under a strict event policy. The search
+/// reuses the endpoint walks and bounds, without storing leg geometry.
+/// The input, cancellation and time limits are those of
+/// [journey_times](super::journey_times). Bound the number of windows and
+/// account for each linked trip in the returned traces.
+pub fn journey_series(
+    network: &Network,
+    origin: Point,
+    destination: Point,
+    windows: &[JourneyWindow],
+    params: &TripOptionsParams,
+) -> Result<Vec<JourneyTrace>, RouteError> {
+    let mut result = dispatch_clocks(
+        network,
+        &[origin],
+        &[destination],
+        batch::Windows::Shared(windows),
+        params,
+        std::convert::identity,
+    )?;
+    Ok(result.pop().expect("one series for one pair"))
+}
+
+impl JourneyTrace {
+    /// Check the exact selected vehicles and stop positions against a
+    /// reconstruction on this same network and service-day view. Includes
+    /// the boarding and alighting clocks, expected waits and continuations.
+    /// This does not inspect geometry or reclassify the source evidence.
+    pub fn matches_itinerary(&self, itinerary: &crate::Itinerary) -> bool {
+        let JourneyOutcome::Found(t) = self.outcome else {
+            return false;
+        };
+        let mut clock = i64::from(itinerary.departure_s);
+        if itinerary.departure_s != t.departure_s
+            || clock + i64::from(itinerary.total_duration_s) != i64::from(t.arrival_s)
+        {
+            return false;
+        }
+        let mut rides = self.rides.iter();
+        for leg in &itinerary.legs {
+            let from = clock + i64::from(leg.wait_s);
+            clock = from + i64::from(leg.duration_s);
+            let Some(pattern) = leg.pattern else {
+                continue;
+            };
+            let Some(r) = rides.next() else {
+                return false;
+            };
+            if pattern != r.pattern
+                || leg.selected_trip != Some(r.trip as usize)
+                || leg.board_stop_sequence.and_then(|n| n.checked_sub(1)) != Some(r.board_pos)
+                || leg.alight_stop_sequence.and_then(|n| n.checked_sub(1)) != Some(r.alight_pos)
+                || leg.expected_wait != r.expected
+                || leg.stay_seated != r.stay_seated
+                || from != i64::from(r.board_s)
+                || clock != i64::from(r.alight_s)
+            {
+                return false;
+            }
+        }
+        clock == i64::from(t.arrival_s) && rides.next().is_none()
+    }
+}

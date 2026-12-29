@@ -71,6 +71,7 @@ from ._types import (
     JourneyCell,
     JourneyMatrixQuery,
     JourneyRow,
+    JourneyWindowResult,
     JourneyTime,
     Limits,
     MatrixQuery,
@@ -92,6 +93,9 @@ from ._types import (
     StopBoardQuery,
     Visit,
     VisitTimes,
+    WindowChoice,
+    WindowSample,
+    WindowWinner,
 )
 
 __all__ = [
@@ -152,6 +156,7 @@ __all__ = [
     "JourneyCell",
     "JourneyMatrixQuery",
     "JourneyRow",
+    "JourneyWindowResult",
     "JourneyTime",
     "Limits",
     "MatrixQuery",
@@ -184,6 +189,9 @@ __all__ = [
     "StopBoardQuery",
     "Visit",
     "VisitTimes",
+    "WindowChoice",
+    "WindowSample",
+    "WindowWinner",
     "build",
     "executable",
     "validate_gtfs",

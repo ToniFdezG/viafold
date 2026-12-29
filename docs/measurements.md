@@ -1660,3 +1660,88 @@ byte-identical.
 
 The direct improvements did not carry over to transit consistently.
 Access to many stops still uses separate walking trees.
+
+## Compare journey windows
+
+Run `cargo test --locked --test journey_window --test journey_traces`.
+The [window tests](../tests/journey_window.rs) repeat each sample with
+`route`, compare each representative with its full response, and travel
+forward at the departure it reports. The tests also check stop positions
+on a loop, exact runs, pooled headways, transfer rules, overnight service
+and two realtime replacements. For a deadline, start one second later
+and require a miss or an arrival after the deadline.
+
+On 29 December 2026 use the window change based on `7ae61ce`, the
+[same host, graphs and tools](#compare-compact-journey-rows) and the
+9,186,112-byte release executable. No graph changes were needed.
+Take the [96 journeys per network](#measure-entrance-walks) with extended
+hours, one worker and zero margins. For zero-based case `i`, enable the
+walking preference when `i % 3 == 0`, allow estimates when `i % 4` is 0
+or 3 and keep up to `1 + i % 3` choices. Add 265 seconds to get the
+end of the range. A step of 65 seconds gives five samples, leaving
+five seconds beyond the final one.
+
+| Graph | Found (estimated) | Unreachable | Estimates required | Distinct | Returned | Deadlines replayed |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 425 (135) | 50 | 5 | 164 | 136 | 65 |
+| B | 330 (230) | 20 | 130 | 85 | 78 | 40 |
+| C | 230 (230) | 34 | 216 | 73 | 64 | 29 |
+
+All 1,440 individual outcomes and ranks agreed. The 278 returned
+choices matched both the sampled route and the forward replay, including
+leg geometry. The limit omitted choices in 37 of 288 windows. All 134
+deadline representatives passed the next-second check. The external
+comparison grouped the published trip, date, stop IDs, continuation
+and known boarding time. The loop fixture separately checks repeated
+positions with identical stop IDs.
+
+### Cost per range of clocks
+
+Compare one process sending all the individual requests with another
+asking for [windows](protocol.md#sample-a-journey-window). Both use
+the same binary over a local stream. Select case `4*i + i%2` for
+`i` from 0 to 23, giving twelve departures and twelve deadlines.
+Two generated controls use `headway_dwell.zip` (H) and
+`dense_frequency.zip` (D) on the grid, with saved graphs of 15,336
+and 15,400 bytes. Use A to H on 15 July 2026 with five minutes on
+foot, three boardings, 120 minutes overall, zero margins and estimates
+allowed. Add `i` seconds to 08:00:00 for even indices or to an arrival
+deadline of 08:21:40 for odd indices. Sample each second through the
+next minute, 61 clocks in all. Keep up to four choices.
+
+Alternate order across four pairs of fresh processes. Make three
+passes of 24 ranges and verify stable response bytes within each
+method. Take median child CPU (user plus system), elapsed time and
+peak resident memory per process, including startup. Count output
+bytes per pass. Pool the last two passes from all runs for the median
+and nearest-rank p95 latency of a complete range. All times are in ms.
+
+| Individual → window | CPU | Elapsed | Peak MiB | Bytes |
+| --- | ---: | ---: | ---: | ---: |
+| H | 180 → 17 | 294 → 27 | 5.75 → 6.02 | 2,947,032 → 93,060 |
+| D | 132 → 14 | 190 → 19 | 5.71 → 6.02 | 2,894,328 → 235,644 |
+| A | 977 → 705 | 1,033 → 713 | 75.09 → 75.29 | 1,071,692 → 369,990 |
+| B | 6,420 → 4,661 | 6,467 → 4,689 | 256.45 → 256.08 | 2,260,494 → 474,490 |
+| C | 1,240 → 1,065 | 1,256 → 1,078 | 271.29 → 271.31 | 729,496 → 226,442 |
+
+| Individual → window | Startup through first range | Warm median | Warm p95 |
+| --- | ---: | ---: | ---: |
+| H | 13.2 → 9.8 | 3.04 → 0.14 | 5.01 → 3.68 |
+| D | 6.9 → 5.6 | 2.57 → 0.17 | 4.83 → 0.22 |
+| A | 110.8 → 81.9 | 8.17 → 5.38 | 26.36 → 12.94 |
+| B | 397.2 → 353.7 | 99.29 → 55.20 | 118.70 → 103.09 |
+| C | 347.9 → 342.9 | 9.61 → 6.82 | 21.75 → 19.49 |
+
+The individual calls return every successful itinerary. Windows
+return ranked representatives. This comparison includes savings in
+serialization, reconstruction and client round trips. It cannot
+establish an improvement for one route. Peak memory grew slightly
+on four workloads.
+
+To isolate shared endpoint paths and deadline bounds, repeat the
+window workload against a local build without these optimizations.
+The outputs were byte-identical. CPU fell by 41%, 30% and 25% on
+A, B and C respectively. Peak memory rose by 0.89 MiB on B.
+Absolute times varied between runs. On a separate four-pair check
+of ordinary routes against `7ae61ce`, every response stayed identical,
+but warm p95 on C went from 5.88 to 5.97 ms.
