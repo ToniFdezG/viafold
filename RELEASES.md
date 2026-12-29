@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+Repeated journeys can now [reuse a verified transfer walk](docs/measurements.md#reuse-directed-transfers)
+in the same direction. The current service and transfer rules still
+determine whether the passenger can board. No graph rebuild is needed.
+
 Repeated journeys now store a constant-size [street extent](docs/measurements.md#replay-a-walking-extent)
 alongside exact walking paths to platforms. A possible direct walk
 still runs the street search with the current time limit.

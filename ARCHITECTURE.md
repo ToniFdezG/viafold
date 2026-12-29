@@ -813,11 +813,14 @@ See the [flow example](docs/assignment.md).
   after lookup. New graphs and scenarios that change streets start
   with empty caches.
 
-  The FIFO holds up to 256 traces or 2 MiB of payload. A trace above
-  128 KiB or a search above 65,536 states bypasses storage. After the
-  first 256 KiB or 256 entries, only a point seen among the previous
-  256 misses can enter. The admission list, keys, in-flight references
-  and scratch memory count separately. A miss runs the complete search.
+  Endpoint walks and verified stop transfers share one FIFO with up
+  to 256 entries and 2 MiB of payload. A trace above 128 KiB or
+  an endpoint search above 65,536 states bypasses storage. After
+  the first 256 KiB or 256 entries only a key seen among the previous
+  256 misses can enter. Count the retained data, including station
+  step capacity. The admission list, keys, reference counts, in-flight
+  readers and scratch memory count separately. A miss runs the complete
+  search outside the store lock.
 
 - [Exact entrance walks](crates/kernel/src/itinerary/options/endpoints/entrances.rs)
   run after street trace lookup. The immutable pathway table lazily indexes
@@ -989,9 +992,22 @@ See the [flow example](docs/assignment.md).
   walking connections of up to 256 edges each. The same origin and
   destination pair reuses this evidence while selecting a trip and
   drawing it. The timetable still supplies the charged duration.
-  Longer paths, overflow and advanced OSM link reports use the full
-  street replay. A journey matrix stores no drawings. No transfer
-  paths survive beyond one pair.
+  Longer paths, overflow and advanced OSM link reports can use the
+  full street replay.
+
+  A second query on the same graph can reuse a successful transfer
+  from the [shared walk store](crates/kernel/src/itinerary/options/endpoints/cache.rs).
+  Its key uses the **ordered** stop indices, street speed, intersection
+  costs, stair factor and station clock, including full fractional
+  speed. The distance budget is always the same kilometre. Keep only
+  the raw walk time, directed edge IDs and station steps. Apply stop
+  allowances, published minimums, prohibitions, vehicle availability
+  and boarding margins on each request. Skip retention on cancellation,
+  failed walks, street scenarios and requests for OSM link lists.
+  Detailed pairs and single-pair clock queries can use these traces.
+  Multi-pair clock batches still use their own transfer tables.
+  [Independent plans](tests/walk_reuse.rs) exercise two station layouts,
+  four concurrent readers and changes to connection policy.
 
 - [The stream](src/bin/viafold/wire.rs) reads one bounded line at a time, writes
   borrowed rows to a buffered sink and flushes at request boundaries.

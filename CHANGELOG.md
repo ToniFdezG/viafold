@@ -2,6 +2,24 @@
 
 ## 2026-12-29
 
+### Reuse verified street transfers across journey requests
+
+The test graph kept both endpoints but lost the 30-second change
+after each pair. A [shared FIFO](crates/kernel/src/itinerary/options/endpoints/cache.rs)
+now retains successful directed walks and station steps within the
+existing 2 MiB limit. Keep the street policy in the key and apply
+each query's timetable constraints separately. Test the one-second
+miss, full-speed precision, invalidation, mixed eviction, live readers,
+scenarios, OSM link reports, cancellation and two station layouts.
+
+[Repeated journeys](docs/measurements.md#reuse-directed-transfers)
+needed 60–78% fewer street transfer searches. A and C used less CPU
+on the stream. B used 1–2% more in a second comparison. Four-client
+latency rose on A and B. All 10,800 main responses, 1,440 policy
+variations, 5,040 additional B replies and 4,320 HTTP replies matched.
+Check the native panel, 240 reference cases, 810 held-out journeys
+and 360 window samples. The workspace, demo and loopback tests passed.
+
 ### Retain the complete walk extent with each platform trace
 
 Replace the list of off-path vertices with the [original street extent](crates/kernel/src/street/p2p/area.rs).
