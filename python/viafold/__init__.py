@@ -43,6 +43,7 @@ from ._client import (
     validate_gtfs,
 )
 from ._admission import UnknownGraphError
+from ._example import example_network
 from ._http import (
     BusyError,
     GraphCapacityError,
@@ -230,6 +231,7 @@ __all__ = [
     "WindowWinner",
     "build",
     "build_cached",
+    "example_network",
     "executable",
     "ServerOptions",
     "serve",

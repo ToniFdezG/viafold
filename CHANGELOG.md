@@ -2,6 +2,22 @@
 
 ## 2026-12-29
 
+### Bundle the Python transfer example
+
+Make the [first matrix](docs/python.md#try-a-matrix-offline) available
+in an installed wheel. Reuse a single temporary graph for both
+departures and the route. Ship the synthetic street grid, scheduled
+feed and [their notices](python/viafold/_example_data/NOTICE.txt).
+Regenerate both inputs and compare their bytes with the fixtures
+and wheel. Check cleanup on a failed build, nested contexts and
+early exit.
+
+Pass workspace checks and the demo, Python formatting and strict
+types, 84 script tests, 37 installed package tests and 24 reader
+tests. Verify the empty-directory example, local loopback, offline
+replacement and rollback on macOS ARM64. The platform CI checks
+other native packages. Registry publication remains disabled.
+
 ### Share Python connections across graph IDs
 
 Use one [bounded pool](docs/python.md#select-independent-graphs)

@@ -20,6 +20,69 @@ for query in (MATRIX, ROUTE, DEADLINE):
     del query["op"]
 
 
+class BundledExample(unittest.TestCase):
+    def test_first_matrix_from_an_empty_directory(self) -> None:
+        with tempfile.TemporaryDirectory() as work:
+            output = subprocess.check_output(
+                [sys.executable, "-IB", ROOT / "examples/first_matrix.py"],
+                cwd=work,
+                text=True,
+                timeout=30,
+            )
+            self.assertEqual(list(Path(work).iterdir()), [])
+        self.assertEqual(
+            output.splitlines(),
+            [
+                "Minutes to [Transfer, Bravo]",
+                "07:55 [15, 35]",
+                "08:00 [None, None]",
+                "Arrival 2026-07-15T08:30:01-04:00",
+            ],
+        )
+
+    def test_bundled_files_match_the_published_example(self) -> None:
+        package = Path(viafold.__file__).parent / "_example_data"
+        for name in ("grid.osm.pbf", "fixture.zip"):
+            self.assertEqual(
+                (package / name).read_bytes(),
+                (ROOT / "tests/fixtures" / name).read_bytes(),
+            )
+        self.assertIn(
+            "Apache-2.0", (package / "NOTICE.txt").read_text(encoding="utf-8")
+        )
+
+    def test_example_reuses_one_graph_and_matches_the_cli(self) -> None:
+        with viafold.example_network() as network:
+            pid = network._child.pid
+            replies = [list(network.records(json.loads(raw))) for raw in SAMPLE]
+            self.assertEqual(pid, network._child.pid)
+            self.assertEqual(
+                [row["minutes"] for row in replies[0]], [[15, 35], [None, None]]
+            )
+            self.assertEqual(replies[1][0]["candidate"]["arrival_s"], 30601)
+            self.assertEqual(replies[2][0]["candidate"]["departure_s"], 28738)
+        self.assertTrue(network.closed)
+
+    def test_independent_contexts_clean_up_after_early_exit(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp, patch("tempfile.tempdir", tmp):
+            with viafold.example_network() as first:
+                with self.assertRaisesRegex(RuntimeError, "caller stopped"):
+                    with viafold.example_network() as second:
+                        self.assertNotEqual(first._child.pid, second._child.pid)
+                        raise RuntimeError("caller stopped")
+                self.assertTrue(second.closed)
+                self.assertEqual(first.info()["stops"], 3)
+            self.assertTrue(first.closed)
+            self.assertEqual(list(Path(tmp).iterdir()), [])
+
+    def test_failed_build_leaves_no_graph(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp, patch("tempfile.tempdir", tmp):
+            with self.assertRaises(FileNotFoundError):
+                with viafold.example_network(binary=Path(tmp) / "missing"):
+                    self.fail("unexpected network")
+            self.assertEqual(list(Path(tmp).iterdir()), [])
+
+
 class Wheel(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:

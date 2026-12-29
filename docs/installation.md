@@ -27,7 +27,9 @@ connect to an existing server. A `Network` opens its own process.
 Use a verified wheel for your operating system and CPU with Python
 3.11 or later. CI tests 3.11, 3.13 and 3.14. A wheel bundles the native
 executable and a typed standard-library wrapper. A Rust compiler,
-Java and R are unnecessary on the destination machine.
+Java and R are unnecessary on the destination machine. The
+[offline example](python.md#try-a-matrix-offline) includes a small
+synthetic map, a scheduled feed and their [notices](../THIRD_PARTY.md).
 
 With [uv](https://docs.astral.sh/uv/), place a single matching wheel
 under `dist/`. Choose one installation method.
@@ -69,8 +71,10 @@ uv run --offline --no-project --python 3.13 python -IB scripts/check_wheel.py \
 The first command creates a temporary application outside the checkout.
 The consumer runs with an empty executable search path, an isolated
 interpreter and no package index, compilation, cache or downloads. It
-checks the installed paths, Python files, version and binary digest.
-It builds the [transfer graph](first-journey.md)
+checks the installed paths, Python files, package data, version and
+binary digest. For wheels with a bundled example it runs the two
+departures from an empty directory. It also builds the
+[transfer graph](first-journey.md)
 and verifies [two matrix rows and the deadline](../examples/transfer.py)
 and the 10- and 40-minute isochrones.
 

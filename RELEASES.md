@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+**Offline Python example.** [Run the first matrix](docs/python.md#try-a-matrix-offline)
+with `viafold.example_network()`. The wheel includes a synthetic street
+grid, timetable and notices. One temporary graph serves both departure
+times and the detailed route. Closing the context removes its files.
+
 **Python graph selection.** Use [`serve_graphs` or `HttpGraphs`](docs/python.md#select-independent-graphs)
 for several graph IDs in one connection pool. Pass `graph_id` to
 `HttpNetwork` for a dedicated client. Probe `ready()` without loading
