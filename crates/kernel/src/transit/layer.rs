@@ -70,6 +70,20 @@ pub struct TripSchedule {
 }
 
 impl TripSchedule {
+    /// Each selected trip must have one arrival and departure per stop.
+    /// A damaged timetable is a query error even for an empty batch.
+    pub(crate) fn check_stop_count(&self, stops: usize) -> Result<(), String> {
+        if self.arrivals().len() != stops || self.departures().len() != stops {
+            return Err(format!(
+                "trip {} has {} times for {} stops",
+                self.trip_id,
+                self.arrivals().len(),
+                stops
+            ));
+        }
+        Ok(())
+    }
+
     /// GTFS frequencies.txt starts the period at the first departure.
     /// Also used when reading older arrival-relative templates. Applying
     /// the transform twice leaves the second set of offsets unchanged.

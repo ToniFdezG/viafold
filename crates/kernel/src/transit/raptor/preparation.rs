@@ -142,10 +142,10 @@ fn scheduled_graphs_need_no_frequency_slots() {
 }
 
 #[test]
-fn build_the_range_table_only_for_fast_scheduled_itineraries() {
+fn passenger_options_do_not_build_matrix_timetables() {
     let net = graph(include_bytes!("../../../../../tests/fixtures/fixture.zip"));
     let policy = params(&net);
-    let mut p = crate::ItineraryParams {
+    let mut p = crate::TripOptionsParams {
         date: policy.date,
         departure_time: policy.departure_time,
         time_window: 2,
@@ -153,22 +153,23 @@ fn build_the_range_table_only_for_fast_scheduled_itineraries() {
         max_walk_time: 5,
         max_trip_duration: 60,
         n_threads: 1,
-        ..crate::ItineraryParams::default()
+        ..crate::TripOptionsParams::default()
     };
     for (shortest, priced) in [(true, false), (true, true), (false, false), (false, true)] {
-        p.shortest_path = shortest;
+        p.max_options = usize::from(shortest);
+        p.criteria = vec![crate::Criterion::Time];
         p.fare_structure = if priced {
             policy.fare_structure.clone()
         } else {
             None
         };
         FAST.set(0);
-        let rows =
-            crate::detailed_itineraries(&net, &[(38.9, -77.05)], &[(38.91, -77.03)], &p).unwrap();
+        PLANS.set(0);
+        let rows = crate::trip_options(&net, &[(38.9, -77.05)], &[(38.91, -77.03)], &p).unwrap();
         assert!(!rows[0].is_empty());
         assert_eq!(
-            FAST.get(),
-            usize::from(shortest && !priced),
+            (FAST.get(), PLANS.get()),
+            (0, 0),
             "shortest={shortest}, priced={priced}"
         );
     }
@@ -176,18 +177,35 @@ fn build_the_range_table_only_for_fast_scheduled_itineraries() {
 
 #[test]
 fn validate_selected_schedules_before_any_pair_reaches_a_stop() {
-    let net = graph(include_bytes!("../../../../../tests/fixtures/fixture.zip"));
+    check_invalid_schedule(
+        include_bytes!("../../../../../tests/fixtures/fixture.zip"),
+        false,
+    );
+    check_invalid_schedule(
+        include_bytes!("../../../../../tests/fixtures/headways.zip"),
+        true,
+    );
+}
+
+fn check_invalid_schedule(feed: &[u8], frequency: bool) {
+    let net = graph(feed);
     let (layer, data) = net.transit_parts().unwrap();
     let mut broken = layer.clone();
-    broken.patterns[0].trips[0].times = EventTimes::default();
+    let selected = broken
+        .patterns
+        .iter_mut()
+        .flat_map(|p| p.trips.iter_mut())
+        .find(|t| t.is_frequency() == frequency)
+        .unwrap();
+    selected.times = EventTimes::default();
     let policy = params(&net);
-    let mut p = crate::ItineraryParams {
+    let mut p = crate::TripOptionsParams {
         date: policy.date,
         departure_time: policy.departure_time,
-        ..crate::ItineraryParams::default()
+        ..crate::TripOptionsParams::default()
     };
-    let run = |p: &crate::ItineraryParams| {
-        crate::itinerary::detailed_itineraries_noted(
+    let run = |p: &crate::TripOptionsParams| {
+        crate::itinerary::trip_options_impl(
             net.street(),
             Some((&broken, data)),
             &[],
@@ -198,7 +216,8 @@ fn validate_selected_schedules_before_any_pair_reaches_a_stop() {
     };
     let mut errors = Vec::new();
     for (shortest, fares) in [(true, None), (false, None), (true, policy.fare_structure)] {
-        p.shortest_path = shortest;
+        p.max_options = usize::from(shortest);
+        p.criteria = vec![crate::Criterion::Time];
         p.fare_structure = fares;
         p.transit_modes = TransitMode::ALL.to_vec();
         let RouteError::Invalid(message) = run(&p).unwrap_err() else {

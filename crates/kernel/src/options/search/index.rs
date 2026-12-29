@@ -208,20 +208,21 @@ fn active_patterns(
                  boarded"
         ));
     }
-    let runs = layer
+    layer
         .patterns
         .iter()
         .enumerate()
         .map(|(pi, p)| {
             if !allowed[pi] {
-                return None;
+                return Ok(None);
             }
             let mut sched = Vec::new();
             let mut freq = Vec::new();
             for (ti, t) in p.trips.iter().enumerate() {
-                if !active[t.service as usize] || t.departures().len() != p.stops.len() {
+                if !active[t.service as usize] {
                     continue;
                 }
+                t.check_stop_count(p.stops.len())?;
                 if t.is_frequency() {
                     freq.push(ti as u32);
                 } else {
@@ -229,7 +230,7 @@ fn active_patterns(
                 }
             }
             if sched.is_empty() && freq.is_empty() {
-                return None;
+                return Ok(None);
             }
             // Recheck monotonicity on the selected clocks, including
             // interpolated ones. Equal evidence across vehicles means
@@ -267,15 +268,14 @@ fn active_patterns(
                 .iter()
                 .any(|&t| p.trips[t as usize].frequencies.iter().any(|f| f.exact));
             let periods = periods::Periods::new(p, &mut freq, equal_stops);
-            Some(PatternRun {
+            Ok(Some(PatternRun {
                 any_exact_period,
                 periods,
                 sched: sched.into_boxed_slice(),
                 freq: freq.into_boxed_slice(),
                 fifo,
                 strict_fifo,
-            })
+            }))
         })
-        .collect();
-    Ok(runs)
+        .collect()
 }

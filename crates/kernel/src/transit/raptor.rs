@@ -419,19 +419,6 @@ fn check_headways(layer: &TransitLayer) -> Result<(), String> {
     Ok(())
 }
 
-fn check_schedule(p: &Pattern, trip: &super::layer::TripSchedule) -> Result<(), String> {
-    // GTFS loading gives every trip one time per pattern stop
-    if trip.arrivals().len() != p.stops.len() || trip.departures().len() != p.stops.len() {
-        return Err(format!(
-            "trip {} has {} times for {} stops",
-            trip.trip_id,
-            trip.arrivals().len(),
-            p.stops.len()
-        ));
-    }
-    Ok(())
-}
-
 /// Keep the same input errors without preparing a second timetable.
 pub(crate) fn check_mc_timetable(
     layer: &TransitLayer,
@@ -443,7 +430,7 @@ pub(crate) fn check_mc_timetable(
         if allowed[pi] {
             for trip in p.trips.iter() {
                 if active[trip.service as usize] && !trip.is_frequency() {
-                    check_schedule(p, trip)?;
+                    trip.check_stop_count(p.stops.len())?;
                 }
             }
         }
@@ -497,7 +484,7 @@ impl Filtered {
             });
             for &t in &sched {
                 let trip = &p.trips[t as usize];
-                check_schedule(p, trip)?;
+                trip.check_stop_count(p.stops.len())?;
             }
             f.tables.push(EventTimes::table(p, &sched, Order::Trip));
             let start = f.selected.len();

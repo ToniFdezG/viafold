@@ -2,6 +2,16 @@
 
 ## 2026-12-29
 
+### Validate selected trips in the passenger service index
+
+The [preparation regression](crates/kernel/src/transit/raptor/preparation.rs)
+returned a successful empty batch after a selected trip lost its stop
+times. Share the arrival and departure count check with matrix preparation.
+Validate during construction of the service index. Keep excluded
+patterns out. Never publish a partial index. Verify selection, empty
+batches, frequency templates and that neither matrix timetable is built
+for paired options. Service, native and reference tests passed.
+
 ### Enforce the stop margin before breaking walking ties
 
 A [longer walk to an earlier feeder](tests/service/alternatives.rs)

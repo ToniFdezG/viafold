@@ -195,6 +195,10 @@ departure at the window start when using sampled transit departures.
 Both controls apply to departure windows. Arrival deadlines, explicit
 journey clocks and frequency assignment reject them.
 
+A selected trip must have one arrival and one departure per stop.
+An inconsistent timetable returns an input error even for an empty
+batch. A valid pair with no feasible itinerary has an empty list.
+
 Check the graph's `TransitLayer::has_transfer_constraints()` to learn
 whether a positive minimum or prohibition exists, independently of
 `has_frequencies()`. Only `ItineraryLeg::expected_wait` on an actual
