@@ -1214,11 +1214,6 @@ impl Ctx<'_, '_> {
         {
             return false;
         }
-        if let Some(margin) = self.net.margin {
-            if !margin.dominates(a, b, arena, self.net.layer) {
-                return false;
-            }
-        }
         let changes = &self.net.layer.changes;
         if changes.len() != 0 && a.rides > 0 && b.rides > 0 {
             let (s, at, p, t) = a.alighted(arena).expect("a previous ride");
@@ -1234,6 +1229,9 @@ impl Ctx<'_, '_> {
             {
                 return false;
             }
+        }
+        if let Some(margin) = self.net.margin {
+            return margin.dominates(a, b, arena, self.net.layer, self.walk_ties);
         }
         let c = &self.net.cfg.criteria;
         if (c.walk || (self.walk_ties && a.rides == b.rides)) && a.walk > b.walk {

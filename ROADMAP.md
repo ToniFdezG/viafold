@@ -195,7 +195,7 @@ still apply to p95, CPU and peak memory.
 
 - [x] Retain [bounded scheduled alternatives](docs/advanced.md#retain-nearby-scheduled-departures)
   across a common onward vehicle. [Test](tests/service/alternatives.rs)
-  tied arrivals, separate egress stops and exhausted label budgets.
+  tied arrivals, separate egress stops, walking ties and exhausted label budgets.
 - [x] [Group alternatives by feed-scoped routes](docs/advanced.md#group-trips-by-route)
   before drawing the legs. Retain the direct trip in the same search.
   Verify readable group order and separate street comparisons.

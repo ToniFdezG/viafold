@@ -2,6 +2,17 @@
 
 ## 2026-12-29
 
+### Enforce the stop margin before breaking walking ties
+
+A [longer walk to an earlier feeder](tests/service/alternatives.rs)
+exposed an extra route when the walking preference was enabled.
+Apply the [margin](docs/advanced.md#retain-nearby-scheduled-departures)
+before considering a shorter walk. The 59, 60 and 61 second cases
+and the native and service suites passed. Reproduced 54 GTFS files.
+With the preference enabled all 120 pairs on the scheduled graph
+matched the previous option counts and clock pairs. The representative
+itineraries within a tie can still change.
+
 ### Preserve tied routes through common onward vehicles
 
 Two [synthetic cases](tests/service/alternatives.rs) reproduced a

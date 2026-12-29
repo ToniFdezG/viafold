@@ -216,7 +216,8 @@ survive at the stop remain distinct on a common onward vehicle. At the
 door the margin compares elapsed seconds after each final walk. Set
 `separate_street = true` to apply the margin to transit independently.
 A route outside the margin at an intermediate stop can disappear even
-if it could catch the same later connection.
+if it could catch the same later connection. The preference for less
+walking can break a tie within a route. It cannot extend the margin.
 
 The worker compares route sequences through existing predecessor
 links. `max_labels` counts admitted states, including discarded states

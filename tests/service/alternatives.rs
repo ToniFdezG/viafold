@@ -192,3 +192,31 @@ fn the_door_margin_keeps_a_change_after_a_different_final_stop() {
         );
     }
 }
+#[test]
+fn walking_ties_do_not_expand_the_time_margin() {
+    let source = build(&[("walk.zip", include_bytes!("../fixtures/route_walk.zip"))]).unwrap();
+    let mut p = params();
+    for seconds in [0, 59, 60, 61] {
+        p.grouping = OptionGrouping::RoutesWithin {
+            seconds,
+            max_labels: 1000,
+        };
+        let run = |less_walk| {
+            let mut query = p.clone();
+            query.timing.prefer_less_walking = less_walk;
+            let opts = k::trip_options(source.network(), &[A], &[B], &query).unwrap();
+            let paths = opts
+                .into_iter()
+                .flatten()
+                .map(|o| o.itinerary.unwrap())
+                .collect::<Vec<_>>();
+            rows(&paths)
+        };
+        let timed = run(false);
+        assert_eq!(
+            timed.len(),
+            2 + usize::from(seconds >= 60) + usize::from(seconds >= 61)
+        );
+        assert_eq!(timed, run(true), "margin {seconds}");
+    }
+}

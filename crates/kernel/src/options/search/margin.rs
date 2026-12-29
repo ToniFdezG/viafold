@@ -47,17 +47,20 @@ impl Margin {
 
     /// The caller already checked that a is no later and uses no more
     /// boardings. Within the margin, different routes can still matter
-    /// after a common transfer or ride. Equal histories need one label.
+    /// after a common transfer or ride.
     pub(super) fn dominates(
         self,
         a: &Label,
         b: &Label,
         arena: &[Label],
         layer: &TransitLayer,
+        prefer_less_walking: bool,
     ) -> bool {
+        // Walking can decide which representative survives within a
+        // route. It must never admit a path outside the stop margin.
         a.rides < b.rides
             || a.time.abs_diff(b.time) > self.seconds
-            || same_routes(a, b, arena, layer)
+            || ((!prefer_less_walking || a.walk <= b.walk) && same_routes(a, b, arena, layer))
     }
 
     /// Once the passenger has reached the door no further boarding is

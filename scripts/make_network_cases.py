@@ -304,6 +304,12 @@ def generate(folder: Path) -> None:
             f"{trip_id},{arrival},{arrival},H:1,2\n"
         )
     write(folder, "route_ties", tied)
+    # Reaching the fastest feeder takes a longer access walk. A walking
+    # tie preference must not extend the requested arrival margin.
+    write(folder, "route_walk", tied | {
+        "stops": tied["stops"] + "D,Road,38.900,-77.049,0,\n",
+        "stop_times": tied["stop_times"].replace("08:00:00,A,1", "08:00:00,D,1", 2),
+    })
     # A faster single vehicle ends at another stop by the destination.
     # After the egress walk the route margin compares door clocks only.
     write(folder, "route_egress", base | {
