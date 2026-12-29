@@ -21,7 +21,8 @@ pub use stop_board::{BoardEntry, StopBoard, StopBoardRequest, StopEvent};
 mod accessibility;
 mod assignment;
 pub use assignment::{
-    AssignmentRequest, AssignmentRow, AssignmentSummary, CapacityRule, Crowding, Demand, Occupancy,
+    AssignmentRequest, AssignmentRow, AssignmentSummary, CapacityRule, Crowding, Demand,
+    FrequencyAssignmentRequest, FrequencyAssignmentRow, FrequencyJourney, FrequencyPair, Occupancy,
     PairLoad, RouteLoad, SegmentLoad, StopLoad, TripLoad, VehicleCapacity,
 };
 mod service;

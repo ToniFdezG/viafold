@@ -238,9 +238,9 @@ still apply to p95, CPU and peak memory.
 - [x] Compute [first-arrival strategies](docs/frequency-assignment.md) in
   the native kernel. Check the choice against every subset on small
   platforms, including transfer rules and scheduled continuations.
-- [ ] Expose pooled [passenger loads](docs/assignment.md) through Rust,
-  Python and the stream. Check the [expected waits](docs/protocol.md#frequency-waits)
-  and conserve demand across lines and transfers.
+- [x] Expose [first-arrival loads](docs/frequency-assignment.md#run-the-assignment)
+  through Rust, Python and the stream. Check the [expected waits](docs/protocol.md#frequency-waits),
+  totals, fractional boardings and [conservation across batches](tests/assignment/frequency.rs).
 - [ ] Reuse [saved graphs](docs/installation.md#your-first-network)
   automatically only when input content, feed names and order, build options
   and format version match. Test same-size replacements and interrupted writes.

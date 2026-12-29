@@ -10,7 +10,12 @@ from threading import Lock
 from types import TracebackType
 from typing import Literal, Self, Unpack, cast
 
-from ._assignment import AssignmentQuery, AssignmentRow
+from ._assignment import (
+    AssignmentQuery,
+    AssignmentRow,
+    FrequencyAssignmentQuery,
+    FrequencyAssignmentRow,
+)
 from ._catalogue import Routes, RoutesQuery, Stops, StopsQuery
 from ._types import (
     Candidate,
@@ -73,6 +78,7 @@ _SINGLE = {
 }
 _STREAMED = {
     "assign": "assignment_row",
+    "assign_frequency": "assignment_row",
     "supply": "supply_row",
     "fleet": "fleet_row",
     "journey_matrix": "journey_row",
@@ -422,6 +428,15 @@ class Network:
         return cast(
             Generator[AssignmentRow, None, None],
             self.records({**query, "op": "assign"}),
+        )
+
+    def assign_frequency(
+        self, **query: Unpack[FrequencyAssignmentQuery]
+    ) -> Generator[FrequencyAssignmentRow, None, None]:
+        """Split riders by service rate. Each transit result is an estimate."""
+        return cast(
+            Generator[FrequencyAssignmentRow, None, None],
+            self.records({**query, "op": "assign_frequency"}),
         )
 
     def supply(self, **query: Unpack[SupplyQuery]) -> Generator[SupplyRow, None, None]:

@@ -12,6 +12,7 @@ The calculation you choose determines what a result can prove.
 | [How long does it usually take?](#sample-a-departure-window) | `matrix` | A percentile in whole minutes |
 | [What area can I reach?](#map-reachable-areas) | `reach` | A contour of a sampled surface |
 | [How many jobs can I reach?](#weight-the-destinations) | `accessibility` | A sum of opportunity weights |
+| [Which line will riders take?](frequency-assignment.md) | `assign_frequency` | Expected waiting time and demand per line |
 | [How full is the bus?](#follow-passengers-through-the-transfer) | `assign` | Passenger weight on each segment |
 
 ## Build one network

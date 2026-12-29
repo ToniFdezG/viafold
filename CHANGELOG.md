@@ -2,6 +2,21 @@
 
 ## 2026-12-29
 
+### Stream frequency-weighted line and stop loads
+
+Expose [frequency assignment](docs/frequency-assignment.md#run-the-assignment)
+in Rust, Python, the CLI and HTTP. Share demand validation, graph
+preparation, interval accounting, row limits and cancellation with
+timetable assignment. Include the service band when projecting adjacent
+dates. Reject trip detail and vehicle capacity on pooled demand.
+
+The [tests](tests/assignment/frequency.rs) cover half-open bands,
+in-seat changes, independent feeds, rejected snaps, one-record batches,
+failed sinks and cancellation. The Rust example reproduced the split
+of 4 and 8 riders. The installed package passed 29 tests. The loopback
+service and CLI agreed on all rows, including the terminal count.
+The comparison tool now requires a final assignment summary.
+
 ### Choose the first suitable service for weighted demand
 
 Add the [stationary kernel](docs/frequency-assignment.md). Count

@@ -34,6 +34,51 @@ seconds of access and egress on this grid. The
 of the onward departures for riders arriving on M. The best inbound
 strategy then changes to line 1 alone.
 
+## Run the assignment
+
+From the checkout, run the [Rust example](../examples/frequency_assignment.rs)
+with the [demand file](../examples/frequency-assignment.json). It
+builds the network above in memory and checks every segment.
+
+```sh
+cargo run --locked --example frequency_assignment
+```
+
+Use `Engine::assign_frequency` or `assign_frequency_with_cancel` in
+Rust. In [Python](python.md#split-riders-by-frequency), iterate over
+`Network.assign_frequency`. On the [CLI or HTTP](protocol.md#frequency-assignment)
+send `assign_frequency`. All three interfaces use the same demand
+indices and **longitude, latitude** coordinates as
+[timetable assignment](assignment.md#describe-the-demand).
+
+Supply `window_s` in seconds. Use `query.at_s` for the start of each
+band and `demand[].sample` for its zero-based index. Each group adds
+its weight once, even when bands overlap. Set `query.allow_estimates`
+to true. Leave `arrive_by` off. Both the service band and the trip
+horizon must fit the configured [clock](protocol.md#overnight-trips).
+Use `adjacent_days` to include vehicles starting on a neighboring
+service date. A midnight boundary alone grants no extra service.
+
+With `by_pair` enabled, each `pair` row carries the original index
+and weight. An unreachable `journey` contains only its status. A
+found one contains `total_s`, `walking_s`, `waiting_s`, `riding_s`,
+`boardings` and `estimated`. The time fields are mean seconds per
+passenger. Fractional boardings arise when only some riders transfer.
+
+Then consume the [aggregate rows](assignment.md#read-the-rows)
+in order. A line's peak refers to all assigned demand across the
+requested bands. All transit demand counts toward `estimated`,
+and `estimates_required` is zero. The segment load can exceed the
+capacity of any one vehicle because it pools departures. Both
+`capacity` and `by_trip` are rejected. For the worked example, do
+not add together the loads of 8 on both segments of M to count riders.
+Those same eight passengers stay on board at the intermediate stop.
+
+The adapter processes at most 4,096 sparse records per batch, further
+limited by `query.cell_budget`. It keeps the [assignment limits](assignment.md#work-and-limits)
+on intervals, sections and emitted rows across batches. As with other
+weighted reductions, the last digits can vary with addition order.
+
 ## Interpret the estimate
 
 This is a stationary model in the tradition of

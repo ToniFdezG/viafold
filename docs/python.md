@@ -290,6 +290,40 @@ Finish the iterator so the client verifies the terminal count.
 The [assignment guide](assignment.md) explains how to add weights,
 read headway services and account for transfers.
 
+## Split riders by frequency
+
+On the same tutorial graph, count all vehicle starts in a half hour.
+The two services each run once. Allow estimates explicitly.
+
+```python
+import viafold
+
+with viafold.Network("example.viafold") as net:
+    for row in net.assign_frequency(
+        query={
+            "date": 20260715,
+            "at_s": [28800],
+            "origins": [(-77.05, 38.9)],
+            "destinations": [(-77.03, 38.91)],
+            "allow_estimates": True,
+            "policy": {"board_slack_s": 0, "transfer_slack_s": 0},
+            "limits": {"walk_minutes": 3, "trip_minutes": 60, "rides": 2},
+        },
+        window_s=1800,
+        demand=[{"origin": 0, "destination": 0, "passengers": 12}],
+        by_pair=True,
+    ):
+        if row["kind"] == "pair":
+            mean = row["journey"]
+            assert mean["status"] == "found" and mean["estimated"]
+            assert mean["waiting_s"] == 1800
+        elif row["kind"] == "summary":
+            assert row["boardings"] == 24 and row["transfers"] == 12
+```
+
+Read [how the model chooses lines](frequency-assignment.md) before
+interpreting the waits. For vehicle capacity use `assign` instead.
+
 ## Select sites using a journey clock
 
 The Python methods take a matrix query as a dictionary without `op`.
@@ -416,6 +450,7 @@ as keyword arguments. Use `arrive_by=True` for an arrival deadline.
 | `network.via(visits=stays, **query)` | Chain of journeys with visit times, or `None` |
 | `network.assign(**query)` | [Weighted passengers](assignment.md) on segments, vehicles, lines and platforms |
 | `network.supply(**query)` | [Service bands](protocol.md#service-and-fleet) with frequency, running times and cycle estimates |
+| `network.assign_frequency(**query)` | [Expected loads and waits](frequency-assignment.md) for riders taking the first suitable line |
 | `network.fleet(**query)` | [Vehicle assignments and summaries](protocol.md#service-and-fleet) by line and for the network |
 | `network.journey_matrix(**query)` | Iterator of [journey rows](protocol.md#journey-matrix) for fixed departures or arrival deadlines |
 | `network.journey_durations(**query)` | Iterator of [duration rows](#read-elapsed-seconds) with nullable seconds and destination indices |

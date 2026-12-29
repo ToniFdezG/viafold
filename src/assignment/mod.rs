@@ -2,6 +2,10 @@
 mod capacity;
 pub use capacity::{CapacityRule, Crowding, Occupancy, VehicleCapacity};
 mod flow;
+mod frequency;
+pub use frequency::{
+    FrequencyAssignmentRequest, FrequencyAssignmentRow, FrequencyJourney, FrequencyPair,
+};
 mod tally;
 mod types;
 use crate::kernel::{JourneyOutcome, JourneyTrace, journey_traces};
@@ -12,33 +16,45 @@ pub use types::*;
 const MAX_BATCH: usize = 4096;
 const MAX_ROWS: usize = 1_000_000;
 
-impl AssignmentRequest {
-    fn check(&self) -> Result<(), String> {
-        let q = &self.query;
-        q.check_axes()?;
-        if q.mode != TravelMode::Transit {
-            return Err("assignment requires transit mode with direct walks".into());
+fn bounded_sink<Row>(
+    cancel: &CancelToken,
+    mut emit: impl FnMut(Row) -> Result<(), String>,
+) -> impl FnMut(Row) -> Result<(), String> {
+    let mut rows = 0;
+    move |row| {
+        checkpoint(cancel)?;
+        rows += 1;
+        if rows > MAX_ROWS {
+            return Err("assignment exceeds output row limit".into());
         }
-        if !(1..=65536).contains(&q.cell_budget) || !(1..=65536).contains(&self.demand.len()) {
-            return Err(
-                "assignment requires 1..65536 demand records and cell_budget in 1..65536".into(),
-            );
-        }
-        let mut total = 0.;
-        for r in &self.demand {
-            if r.origin >= q.origins.len()
-                || r.destination >= q.destinations.len()
-                || r.sample >= q.at_s.len()
-            {
-                return Err("assignment demand index out of bounds".into());
-            }
-            total += r.passengers;
-            if !(r.passengers > 0. && total.is_finite()) {
-                return Err("expected positive finite passenger weights with a finite sum".into());
-            }
-        }
-        Ok(())
+        emit(row)
     }
+}
+
+fn check_demand(q: &crate::JourneyMatrixRequest, demand: &[Demand]) -> Result<(), String> {
+    q.check_axes()?;
+    if q.mode != TravelMode::Transit {
+        return Err("assignment requires transit mode with direct walks".into());
+    }
+    if !(1..=65536).contains(&q.cell_budget) || !(1..=65536).contains(&demand.len()) {
+        return Err(
+            "assignment requires 1..65536 demand records and cell_budget in 1..65536".into(),
+        );
+    }
+    let mut total = 0.;
+    for r in demand {
+        if r.origin >= q.origins.len()
+            || r.destination >= q.destinations.len()
+            || r.sample >= q.at_s.len()
+        {
+            return Err("assignment demand index out of bounds".into());
+        }
+        total += r.passengers;
+        if !(r.passengers > 0. && total.is_finite()) {
+            return Err("expected positive finite passenger weights with a finite sum".into());
+        }
+    }
+    Ok(())
 }
 
 impl Engine {
@@ -59,10 +75,10 @@ impl Engine {
         &self,
         q: &AssignmentRequest,
         cancel: &CancelToken,
-        mut emit: impl FnMut(AssignmentRow<'_>) -> Result<(), String>,
+        emit: impl FnMut(AssignmentRow<'_>) -> Result<(), String>,
     ) -> Result<(), String> {
         checkpoint(cancel)?;
-        q.check()?;
+        check_demand(&q.query, &q.demand)?;
         let capacities = q
             .capacity
             .as_ref()
@@ -73,17 +89,8 @@ impl Engine {
             .transpose()?;
         let prepared = q.query.prepare(self, cancel)?;
         let mut totals =
-            tally::Tally::new(&prepared.network, q, prepared.params.timing.equal_stops);
-        let mut rows = 0;
-        let mut send = |row| {
-            checkpoint(cancel)?;
-            rows += 1;
-            if rows > MAX_ROWS {
-                return Err("assignment exceeds output row limit".into());
-            }
-            emit(row)
-        };
-
+            tally::Tally::timetable(&prepared.network, q, prepared.params.timing.equal_stops);
+        let mut send = bounded_sink(cancel, emit);
         let budget = MAX_BATCH.min(q.query.cell_budget);
         for (batch, demand) in q.demand.chunks(budget).enumerate() {
             checkpoint(cancel)?;

@@ -113,6 +113,17 @@ fn protocol_examples_work_against_one_loaded_graph() {
             "alerts" => assert_eq!(first["alerts"], json!([])),
             "timetable" => assert!(first["schedule"].is_object()),
             "via" => assert_eq!(first["trip"]["visits"][0]["start_s"], 29420),
+            "assign_frequency" => {
+                assert_eq!(results.len(), 10);
+                assert_eq!(first["kind"], "pair");
+                assert_eq!(first["journey"]["waiting_s"], 1800.);
+                assert_eq!(first["journey"]["total_s"], 3302.);
+                assert_eq!(first["journey"]["estimated"], true);
+                assert!(first["journey"].get("arrival_s").is_none());
+                assert_eq!(results[8]["estimated"], 12.);
+                assert_eq!(results[8]["boardings"], 24.);
+                assert!(results.iter().all(|r| r["kind"] != "trip"));
+            }
             "assign" => {
                 assert_eq!(results.len(), 12);
                 assert_eq!(first["kind"], "pair");
@@ -272,6 +283,7 @@ fn protocol_examples_work_against_one_loaded_graph() {
         "supply",
         "fleet",
         "assign",
+        "assign_frequency",
         "facilities",
         "catchment",
         "reach",

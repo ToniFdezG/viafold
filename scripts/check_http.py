@@ -178,6 +178,14 @@ def verify(binary: Path, graph: Path, port: int, updates: Path | None) -> None:
     assign = json.dumps(
         {"op": "assign", **json.loads((ROOT / "examples/assignment.json").read_text())}
     ).encode()
+    frequency = json.dumps(
+        {
+            "op": "assign_frequency",
+            **json.loads((ROOT / "examples/frequency-assignment.json").read_text()),
+        }
+    ).encode()
+    unsupported = json.dumps({**json.loads(frequency), "by_trip": True}).encode()
+    assert json.loads(request("POST", url, unsupported, 400, **content))["error"]
     crowding = json.dumps({**json.loads(assign), "capacity": {"default": 16}}).encode()
     for line in [
         *examples,
@@ -187,6 +195,7 @@ def verify(binary: Path, graph: Path, port: int, updates: Path | None) -> None:
         service,
         fleet,
         assign,
+        frequency,
         crowding,
     ]:
         fixed = subprocess.check_output(
@@ -195,6 +204,11 @@ def verify(binary: Path, graph: Path, port: int, updates: Path | None) -> None:
         assert fixed == request("POST", url, line, **content)
         if line == window:
             assert json.loads(fixed)["choices"][0]["at_s"] == 28738
+        if line == frequency:
+            frames = [json.loads(row) for row in fixed.splitlines()]
+            assert frames[0]["journey"]["waiting_s"] == 1800
+            assert frames[-2]["estimated"] == 12
+            assert frames[-1] == {"type": "end", "rows": 9}
         if line == crowding:
             assert json.loads(fixed.splitlines()[-2])["crowding"]["over_capacity"] == 1
     bad_rule = {"kind": "trip", "feed": "fixture", "trip": "private-id", "capacity": 18}

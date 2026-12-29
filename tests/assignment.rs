@@ -385,3 +385,6 @@ fn one_origin_many_destinations_preserves_every_emitted_load() {
 
 #[path = "assignment/capacity.rs"]
 mod capacity;
+
+#[path = "assignment/frequency.rs"]
+mod frequency;

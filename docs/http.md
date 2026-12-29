@@ -61,7 +61,8 @@ exclusion notice and individual runs.
 [Passenger assignment](protocol.md#passenger-assignment) streams
 `assignment_row`. The last row before `end` is the demand summary.
 Set `capacity` to include [vehicle occupancy](assignment.md#check-vehicle-occupancy)
-in the same response.
+in the same response. [Frequency assignment](protocol.md#frequency-assignment)
+uses the same frames. It pools runs and omits vehicle clocks.
 Count the rows as they arrive. Reject the entire result if the response
 is truncated, the count differs or a record has `type: "error"`. Single
 queries such as `route` have one record. A valid null candidate means
@@ -101,7 +102,7 @@ Use `--query-timeout-s` to bound routing work per request. Supply 1 to
 86,400 seconds. By default searches have no server time limit. The timer
 starts after the body is decoded and the graph is selected. It covers
 `route`, `plan`, `journey_window`, `via`, `matrix`, `journey_matrix`, `journey_durations`, `accessibility`,
-`facilities`, `catchment`, `supply`, `fleet`, `assign` and `reach`.
+`facilities`, `catchment`, `supply`, `fleet`, `assign`, `assign_frequency` and `reach`.
 This is separate from the passenger's travel time budget.
 A cancelled query returns an error record if the connection still
 accepts data. Discard all rows from that query.
