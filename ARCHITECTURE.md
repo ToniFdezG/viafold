@@ -1016,7 +1016,13 @@ See the [flow example](docs/assignment.md).
   index. A change to walking speed, station clock or transfer distance
   keeps these vehicle data. Recompute the directed incoming transfers,
   filtering in millimetres before converting to seconds. Start a new
-  destination store for those costs. A different timetable after a
+  destination store for those costs. [Incoming transfers](crates/kernel/src/options/bounds/transfers.rs)
+  use one offset per stop, a final offset and one contiguous array of
+  stop and time pairs. Count eligible transfers in a first pass. Fill
+  the array backwards in the second, moving each row's end offset
+  towards its start. The two passes read the same immutable rows.
+  Reverse insertion preserves the original order of sources and ties.
+  A different timetable after a
   prediction, scenario or reload owns a fresh index.
 
   Retain one complete index up to 16 MiB per graph. Larger results

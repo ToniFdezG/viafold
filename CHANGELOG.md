@@ -2,6 +2,20 @@
 
 ## 2026-12-29
 
+### Pack incoming walks without spare slots
+
+A [three-feed test](crates/kernel/src/options/bounds/transfers.rs)
+reproduced the excess capacity. Check the complete transpose against a
+separate traversal with masked patterns, empty rows, duplicate edges
+and limits one millimetre apart. Fill in reverse order to keep ties.
+
+[Compare with `757f7ec`](docs/measurements.md#pack-incoming-transfer-rows).
+The active index used 17–21% fewer bytes. All 11,520 HTTP responses
+matched. At alternating speeds CPU and peak RSS fell on all three
+networks. With four clients p95 rose by 67 ms on C. At fixed speed
+CPU rose by up to 4.2%. Run the full suite (465 Rust tests), demo,
+loopback, three native comparisons and the 240-request passenger panel.
+
 ### Reuse active vehicles when the walking policy changes
 
 Separate [vehicle and walk dependencies](crates/kernel/src/options/search/index.rs)

@@ -2657,3 +2657,64 @@ CPU changed by less than 2% on each network and warm p95 fell
 from 1.63 to 1.61 ms on A, 9.11 to 8.52 ms on B and 2.84 to
 2.59 ms on C. The native run does not measure contention between
 HTTP clients.
+
+## Pack incoming transfer rows
+
+Compare `757f7ec` with the [two-pass transfer index](../crates/kernel/src/options/bounds/transfers.rs)
+on the [same workloads and host](#change-walking-policy-without-reindexing-vehicles).
+The previous index allocated one vector per stop. Count each
+eligible link before allocating a single array. Include both ends
+of every nonempty row, isolated stops and repeated links in the
+[directed order check](../crates/kernel/src/options/bounds/transfers.rs).
+The admission decision uses millimetres. A distance one millimetre
+over the limit still fails if both times round to the same second.
+
+In separate instrumented runs, record the entire service index
+payload at each publication. The mixed and fixed workloads used the
+same link counts. Each new incoming table needs eight bytes per link
+and one machine word per stop plus a final offset on this host.
+These sizes exclude the destination store, allocator metadata and
+in-flight readers.
+
+| Graph | Directed links | Incoming array and offsets, bytes | Whole index, bytes |
+| --- | ---: | ---: | ---: |
+| A | 44,332 | 377,992 | 936,297 → 742,641 |
+| B | 181,521 | 1,638,008 | 5,809,604 → 4,814,020 |
+| C | 122,899 | 1,065,888 | 2,717,287 → 2,136,423 |
+
+Use four alternating process pairs per graph and client count.
+The two HTTP executables occupy 9,185,216 and 9,185,888 bytes.
+All 11,520 responses matched across both workloads.
+
+### Mixed speeds with packed rows
+
+| Graph | Clients | CPU s | Peak MiB | Warm elapsed s | Warm median ms | Warm p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 1 | 0.445 → 0.417 | 78.2 → 77.4 | 0.280 → 0.253 | 1.55 → 1.29 | 8.52 → 8.22 |
+| A | 4 | 1.306 → 1.208 | 97.8 → 95.7 | 0.256 → 0.244 | 8.46 → 8.23 | 29.62 → 30.31 |
+| B | 1 | 1.453 → 1.212 | 259.2 → 258.2 | 1.077 → 0.884 | 10.66 → 8.68 | 19.45 → 17.22 |
+| B | 4 | 2.056 → 1.779 | 283.9 → 273.3 | 0.442 → 0.362 | 17.70 → 13.43 | 26.15 → 23.53 |
+| C | 1 | 3.622 → 3.523 | 277.6 → 277.0 | 2.514 → 2.423 | 7.23 → 6.40 | 103.58 → 101.88 |
+| C | 4 | 3.442 → 3.361 | 289.1 → 284.7 | 1.839 → 1.841 | 16.93 → 17.05 | 307.33 → 374.68 |
+
+### Fixed speed with packed rows
+
+| Graph | Clients | CPU s | Peak MiB | Warm elapsed s | Warm median ms | Warm p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 1 | 0.354 → 0.363 | 76.9 → 76.8 | 0.205 → 0.208 | 1.13 → 1.15 | 6.75 → 6.78 |
+| A | 4 | 0.876 → 0.892 | 93.7 → 92.6 | 0.170 → 0.174 | 5.01 → 5.29 | 26.26 → 26.31 |
+| B | 1 | 1.082 → 1.100 | 256.8 → 255.8 | 0.776 → 0.794 | 7.96 → 8.12 | 13.03 → 13.13 |
+| B | 4 | 1.484 → 1.547 | 267.3 → 267.5 | 0.295 → 0.311 | 11.44 → 11.84 | 18.32 → 19.39 |
+| C | 1 | 0.954 → 0.925 | 274.0 → 274.1 | 0.191 → 0.185 | 1.16 → 1.13 | 4.77 → 4.56 |
+| C | 4 | 1.145 → 1.161 | 281.1 → 282.4 | 0.096 → 0.097 | 3.45 → 3.45 | 8.71 → 8.93 |
+
+With changing speeds, CPU fell 2–17% and peak RSS fell 0.6–10.6 MiB.
+Four-client p95 increased by 0.69 ms on A and 67.35 ms on C. At
+fixed speed the largest increase in CPU and p95 was on B with four
+clients, at 4.2% and 1.07 ms. The index is reused in this case.
+These tests do not isolate queuing for a cold station transfer.
+
+Repeat the [native comparison](#compare-native-journeys) with 96 pairs
+per graph, three passes and four process pairs. Warm p95 changed from
+1.608 to 1.642 ms on A, 8.574 to 8.452 ms on B and 2.561 to 2.492 ms
+on C. Peak RSS fell by 0.2–0.6 MiB. This measures one client.

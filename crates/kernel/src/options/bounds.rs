@@ -15,6 +15,7 @@
 //! gets 0).
 
 mod destinations;
+mod transfers;
 
 use super::search::{Network, StopLeg};
 use crate::street::router::RadixHeap;
@@ -104,14 +105,14 @@ struct Vehicles {
 pub(crate) struct Graph {
     vehicles: Arc<Vehicles>,
     /// Per stop, the walks into it: `(from stop, seconds)`.
-    rev_transfers: Vec<Vec<(u32, i32)>>,
+    rev_transfers: transfers::Incoming,
     destinations: destinations::Destinations,
 }
 
 impl Graph {
     /// Directed transfers into a boarding stop and their optimistic seconds.
     pub(super) fn incoming_walks(&self, stop: usize) -> &[(u32, i32)] {
-        &self.rev_transfers[stop]
+        self.rev_transfers.row(stop)
     }
 
     /// Payload of the service index. Destination entries have their own budget.
@@ -127,7 +128,7 @@ impl Graph {
             + rows(&v.pos_of_stop)
             + rows(&v.hop)
             + rows(&v.dwell)
-            + rows(&self.rev_transfers)
+            + self.rev_transfers.payload()
             + (v.base.capacity() + v.owner.capacity()) * size_of::<u32>()
     }
 
@@ -195,22 +196,7 @@ impl Graph {
     }
 
     fn with_walks(net: &Network, vehicles: Arc<Vehicles>) -> Option<Graph> {
-        let pos_of_stop = &vehicles.pos_of_stop;
-        let mut rev_transfers = vec![Vec::new(); pos_of_stop.len()];
-        // A transfer can only start after a ride. Street access and
-        // egress do not create off-vehicle transfer origins. Leave all
-        // station vertices in the walking graph.
-        for (s, calls) in pos_of_stop.iter().enumerate() {
-            if calls.is_empty() {
-                continue;
-            }
-            let list = net.transfers.lower_bound_row(s)?;
-            for &(t, mm) in list {
-                if mm <= net.cfg.max_transfer_mm && !pos_of_stop[t as usize].is_empty() {
-                    rev_transfers[t as usize].push((s as u32, mm / net.cfg.walk_mms));
-                }
-            }
-        }
+        let rev_transfers = transfers::Incoming::new(net, &vehicles)?;
         Some(Graph {
             vehicles,
             rev_transfers,
@@ -273,7 +259,7 @@ fn dijkstra(
             // walking from another stop
             let s = node - n;
             push(dist, heap, s, d);
-            for &(from, secs) in &g.rev_transfers[s] {
+            for &(from, secs) in g.incoming_walks(s) {
                 let w = if k == 1 { 0 } else { i64::from(secs) };
                 push(dist, heap, from as usize, d + w);
             }
@@ -326,6 +312,7 @@ mod tests {
         Criteria,
     };
     use crate::{build_from_bytes, BuildOptions, CancelToken, TimingPolicy};
+
     #[test]
     fn bounded_and_unpruned_search_agree_at_every_stop() {
         let cancel = CancelToken::default();

@@ -242,6 +242,9 @@ The [passenger service index](crates/kernel/src/options/search/index.rs)
 extracts eligibility checks and active trip ordering from
 `options/search.rs`. [Bounds](crates/kernel/src/options/bounds.rs)
 share immutable vehicle positions across changes of walking policy.
+[Incoming transfer rows](crates/kernel/src/options/bounds/transfers.rs)
+apply the two-pass layout used by the local street adjacency builder
+to the existing eligibility checks.
 [Tests](crates/kernel/src/options/search/index_tests.rs) check full
 index replacement, transfer costs and reverse hints.
 

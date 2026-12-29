@@ -4,7 +4,8 @@
 
 Changing walking speed, station timing or transfer distance can reuse
 the active vehicles in a detailed search. Walking costs and destination
-bounds are recomputed for the new request.
+bounds are recomputed for the new request. The reverse search stores
+incoming walks in a single array to reduce memory per active index.
 
 Street geometry with little coordinate reuse needs less temporary
 memory during loading. Existing files use the same format, coordinate
