@@ -5,6 +5,8 @@
 //! the first compiles selected ways and retains matching relations. The
 //! second fetches coordinates and attributes for referenced nodes. The
 //! caller can interpret tags while each block's string table is alive.
+//! If a relation can make otherwise untagged ways eligible, first
+//! collect candidate way IDs with [`way_members`].
 //!
 //! Coordinates are kept as fixed-point integers in units of 1e-7 degrees,
 //! OSM's own precision.
@@ -128,10 +130,13 @@ pub type TagFilter<'f> = &'f (dyn Fn(&[(&str, &str)]) -> bool + Sync);
 /// Return owned data for an element, or skip it.
 pub type Compile<'f, T> = &'f (dyn Fn(&[(&str, &str)]) -> Option<T> + Sync);
 
+/// Compile attributes for a way. Relation membership can affect this decision.
+pub type CompileWay<'f, T> = &'f (dyn Fn(i64, &[(&str, &str)]) -> Option<T> + Sync);
+
 /// What to keep from the file.
 pub struct ReadOptions<'f, W, N> {
     /// The kept ways determine which nodes need coordinates.
-    pub way: Compile<'f, W>,
+    pub way: CompileWay<'f, W>,
     /// Relations to keep (e.g. turn restrictions). `None` keeps none.
     pub relation_filter: Option<TagFilter<'f>>,
     /// Compile attributes of referenced nodes with nonempty tags.
@@ -192,6 +197,38 @@ fn position(blob: usize, item: u32) -> u64 {
     ((blob as u64) << 32) | u64::from(item)
 }
 
+/// Optional relation-only pass for policies that need ways with no
+/// independent routing tags. Save just the candidate IDs. The full
+/// reader still decides which versions of ways and relations survive.
+pub(crate) fn way_members(
+    bytes: &[u8],
+    threads: usize,
+    include: TagFilter<'_>,
+) -> Result<Vec<i64>> {
+    let blobs = split_blobs(bytes)?;
+    let parts = par_map(&blobs, read_threads(threads, blobs.len()), |blob| {
+        let block = inflate(blob)?;
+        let mut ids = Vec::new();
+        decode_block::<true>(&block, &mut |item| {
+            if let Item::Relation { tags, members, .. } = item {
+                if include(tags) {
+                    ids.extend(
+                        members
+                            .iter()
+                            .filter(|m| m.kind == MemberKind::Way)
+                            .map(|m| m.id),
+                    );
+                }
+            }
+        })?;
+        Ok(ids)
+    })?;
+    let mut ids: Vec<_> = parts.into_iter().flatten().collect();
+    ids.sort_unstable();
+    ids.dedup();
+    Ok(ids)
+}
+
 /// Read an extract from the bytes of a `.osm.pbf` file.
 ///
 /// An id that appears more than once (extracts concatenated without
@@ -211,13 +248,13 @@ pub fn read_pbf<W: Send + Default, N: Send + Default>(
         let mut ways = Vec::new();
         let mut relations = Vec::new();
         let mut at = 0u32;
-        decode_block(&block, &mut |item| {
+        decode_block::<false>(&block, &mut |item| {
             let pos = position(b, at);
             at += 1;
             match item {
                 Item::Way { id, tags, refs } => {
                     if refs.len() >= 2 {
-                        if let Some(data) = (opts.way)(tags) {
+                        if let Some(data) = (opts.way)(id, tags) {
                             ways.push((
                                 pos,
                                 Way {
@@ -308,7 +345,7 @@ pub fn read_pbf<W: Send + Default, N: Send + Default>(
         let mut tagged: Vec<(i64, N)> = Vec::new();
         let mut pois: Vec<(i64, i32, i32, Tags)> = Vec::new();
         let mut at = 0u32;
-        decode_block(&block, &mut |item| {
+        decode_block::<false>(&block, &mut |item| {
             let pos = position(b, at);
             at += 1;
             match item {
@@ -592,7 +629,10 @@ fn to_e7(nano: i64) -> Option<i32> {
     i32::try_from(q).ok()
 }
 
-fn decode_block(block: &[u8], visit: &mut dyn FnMut(Item)) -> Result<()> {
+fn decode_block<const RELATIONS_ONLY: bool>(
+    block: &[u8],
+    visit: &mut dyn FnMut(Item),
+) -> Result<()> {
     let mut strings: Vec<Cow<str>> = Vec::new();
     let mut groups: Vec<&[u8]> = Vec::new();
     let mut params = BlockParams {
@@ -636,6 +676,9 @@ fn decode_block(block: &[u8], visit: &mut dyn FnMut(Item)) -> Result<()> {
                 super::protobuf::Value::Bytes(b) => b,
                 _ => continue,
             };
+            if RELATIONS_ONLY && field != 4 {
+                continue;
+            }
             match field {
                 1 => decode_node(msg, &params, &st, &mut tags, visit)?,
                 2 => decode_dense(msg, &params, &st, &mut tags, visit)?,

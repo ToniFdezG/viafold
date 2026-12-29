@@ -159,6 +159,14 @@ compiler looks up member ways by ID. [Edge tests](crates/kernel/src/street/build
 check clipping and turn order. [Mode tests](tests/streets.rs) compare
 the three street matrices with independent reference rows.
 
+The optional [pedestrian perimeter importer](crates/kernel/src/street/build/areas.rs)
+is original Viafold code. The adapted PBF reader can collect relation
+member IDs before selecting ways. The builder checks closed rings
+before island removal. [Synthetic tests](tests/areas.rs) check
+permissions and direction against [generated input](scripts/make_areas.py).
+The [comparison](docs/accuracy.md#test-a-pedestrian-perimeter) refers
+to OpenTripPlanner as an independent behavioral reference.
+
 Viafold's [column reader](crates/kernel/src/saved/columns.rs)
 streams the street arrays written by `street/saved.rs`. The shape
 reader takes coordinate pairs directly from the section in

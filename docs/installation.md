@@ -122,6 +122,59 @@ to avoid reported barriers, or `--profile wheelchair` to require
 positive GTFS declarations as well. Choose the profile before building.
 Check it later with `info`.
 
+### Walk around an outdoor pedestrian area
+
+Some [OSM multipolygons](https://wiki.openstreetmap.org/wiki/Relation:multipolygon)
+describe a pedestrian square on a relation. Its outline can consist of
+several ways without their own highway tags. Use an opt-in build to
+follow the outside of such a square. Compare two graphs before using
+the extra links. A new nearest street can change how a stop or an
+address connects to the network.
+
+```sh
+D=$(mktemp -d)
+cp tests/fixtures/areas.osm.pbf "$D/"
+viafold build "$D" "$D/plain.viafold"
+viafold build "$D" "$D/rings.viafold" --pedestrian-boundaries
+for graph in plain rings; do
+  viafold stream "$D/$graph.viafold" <<'END'
+{"op":"route","date":20260715,"at_s":28800,"origin":[-77.030,38.903],"destination":[-77.018,38.903],"mode":"walk","limits":{"max_snap_m":5,"walk_minutes":30}}
+END
+done
+```
+
+With a five-metre [projection limit](protocol.md#check-projections),
+the ordinary build gives a null candidate. The second graph connects
+a short footway to the street grid along the perimeter. The journey
+takes 1,129 seconds and both street gaps are zero. Without the limit,
+the first graph can charge a long straight connector. Neither a short
+gap nor a mapped boundary guarantees a usable crossing.
+
+- The relation must have `type=multipolygon` and
+  [`highway=pedestrian`](https://wiki.openstreetmap.org/wiki/Tag:highway%3Dpedestrian).
+  `area` can be absent or `yes`. Every member must be a way with an
+  explicit `outer` or `inner` role. All rings must close. Missing nodes,
+  shared ring vertices and repeated segments disqualify the relation.
+- Only outer ways can gain access, on foot in both directions. Existing
+  routable ways retain their own rules. Small components can now
+  survive pruning, including streets usable by bicycle because a
+  bicycle can be walked along the perimeter. Inner rings receive no new
+  links. The builder follows consecutive map nodes, with no shortcuts
+  across the interior or between disconnected rings.
+- The [eligibility checks](../crates/kernel/src/street/build/areas.rs)
+  reject, among other cases, a restricted outer member or node, a barrier,
+  a conditional foot rule, an ambiguous level or `abandoned=yes`.
+  [Step-free filters](stations.md#choose-a-profile) apply as well.
+  The check covers topology. It cannot certify polygon geometry, the
+  absence of obstacles or public access.
+
+Set `pedestrian_boundaries=True` in [Python](python.md#first-query).
+In Rust, set `viafold::kernel::BuildOptions::pedestrian_boundaries`
+and call `Engine::build_with_options`. The extra PBF pass runs only
+when enabled. Save the build options alongside the input manifest.
+The graph stores the resulting edges. Rebuild to change this choice.
+See the [comparison with OpenTripPlanner](accuracy.md#test-a-pedestrian-perimeter).
+
 ### Check one feed before building
 
 Run `viafold validate FEED.zip` on a trusted local GTFS Schedule archive.

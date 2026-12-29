@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+Build with [pedestrian boundaries](docs/installation.md#walk-around-an-outdoor-pedestrian-area)
+to walk along eligible outer ways of OSM pedestrian multipolygons.
+Use `--pedestrian-boundaries`, Python `pedestrian_boundaries=True` or
+Rust `Engine::build_with_options`. The option adds a read pass at build
+time and can change street projections and reachable journeys. It is
+off by default. Existing graphs remain readable. Rebuild to opt in.
+
 Detailed searches can count the minimum remaining boardings with
 a [queue of stops](docs/measurements.md#count-boardings-by-stop).
 Through vehicles keep their zero boarding cost across closed terminals.

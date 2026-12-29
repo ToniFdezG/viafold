@@ -91,7 +91,7 @@ fn segment_reuse_preserves_geometry_speeds_and_partial_ways() {
         street(200, &[6, 7, 8]),
     ]);
     ex.ref_counts = vec![1, 2, 1, 2, 1, 2, 2, 1];
-    let net = network_from_extract(ex, AccessProfile::Standard);
+    let net = network_from_extract(ex, AccessProfile::Standard, false);
     assert_eq!(net.pair_from, [0, 1, 2, 3]);
     assert_eq!(net.pair_to, [1, 2, 3, 4]);
     assert_eq!(
@@ -139,7 +139,7 @@ fn via_way_restrictions_keep_member_nodes_when_other_geometry_is_released() {
             .to_vec(),
     };
     ex.relations = vec![restriction];
-    let net = network_from_extract(ex, AccessProfile::Standard);
+    let net = network_from_extract(ex, AccessProfile::Standard, false);
     assert_eq!(net.restrictions.len(), 1);
     let r = &net.restrictions[0];
     assert_eq!((r.from_edge, r.to_edge), (0, 4));

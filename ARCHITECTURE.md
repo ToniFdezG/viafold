@@ -152,11 +152,25 @@ and [process measurements](docs/measurements.md#compare-trip-label-storage).
 ## Street compilation
 
 The [PBF reader](crates/kernel/src/osm/pbf.rs) visits the compressed
-blocks twice. A [way compiler](crates/kernel/src/street/build/attributes.rs)
+blocks twice by default. A [way compiler](crates/kernel/src/street/build/attributes.rs)
 reads borrowed tags and keeps direction flags, speeds and classification.
 The retained ways determine which nodes need coordinates. It counts references from every non-building way, including
 ways excluded from routing. Only station and parking candidates and
-turn relations retain their original tag strings.
+turn relations retain their original tag strings in the default build.
+
+If the caller requests [pedestrian perimeters](docs/installation.md#walk-around-an-outdoor-pedestrian-area),
+first read relations and collect sorted, unique way IDs. A member can
+lack any routing tag. The normal two passes retain these ways, candidate
+relations and the nodes needed for validation. Last-occurrence filtering
+still applies. Keep boundary restrictions in a spare bit of the node
+attributes. [Validate one relation at a time](crates/kernel/src/street/build/areas.rs).
+Each vertex must have exactly two distinct neighbours of the same ring
+role. This accepts unordered ways in either direction and disjoint
+rings without computing a polygon fill. After checking all relations,
+the builder permits walking in both directions on eligible outer ways.
+It drops unused members and relations before building the street pairs.
+Normal component removal
+can now see streets connected by the perimeter.
 
 The [builder](crates/kernel/src/street/build.rs) reuses the coordinate
 arrays and a temporary segment buffer. A way can split at an intersection

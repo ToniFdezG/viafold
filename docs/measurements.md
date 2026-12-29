@@ -42,6 +42,62 @@ or hashes. Host activity and filesystem caches can affect the results.
 The tiny fixture checks correctness. Use a representative network for
 resource planning.
 
+### Build with pedestrian boundaries
+
+On 29 December 2026 compare `0a997f8` with the
+[perimeter importer](../crates/kernel/src/street/build/areas.rs)
+off and on. Build the same three private extracts with one PBF
+reader on macOS arm64, ten logical CPUs, 24 GiB and Rust 1.97.1.
+Use release binaries with HTTP enabled and file exports disabled.
+A and C have one feed each. B uses six feeds including a corrected
+archive that passes import checks. Rotate the first builder in each
+of three rounds. Each cell gives the median for the previous revision,
+current default and opt-in build, in that order. Disk shows
+the default and opt-in sizes in bytes.
+
+| Network | CPU s | Wall s | Peak MiB | Graph bytes |
+| --- | ---: | ---: | ---: | ---: |
+| A | 4.00 / 4.17 / 4.52 | 4.03 / 4.26 / 4.56 | 258.25 / 258.27 / 259.86 | 52,443,264 / 52,704,936 |
+| B | 8.20 / 8.08 / 8.77 | 8.23 / 8.10 / 8.80 | 709.95 / 712.52 / 710.06 | 176,481,608 / 176,581,072 |
+| C | 16.30 / 16.50 / 18.76 | 16.33 / 16.54 / 18.81 | 1,043.03 / 1,044.86 / 1,044.53 | 226,560,736 / 226,661,336 |
+
+All default graph digests matched the previous builder. Each opt-in
+graph also repeated exactly. Compared with the current default,
+processing multipolygons added 8–14% CPU. The default took more CPU
+than the baseline on A and C. Three rounds cannot distinguish small
+changes from host variation.
+
+To check the result, build street-only copies first. Read the
+source independently with pyosmium. For every added way check the
+outer role and pedestrian parent, then compare the multiset of
+consecutive node pairs in both directions at stored precision.
+All 29,408 directed segments matched, including vertices inside
+the shape of an edge. Each existing edge retained its geometry.
+
+| Network | Added ways | Added directed edges | Walkable after pruning | Existing edges restored for walking / cycling |
+| --- | ---: | ---: | ---: | ---: |
+| A | 373 | 8,626 | 8,196 | 106 / 46 |
+| B | 105 | 3,406 | 3,360 | 60 / 0 |
+| C | 155 | 3,136 | 3,044 | 12 / 2 |
+
+Bicycle island removal counts walks. All new perimeter edges exclude
+riding and driving. Car permissions stayed fixed everywhere.
+Adding transit can split existing edges at different points. Trace
+each split from its original start through the new vertices, remove
+the inserted points and check both directions. All six transit builds
+preserved the way, endpoints, shape and permissions of each source
+edge. Count station pathways separately.
+
+Repeat 120 fresh pairs per network, half with deadlines, then reverse
+the requests in a fresh process. Order made no difference. With
+estimates allowed, coverage and boarding counts stayed fixed across
+policies. Of 360 replies, 352 matched completely. Three changed
+the division between waiting and walking at identical clocks.
+Five on A changed a start or end by 2–135 seconds. The
+[largest gap](accuracy.md#test-a-pedestrian-perimeter) changed the
+selected vehicles and the estimate flag. Treat the option as a
+different access policy when comparing journeys.
+
 ### Import results on three extracts
 
 On 28 December 2026 we compared the standalone release CLI before the

@@ -95,8 +95,9 @@ attributes.
    connected case, isolate the 11 seconds left after changing the reference
    walking preference. Keep elapsed time separate from route preferences.
    For [ordinary street endpoints](docs/accuracy.md#trace-ordinary-street-endpoints),
-   test pedestrian area boundaries and tunnel links on synthetic maps.
-   Check permissions and disconnected rings before changing the graph.
+   [perimeter tests](docs/accuracy.md#test-a-pedestrian-perimeter)
+   isolate a conflict in the source tags. Test tunnel projections on
+   synthetic maps and check their effect on door-to-door transfers.
 3. **Profile memory and verify accuracy.** Check [concurrent
    performance](docs/measurements.md#concurrent-requests-across-networks)
    after changing how transfers and service indexes handle different
@@ -205,6 +206,10 @@ still apply to p95, CPU and peak memory.
 - [x] Compare [ordinary addresses](docs/reference-checks.md#compare-ordinary-addresses-near-stations)
   and [known entrances](docs/reference-checks.md#compare-exact-entrances)
   with OpenTripPlanner. Separate reachability from shared clock gaps.
+- [x] [Check pedestrian perimeters](docs/accuracy.md#test-a-pedestrian-perimeter)
+  against the source map and the reference graph. Keep the optional
+  [import policy](docs/installation.md#walk-around-an-outdoor-pedestrian-area)
+  conservative about access restrictions, holes and disconnected rings.
 - [ ] Trace access, indoor paths, transfers and the final walk in both
   directions. Reproduce each unexplained discrepancy in a small test
   and check the seconds before, at and after the boarding limit.

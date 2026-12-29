@@ -2,6 +2,7 @@
 //! Building a [`StreetNetwork`] from an OpenStreetMap PBF extract, following
 //! R5 7.6 `StreetLayer.loadFromOsm`.
 
+mod areas;
 mod attributes;
 
 use super::flags::*;
@@ -29,6 +30,10 @@ pub const MIN_SUBGRAPH_SIZE: usize = 40;
 pub struct BuildOptions {
     /// Pedestrian and scheduled transit access rules, shared by every search.
     pub profile: AccessProfile,
+    /// Connect eligible outer member ways of pedestrian multipolygons
+    /// on foot. Off by default. This adds a relation scan during import.
+    /// No links cross the interior or join different rings.
+    pub pedestrian_boundaries: bool,
     /// Worker threads for reading the PBF; 0 (the default) means all cores,
     /// and more than the cores available are not used.
     pub n_threads: usize,
@@ -82,10 +87,25 @@ pub(crate) fn build_network_from_bytes(
         })
     };
     let not_building = |t: &[(&str, &str)]| !t.iter().any(|(k, _)| *k == "building");
+    let select = |tags: &[(&str, &str)]| areas::selected(tags, opts.profile);
+    let members = if opts.pedestrian_boundaries {
+        pbf::way_members(&bytes, opts.n_threads, &select).map_err(in_file)?
+    } else {
+        Vec::new()
+    };
+    let boundaries = !members.is_empty();
     let read = ReadOptions {
-        way: &|tags| WayData::compile(tags, opts.profile),
-        relation_filter: Some(&super::restrictions::is_restriction),
-        node: &|tags| NodeData::compile(tags, opts.profile),
+        way: &|id, tags| areas::way(id, tags, &members, opts.profile),
+        relation_filter: Some(&|tags| {
+            super::restrictions::is_restriction(tags) || (boundaries && select(tags))
+        }),
+        node: &|tags| {
+            if boundaries {
+                NodeData::with_boundary(tags, opts.profile)
+            } else {
+                NodeData::compile(tags, opts.profile)
+            }
+        },
         ref_count_filter: Some(&not_building),
         poi_filter: Some(&|tags| park_ride(tags) || super::stations::metro(tags)),
         n_threads: opts.n_threads,
@@ -93,6 +113,7 @@ pub(crate) fn build_network_from_bytes(
     let mut ex = read_pbf(&bytes, &read).map_err(in_file)?;
     // A file-backed build can release its input before allocating edges.
     drop(bytes);
+    drop(members);
     let mut stations = super::stations::Stations::default();
     // Only actual park-and-ride nodes can reach the parking linker.
     ex.pois.retain(|(id, lat, lon, tags)| {
@@ -100,7 +121,7 @@ pub(crate) fn build_network_from_bytes(
         tags.get("park_ride")
             .is_some_and(super::parkride::is_park_and_ride_value)
     });
-    let net = network_from_extract(ex, opts.profile);
+    let net = network_from_extract(ex, opts.profile, boundaries);
     // Connectors (park-and-ride links) are the only pairs that do not come
     // from a way, and splits only exist where a street pair does.
     if net.edge_flags.iter().step_by(2).all(|&f| f & LINK != 0) {
@@ -146,7 +167,11 @@ struct Builder<'a> {
 /// not count, so a node shared only with such a way is not an intersection.
 /// A node without a latitude or longitude (`lat` or `lon` shorter than
 /// `node_ids`) is treated as absent from the file, like `i32::MIN`.
-fn network_from_extract(mut ex: Extract, profile: AccessProfile) -> StreetNetwork {
+fn network_from_extract(
+    mut ex: Extract,
+    profile: AccessProfile,
+    boundaries: bool,
+) -> StreetNetwork {
     let n = ex.node_ids.len();
     if ex.lat.len() != n || ex.lon.len() != n {
         ex.lat.resize(n, i32::MIN);
@@ -167,6 +192,9 @@ fn network_from_extract(mut ex: Extract, profile: AccessProfile) -> StreetNetwor
         if let Some(i) = ex.node_index(id) {
             nodes[i] = data;
         }
+    }
+    if boundaries {
+        areas::apply(&mut ex, &nodes, profile);
     }
     for value in ex.lat.iter_mut().chain(&mut ex.lon) {
         if *value != i32::MIN {
@@ -343,7 +371,7 @@ impl Builder<'_> {
 
         let mut fwd = w.data.forward;
         let mut bwd = w.data.backward;
-        if self.check_barriers && (w.data.blocked || idx.iter().any(|&i| self.nodes[i].blocked)) {
+        if self.check_barriers && (w.data.blocked || idx.iter().any(|&i| self.nodes[i].blocked())) {
             let keep = !(ALLOWS_PEDESTRIAN | NO_THRU_TRAFFIC_PEDESTRIAN);
             fwd &= keep;
             bwd &= keep;

@@ -52,7 +52,11 @@ with viafold.Network("city.viafold") as network:
 
 Pass `profile="step_free"` or `profile="wheelchair"` to `viafold.build`
 to apply [access restrictions](stations.md#choose-a-profile) to the
-entire graph. On the [station example](stations.md#reproduce-a-transfer),
+entire graph. Use `pedestrian_boundaries=True` to include eligible
+[outer rings](installation.md#walk-around-an-outdoor-pedestrian-area)
+at build time. The default is `False`.
+
+On the [station example](stations.md#reproduce-a-transfer),
 ask for directions from an entrance to the departure platform.
 
 ```python

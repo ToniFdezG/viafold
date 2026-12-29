@@ -15,10 +15,31 @@ use crate::street::{
 #[derive(Clone, Copy, Default)]
 pub(crate) struct NodeData {
     pub(super) flags: u8,
-    pub(super) blocked: bool,
+    restrictions: u8,
 }
 
 impl NodeData {
+    const STEP_FREE: u8 = 1;
+    const BOUNDARY: u8 = 2;
+
+    pub(super) fn blocked(self) -> bool {
+        self.restrictions & Self::STEP_FREE != 0
+    }
+
+    pub(super) fn blocks_boundary(self) -> bool {
+        self.restrictions & Self::BOUNDARY != 0
+    }
+
+    pub(super) fn with_boundary(tags: &[(&str, &str)], profile: AccessProfile) -> Option<Self> {
+        let data = Self::compile(tags, profile);
+        if super::areas::permitted(tags, profile) {
+            return data;
+        }
+        let mut node = data.unwrap_or_default();
+        node.restrictions |= Self::BOUNDARY;
+        Some(node)
+    }
+
     pub(super) fn compile(tags: &[(&str, &str)], profile: AccessProfile) -> Option<Self> {
         let accessible = profile != AccessProfile::Standard;
         // A later occurrence of a node may clear earlier flags. Preserve
@@ -41,7 +62,11 @@ impl NodeData {
         }
         Some(Self {
             flags,
-            blocked: accessible && obstruction(tags),
+            restrictions: if accessible && obstruction(tags) {
+                Self::STEP_FREE
+            } else {
+                0
+            },
         })
     }
 }
@@ -58,6 +83,7 @@ pub(crate) struct WayData {
     pub(super) parking: bool,
     pub(super) building: bool,
     pub(super) routable: bool,
+    pub(super) boundary_allowed: bool,
     pub(super) blocked: bool,
 }
 
@@ -176,12 +202,10 @@ mod tests {
         ];
         let node = NodeData::compile(&tags, wheelchair).unwrap();
         assert_eq!(node.flags, WALK_SIGNAL | TRAFFIC_SIGNAL | IMPASSABLE);
-        assert!(node.blocked);
-        assert!(
-            !NodeData::compile(&tags, AccessProfile::Standard)
-                .unwrap()
-                .blocked
-        );
+        assert!(node.blocked());
+        assert!(!NodeData::compile(&tags, AccessProfile::Standard)
+            .unwrap()
+            .blocked());
         let cleared = NodeData::compile(
             &[
                 ("highway", "crossing"),
@@ -192,7 +216,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(cleared.flags, 0);
-        assert!(!cleared.blocked);
+        assert!(!cleared.blocked());
         assert!(NodeData::compile(&[("name", "Station")], wheelchair).is_none());
     }
 

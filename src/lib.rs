@@ -253,7 +253,19 @@ impl Engine {
         let mut opts = BuildOptions::default();
         opts.profile = profile;
         opts.n_threads = 1;
-        let net = viafold_kernel::build_from_dir(dir, &opts).map_err(|e| e.to_string())?;
+        Self::build_with_options(dir, &opts)
+    }
+
+    /// Build a network with explicit street and transit import options.
+    /// The graph retains the resulting permissions and connections on
+    /// reload. Rebuild to change them. A street-only graph is valid.
+    /// Fails for unreadable inputs or a transit layer without a pattern
+    /// or without any stop linked to the streets.
+    pub fn build_with_options(
+        dir: impl AsRef<Path>,
+        options: &BuildOptions,
+    ) -> Result<Self, String> {
+        let net = viafold_kernel::build_from_dir(dir, options).map_err(|e| e.to_string())?;
         Self::new(net)
     }
 
