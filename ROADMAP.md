@@ -193,6 +193,8 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [x] [Return waiting places when assigning a worker](src/bin/viafold/http/admission.rs).
   [Compare admission with an ordered scan](tests/support/http_admission_model.rs)
   and reuse capacity before a newly admitted caller resumes.
+  [Repeat the completed workload](docs/measurements/graph-admission.md#return-a-waiting-place-during-assignment).
+- [ ] Isolate the rise in p95 by measuring admission and routing separately.
 - [x] [Compare mixed and single-graph arrivals](docs/measurements/graph-admission.md).
   Count responses on time, late, refused and never sent. Check
   [which calls benefit](docs/measurements/graph-admission.md#check-which-calls-benefit)

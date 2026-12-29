@@ -2,6 +2,15 @@
 
 ## 2026-12-29
 
+### Compare the cost of the new queue on equal work
+
+[Repeat the paired runs](docs/measurements/graph-admission.md#return-a-waiting-place-during-assignment)
+at `92b1998` and `ae35f1d` with 24 clients on three independent graphs.
+Match 49,152 timed calls and 864 startup checks. Median CPU and peak
+RSS changed by less than 1%. Record the 5.8–6.4% rise in median p95
+and its variation across pairs. Keep tail latency open for profiling.
+Check the measurement tables, local links and diagrams.
+
 ### Return a waiting place when a worker is assigned
 
 A Linux package check received a busy response with 32 callers for

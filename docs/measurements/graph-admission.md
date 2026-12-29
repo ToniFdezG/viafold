@@ -276,3 +276,46 @@ direct uploads and 0.98 MiB with confirmation. Elapsed times varied
 substantially. For example, p95 with direct uploads rose by 51 ms
 in one pair and fell by 45 ms in another. This comparison checks
 for overhead. It does not establish a general speed improvement.
+
+## Return a waiting place during assignment
+
+At `ae35f1d`, use one ordered queue per limited graph and one for the
+remaining callers. When a worker finishes, [assign it to the oldest
+eligible caller](../../src/bin/viafold/http/admission.rs). Release the
+waiting place at the same time. [Pause the next caller](../../tests/support/http_admission.rs)
+before it resumes. In the previous version a new arrival could receive
+a busy response while this caller held a worker and a waiting place.
+The Linux package check recorded a busy reply under full demand.
+It did not record the state at refusal.
+
+First [compare with a linear scan](../../tests/support/http_admission_model.rs)
+over 50,000 steps. Reuse 8,192 places across four concurrent runtimes.
+Fill the largest queue in memory and cancel every second entry.
+Check that all 32,767 replacements start after the retained waiters.
+For live sockets use the [512-place check](#exercise-a-full-queue).
+With the installed package run [the upload test](../../scripts/measure_uploads.py)
+128 times per mode with `--clients 32 --calls 64 --bytes 1048576`,
+adding `--wait-for-admission` for the second mode. All 16,384 timed
+uploads matched on macOS without retries.
+
+Repeat the [same eight pairs per upload method](#verify-the-change-on-equal-completed-work)
+on 29 December 2026 with `92b1998` as the baseline. The HTTP
+executable grew from 9,912,608 to 9,928,752 bytes. Use the same
+host and inputs. A separate idle server remained resident during
+these trials. Exclude its resources. All 49,152 timed replies and
+864 initial checks matched.
+
+| Upload | Revision | Wall s | Verified/s | p50 ms | p95 ms | p99 ms | CPU s | Peak MiB |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Direct | `92b1998` | 6.79 | 226.34 | 90.47 | 155.35 | 208.9 | 40.77 | 615.04 |
+| Direct | `ae35f1d` | 6.89 | 223.03 | 90.55 | 165.22 | 213.74 | 40.82 | 617.93 |
+| After HTTP 100 | `92b1998` | 7.06 | 217.64 | 94.21 | 157.85 | 223.81 | 42 | 615.76 |
+| After HTTP 100 | `ae35f1d` | 7.14 | 215.24 | 95.53 | 166.94 | 221.37 | 41.75 | 610.61 |
+
+Median CPU and peak RSS changed by less than 1% in both modes.
+Median p95 rose by 6.4% for direct uploads and 5.8% with confirmation.
+Within pairs, p95 rose in nine of 16 comparisons. Deltas ranged from
+−11 to +26 ms for direct uploads and −14 to +36 ms with confirmation.
+The direct baseline itself ranged from 125 to 185 ms. The change fixes
+a reproducible false refusal. The effect on tail latency needs another
+check separating admission delay from the time spent routing.
