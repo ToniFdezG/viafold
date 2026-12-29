@@ -148,29 +148,35 @@ fn detailed_csv_exports_keep_route_evidence_and_optional_geometry() {
     let net = network();
     let pairs = [("a".into(), "b".into())];
     let points = [(A, B)];
-    let mut p = k::ItineraryParams::default();
+    let mut p = k::TripOptionsParams::default();
     p.date = 20260715;
     p.departure_time = 28500;
     p.time_window = 1;
     p.transit_modes = vec![k::TransitMode::Bus];
     p.max_walk_time = 5;
     p.osm_link_ids = true;
-    let paths = k::detailed_itineraries(&net, &[A], &[B], &p).unwrap();
-    assert!(!paths[0].is_empty());
-    let mut q = k::TripOptionsParams::default();
-    q.date = p.date;
-    q.departure_time = p.departure_time;
-    q.time_window = 1;
-    q.transit_modes.clone_from(&p.transit_modes);
-    q.max_walk_time = p.max_walk_time;
-    q.osm_link_ids = true;
-    q.itineraries = true;
-    let opts = k::trip_options(&net, &[A], &[B], &q).unwrap();
-    assert!(!opts[0].is_empty());
+    let opts = k::trip_options(&net, &[A], &[B], &p).unwrap();
+    assert_eq!(opts[0].len(), 1);
+    let paths: Vec<Vec<_>> = opts
+        .iter()
+        .map(|pair| {
+            pair.iter()
+                .map(|option| option.itinerary.clone().unwrap())
+                .collect()
+        })
+        .collect();
     for drop_geo in [false, true] {
         k::write_itineraries_csv(tmp.dir(), &pairs, &points, &paths, drop_geo, true).unwrap();
         let rows = tmp.read("from_a_to_b.csv");
-        assert!(rows.contains("R1") && rows.contains("R2"));
+        assert_eq!(rows.lines().count(), 5);
+        assert!(rows.contains("2,BUS,10.0,5.0,1028,R1,[],[],city:A,city:X"));
+        assert!(rows.contains("3,BUS,15.0,5.0,1028,R2,[],[],city:X,city:B"));
+        assert!(rows.contains("4,WALK,0.0,0.0,0,,[11],[219],,"));
+        assert!(
+            rows.lines()
+                .skip(1)
+                .all(|row| row.contains(",1,07:55:00,35.0,2229,"))
+        );
         assert_eq!(rows.contains("LINESTRING"), !drop_geo);
         k::write_trip_options_csv(tmp.dir(), &pairs, &points, &opts, drop_geo, true).unwrap();
         let csv = tmp.read("from_a_to_b.csv");

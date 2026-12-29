@@ -2,6 +2,17 @@
 
 ## 2026-12-29
 
+### Move paired itinerary callers to the passenger search
+
+Migrate the preparation, endpoint, service and export tests. Add a
+[paired example](examples/paired_itineraries.rs) and [migration guide](docs/advanced.md#choose-the-rust-itinerary-search).
+Compared both searches on 480 fixture pairs and checked exported rows
+with and without geometry. The [external comparison](docs/accuracy.md#migrate-paired-itinerary-callers)
+found seven tied rows with different ordering or legs. Checked the
+example, Clippy, service and export suites, endpoint reuse and turn
+restrictions in both directions with eight simultaneous readers.
+The inventory cannot identify downstream callers outside this tree.
+
 ### Validate selected trips in the passenger service index
 
 The [preparation regression](crates/kernel/src/transit/raptor/preparation.rs)

@@ -193,6 +193,10 @@ still apply to p95, CPU and peak memory.
 
 ### 2. Explain differences in reachability and journey times
 
+- [x] [Trace paired itinerary callers and compare replacements](docs/accuracy.md#migrate-paired-itinerary-callers)
+  before retiring the Rust entry points. [Migrate callers](docs/advanced.md#choose-the-rust-itinerary-search)
+  and run the [paired example](examples/paired_itineraries.rs) in CI.
+
 - [x] [Reject inconsistent timetable rows](crates/kernel/src/transit/raptor/preparation.rs)
   for selected scheduled trips and frequency templates. Avoid allocating
   matrix tables during passenger queries.

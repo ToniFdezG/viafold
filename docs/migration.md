@@ -12,6 +12,7 @@ working copy of the previous router until the checks below pass.
 | r5r travel-time matrix | [`matrix`](protocol.md#matrix) | One cell for each sample, origin, destination and percentile |
 | R5 opportunity analysis | [`accessibility`](protocol.md#accessibility) | One weight column per opportunity type, one score per cutoff |
 | OTP depart-at or arrive-by journey | [`route`](protocol.md#detailed-route) | Boardings, events and door-to-door seconds |
+| Rust paired itineraries | [`kernel::trip_options`](advanced.md#choose-the-rust-itinerary-search) | Pair order, sampling, route groups, fare and detailed legs |
 | Several itineraries for a traveler | [`plan`](protocol.md#compare-alternatives) | Arrival, walking and transfers at the selected departure |
 | Many origins with a fixed arrival deadline | [`journey_matrix`](protocol.md#journey-matrix) with `arrive_by` | Latest feasible departure and arrival in seconds |
 | Travel-time surface or isochrone | [`reach`](protocol.md#reach) | Sampled points before polygon boundaries |

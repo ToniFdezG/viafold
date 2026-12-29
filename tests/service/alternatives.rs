@@ -40,36 +40,6 @@ fn rows(choices: &[k::Itinerary]) -> Vec<(String, i32, i32)> {
 }
 
 #[test]
-fn recover_tied_routes_at_the_interchange_and_after_the_shared_ride() {
-    let graph = build(&[("ties.zip", TIES)]).unwrap();
-    for graph in [&graph, &loaded(&graph)] {
-        let net = graph.network();
-        for minutes in [0, 1] {
-            let mut p = params();
-            p.grouping = OptionGrouping::RoutesWithin {
-                seconds: minutes * 60,
-                max_labels: 1000,
-            };
-            let mut previous = k::ItineraryParams::default();
-            previous.transit_modes = p.transit_modes.clone();
-            previous.date = p.date;
-            previous.departure_time = p.departure_time;
-            previous.time_window = p.time_window;
-            previous.max_walk_time = p.max_walk_time;
-            previous.max_trip_duration = p.max_trip_duration;
-            previous.max_rides = p.max_rides;
-            previous.shortest_path = false;
-            previous.suboptimal_minutes = minutes as i32;
-            let old = k::detailed_itineraries(net, &[A, A], &[X, B], &previous).unwrap();
-            let new = k::trip_options(net, &[A, A], &[X, B], &p).unwrap();
-            for (i, choices) in new.into_iter().enumerate() {
-                let list: Vec<_> = choices.into_iter().map(|o| o.itinerary.unwrap()).collect();
-                assert_eq!(rows(&list), rows(&old[i]), "pair {i}, margin {minutes}");
-            }
-        }
-    }
-}
-#[test]
 fn the_margin_is_inclusive_before_and_after_a_shared_ride() {
     let source = build(&[("ties.zip", TIES)]).unwrap();
     let mut p = params();
@@ -162,19 +132,6 @@ fn a_time_margin_requires_plain_scheduled_service_and_no_fare_model() {
 fn the_door_margin_keeps_a_change_after_a_different_final_stop() {
     let graph = build(&[("two.zip", include_bytes!("../fixtures/route_egress.zip"))]).unwrap();
     let mut p = params();
-    let mut previous = k::ItineraryParams::default();
-    previous.date = p.date;
-    previous.departure_time = p.departure_time;
-    previous.time_window = 1;
-    previous.max_walk_time = p.max_walk_time;
-    previous.transit_modes = p.transit_modes.clone();
-    previous.shortest_path = false;
-    previous.suboptimal_minutes = 1;
-    let old = k::detailed_itineraries(graph.network(), &[A], &[B], &previous).unwrap();
-    assert_eq!(
-        rows(&old[0]),
-        [("L:1".into(), 28539, 30601), ("L:3".into(), 28539, 30571)]
-    );
     for (seconds, count) in [(0, 1), (29, 1), (30, 2), (31, 2), (60, 2)] {
         p.grouping = OptionGrouping::RoutesWithin {
             seconds,

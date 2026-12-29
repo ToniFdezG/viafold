@@ -836,6 +836,38 @@ on B and C, including empty lists. Those calls share the passenger
 search. The independent evidence for feasibility comes from checking
 the transfer gaps and the published clocks in the fixtures.
 
+### Migrate paired itinerary callers
+
+The former Rust entry points were used in the kernel, preparation
+and endpoint tests, [service tests](../tests/service/itineraries.rs)
+and [itinerary exports](../tests/exports.rs). The public engine,
+CLI, HTTP and Python interfaces already used the passenger search.
+The inventory covers this repository. For other Rust callers follow
+the [parameter mapping](advanced.md#choose-the-rust-itinerary-search).
+
+Before removing the earlier entry points, run both implementations on
+five fixture networks before and after reload, six pairs per batch,
+one and four workers, fastest and alternative requests, with and without
+prices. All 480 pairs matched field for field. On the four-leg example,
+the two CSV files matched byte for byte with geometry enabled and with
+geometry disabled. An independent CSV reader checked five rows including
+the header, with 21 and 20 fields respectively.
+
+Repeat the two-minute workload above against `4722ac2`, now including
+alternatives. At each worker count, 1,440 input rows yielded 1,324
+itineraries and 240 empty lists. Both searches agreed on counts,
+departure and arrival seconds, boardings, estimated wait flags and
+fares. Seven rows on A differed. Five reordered tied alternatives.
+The other two fastest paths saved 32 and 55 walking seconds at the
+same arrival and boarding count. Waiting and in-vehicle time changed.
+Compare legs and geometry when they affect the application.
+
+With a separate one-minute margin on A, both searches returned 166
+alternatives over 95 reachable pairs. Eight rows reordered ties and
+three changed the walking time by +22, −192 and +90 seconds at
+unchanged clocks. These comparisons test migration on fixed workloads.
+They do not establish equivalence for all networks or tie policies.
+
 ## Interpreting a disagreement
 
 - Verify the input hashes, graph version, route mode, date, service
