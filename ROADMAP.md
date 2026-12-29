@@ -6,6 +6,8 @@ returns defensible answers within its resource budget. Assess each
 workload separately. Never choose a search policy from a city, network
 name, operator, host or benchmark.
 
+[Current priorities](#current-priorities) · [Evidence and next checks](#evidence-and-next-checks) · [Conditions for adoption](#conditions-for-adoption)
+
 ## Project checkpoint
 
 **29 December 2026 · Development preview.** The latest
@@ -82,7 +84,76 @@ attributes.
 
 ## Current priorities
 
-| Priority | Verified so far | Next decision |
+The list is ordered by priority. Check accuracy with every optimization.
+See [where to resume](#where-to-resume) for the first experiments.
+
+### 1. Reduce journey latency, CPU time and peak memory
+
+- [ ] Profile individual routes in both directions. Improve pedestrian
+  access indexes, reuse transfer calculations and reduce temporary
+  allocations. Speed up reverse searches for the latest departure.
+- [ ] Measure how preprocessing and parallel work affect startup, CPU
+  and peak memory with one and four clients. Test new and repeated
+  locations separately.
+- [ ] Offer a duration-only option for [journey matrices](docs/protocol.md#journey-matrix).
+  Match durations in seconds and missing results to the detailed search.
+
+For [individual journeys](docs/measurements.md#compare-native-journeys),
+compare warm median latency on equivalent requests and outputs. Where
+Viafold is slower, first reduce the gap to less than 20% of the reference
+median while retaining memory savings. The [adoption criteria](#conditions-for-adoption)
+still apply to p95, CPU and peak memory.
+
+### 2. Explain differences in reachability and journey times
+
+- [ ] Extend the [OpenTripPlanner checks](docs/reference-checks.md#journeys-with-opentripplanner)
+  to ordinary street addresses and known entrances. Report journeys
+  found by only one engine separately from time differences on shared trips.
+- [ ] Trace access, indoor paths, transfers and the final walk in both
+  directions. Reproduce each unexplained discrepancy in a small test
+  and check the seconds before, at and after the boarding limit.
+
+### 3. Extend network analysis and language support
+
+- [ ] Add frequency-weighted [passenger assignment](docs/assignment.md)
+  for riders who board the first suitable line. Verify [expected waits](docs/protocol.md#frequency-waits)
+  and conserve demand across lines and transfers.
+- [ ] Reuse [saved graphs](docs/installation.md#your-first-network)
+  automatically only when input content, feed names and order, build options
+  and format version match. Test same-size replacements and interrupted writes.
+- [ ] Expose [advanced Rust operations](docs/advanced.md) through Python
+  and the CLI, including fare limits, time and fare tradeoffs, scenarios,
+  [individual samples](docs/advanced.md#inspect-individual-samples) and facility budgets.
+  Check results against Rust.
+- [ ] Add an R package, then a JavaScript client. Test both against the
+  same [migration examples](docs/migration.md) and [exports](docs/export.md).
+
+### 4. Expand journey planning
+
+- [ ] Route GTFS Flex trips with service zones and booking constraints.
+  Test pickup and drop-off at the edges of each zone and time window.
+- [ ] Apply published GTFS Fares v1 and v2 rules to selected itineraries.
+  Check transfer charges against worked examples.
+- [ ] Support traffic updates for driving and time-dependent bicycle
+  access and turn restrictions. Test routes on both sides of each change.
+- [ ] Offer full itineraries per matrix cell on request. Stream the
+  results with bounded memory and compare every leg with a single route.
+- [ ] Reuse routing indexes across updates only while their inputs
+  remain valid. Compare updated results with a full rebuild.
+
+### 5. Make installation and upgrades reliable
+
+- [ ] Prepare PyPI and crates.io releases and binaries for Linux, macOS
+  and Windows. Test clean installs, upgrades and rollback on each platform.
+  Publishing requires separate approval.
+- [ ] Define API and graph compatibility across versions. Publish
+  searchable documentation with tested end-to-end integration examples.
+- [ ] Automate regression checks for latency, CPU and peak memory on
+  reproducible workloads. Verify the answers alongside each measurement.
+
+## Evidence and next checks
+
+| Area | Verified so far | Next decision |
 | --- | --- | --- |
 | Explain journey differences | Journeys found in both engines and median absolute gaps were [61/72 and 32 s on A](docs/reference-checks.md#journeys-with-opentripplanner), [64/72 and 69 s on B with full waits](docs/reference-checks.md#journeys-on-a-network-with-headways), and [86/96 and 0 s on C at known entrances](docs/reference-checks.md#compare-exact-entrances). | Trace the [remaining differences](docs/accuracy.md#isolate-the-entrance-and-the-street). The [ride audit](docs/reference-checks.md#vehicle-evidence-across-three-networks) found no mismatches in 966 ride checks. It does not validate street access. |
 | Preserve analysis accuracy | Sampled matrices matched on one scheduled and one multi-feed frequency network. | Compare accessibility totals, fares and cutoff boundaries on a third input. |
@@ -127,15 +198,12 @@ material change. See the [full procedure](docs/measurements.md#before-replacing-
 | Travel analysis | [Journey matrices](tests/journey_matrix.rs), [isochrones](docs/protocol.md#reach), [accessibility](docs/protocol.md#accessibility) and [catchments](docs/facilities.md) | Compare surface cells and weighted totals to independent results on additional networks. |
 | Service planning | [Fleet and supply](docs/service.md), [loads and occupancy](docs/assignment.md) | Model denied boardings, waiting and rerouting when a vehicle fills. Check passenger conservation and departure order. Current capacity checks report overloads. |
 | Time and predictions | [Service clocks](tests/clock.rs), [dated delays and alerts](docs/realtime.md) | One graph has one agency time zone. Cross-zone service, added trips and vehicle location queries remain open. |
-| Street and transit modes | [Station access](docs/stations.md), [street profiles](tests/streets.rs) and [scenarios](docs/advanced.md#test-a-service-change) | Flexible service zones, shared vehicles, parking transfers and time-dependent traffic need independent data, route feasibility and validation. |
-| Interoperability | [Migration guide](docs/migration.md), [exports](docs/export.md) and [advanced Rust APIs](docs/advanced.md) | Expose the remaining fare, scenario and individual sample operations to Python and the protocol with Rust equivalence tests. R and JavaScript clients currently need an adapter. |
-| Frequency service | [Wait policies](docs/protocol.md#frequency-waits) and [sampling](docs/protocol.md#matrix) | Evaluate groups of attractive lines where a rider takes the first suitable vehicle. Check combined waits and frequency-weighted demand splits against independent examples. |
-| Graph reuse | [Saved graphs](docs/installation.md#your-first-network) | Automate build reuse only with verified input content, ordered feed names, options and format version. Test replacements of identical byte length and interrupted writes. |
+| Street and transit modes | [Station access](docs/stations.md), [street profiles](tests/streets.rs) and [scenarios](docs/advanced.md#test-a-service-change) | Verify shared vehicles and parking transfers against independent data alongside the [journey planning work](#4-expand-journey-planning). |
 
 ## Keeping this page current
 
-Update the affected row when a change moves a priority or changes a
-limit. Link the test or measured comparison and name the next decision.
+Update the relevant task and evidence when a priority or limit changes.
+Link the test or measured comparison and name the next decision.
 Record the revision, input class and tradeoffs in the [engineering log](CHANGELOG.md)
 and keep non-public evidence outside Git. A passing build alone does
 not establish routing equivalence.

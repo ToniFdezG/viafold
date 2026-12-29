@@ -2,6 +2,14 @@
 
 ## 2026-12-29
 
+### Set five development priorities
+
+Organized the [roadmap](ROADMAP.md#current-priorities) around resource
+use, accuracy, network analysis, journey planning and distribution.
+Separated the interim latency goal from the adoption criteria. Checked
+the documentation links, workspace and demo. This plan changes no
+routing behavior, interfaces or release status.
+
 ### Skip station walks that cannot improve a journey
 
 Starting from `d81236b`, a [forward scan](ARCHITECTURE.md#station-transfer-rows)
