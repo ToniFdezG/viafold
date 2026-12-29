@@ -105,6 +105,23 @@ exit,B,O,7,0,8,7,,,1.3,Way out,
         .replace("N,North entrance,38.900,-77.050,", "N,North entrance,38.90012073,-77.04960031,")
         .replace("O,Exit,38.910,-77.030,", "O,Exit,38.90987133,-77.03050031,")
     })
+    # Only the street can connect the one-way exit to the other station.
+    # Place the exit on the approach in make_station_streets.py.
+    write(folder, "station_street_transfer", line | {
+        "stops": line["stops"].split("H,Centro,")[0]
+        + """H,West,38.905,-77.040,1,,1,
+E,West exit,38.905040,-77.039600,2,H,1,
+H:1,Arrival,38.905,-77.040,0,H,1,0
+J,East,38.905,-77.038,1,,1,
+F,East entrance,38.905,-77.038,2,J,1,
+H:2,Departure,38.905,-77.038,0,J,1,0
+D,Destination,""" + line["stops"].split("D,Destination,")[1],
+        "pathways": line["pathways"].split("east,E,")[0]
+        + """out,H:1,E,7,0,6,6,,,1.20,To street,
+in,F,H:2,6,0,9,9,,,1.20,To trains,
+exit,B,O,7,0,8,7,,,1.3,Way out,
+""",
+    })
     write(folder, "station_fractional", line | {
         "pathways": line["pathways"].replace("1,1,100,245,", "1,1,239.2,,")
     })

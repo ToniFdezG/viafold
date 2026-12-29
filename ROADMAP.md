@@ -93,8 +93,9 @@ attributes.
    [walking preferences and elapsed time](docs/accuracy.md#account-for-the-connected-walk).
    For [ordinary street endpoints](docs/accuracy.md#trace-ordinary-street-endpoints),
    [perimeter tests](docs/accuracy.md#test-a-pedestrian-perimeter)
-   isolate a conflict in the source tags. Test tunnel projections on
-   synthetic maps and check their effect on door-to-door transfers.
+   isolate a conflict in the source tags. A [street change](docs/accuracy.md#separate-the-projection-from-the-transfer)
+   exposed a difference between fixed stairs and escalators. Check
+   declared travel direction before changing any clock.
 3. **Profile memory and verify accuracy.** Check [concurrent
    performance](docs/measurements.md#concurrent-requests-across-networks)
    after changing how transfers and service indexes handle different
@@ -211,6 +212,11 @@ still apply to p95, CPU and peak memory.
   against the source map and the reference graph. Keep the optional
   [import policy](docs/installation.md#walk-around-an-outdoor-pedestrian-area)
   conservative about access restrictions, holes and disconnected rings.
+- [x] [Compare permanent links with the street projections](docs/accuracy.md#separate-the-projection-from-the-transfer).
+  Check transfers in both directions around the exact margin, door
+  access and through walks on [three maps](tests/stations/streets.rs).
+- [ ] Verify explicit escalator direction, clocks and conflicting tags on
+  OSM ways. Compare through walks with direct, transfer and matrix calls.
 - [ ] Trace access, indoor paths, transfers and the final walk in both
   directions. Reproduce each unexplained discrepancy in a small test
   and check the seconds before, at and after the boarding limit.
@@ -268,7 +274,7 @@ still apply to p95, CPU and peak memory.
 
 | Area | Verified so far | Next decision |
 | --- | --- | --- |
-| Explain journey differences | Journeys found in both engines and median absolute gaps were [61/72 and 32 s on A](docs/reference-checks.md#journeys-with-opentripplanner), [64/72 and 69 s on B with full waits](docs/reference-checks.md#journeys-on-a-network-with-headways), and [86/96 and 0 s on C at known entrances](docs/reference-checks.md#compare-exact-entrances). | Check [tunnel links and transfer paths](docs/accuracy.md#trace-ordinary-street-endpoints) on ordinary streets. The [ride audit](docs/reference-checks.md#vehicle-evidence-across-three-networks) found no mismatches in 966 ride checks. It does not validate street access. |
+| Explain journey differences | Journeys found in both engines and median absolute gaps were [61/72 and 32 s on A](docs/reference-checks.md#journeys-with-opentripplanner), [64/72 and 69 s on B with full waits](docs/reference-checks.md#journeys-on-a-network-with-headways), and [86/96 and 0 s on C at known entrances](docs/reference-checks.md#compare-exact-entrances). | Check [escalator travel](docs/accuracy.md#separate-the-projection-from-the-transfer) and explicit directions on streets. The [ride audit](docs/reference-checks.md#vehicle-evidence-across-three-networks) found no mismatches in 966 ride checks. It does not validate street access. |
 | Preserve analysis accuracy | Sampled matrices matched on one scheduled and one multi-feed frequency network. | Compare accessibility totals, fares and cutoff boundaries on a third input. |
 | Lower memory and CPU | [Shared walks](docs/measurements.md#reuse-walks-across-matrix-cells) and [transfer checks](docs/measurements.md#skip-impossible-transfers) reduced repeat work. [Street geometry](docs/measurements.md#compact-street-geometry) reduced load peaks by 8–37 MiB across three graphs. | Check [the remaining fixed-speed tail latency](docs/measurements.md#http-and-the-combined-change) and workspace peaks with sustained concurrent requests. |
 | Discover service | [Stop and line search](docs/catalogue.md) matched three [independent inventories](docs/reference-checks.md#stop-and-line-inventories) after import exclusions. | Verify cross-page reads during snapshot replacement and add station hierarchy lookup. |

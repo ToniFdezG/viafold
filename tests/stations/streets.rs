@@ -104,3 +104,119 @@ fn check_street_connection(engine: &Engine, control: &Engine, profile: AccessPro
         }
     }
 }
+
+// The path bends beside the exit at a different level. Never infer a
+// connection to a tunnel or covered way from the coordinate alone.
+#[test]
+fn a_walk_through_a_tunnel_does_not_make_it_an_entrance() {
+    const OUTDOOR: &[u8] = include_bytes!("../fixtures/station_street_transfer.zip");
+    let report = viafold::validate_gtfs(OUTDOOR).unwrap();
+    assert_eq!((report.high, report.medium), (0, 0));
+    for (map, exposed) in [
+        (
+            include_bytes!("../fixtures/station_surface.osm.pbf").as_slice(),
+            true,
+        ),
+        (include_bytes!("../fixtures/station_tunnel.osm.pbf"), false),
+        (include_bytes!("../fixtures/station_covered.osm.pbf"), false),
+    ] {
+        let graph = build_stations(map, OUTDOOR, AccessProfile::Standard);
+        let saved = graph.to_bytes();
+        for graph in [graph, Network::from_bytes(&saved).unwrap()] {
+            let edges = street_edges(&graph);
+            let mut approach = (0..edges.len()).filter(|&i| (301..=302).contains(&edges.osm_id(i)));
+            assert_eq!(approach.clone().count(), 4);
+            assert!(approach.all(|i| edges.walk(i)));
+            let engine = Engine::new(graph).unwrap();
+            check_approach(&engine, exposed);
+            check_outdoor_change(&engine, if exposed { 232 } else { 158 });
+        }
+    }
+}
+
+fn check_approach(engine: &Engine, exposed: bool) {
+    use viafold::{Coordinate, TravelMode};
+    let mut walk = StopAccessRequest::new(Coordinate::new(-77.0396, 38.90504));
+    walk.direction = StopDirection::FromStops;
+    walk.walk_minutes = 5;
+    walk.walk_kmh = 3.6;
+    let stop = engine.stop_access(&walk).unwrap();
+    let gap = stop.snap.unwrap().gap_m;
+    assert!(if exposed {
+        gap < 0.02
+    } else {
+        (4.4..4.5).contains(&gap)
+    });
+    assert_eq!(stop.stops[0].id, "H:1");
+    assert_eq!(stop.stops[0].seconds, if exposed { 7 } else { 15 });
+    walk.exact_entrances = true;
+    let at_door = engine.stop_access(&walk).unwrap();
+    assert!(at_door.stops[0].at_entrance);
+    assert_eq!(at_door.stops[0].seconds, 6);
+
+    let mut q = full_ride();
+    q.origin = Coordinate::new(-77.04, 38.905);
+    q.destination = Coordinate::new(-77.0393, 38.9056);
+    q.limits.walk_kmh = 3.6;
+    q.mode = TravelMode::Walk;
+    for _ in 0..2 {
+        let through = engine.route(&q).unwrap().unwrap();
+        // Both directed segments total 102.302 m. Staying on the grid
+        // and walking back from the north would take over 180 seconds.
+        assert!((102..=103).contains(&(through.arrival_s - through.departure_s)));
+        std::mem::swap(&mut q.origin, &mut q.destination);
+    }
+}
+
+fn check_outdoor_change(engine: &Engine, walk_s: u16) {
+    let mut q = full_ride();
+    q.policy.board_slack_s = 0;
+    q.policy.walk_intersections = true;
+    q.policy.exact_entrances = true;
+    q.policy.pathway_timing = viafold::PathwayTiming::Otp;
+    q.limits.walk_kmh = 3.6;
+    // The first connection has 300 seconds. One more second than
+    // the available margin requires the next vehicle ten minutes later.
+    for slack in [299 - walk_s, 300 - walk_s, 301 - walk_s] {
+        q.policy.transfer_slack_s = slack;
+        let end = if slack + walk_s <= 300 {
+            30_607
+        } else {
+            31_207
+        };
+        for (reverse, at, found) in [
+            (false, 28_784, true),
+            (false, 28_785, true),
+            (false, 28_786, false),
+            (true, end - 1, false),
+            (true, end, true),
+            (true, end + 1, true),
+        ] {
+            q.arrive_by = reverse;
+            q.at_s = at;
+            let ans = engine.route(&q).unwrap();
+            assert_eq!(
+                ans.is_some(),
+                found,
+                "slack={slack} at={at} reverse={reverse}"
+            );
+            let Some(ride) = ans else { continue };
+            assert_eq!(ride.departure_s, if reverse { 28_785 } else { at });
+            assert_eq!(ride.arrival_s, end);
+            let viafold::Leg::Walk(change) = &ride.journey.legs[2] else {
+                panic!("expected change")
+            };
+            assert_eq!(change.duration_seconds, Some(walk_s.into()));
+            assert_steps(
+                &ride,
+                &[
+                    ("north", 5),
+                    ("stairs", 10),
+                    ("out", 6),
+                    ("in", 9),
+                    ("exit", 7),
+                ],
+            );
+        }
+    }
+}

@@ -2,6 +2,22 @@
 
 ## 2026-12-29
 
+### Separate tunnel links from walking through an underpass
+
+[Trace a platform change](docs/accuracy.md#separate-the-projection-from-the-transfer)
+from the projected position to the actual connector, walk and next
+vehicle. Compare four builds on 192 requests each. A tunnel link made
+a 164-second change take 200 seconds. The 233-second OTP walk used
+an escalator. Changing its speed alone saved 16 seconds. Neither
+diagnostic justifies a new default.
+
+[Exercise a one-way exit and entry](docs/stations.md#cross-a-street-between-platforms)
+over three maps with identical geometry. Check direct walks in both
+directions, a platform lookup, transfer margins, adjacent departure
+and deadline seconds, and reload. Reproduce the GTFS and OSM fixtures.
+Run the full suite, demo and Python checks. Escalator direction and
+elapsed time still need independent checks on the street layer.
+
 ### Trace station entrances before and after island removal
 
 The [default OTP rebuild](docs/reference-checks.md#check-the-order-of-entrance-linking)
