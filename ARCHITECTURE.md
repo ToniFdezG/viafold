@@ -770,16 +770,33 @@ See the [flow example](docs/assignment.md).
   the search switches to a sparse map. Each active planner uses space
   proportional to stops even on large rural street networks.
 
-- [Walking to stops](crates/kernel/src/street/p2p/foot.rs) without
-  turn delays uses one expansion per reached vertex. Each directed
+- [Walking to stops](crates/kernel/src/street/p2p/foot.rs) at whole
+  seconds without turn delays uses one expansion per reached vertex. Each directed
   edge has a fixed nonnegative time. A first arrival over a connector
   cannot immediately traverse another connector. The first later
   unrestricted arrival may therefore expand the remaining links.
   Keep both partial-edge seeds, all accepted states, original queue
   order and the lowest incoming edge ID on an equal-time tie.
   [Differential tests](crates/kernel/src/street/p2p/foot/tests.rs)
-  compare every predecessor in both directions. Turn delays, cars,
-  bikes and distance-bounded transfers retain edge-specific labels.
+  compare every predecessor in both directions.
+
+  A [timed walk](crates/kernel/src/street/p2p/timed.rs) with turn delays
+  or fractional station charges needs the incoming edge. Group the
+  directed edge labels by the vertex from which the search traverses
+  them. Allocate a row only when the search touches it. For each
+  outgoing edge, the time after the turn fixes when the pedestrian
+  enters it. Every subsequent traversal of that edge has the same
+  remaining cost. Reject equal or later entries. A partial seed can
+  supply a winning exit time but never an entry bound for a full edge.
+
+  An unrestricted visit also gives an upper bound on when every exit
+  has been tried. A later arrival beyond that bound can skip the row,
+  since all turn and signal costs are nonnegative. An arrival over a
+  connector cannot establish that bound for other connectors. Saturated
+  entry clocks disable the shortcut. Store earlier arrivals even within
+  one queue second. Leave old back pointers intact so any winning path
+  can still be drawn. Distance-limited transfers need separate competing
+  labels. See the [time and memory comparison](docs/measurements.md#time-limited-pedestrian-access).
 
 - [Street paths to stops](crates/kernel/src/itinerary/options/endpoints/cache.rs)
   are shared by detailed plans and stop inspection on one immutable

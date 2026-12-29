@@ -45,6 +45,7 @@
 
 mod direct;
 mod foot;
+mod timed;
 
 fn end_seconds(distance_mm: i32, factor: f64, speed: f32) -> i32 {
     (f64::from(distance_mm) * factor / 1000.0 / f64::from(speed) + 0.5).floor() as i32
@@ -355,6 +356,7 @@ pub(crate) struct Router<'a> {
     /// `bestStatesAtEdge`: per edge, its live states in insertion order.
     at_edge: Labels,
     walk_tree: Option<foot::Tree>,
+    timed: Option<timed::Timed>,
     replay: Option<std::sync::Arc<Trace>>,
     queue: JavaQueue,
     dest: Option<Split>,
@@ -465,6 +467,7 @@ impl<'a> Router<'a> {
             maps: Vec::new(),
             at_edge: Labels::default(),
             walk_tree: None,
+            timed: None,
             replay: None,
             queue: JavaQueue::default(),
             dest: None,
@@ -859,6 +862,28 @@ impl<'a> Router<'a> {
     /// Only the bicycle stress limit can differ on the starting probe.
     /// Keep the rest of the walking profile on the router.
     fn traverse_with(&mut self, s0: &St, s0_id: u32, e: usize, lts: i32) -> Option<St> {
+        self.traverse_at(s0, s0_id, e, lts, None)
+    }
+
+    /// The instant after the turn but before walking the edge. For a
+    /// directed edge the remaining cost is independent of the approach.
+    fn walk_entry_ms(&self, before: &St, e: usize) -> i64 {
+        before.millis()
+            + if self.req.walk_intersections {
+                self.foot_turn_ms(before, e)
+            } else {
+                0
+            }
+    }
+
+    fn traverse_at(
+        &mut self,
+        s0: &St,
+        s0_id: u32,
+        e: usize,
+        lts: i32,
+        entry_ms: Option<i64>,
+    ) -> Option<St> {
         let net = self.net;
         let vertex = if self.reverse {
             net.edge_from(e)
@@ -948,7 +973,8 @@ impl<'a> Router<'a> {
                     k,
                 ));
             }
-            (s1.dur, s1.credit) = ceiling(s0.millis() + duration.max(1) + self.foot_turn_ms(s0, e));
+            (s1.dur, s1.credit) =
+                ceiling(entry_ms.unwrap_or_else(|| self.walk_entry_ms(s0, e)) + duration.max(1));
         } else {
             // Whole-second street edges preserve any station fraction.
             s1.credit = s0.credit;
@@ -1058,15 +1084,19 @@ impl<'a> Router<'a> {
             return;
         }
         if self.mode == Mode::Walk
-            && !self.req.walk_intersections
-            && !(self.net.has_station_edges && self.req.rate.fractional())
             && self.dest.is_none()
             && self.target_vertex.is_none()
             && self.distance_limit_m == 0
             && self.time_limit > 0
         {
             if let (Some((stops, 0)), Some(origin)) = (self.stop_search, self.origin_split) {
-                self.walk_stops(stops, origin.edge / 2, cancel);
+                if self.req.walk_intersections
+                    || (self.net.has_station_edges && self.req.rate.fractional())
+                {
+                    self.walk_timed_edges(stops, cancel);
+                } else {
+                    self.walk_stops(stops, origin.edge / 2, cancel);
+                }
                 return;
             }
         }
@@ -1207,10 +1237,18 @@ impl<'a> Router<'a> {
         }
     }
 
+    fn arrivals(&self, edge: u32) -> Option<&[u32]> {
+        if let Some(labels) = &self.timed {
+            labels.get(self.net, self.reverse, edge)
+        } else {
+            self.at_edge.get(edge)
+        }
+    }
+
     /// The best state at the end of edge `e` (`getStateAtEdge`: the least
     /// time, ties to the later state).
     fn state_at_edge(&self, e: u32) -> Option<u32> {
-        let list = self.at_edge.get(e)?;
+        let list = self.arrivals(e)?;
         let mut best: Option<u32> = None;
         for &id in list {
             best = match best {
@@ -1268,7 +1306,7 @@ impl<'a> Router<'a> {
                 // Turn checks can mutate restriction scratch space, never
                 // the predecessor lists. Copy only the current state ID.
                 let mut index = 0;
-                while let Some(&id) = self.at_edge.get(inc).and_then(|list| list.get(index)) {
+                while let Some(&id) = self.arrivals(inc).and_then(|list| list.get(index)) {
                     index += 1;
                     let s = self.states[id as usize].clone();
                     let distance = s.dist.saturating_add(dist);

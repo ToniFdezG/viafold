@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+[Pedestrian access](docs/measurements.md#time-limited-pedestrian-access)
+with intersection delays or fractional station times now shares
+work at each visited junction. No graph rebuild or policy change
+is required.
+
 [`journey_window`](docs/protocol.md#sample-a-journey-window) returns
 distinct itineraries across sampled departures or deadlines in Rust,
 Python, the CLI and HTTP. Each clock has an explicit status. Limits
