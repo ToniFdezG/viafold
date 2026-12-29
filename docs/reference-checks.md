@@ -373,6 +373,45 @@ See the [clock and coverage controls](accuracy.md#trace-ordinary-street-endpoint
 for the four large gaps and six one-sided results, including two cases where asking
 OTP for a longer search window changed which journeys were available.
 
+### Check the order of entrance linking
+
+Repeat the two panels on C with the same feeds, OSM extract, policies
+and Viafold replies. The default rebuild of OpenTripPlanner 2.10.0
+reproduced both endpoint clocks or the absence of a journey on all
+192 requests. Count the requested clock as in [the entrance panel](#compare-exact-entrances).
+Only shared journeys enter the exact counts, median and nearest-rank p95.
+All gaps are absolute. No row had an OTP-only journey.
+
+| Points | OTP build | Both | Only Viafold | Neither | Exact | Median | p95 | Above 300 s |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Entrances | Official defaults | 86 | 3 | 7 | 52 | 0 s | 540 s | 6 |
+| Entrances | Zero size limits | 87 | 2 | 7 | 59 | 0 s | 40 s | 3 |
+| Entrances | Diagnostic relinking | 88 | 1 | 7 | 61 | 0 s | 35 s | 1 |
+| Addresses | Official defaults | 79 | 6 | 11 | 1 | 16 s | 317 s | 4 |
+| Addresses | Zero size limits | 77 | 8 | 11 | 1 | 15 s | 297 s | 3 |
+| Addresses | Diagnostic relinking | 79 | 6 | 11 | 1 | 15 s | 317 s | 4 |
+
+For the first control use the official build and set
+`islandPruning.islandWithStopsMaxSize` and
+`islandPruning.islandWithoutStopsMaxSize` to zero. All 347 entrances
+kept the same street endpoints. Two shared address journeys disappeared.
+One new gap at an entrance exceeded five minutes.
+
+For the second control restore both defaults. In a **modified copy of
+OTP**, immediately after [reconnecting stops](accuracy.md#link-the-door-after-island-removal)
+and before generating transfers, visit each previously linked entrance.
+If every street endpoint lacks both incoming and outgoing walkable
+street edges, remove its old street links in both directions. Run the
+original permanent bidirectional walk linker on that entrance again.
+Do not change walking weights or times.
+
+This reconnected all 13 isolated doors. The other 334 kept their
+endpoints, including 329 with two-way walking access, two with incoming
+access only and three without a link. The remaining large entrance gap
+depends on [the selected street walk](accuracy.md#account-for-the-connected-walk).
+The diagnostic builds isolate a cause on this extract. Use the official
+rows when reporting comparisons with OTP.
+
 ### Vehicle evidence across three networks
 
 For a separate [source audit](accuracy.md#audit-the-vehicles-in-a-reply)

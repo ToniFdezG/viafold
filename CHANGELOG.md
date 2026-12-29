@@ -2,6 +2,22 @@
 
 ## 2026-12-29
 
+### Trace station entrances before and after island removal
+
+The [default OTP rebuild](docs/reference-checks.md#check-the-order-of-entrance-linking)
+reproduced 192 journey clock pairs or missing results. In a separate
+diagnostic build relinking 13 isolated doors brought five large
+entrance gaps below 11 seconds. The four large address gaps remain.
+[Trace the sixth entrance gap](docs/accuracy.md#account-for-the-connected-walk)
+to a walking preference. Account for the residual 10,851 ms with
+stair, turn, distance, connector and rounding costs.
+
+[Check 39 and 40 vertices](tests/stations/streets.rs) before and after
+a profile excludes stairs. Compare both clock directions with the
+original grid at adjacent seconds and after graph reload. Reproduce
+the fixture, check Python and run the full suite and demo. The routing
+policy is unchanged. Street projections still require local verification.
+
 ### Walk along eligible pedestrian multipolygon boundaries
 
 [Opt in](docs/installation.md#walk-around-an-outdoor-pedestrian-area)

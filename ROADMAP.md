@@ -88,12 +88,9 @@ attributes.
    and policies on both sides of any [new comparison](docs/measurements.md#before-replacing-a-reference-engine).
    Synthetic fixtures are in Git. Operational feeds and point sets are
    external.
-2. **Trace street linkage and preferences.** Five of the [six remaining
-   gaps](docs/accuracy.md#isolate-the-entrance-and-the-street) involve a
-   disconnected entrance in the reference graph. Check the order of
-   street linking and island removal against the source map. For the
-   connected case, isolate the 11 seconds left after changing the reference
-   walking preference. Keep elapsed time separate from route preferences.
+2. **Trace street linkage and preferences.** The [entrance controls](docs/reference-checks.md#check-the-order-of-entrance-linking)
+   account for five large gaps on C. The sixth depends on
+   [walking preferences and elapsed time](docs/accuracy.md#account-for-the-connected-walk).
    For [ordinary street endpoints](docs/accuracy.md#trace-ordinary-street-endpoints),
    [perimeter tests](docs/accuracy.md#test-a-pedestrian-perimeter)
    isolate a conflict in the source tags. Test tunnel projections on
@@ -206,6 +203,10 @@ still apply to p95, CPU and peak memory.
 - [x] Compare [ordinary addresses](docs/reference-checks.md#compare-ordinary-addresses-near-stations)
   and [known entrances](docs/reference-checks.md#compare-exact-entrances)
   with OpenTripPlanner. Separate reachability from shared clock gaps.
+- [x] [Trace entrance links after island removal](docs/accuracy.md#link-the-door-after-island-removal).
+  Match the three components to the source map and keep the modified
+  reference builds separate. [Check both sides of the size limit](tests/stations/streets.rs)
+  for each profile. Account for the 11-second walk gap edge by edge.
 - [x] [Check pedestrian perimeters](docs/accuracy.md#test-a-pedestrian-perimeter)
   against the source map and the reference graph. Keep the optional
   [import policy](docs/installation.md#walk-around-an-outdoor-pedestrian-area)
@@ -267,7 +268,7 @@ still apply to p95, CPU and peak memory.
 
 | Area | Verified so far | Next decision |
 | --- | --- | --- |
-| Explain journey differences | Journeys found in both engines and median absolute gaps were [61/72 and 32 s on A](docs/reference-checks.md#journeys-with-opentripplanner), [64/72 and 69 s on B with full waits](docs/reference-checks.md#journeys-on-a-network-with-headways), and [86/96 and 0 s on C at known entrances](docs/reference-checks.md#compare-exact-entrances). | Trace the [remaining differences](docs/accuracy.md#isolate-the-entrance-and-the-street). The [ride audit](docs/reference-checks.md#vehicle-evidence-across-three-networks) found no mismatches in 966 ride checks. It does not validate street access. |
+| Explain journey differences | Journeys found in both engines and median absolute gaps were [61/72 and 32 s on A](docs/reference-checks.md#journeys-with-opentripplanner), [64/72 and 69 s on B with full waits](docs/reference-checks.md#journeys-on-a-network-with-headways), and [86/96 and 0 s on C at known entrances](docs/reference-checks.md#compare-exact-entrances). | Check [tunnel links and transfer paths](docs/accuracy.md#trace-ordinary-street-endpoints) on ordinary streets. The [ride audit](docs/reference-checks.md#vehicle-evidence-across-three-networks) found no mismatches in 966 ride checks. It does not validate street access. |
 | Preserve analysis accuracy | Sampled matrices matched on one scheduled and one multi-feed frequency network. | Compare accessibility totals, fares and cutoff boundaries on a third input. |
 | Lower memory and CPU | [Shared walks](docs/measurements.md#reuse-walks-across-matrix-cells) and [transfer checks](docs/measurements.md#skip-impossible-transfers) reduced repeat work. [Street geometry](docs/measurements.md#compact-street-geometry) reduced load peaks by 8–37 MiB across three graphs. | Check [the remaining fixed-speed tail latency](docs/measurements.md#http-and-the-combined-change) and workspace peaks with sustained concurrent requests. |
 | Discover service | [Stop and line search](docs/catalogue.md) matched three [independent inventories](docs/reference-checks.md#stop-and-line-inventories) after import exclusions. | Verify cross-page reads during snapshot replacement and add station hierarchy lookup. |

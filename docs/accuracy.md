@@ -556,12 +556,72 @@ uses safety in the weight for selecting a path. Elapsed time still
 uses the chosen path's walking distance and speed. With factors 0
 and 0.25 the walk was 647 seconds. With 0.5 and 1 it was 671. A full
 journey at zero selected the same vehicle and arrival as Viafold.
-The remaining 11 seconds require a turn and link audit.
 
-An isolated street vertex describes the compiled graph. It cannot
-establish whether a passenger can cross the physical gap. Keep
-the entrance policy explicit and inspect street linkage and island
-removal before changing any access rule.
+#### Account for the connected walk
+
+For the 659-second connection, trace the chosen walk in each engine
+at 1 m/s. Record the change in elapsed milliseconds at each traversal.
+Separate the base street distance from extra time on OSM steps, turns,
+connectors, the four station steps and per-edge rounding. No signal
+added time on these paths. Round up once for the reported duration.
+
+| Walk | Base street | Extra stairs | Turns | Links | Indoor | Rounding | Total ms | Reported s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Viafold, comparison policy | 531,031 | 0 | 53,000 | 3,766 | 47,584 | 0 | 635,381 | 636 |
+| Viafold, `stairs_time_factor = 3` | 531,031 | 13,772 | 53,000 | 3,766 | 47,584 | 0 | 649,153 | 650 |
+| OTP, safety 0 | 523,512 | 13,778 | 61,350 | 0 | 47,584 | 8 | 646,232 | 647 |
+| OTP, safety 1 | 559,788 | 0 | 63,300 | 0 | 47,584 | 8 | 670,680 | 671 |
+
+The 11-second residual is 10,851 ms before rounding. With safety 0,
+OTP adds 13,778 ms on stairs, 8,350 ms more on turns and 8 ms in
+[edge timing](https://github.com/opentripplanner/OpenTripPlanner/blob/v2.10.0/street/src/main/java/org/opentripplanner/street/model/edge/StreetEdge.java#L825-L900).
+It saves 7,519 ms on base distance and 3,766 ms on links. Viafold
+charged 35 ms at the origin and 3,731 ms at the gate. OTP's
+[entrance link](https://github.com/opentripplanner/OpenTripPlanner/blob/v2.10.0/street/src/main/java/org/opentripplanner/street/model/edge/StreetTransitEntranceLink.java)
+advanced the clock by zero. The [default OTP stair factor](https://github.com/opentripplanner/OpenTripPlanner/blob/v2.10.0/application/src/main/java/org/opentripplanner/routing/api/request/preference/WalkPreferences.java#L35-L42)
+is three. Matching that factor alone leaves Viafold on the same path
+and still within the connection. The preferred OTP route at safety 1
+avoids those stairs and misses the departure.
+
+A separate diagnostic build changed only OTP's [comparison of states](https://github.com/opentripplanner/OpenTripPlanner/blob/v2.10.0/street/src/main/java/org/opentripplanner/street/search/strategy/DominanceFunctions.java#L80-L111)
+to retain walks entering a junction by different street edges. At
+safety 0 it walked 4.451 m farther but saved 7,750 ms on turns and
+3 ms on rounding, finishing in 642,930 ms. At safety 1 it still missed
+the departure at 667,871 ms. Viafold already [keeps the incoming edge](../crates/kernel/src/street/p2p/timed.rs)
+for timed walks. See the [stair and boarding tests](../tests/stair_time.rs).
+
+#### Link the door after island removal
+
+In OTP 2.10.0 the [builder](https://github.com/opentripplanner/OpenTripPlanner/blob/v2.10.0/application/src/main/java/org/opentripplanner/graph_builder/GraphBuilder.java#L147-L158)
+links stops and entrances before pruning. The [second pass](https://github.com/opentripplanner/OpenTripPlanner/blob/v2.10.0/application/src/main/java/org/opentripplanner/graph_builder/module/islandpruning/IslandPruningModule.java#L83-L95)
+calls [stop linking](https://github.com/opentripplanner/OpenTripPlanner/blob/v2.10.0/application/src/main/java/org/opentripplanner/graph_builder/module/StreetLinkerModule.java#L73-L112)
+again. That call skips stops with pathways. It does not rerun
+[entrance linking](https://github.com/opentripplanner/OpenTripPlanner/blob/v2.10.0/application/src/main/java/org/opentripplanner/graph_builder/module/StreetLinkerModule.java#L246-L267).
+
+The five large gaps at disconnected doors involved three entrances.
+With both island size thresholds at zero, follow outgoing walkable
+street edges from their linked vertices. The three components contain
+eight, six and four vertices including split points. Match each original
+node back to the OSM extract by ID and coordinate. Two components
+followed closed railway platform outlines. The other followed an inner
+ring of a pedestrian multipolygon. Keeping those small components
+does not by itself join them to nearby streets.
+
+[Repeating entrance linking](reference-checks.md#check-the-order-of-entrance-linking)
+on isolated doors after pruning brought the three absolute access
+gaps from 1,800, 593 and 1,013 seconds to 0, 7 and 7. The transfer gap
+fell from 600 seconds to zero and the exit gap from 310 to 10 seconds.
+
+Viafold [filters small components](../crates/kernel/src/street/build.rs)
+before [linking entrances](../crates/kernel/src/transit/layer.rs).
+The [synthetic test](../tests/stations/streets.rs) places a 39-vertex
+island at an exit and a 40-vertex island at the entry. Only the latter
+retains pedestrian access. A rider on the main grid cannot reach that
+entry. Excluding one flight of stairs takes the entry island below the
+threshold and both doors then link to the grid. The test checks both
+directions, a rider already at the door, graph reload and the adjacent
+seconds at each journey boundary. A projected connector still represents
+an unverified gap. Neither graph proves that passengers can cross it.
 
 ### Trace ordinary street endpoints
 
