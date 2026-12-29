@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+On services with many departures, detailed journeys can skip
+[boardings that cannot reach the destination in time](docs/measurements.md#limit-the-last-useful-boarding).
+The frequency index uses half the previous space for period bounds.
+Boarding, waiting and arrival times still use exact seconds.
+
 Repeated journeys can now [reuse a verified transfer walk](docs/measurements.md#reuse-directed-transfers)
 in the same direction. The current service and transfer rules still
 determine whether the passenger can board. No graph rebuild is needed.

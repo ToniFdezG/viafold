@@ -976,11 +976,22 @@ See the [flow example](docs/assignment.md).
   sort a private list of frequency templates by the first possible
   departure. Each block of 16 IDs keeps its opening time and the
   latest possible departure through the end of that block. A prefix
-  maximum preserves overlaps. Nondecreasing running and dwell clocks
-  prove these bounds at every boarding position. Skip blocks ending
-  strictly before readiness or opening at the exclusive horizon.
-  The original trip IDs still break ties. One block needs no index.
-  The full scan remains available without the clock proof.
+  maximum preserves overlaps. Two signed 16-bit bucket numbers cover
+  the first and last possible seconds. Divide by eight, rounding down
+  even before midnight. The first and last buckets extend to infinity.
+  Intersect with the buckets of readiness through the last allowed
+  second. This can admit extra templates. The exact boarding test
+  still checks each retained period and the original IDs break ties.
+  One block needs no index.
+
+  Nonnegative running and dwell times also bound the latest useful
+  boarding. Start at the inclusive arrival limit. A time-only search
+  may tighten it to the best arrival so far. Subtract the minimum
+  remaining time from this stop, excluding the initial delay already
+  charged when boarding. Keep equality for tie breaks. Independently
+  enforce the strict cutoff at intermediate stops. A final walk can
+  finish exactly at the trip limit. Without the clock proof the search
+  retains the full scan.
 
   A frequency vehicle with a checked template offset on a timetable
   with nonnegative running and dwell times cannot arrive before it

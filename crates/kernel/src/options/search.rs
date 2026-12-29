@@ -67,15 +67,29 @@ use std::sync::{Arc, Mutex};
 pub(crate) const NONE: u32 = u32::MAX;
 
 impl Config {
+    fn time_only(&self) -> bool {
+        self.criteria
+            == Criteria {
+                time: true,
+                ..Criteria::default()
+            }
+    }
+
     // A single time optimum can use a secondary ordering. Explicit
     // multi-criterion searches keep their own Pareto objectives.
     fn walk_ties(&self) -> bool {
-        self.timing.prefer_less_walking
-            && self.criteria
-                == Criteria {
-                    time: true,
-                    ..Criteria::default()
-                }
+        self.timing.prefer_less_walking && self.time_only()
+    }
+
+    /// The smallest upfront delay in a static boarding bound. The
+    /// expected wait may begin on the last excluded scheduled second.
+    pub(super) fn boarding_delay_bound(&self) -> i32 {
+        i32::from(
+            self.timing
+                .board_slack_s
+                .min(self.timing.transfer_slack_s)
+                .saturating_sub(1),
+        )
     }
 
     // Scheduled departures must be strictly later than this instant.
@@ -996,9 +1010,10 @@ impl Search {
                 } else {
                     continue;
                 };
+                let end = ctx.boarding_horizon(&self.dest, stop);
                 // With an expected one-second headway the half-wait is
                 // zero. The threshold itself can still give a valid arrival.
-                if earliest >= ctx.horizon {
+                if earliest >= end {
                     continue;
                 }
                 let ready = |t| {
@@ -1018,7 +1033,7 @@ impl Search {
                         continue;
                     };
                     let d = trip.clock(pos, true, net.cfg.timing.equal_stops);
-                    if d > earliest && d < ctx.horizon {
+                    if d > earliest && d < end {
                         cands.push((d, t, 0, false, false));
                     }
                 }
@@ -1027,8 +1042,7 @@ impl Search {
                 // then gives a lower bound at every downstream stop.
                 let mut ordered = freq.is_empty() || net.graph.is_some();
                 let candidates = if ordered && !freq.is_empty() {
-                    run.periods
-                        .candidates(freq, earliest.max(from.time), ctx.horizon)
+                    run.periods.candidates(freq, earliest.max(from.time), end)
                 } else {
                     freq
                 };
@@ -1048,7 +1062,7 @@ impl Search {
                         }
                         if let Some(b) = boarding.at(f, tt) {
                             let offset = match b.checked_sub(tt) {
-                                Some(_) if ordered && b >= ctx.horizon => continue,
+                                Some(_) if ordered && b >= end => continue,
                                 Some(offset) => offset,
                                 None => {
                                     ordered = false;
@@ -1250,6 +1264,35 @@ struct Ctx<'n, 'a> {
 }
 
 impl Ctx<'_, '_> {
+    /// Exclusive limit for boarding a vehicle with nonnegative running
+    /// and dwell times. Keep ties and the last door-to-door second, even
+    /// when a final walk may finish at the strict intermediate horizon.
+    fn boarding_horizon(&self, dest: &Dest, stop: u32) -> i32 {
+        if self.net.graph.is_none() {
+            return self.horizon;
+        }
+        let mut limit = self.limit;
+        if self.net.cfg.time_only() {
+            if let Some(first) = dest.trips.first() {
+                limit = limit.min(first.total);
+            }
+        }
+        // The boarding time already includes the passenger's margin.
+        // Remove just that first charge from the path to the exit.
+        let after = self
+            .bounds
+            .on
+            .get(stop as usize)
+            .map_or(0, |&[time, _, _]| {
+                (time - self.net.cfg.boarding_delay_bound()).max(0)
+            });
+        self.horizon.min(
+            self.departure
+                .saturating_add(limit.saturating_sub(after))
+                .saturating_add(1),
+        )
+    }
+
     /// Could an ordinary alighting reach any exit with the rides left?
     /// Through continuations are checked separately by scan_linked.
     fn can_finish(&self, stop: u32, rides: u32) -> bool {

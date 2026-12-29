@@ -2097,3 +2097,80 @@ after the change.
 | B | 4 | 1.41 → 1.43 | 264.5 → 265.7 | 0.30 → 0.30 | 10.51 → 10.44 | 23.25 → 23.89 |
 | C | 1 | 1.33 → 1.08 | 273.8 → 274.1 | 0.31 → 0.21 | 1.72 → 1.16 | 10.45 → 6.83 |
 | C | 4 | 1.21 → 1.26 | 281.1 → 281.4 | 0.11 → 0.10 | 2.74 → 3.27 | 11.82 → 10.71 |
+
+## Limit the last useful boarding
+
+On 29 December 2026 use `6545cbf` as the control. First change just
+the [period index](../crates/kernel/src/options/search/periods.rs).
+Then include the [boarding cutoff](../crates/kernel/src/options/search.rs).
+Run on the same [host and graph files](#compare-compact-journey-rows).
+The three release executables occupied 9,190,832, 9,188,416 and
+9,188,352 bytes in that order. The saved graphs are unchanged.
+
+Use the [new and repeated locations](#time-limited-pedestrian-access)
+with five alternating pairs of fresh processes, one worker, geometry
+and 120 queries each. Check the full response bytes. CPU, elapsed
+time and peak RSS include load. Report medians across processes,
+excluding just the first request from the latency distribution.
+
+Only B had active frequency blocks. Over 38,416 templates, the
+bounds fell from 20,344 to 10,172 bytes. The entire service index
+fell from 5,819,648 to 5,809,476 bytes. With only this change, CPU
+went from 1.453 to 1.431 s for new pairs and 1.310 to 1.290 s for
+repeated pairs. The p95s went from 27.20 to 26.79 and 22.48 to
+22.10 ms. All 2,400 replies agreed.
+
+Compare the complete change with the control over 7,200 replies.
+
+| Input | CPU s | Elapsed s | Peak MiB | Median ms | p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A new | 0.506 → 0.502 | 0.515 → 0.511 | 74.6 → 74.9 | 3.43 → 3.39 | 9.91 → 9.76 |
+| B new | 1.460 → 1.171 | 1.482 → 1.210 | 255.2 → 255.4 | 8.46 → 7.56 | 27.40 → 18.01 |
+| C new | 1.384 → 1.383 | 1.396 → 1.395 | 275.7 → 275.7 | 3.96 → 3.95 | 18.96 → 19.13 |
+| A repeated | 0.246 → 0.243 | 0.255 → 0.252 | 73.9 → 74.1 | 0.79 → 0.79 | 5.31 → 5.16 |
+| B repeated | 1.279 → 1.050 | 1.295 → 1.067 | 254.9 → 254.9 | 7.05 → 6.60 | 22.16 → 15.79 |
+| C repeated | 1.074 → 1.076 | 1.086 → 1.088 | 275.1 → 275.2 | 0.83 → 0.84 | 11.35 → 11.24 |
+
+All replies matched. On new pairs the initial information query
+took 26.5 → 26.0, 94.8 → 85.9 and 107.2 → 107.8 ms. First journeys
+took 13.3 → 13.0, 29.0 → 23.5 and 374.3 → 378.5 ms. Only B had
+a large improvement. Check the higher p95 on C new and the small
+increases in peak RSS before drawing conclusions about other networks.
+
+Run the [default native panel](#compare-native-journeys) in four
+pairs of processes with three passes each. All route bytes agreed.
+The warm p95s went from 1.546 to 1.542, 9.376 to 8.626 and 2.438
+to 2.442 ms. Split B by direction for another five pairs, comparing
+just the compact index against the complete change. Each process
+handled 48 queries three times.
+
+| Direction | CPU s | Elapsed s | Peak MiB | Warm median ms | Warm p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Depart | 1.175 → 1.042 | 1.206 → 1.073 | 255.7 → 256.2 | 7.25 → 6.29 | 9.90 → 7.81 |
+| Arrive | 1.086 → 1.092 | 1.123 → 1.125 | 254.5 → 254.6 | 7.05 → 7.05 | 8.91 → 8.94 |
+
+A separate attempt to bound overtaking with the largest difference
+in downstream travel times used about 6% more CPU on this departure
+panel. Keep the existing overtaking scan. The [regression tests](../crates/kernel/src/options/search/periods/tests.rs)
+compare it with a scan without period or destination bounds. Include
+a loop, both wait policies, exact departures, clipped buckets and
+mixed publication evidence. In an early cutoff prototype a ride
+of 80 seconds followed by one second on foot disappeared at a trip
+limit of 81 seconds. Test the previous, exact and next second with
+and without that last walk.
+
+To separate work from timing noise, count the template IDs returned
+by the period filter at each call on B. Use one extra pass per panel
+in separate instrumented builds, excluded from the timing results.
+These are visits before checking the individual periods and boarding
+rules. One template may have multiple periods.
+
+| Input | Direction | Control | Smaller bounds | Smaller bounds and cutoff |
+| --- | --- | ---: | ---: | ---: |
+| New | Forward | 19,011,494 | 19,011,718 | 10,033,248 |
+| Repeated | Forward | 19,839,311 | 19,839,599 | 9,700,756 |
+| New | Reverse | 1,839,747 | 1,839,747 | 1,839,747 |
+| Repeated | Reverse | 1,902,833 | 1,902,833 | 1,902,833 |
+
+Outward rounding admits a few more candidates. The new boarding
+limit cuts forward visits by 47–51%. Reverse visits do not change.
