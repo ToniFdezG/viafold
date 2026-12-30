@@ -9,7 +9,7 @@ const UNREACHED: Pair = [i32::MAX; 2];
 
 /// Keep stored costs ordered and reserve the maximum for an unreached
 /// vertex. Edge pricing and heap arithmetic always use the full i32 range.
-pub(in crate::transit) trait Label: Copy + Ord + Into<i32> {
+pub(crate) trait Label: Copy + Ord + Into<i32> {
     const UNREACHED: Self;
     fn encode(cost: i32) -> Self;
 }
@@ -32,9 +32,7 @@ impl Label for u16 {
 }
 
 /// One pair per vertex, indexed by whether the incoming edge was a link.
-pub(in crate::transit) trait Labels:
-    IndexMut<usize, Output = [Self::Value; 2]>
-{
+pub(crate) trait Labels: IndexMut<usize, Output = [Self::Value; 2]> {
     type Value: Label;
     fn new(vertices: usize) -> Self;
     /// Dense searches supply their first visits. Paged searches can
@@ -58,7 +56,7 @@ impl Labels for Vec<Pair> {
 // Every vertex index fits in u32, so a block ordinal cannot reach MAX.
 const BLOCK: usize = 64;
 type Block<W> = [[W; 2]; BLOCK];
-pub(in crate::transit) struct Pages<W = i32> {
+pub(crate) struct Pages<W = i32> {
     empty: [W; 2],
     position: Vec<u32>,
     used: Vec<u32>,

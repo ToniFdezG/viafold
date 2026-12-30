@@ -3,7 +3,7 @@
 
 use crate::street::router::RadixHeap;
 
-pub(super) trait Pending: Default {
+pub(crate) trait Pending: Default {
     fn begin(&mut self, _radius: i32) {}
     fn push(&mut self, time: i32, edge: u32);
     fn pop(&mut self) -> Option<(i32, u32)>;

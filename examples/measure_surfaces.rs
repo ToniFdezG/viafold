@@ -17,7 +17,20 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 #[serde(rename_all = "lowercase")]
 enum Mode {
     Walk,
+    Bicycle,
+    Car,
     Transit,
+}
+
+impl Mode {
+    fn street(&self) -> Option<k::Mode> {
+        match self {
+            Self::Walk => Some(k::Mode::Walk),
+            Self::Bicycle => Some(k::Mode::Bicycle),
+            Self::Car => Some(k::Mode::Car),
+            Self::Transit => None,
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -143,16 +156,16 @@ fn main() -> Result<()> {
     let mut answer = None;
     for _ in 0..request.passes {
         let start = Instant::now();
-        let surface = match request.mode {
-            Mode::Walk => k::street_travel_time_surface(
+        let surface = match request.mode.street() {
+            Some(mode) => k::street_travel_time_surface(
                 graph,
                 &origins,
-                k::Mode::Walk,
+                mode,
                 &street,
                 &transit.percentiles,
                 zoom,
             ),
-            Mode::Transit => k::transit_travel_time_surface(graph, &origins, &transit, zoom),
+            None => k::transit_travel_time_surface(graph, &origins, &transit, zoom),
         }?;
         times.push(start.elapsed().as_secs_f64() * 1000.0);
         assert_eq!(surface.grid(), &grid);

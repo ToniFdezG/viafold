@@ -2,6 +2,54 @@
 
 ## 2026-12-30
 
+### Check memory for walking and cycling with one and four workers
+
+Compared [street surfaces](docs/measurements/surface-rows.md#project-street-destinations-from-shared-walking-labels)
+at `3c244cd` and `0c6af47`. All 6,938,747,130 positions matched
+including independent single-thread grids. With eight origins,
+walking and cycling used 20.3–38.0% less peak RSS and 2.0–10.4%
+less CPU by median paired change. On B driving CPU rose 2.5%.
+With one origin walking CPU rose 1.4% on B and 0.8% on C.
+
+Ran the demo, 767 Rust tests, strict Python checks, 106 script
+tests, 38 installed package tests, 26 reader tests, offline
+replacement and rollback, loopback and component coverage. LLVM
+reported the same eight mismatched functions. Verified 46,872
+matrix cells at three worker and chunk settings, plus native
+comparisons for fixed and frequency service.
+
+### Use vertex arrivals for street cycling
+
+Reuse the [same two states per vertex](crates/kernel/src/street/walk/frontier.rs)
+for cycling and walking. The [edge cost](crates/kernel/src/street/router.rs)
+selects riding or pushing independently in each direction. Charge
+the partial start and end edges using those same permissions.
+Driving and bicycle access to transit still need per-edge state.
+
+Reproduced the cost table allocation for plain cycling and compared
+[seconds](crates/kernel/src/street/router/rows/tests.rs) on 2,704
+pairs at four stress levels, with directed permissions, connector
+states, slopes and both label widths. All 317 kernel and 72 focused
+integration tests passed. Checked four surface modes against the
+previous release build at 1, 2, 4 and 8 workers. Rejected 15 invalid
+inputs. Kernel and example Clippy passed.
+
+### Use the walking search directly in street rows
+
+Share the [walking queue and labels](crates/kernel/src/street/walk.rs)
+between transit access and plain street rows. Price all directed edges
+only when traversal needs the complete table. Check at the final
+destination, including missing links. Keep bicycle and car turn rules
+on the edge search.
+
+Reproduced unnecessary cost arrays for walking and for retained
+hierarchies. Compared seconds against an independent edge search at
+four policies spanning the label width change. All 315 kernel and
+64 focused integration tests passed. Checked [all four surface modes](docs/measurements/surface-rows.md#run-the-synthetic-case)
+with 1, 2, 4 and 8 workers against the previous release build, plus
+15 invalid inputs. Kernel and example Clippy passed. A first hierarchy
+build still prices all edges.
+
 ### Check simultaneous isochrones against a serial reader
 
 Each of 100 [installed client runs](scripts/check_readers.py) checked
@@ -493,7 +541,7 @@ finish before the client closes a socket.
 A [batch test](crates/kernel/src/transit/matrix/batch.rs) reproduced
 a cancelled worker filling its memo before the next check. The caller
 already discarded the result. Check before reading an existing row
-and [between groups of street edges](crates/kernel/src/transit/walk/frontier.rs).
+and [between groups of street edges](crates/kernel/src/street/walk/frontier.rs).
 Clear pending entries on interruption. Reuse [one access routine](crates/kernel/src/transit/matrix/access.rs)
 and per-worker buffers for both matrix views. [Expanded results](crates/kernel/src/transit/expanded.rs)
 preserve distinct errors for cancellation and invalid records.
@@ -515,11 +563,11 @@ p95 with eight clients. Repeat on another host before generalizing.
 
 ### Reduce temporary storage and queue work during point access
 
-Share [street relaxation](crates/kernel/src/transit/walk/frontier.rs)
+Share [street relaxation](crates/kernel/src/street/walk/frontier.rs)
 with the distance search. Store exact walking seconds in 256-byte
 blocks when all costs fit below the unreachable marker. Keep full
 costs for wider limits and outlying endpoints. Reuse pending slots
-in [one queue per worker](crates/kernel/src/transit/walk/pending.rs).
+in [one queue per worker](crates/kernel/src/street/walk/pending.rs).
 Check the transition in either direction of a split, connector states,
 stale entries, tied keys, repeated blocks, clearing pending edges and
 the last possible second. Cross-check native runs, 46,872 positions
@@ -1096,7 +1144,7 @@ readers per server. All responses and recovery checks passed.
 
 ### Allocate walking costs as a matrix reaches streets
 
-Reused the [block directory](crates/kernel/src/transit/walk/labels.rs)
+Reused the [block directory](crates/kernel/src/street/walk/labels.rs)
 for forward access and reverse egress. A test exposed the final growth
 past the graph size. Cap it and reset both connector states between
 walks. A worker can retain its largest allocation until the batch ends.

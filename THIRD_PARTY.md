@@ -274,6 +274,21 @@ matrix and the previous 32-bit bound for surface and opportunity
 reductions. [Street tests](tests/streets/rows.rs) compare independent
 point matrices, weighted sums and grid cells after reload.
 
+The [walking frontier](crates/kernel/src/street/walk/frontier.rs)
+now serves plain street queries as well as transit access. Adapt
+the cost table in [the street router](crates/kernel/src/street/router.rs)
+and its use by [hierarchy construction](crates/kernel/src/street/ch.rs)
+from `a20884e` to price edges only on demand. Check
+[seconds against edge arrivals](crates/kernel/src/street/router/rows/tests.rs)
+and [whole minutes across modes and speeds](tests/streets.rs).
+
+The plain cycling reducer applies the partial-edge calculation
+and directional costs from `street/router.rs` at `a20884e`
+to a [vertex search](crates/kernel/src/street/walk/frontier.rs).
+The cost function can reject an edge, charge a ride or charge
+a walk. [Tests](crates/kernel/src/street/router/rows/tests.rs)
+cover bicycle-only edges, slopes and connector state.
+
 The [point linker](crates/kernel/src/street/link.rs) at `a20884e`
 now uses the same row scheduler. The final batch may be shorter
 than the others. [Tests](crates/kernel/src/street/link/tests.rs)
@@ -336,9 +351,9 @@ opportunity weights against the unmodified reference results.
 
 The point searches in [transit/matrix.rs](crates/kernel/src/transit/matrix.rs)
 and [transit/last_mile.rs](crates/kernel/src/transit/last_mile.rs)
-use Viafold's [block storage](crates/kernel/src/transit/walk/labels.rs)
+use Viafold's [block storage](crates/kernel/src/street/walk/labels.rs)
 for the two connector states in the adapted walking search. The
-[walking checks](crates/kernel/src/transit/walk/access_tests.rs) compare vertices,
+[walking checks](crates/kernel/src/street/walk/access_tests.rs) compare vertices,
 partial streets and times against the edge-based search.
 
 [Timetable selection](crates/kernel/src/transit/raptor/selection.rs)
@@ -470,13 +485,13 @@ check clipping, time boundaries and distinct stop arrivals.
 [Concurrent queries](tests/reference/surfaces.rs) compare with
 one-origin calls on a network with three feeds.
 
-The [walking search](crates/kernel/src/transit/walk/frontier.rs)
+The [walking search](crates/kernel/src/street/walk/frontier.rs)
 extracts edge relaxation from the kernel's `transit/walk.rs` at
 `a20884e`. Viafold keeps separate connector costs and records first
 visits only when the caller uses them. Its
-[queue for whole seconds](crates/kernel/src/transit/walk/pending.rs)
+[queue for whole seconds](crates/kernel/src/street/walk/pending.rs)
 uses a stack per second with a shared pool of pending entries.
-[Boundary tests](crates/kernel/src/transit/walk/access_tests.rs) cover
+[Boundary tests](crates/kernel/src/street/walk/access_tests.rs) cover
 initial costs outside the walk limit and the switch to full labels.
 
 Viafold extracts the [street radix heap](crates/kernel/src/street/router/radix.rs)

@@ -378,11 +378,12 @@ impl Problem {
 
     /// One node per directed edge; an arc per turn the search may take.
     fn edges(net: &StreetNetwork, g: &ModeGraph) -> Self {
+        let outgoing = g.outgoing(net);
         let mut arcs = Vec::new();
         for e in 0..net.n_edges() {
             let e_link = net.edge_flags[e] & super::flags::LINK != 0;
             let out_deg = net.out_angle(e);
-            for a in g.arcs(net, net.edge_to(e)) {
+            for a in outgoing(net.edge_to(e)) {
                 if a.step < 0 || (a.link && e_link) {
                     continue;
                 }
@@ -401,11 +402,12 @@ impl Problem {
     /// One node per vertex, plus `v'` for a vertex some usable LINK edge
     /// enters: LINK edges lead to `v'`, and only non-LINK edges leave it.
     fn vertices(net: &StreetNetwork, g: &ModeGraph) -> Self {
+        let outgoing = g.outgoing(net);
         let nv = net.n_vertices();
         let mut link_node = vec![NONE; nv];
         let mut n = nv;
         for v in 0..nv {
-            for a in g.arcs(net, v) {
+            for a in outgoing(v) {
                 if a.step >= 0 && a.link && link_node[a.to as usize] == NONE {
                     link_node[a.to as usize] = n as u32;
                     n += 1;
@@ -414,7 +416,7 @@ impl Problem {
         }
         let mut arcs = Vec::new();
         for v in 0..nv {
-            for a in g.arcs(net, v) {
+            for a in outgoing(v) {
                 if a.step < 0 {
                     continue;
                 }

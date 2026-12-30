@@ -70,7 +70,7 @@ In the last 24 matrix calls each original process made 24 such
 requests. The total divided by 24 matched the size of one walking
 array, eight bytes per vertex. The candidate made none in that
 group. Arrival state after a street connector still needs a separate
-cost, even for the first visit to a vertex. The [directory](../../crates/kernel/src/transit/walk/labels.rs)
+cost, even for the first visit to a vertex. The [directory](../../crates/kernel/src/street/walk/labels.rs)
 allocates both states together for 64 vertices on the first write.
 An index, a list of used blocks and unused space in the final block
 add some overhead. A search can still visit the entire graph.

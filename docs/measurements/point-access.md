@@ -15,12 +15,12 @@ use the median ratio within alternating pairs of fresh processes.
 
 ## Check the time boundary
 
-[Compare the vertex costs](../../crates/kernel/src/transit/walk/access_tests.rs)
+[Compare the vertex costs](../../crates/kernel/src/street/walk/access_tests.rs)
 with the edge search. Include slopes, forbidden movements, connectors,
 missing destinations and both orders of the two initial costs.
 Allow a single edge taking 65,534, 65,535 or 65,536 seconds and try
 the preceding, exact and next second as the exclusive limit. Check
-[tied keys and reuse](../../crates/kernel/src/transit/walk/pending.rs)
+[tied keys and reuse](../../crates/kernel/src/street/walk/pending.rs)
 against independent stacks sorted by time.
 
 Run the [three native workloads](../measurements.md#compare-native-routers)

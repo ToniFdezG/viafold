@@ -176,7 +176,7 @@ See [where to resume](#where-to-resume) for the first experiments.
   Compare both stop states with an expanded shortest path search.
   Verify transfers, through vehicles, loops and resource use.
 - [x] [Compare wide walks in native batches](docs/measurements.md#compare-native-routers).
-  Check [the last reachable second](crates/kernel/src/transit/walk/access_tests.rs)
+  Check [the last reachable second](crates/kernel/src/street/walk/access_tests.rs)
   against the exclusive limit. Keep the two origin costs even for
   endpoints beyond that limit.
 - [x] [Measure admission after disconnecting every worker](docs/measurements/disconnect.md).
@@ -273,6 +273,14 @@ See [where to resume](#where-to-resume) for the first experiments.
   and transit searches. Check cancellation during output allocation.
   [Reduce street times](crates/kernel/src/street/router/rows.rs)
   without holding an intermediate second for each destination.
+- [x] [Use the same walking labels](crates/kernel/src/street/walk.rs)
+  for point access, plain street matrices and grids. Verify partial
+  edges against a separate [per-edge search](crates/kernel/src/street/router/rows/tests.rs).
+  Skip repricing on a retained hierarchy.
+- [x] [Use vertex labels for cycling](crates/kernel/src/street/walk/frontier.rs).
+  [Compare every second](crates/kernel/src/street/router/rows/tests.rs)
+  against the directed-edge search at every traffic stress level.
+  Keep bicycle access to transit separate.
 - [x] [Store each selected rank once](crates/kernel/src/isochrone/layers.rs).
   Compare each label, grid and polygon with [separate calls](crates/kernel/src/isochrone/surface_tests.rs).
 - [x] [Reuse complete egress walks](crates/kernel/src/transit/walk/grid.rs)
@@ -280,6 +288,11 @@ See [where to resume](#where-to-resume) for the first experiments.
   with different limits, cancellation and three feeds after reload.
 - [x] [Compare CPU and peak RSS for identical grids](docs/measurements/surface-rows.md#measure-the-effect-of-worker-and-result-storage).
   Check a single origin separately from eight origins.
+- [x] [Compare walking, cycling and driving](docs/measurements/surface-rows.md#project-street-destinations-from-shared-walking-labels)
+  after switching to vertex labels. Check all ranks with one and
+  four workers, including unreachable results.
+- [ ] Recheck cold cost on another host, especially driving on B.
+  Keep query preparation separate from repeated searches.
 - [ ] Reduce the [single-origin transit cost](docs/measurements/surface-rows.md#one-origin).
   Check both sparse and dense egress walks. Recheck partial tiles
   and memory per worker in walking, cycling and driving searches.
@@ -294,15 +307,15 @@ See [where to resume](#where-to-resume) for the first experiments.
   before and after eviction. Keep single-client timings separate.
 - [ ] Verify contour cancellation on both narrow and wide grids.
   Check disconnected islands, nested rings and the order of holes.
-- [x] [Cancel a walk inside a matrix origin](crates/kernel/src/transit/walk/frontier.rs).
+- [x] [Cancel a walk inside a matrix origin](crates/kernel/src/street/walk/frontier.rs).
   Clear the pending queue before reuse. [Reject an interrupted
   access row](crates/kernel/src/transit/matrix/batch.rs) without
   spending the batch memory allowance. Check the same path for
   ordinary, priced and expanded matrices.
 - [x] [Keep exact walking seconds in smaller blocks](ARCHITECTURE.md#walking-from-each-origin).
-  Use a [stack per second](crates/kernel/src/transit/walk/pending.rs)
+  Use a [stack per second](crates/kernel/src/street/walk/pending.rs)
   with one pool for pending edges. Reuse blocks across origins and
-  [widen on either initial cost](crates/kernel/src/transit/walk/access_tests.rs).
+  [widen on either initial cost](crates/kernel/src/street/walk/access_tests.rs).
   Preserve both link states without recording every visited vertex.
 - [x] [Compare mixed and simultaneous point searches](docs/measurements/point-access.md).
   Measure temporary memory, peak RSS, CPU and p95. Check large and
@@ -442,7 +455,7 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [x] [Measure matrix allocations and RSS](docs/measurements/matrix-walks.md)
   before and after the change. Verify the three graphs across thread
   counts, wide walks, repeated clocks and the installed Python client.
-- [x] [Allocate point walk labels on first write](crates/kernel/src/transit/walk/labels.rs).
+- [x] [Allocate point walk labels on first write](crates/kernel/src/street/walk/labels.rs).
   Cover both connector states, forward and reverse walks, a partial
   last block, reuse and the full street graph. Check mixed workloads
   with one and eight workers.

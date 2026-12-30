@@ -7,6 +7,7 @@ use super::{
     Split, StreetNetwork,
 };
 use crate::rows::Rows;
+use crate::street::walk::{AccessLimits, PointAccess, CHECK_INTERVAL};
 use crate::RouteError;
 
 pub(crate) struct StreetRows<'a> {
@@ -20,6 +21,7 @@ pub(crate) struct StreetRows<'a> {
 struct Scratch {
     split: Vec<u32>,
     search: Option<Search>,
+    point: PointAccess,
 }
 
 impl<'a> StreetRows<'a> {
@@ -29,6 +31,7 @@ impl<'a> StreetRows<'a> {
         params: &'a RouteParams,
     ) -> Result<Self, RouteError> {
         params.validate()?;
+        params.cancel.check()?;
         let scenario =
             crate::street::scenario::scenario_network(base, &params.scenario, mode == Mode::Car)?;
         let graph = ModeGraph::new(
@@ -66,6 +69,10 @@ impl<'a> StreetRows<'a> {
         origins: &[(f64, f64)],
         destinations: &[(f64, f64)],
     ) -> Result<Vec<Option<u32>>, RouteError> {
+        if origins.is_empty() || destinations.is_empty() {
+            self.params.cancel.check()?;
+            return Ok(Vec::new());
+        }
         if self.scenario.is_none() {
             if let Some(result) = crate::street::ch::travel_time_matrix(
                 self.base,
@@ -99,8 +106,13 @@ impl<'a> StreetRows<'a> {
         let p = self.params;
         let net = self.scenario.as_ref().unwrap_or(self.base);
         let rows = Rows::new(origins.len(), p.n_threads, &p.cancel);
+        let limits = AccessLimits {
+            speed_mps: self.graph.sp.walk,
+            seconds: p.max_trip_duration * 60,
+            cancel: p.cancel.clone(),
+        };
         rows.fill(width, empty, |i, scratch: &mut Scratch, row| {
-            if row.is_empty() {
+            if row.is_empty() || links.is_empty() {
                 return Ok(());
             }
             let (lat, lon) = origins[i];
@@ -108,18 +120,41 @@ impl<'a> StreetRows<'a> {
             else {
                 return Ok(());
             };
-            let search = scratch.search.get_or_insert_with(|| Search::new(net));
-            route(net, &self.graph, &origin, p.max_trip_duration * 60, search);
-            for (j, split) in links.iter().enumerate() {
-                p.cancel.check_every(j, 1024)?;
-                if let Some(seconds) = split
-                    .as_ref()
-                    .and_then(|d| time_to_point(net, &self.graph, &origin, d, search))
-                {
-                    record(row, j, seconds);
+            let emit = |j, time| record(row, j, time);
+            match self.graph.mode() {
+                Mode::Walk => {
+                    scratch.point.start(net, &origin, &limits)?;
+                    visit(
+                        links,
+                        &p.cancel,
+                        |dest| scratch.point.time(&origin, dest, self.graph.sp.walk_mms),
+                        emit,
+                    )
+                }
+                Mode::Bicycle => {
+                    scratch.point.cycle(net, &self.graph, &origin, &limits)?;
+                    visit(
+                        links,
+                        &p.cancel,
+                        |dest| {
+                            super::bicycle_time_to_point(net, &self.graph, &origin, dest, |v| {
+                                scratch.point.distance(v)
+                            })
+                        },
+                        emit,
+                    )
+                }
+                Mode::Car => {
+                    let search = scratch.search.get_or_insert_with(|| Search::new(net));
+                    route(net, &self.graph, &origin, limits.seconds, search);
+                    visit(
+                        links,
+                        &p.cancel,
+                        |dest| time_to_point(net, &self.graph, &origin, dest, search),
+                        emit,
+                    )
                 }
             }
-            Ok(())
         })
     }
 
@@ -138,3 +173,22 @@ impl<'a> StreetRows<'a> {
         })
     }
 }
+
+/// Keep input order and check even columns with no street link.
+fn visit(
+    links: &[Option<Split>],
+    cancel: &crate::CancelToken,
+    time: impl Fn(&Split) -> Option<i64>,
+    mut record: impl FnMut(usize, i64),
+) -> Result<(), RouteError> {
+    for (j, split) in links.iter().enumerate() {
+        cancel.check_every(j, CHECK_INTERVAL)?;
+        if let Some(seconds) = split.as_ref().and_then(&time) {
+            record(j, seconds);
+        }
+    }
+    cancel.check()
+}
+
+#[cfg(test)]
+mod tests;

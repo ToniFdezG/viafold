@@ -1,6 +1,11 @@
 use super::*;
 use crate::street::link::find_split;
 use crate::street::router::{access_search_from, Mode, ModeGraph, Search};
+use crate::street::{
+    flags::{ALLOWS_PEDESTRIAN, LINK},
+    link::Split,
+    StreetNetwork,
+};
 
 fn limits(speed_mps: f32, seconds: i32) -> AccessLimits {
     AccessLimits {

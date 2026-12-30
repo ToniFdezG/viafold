@@ -21,6 +21,7 @@ pub(crate) mod saved;
 pub(crate) mod scenario;
 pub(crate) mod stations;
 pub(crate) mod stops;
+pub(crate) mod walk;
 
 mod profile;
 pub use build::BuildOptions;
