@@ -183,7 +183,11 @@ The default request uses one. A parallel request leaves capacity for
 the remaining workers. In this example the first two parallel calls
 can use two threads each. Further calls use their own workers until
 a reservation ends. This also limits a lone request on an idle server.
-An active request never waits for a spare thread.
+An active request never waits for a spare thread. If the system
+refuses an extra [routing thread](../ARCHITECTURE.md#parallel-jobs),
+the existing worker finishes the unstarted work. Its deadline
+still applies. This fallback covers parallel routing inside an
+admitted call. The HTTP runtime must still start its own workers.
 Current and previous realtime views [share the same budget](installation.md#share-routing-threads).
 
 If omitted, the total uses the parallelism available to the process,

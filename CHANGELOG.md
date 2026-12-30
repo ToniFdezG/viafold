@@ -2,6 +2,22 @@
 
 ## 2026-12-30
 
+### Finish independent jobs on a refused thread start
+
+Reproduced a panic on a refused auxiliary thread. Retain each state
+until a thread claims it. [Stop spawning](crates/kernel/src/sys.rs)
+on the first refusal, collect the started jobs and finish the
+remainder in order. Never replay a failed job. Decouple concurrent
+calendar readers from the number of auxiliary workers.
+
+The kernel passed 286 tests and Clippy. In two private builds the
+thread factory returned a temporary error either immediately or
+after one successful start per group. Both passed 281 kernel and
+54 integration tests. Each matched 46,872 positions in three worker
+and chunk configurations across three graphs, including 16,740
+missing values and 729 zeros. These are simulated refusals.
+HTTP worker creation is a separate operation.
+
 ### Check recovery across 120 cycles on three graphs
 
 [Two runs](docs/measurements/graph-admission.md#check-recovery-for-two-hours)

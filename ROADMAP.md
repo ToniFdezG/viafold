@@ -316,6 +316,10 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [ ] Reduce the [extra CPU and wait on smaller jobs](docs/measurements/independent-graphs.md#check-each-graphs-wait)
   when sharing capacity. Recheck fairness and deadlines during
   graph churn and longer periods of uneven demand.
+- [x] [Finish routing jobs after thread creation fails](ARCHITECTURE.md#parallel-jobs).
+  [Check borrowed input and job order](crates/kernel/src/sys/tests.rs)
+  with zero through four available extra threads. Preserve errors and
+  avoid retrying jobs that already started.
 - [x] [Share auxiliary routing threads](docs/installation.md#share-capacity-across-networks)
   between independent Rust engines and their realtime revisions.
   [Check concurrent reservations](tests/support/parallelism.rs) and

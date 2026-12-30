@@ -21,8 +21,8 @@ pub(crate) fn cores() -> usize {
 }
 
 /// Use the caller for the first job and at most one extra thread for
-/// each remaining job. Join in input order. The scope also joins any
-/// outstanding threads if the caller or another worker unwinds.
+/// each remaining job. Join in input order. Jobs must be independent
+/// and able to run serially, including when a worker cannot start.
 pub(crate) fn scoped<S: Send, T: Send>(
     states: impl IntoIterator<Item = S>,
     work: impl Fn(S) -> T + Sync,
@@ -34,18 +34,61 @@ pub(crate) fn scoped<S: Send, T: Send>(
     let Some(first) = states.next() else {
         return Vec::new();
     };
-    let work = &work;
+    let pending = states.map(Job::new).collect::<Vec<_>>();
     std::thread::scope(|scope| {
-        let handles: Vec<_> = states.map(|s| scope.spawn(move || work(s))).collect();
-        let mut results = Vec::with_capacity(handles.len() + 1);
-        results.push(work(first));
-        results.extend(handles.into_iter().map(|handle| {
+        dispatch(first, &pending, &work, |job| {
+            std::thread::Builder::new().spawn_scoped(scope, || work(job.take()))
+        })
+    })
+}
+
+/// A failed spawn drops its closure, so keep ownership here until a
+/// thread actually begins. Move a state once, before running any code.
+struct Job<S>(std::sync::Mutex<Option<S>>);
+
+impl<S> Job<S> {
+    fn new(state: S) -> Self {
+        Self(std::sync::Mutex::new(Some(state)))
+    }
+
+    fn take(&self) -> S {
+        self.0
+            .lock()
+            .expect("state lock poisoned")
+            .take()
+            .expect("job already claimed")
+    }
+}
+
+fn dispatch<'a, S, T>(
+    first: S,
+    pending: &'a [Job<S>],
+    work: &impl Fn(S) -> T,
+    mut spawn: impl FnMut(&'a Job<S>) -> std::io::Result<std::thread::ScopedJoinHandle<'a, T>>,
+) -> Vec<T> {
+    let mut handles = Vec::with_capacity(pending.len());
+    for job in pending {
+        let Ok(worker) = spawn(job) else {
+            // Do not retry under thread pressure. Neither this job nor
+            // any later job has been claimed.
+            break;
+        };
+        handles.push(worker);
+    }
+    let remaining = &pending[handles.len()..];
+    let mut results = Vec::with_capacity(pending.len() + 1);
+    results.push(work(first));
+    for handle in handles {
+        // A panic after claiming work is a computation failure. Never
+        // run that job again. The scope still joins the other siblings.
+        results.push(
             handle
                 .join()
-                .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
-        }));
-        results
-    })
+                .unwrap_or_else(|panic| std::panic::resume_unwind(panic)),
+        );
+    }
+    results.extend(remaining.iter().map(|job| work(job.take())));
+    results
 }
 
 /// A seed that differs from call to call, for Monte Carlo draws without a
@@ -72,39 +115,4 @@ pub(crate) fn clock_seed() -> i64 {
 }
 
 #[cfg(all(test, not(target_family = "wasm")))]
-mod tests {
-    use super::*;
-    use std::{sync::Barrier, thread};
-
-    #[test]
-    fn caller_participates_and_order_does_not_depend_on_completion() {
-        let caller = thread::current().id();
-        let start = Barrier::new(4);
-        let rows = scoped(0..4, |i| {
-            start.wait();
-            (i, thread::current().id())
-        });
-        assert_eq!(rows.iter().map(|r| r.0).collect::<Vec<_>>(), [0, 1, 2, 3]);
-        assert_eq!(rows.iter().filter(|r| r.1 == caller).count(), 1);
-        assert!(scoped(0..0, |_| unreachable!()).is_empty());
-        assert_eq!(scoped([1], |_| thread::current().id()), [caller]);
-    }
-
-    #[test]
-    fn worker_failures_unwind_after_every_sibling_finishes() {
-        use std::sync::atomic::{AtomicUsize, Ordering};
-        for fail in 0..4 {
-            let finished = AtomicUsize::new(0);
-            let result = std::panic::catch_unwind(|| {
-                scoped(0..4, |i| {
-                    if i == fail {
-                        std::panic::panic_any(i);
-                    }
-                    finished.fetch_add(1, Ordering::Relaxed);
-                })
-            });
-            assert_eq!(result.unwrap_err().downcast_ref::<i32>(), Some(&fail));
-            assert_eq!(finished.load(Ordering::Relaxed), 3);
-        }
-    }
-}
+mod tests;

@@ -148,10 +148,10 @@ fn interrupted_and_live_readers_share_only_complete_calendar_data() {
             })
         })
         .collect::<Vec<_>>();
-    let start = std::sync::Barrier::new(8);
-    crate::sys::scoped(0..8, |i: usize| {
+    let gate = std::sync::Mutex::new(());
+    let read = |i: usize| {
         let p = policy(&shared, i % 4);
-        start.wait();
+        drop(gate.lock().unwrap());
         let mut batch = TransitBatch::new(&shared, &points, &points, &p)
             .unwrap()
             .reuse_access();
@@ -166,6 +166,16 @@ fn interrupted_and_live_readers_share_only_complete_calendar_data() {
                 assert_eq!(actual.as_ref().unwrap(), &expected[i % 4][j]);
             }
         }
+    };
+    // Start all eight independent callers before releasing the gate.
+    // During unwinding the guard drops before the scope joins siblings.
+    std::thread::scope(|scope| {
+        let start = gate.lock().unwrap();
+        for i in 0..8 {
+            let read = &read;
+            scope.spawn(move || read(i));
+        }
+        drop(start);
     });
     assert_eq!(shared.to_bytes(), saved);
 }

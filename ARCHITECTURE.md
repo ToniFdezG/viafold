@@ -1664,6 +1664,15 @@ additional threads, runs the first job on the caller and collects results
 in input order. The scope joins outstanding jobs even on a panic.
 Targets without thread support run the jobs sequentially.
 
+Jobs must be independent. A failed thread start drops the closure
+that would have run the work. Keep each pending input in its own
+slot outside that closure until the worker claims it. The lock on
+the slot lasts only for the move. On the first refusal, stop starting
+threads for the batch. Run the first job, join the started workers,
+then run the remaining jobs on the caller. A panic still unwinds.
+[Failure tests](crates/kernel/src/sys/tests.rs) check every refusal
+position, borrowed inputs and propagation of a worker panic.
+
 The [engine budget](src/parallelism.rs) counts spare workers across
 concurrent analytical and journey queries. The caller always runs one
 job. Divide the free extras by the number of callers still without
