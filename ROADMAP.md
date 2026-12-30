@@ -128,6 +128,10 @@ use format 8. Format 7 stays readable and retains its version on save.
 - [x] [Prepare a candidate locally](docs/installation.md#prepare-a-local-candidate).
   Record the source revision, interpreter, platform and SHA-256 digests.
   Reject plain Linux platform tags and test each installed archive.
+- [x] [Compare distributed files to the checkout](scripts/test_package.py).
+  Check the Python modules, typing marker, notices and example inputs
+  before candidate installation. [Reject changed notices and ZIPs](scripts/test_cli.py)
+  even when a fresh checksum describes the changed bytes.
 - [ ] Verify the [dependency inventory and redistribution notices](THIRD_PARTY.md#changes-and-distribution)
   against each binary. Verify checksums, [clean installation](scripts/check_install.py),
   [replacement and rollback](scripts/check_wheel.py) and [command archive](scripts/check_cli.py)

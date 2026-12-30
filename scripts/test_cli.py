@@ -40,7 +40,9 @@ class PlatformArchive(unittest.TestCase):
             binary: b"MZtest",
             "viafold/__init__.py": b"# must stay out",
             **{
-                prefix + "licenses/" + name: name.encode()
+                prefix + "licenses/" + name: b"wrong"
+                if name == broken
+                else (ROOT / name).read_bytes()
                 for name in notices
                 if name != missing
             },
@@ -100,7 +102,7 @@ class PlatformArchive(unittest.TestCase):
             self.assertEqual(set(archive.namelist()), expected)
             self.assertEqual(archive.read(package_cli.COMMAND), b"MZtest")
             for name in package_cli.notice_paths():
-                self.assertEqual(archive.read(name), name.encode())
+                self.assertEqual(archive.read(name), (ROOT / name).read_bytes())
                 self.assertFalse((archive.getinfo(name).external_attr >> 16) & 0o111)
         exe = check_cli.install(result, self.folder / "consumer")
         self.assertEqual(exe.read_bytes(), b"MZtest")
@@ -178,6 +180,35 @@ class PlatformArchive(unittest.TestCase):
         with patch("check_cli.notice_paths", return_value=names[:-1]):
             with self.assertRaisesRegex(ValueError, "pinned"):
                 check_cli.install(prior, self.folder / "wrong", rollback=True)
+
+    def test_require_the_reviewed_notice_even_with_matching_wheel_records(self) -> None:
+        for name in ("LICENSE", "licenses/population/CC-BY-4.0.txt"):
+            with self.subTest(name=name):
+                self.source(broken=name)
+                with self.assertRaisesRegex(ValueError, "notice"):
+                    package_cli.build(self.wheel)
+        self.assertEqual(list(self.folder.glob("*.zip")), [])
+
+    def test_reject_changed_assets_even_with_a_matching_zip_checksum(self) -> None:
+        self.source()
+        result = package_cli.build(self.wheel)
+        for name in ("LICENSE", "example/input/fixture.zip", "example/transfer.ndjson"):
+            with self.subTest(name=name):
+                altered = self.folder / "changed.zip"
+                with (
+                    zipfile.ZipFile(result) as source,
+                    zipfile.ZipFile(altered, "w") as archive,
+                ):
+                    for entry in source.infolist():
+                        data = source.read(entry)
+                        if entry.filename == name:
+                            data = bytes([data[0] ^ 1]) + data[1:]
+                        archive.writestr(entry, data)
+                package_cli.write_checksum(altered)
+                destination = self.folder / name.replace("/", "-")
+                with self.assertRaisesRegex(ValueError, "notice|example"):
+                    check_cli.install(altered, destination)
+                self.assertFalse(destination.exists())
 
     def test_wrong_permissions_prevent_installation(self) -> None:
         self.source()

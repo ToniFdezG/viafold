@@ -2,6 +2,21 @@
 
 ## 2026-12-30
 
+### Compare the candidate files with the reviewed source
+
+A copy of a wheel with changed Python bytes could pass the offline
+probe. The standalone builder accepted a different license text,
+and a ZIP with a new checksum could carry stale notices or example
+inputs. Reproduced each case in a disposable directory. Require
+the [reviewed bytes](scripts/package.py) before preparing or testing
+the affected candidate. The earlier rollback pair keeps its own
+revision and needs a separately trusted digest.
+
+Verified [Python sources and typing marker](scripts/test_package.py),
+[ZIP and notice regressions](scripts/test_cli.py), strict types,
+128 script tests, offline replacement and rollback. Checksums and
+source comparisons cannot authenticate an executable on their own.
+
 ### Test the first matrix with a coding assistant
 
 [Run the Viafold skill](docs/agents.md) with a local package. Match

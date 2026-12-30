@@ -264,6 +264,12 @@ def install(
 
 
 def check(wheel: Path, previous: Path | None) -> None:
+    # The isolated --probe copy runs without any checkout modules.
+    from package import reviewed_members, verify
+
+    verify(wheel)
+    with zipfile.ZipFile(wheel) as archive:
+        reviewed_members(archive, wheel.name)
     page = project_page(wheel)
     uv = shutil.which("uv")
     if not uv:
@@ -309,6 +315,8 @@ def main() -> None:
         "--previous", type=Path, help="Compatible earlier platform wheel"
     )
     args = parser.parse_args()
+    if sys.flags.isolated:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
     check(args.wheel, args.previous)
 
 

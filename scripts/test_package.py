@@ -5,10 +5,11 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from unittest.mock import patch
 
 from check_wheel import check_bindings
 
-from package import check_cli
+from package import binding_entries, check_cli
 
 
 class NativeCommand(unittest.TestCase):
@@ -41,6 +42,28 @@ class NativeCommand(unittest.TestCase):
 
 
 class InstalledBindings(unittest.TestCase):
+    def test_require_the_reviewed_bindings_before_packaging(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp, patch("package.ROOT", Path(tmp)):
+            folder = Path(tmp) / "python/viafold"
+            folder.mkdir(parents=True)
+            (folder / "__init__.py").write_bytes(b"version = 1")
+            (folder / "py.typed").touch()
+            wheel = Path(tmp) / "local.whl"
+            with zipfile.ZipFile(wheel, "w") as archive:
+                archive.write(folder / "__init__.py", "viafold/__init__.py")
+                archive.write(folder / "py.typed", "viafold/py.typed")
+            with zipfile.ZipFile(wheel) as source:
+                self.assertEqual(
+                    binding_entries(source), {"viafold/__init__.py", "viafold/py.typed"}
+                )
+                (folder / "__init__.py").write_bytes(b"version = 2")
+                with self.assertRaisesRegex(ValueError, "Python"):
+                    binding_entries(source)
+                (folder / "__init__.py").write_bytes(b"version = 1")
+                (folder / "py.typed").write_bytes(b"partial")
+                with self.assertRaisesRegex(ValueError, "Python"):
+                    binding_entries(source)
+
     def test_check_changed_or_orphaned_modules_after_a_switch(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             package = Path(tmp) / "viafold"

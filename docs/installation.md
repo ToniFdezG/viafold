@@ -71,11 +71,14 @@ uv run --offline --no-project --python 3.13 python -IB scripts/check_wheel.py \
   dist/*.whl --previous previous/*.whl
 ```
 
-The first command creates a temporary application outside the checkout.
-The consumer runs with an empty executable search path, an isolated
-interpreter and no package index, compilation, cache or downloads. It
-checks the installed paths, Python files, package data, version and
-binary digest. The candidate must match the checkout's
+The first command checks the wheel records and compares the candidate's
+Python modules, typing marker, example files and notice texts against
+the checkout. Run this check at the packaging revision. It then
+creates a temporary application outside the checkout. The consumer
+runs with an empty executable search path, an isolated interpreter
+and no package index, compilation, cache or downloads. It checks the
+installed paths, Python files, package data, version and binary digest.
+The candidate must match the checkout's
 [project page](#check-the-python-project-page). The script runs
 its first Python block from an empty directory and checks stdout
 exactly. Then it repeats the block and the line closure together
@@ -199,11 +202,12 @@ checksum. Repacking the same
 wheel uses fixed timestamps and modes. A new compilation can change
 the executable or dependency metadata even at the same package version.
 
-The [consumer check](../scripts/check_cli.py) extracts the expected
-files into a temporary directory, empties the command search path,
-builds the [transfer graph](first-journey.md) from the extracted
-example and checks the matrix,
-stream terminator and two journeys. To switch between builds, put
+The [consumer check](../scripts/check_cli.py) compares the candidate's
+notice texts and example files with the checkout before extraction.
+It then empties the command search path, builds the
+[transfer graph](first-journey.md) from the extracted example in a
+temporary directory and checks the matrix, stream terminator and
+two journeys. To switch between builds, put
 a compatible earlier ZIP with a different executable and its
 checksum in `previous`. Use a separate directory even when the file
 names match.
@@ -218,7 +222,9 @@ byte-identical saved graph. Build each archive with its own packaging
 scripts. The rollback test accepts the smaller notice list from
 `b5646b3` only for the previous command. It checks the complete
 [current list](../THIRD_PARTY.md#binary-distribution-terms) for
-the candidate. It does not update a running service.
+the candidate. Verify a rollback archive against its own trusted
+revision and digest. Its notices and inputs can differ from the
+current checkout. The test does not update a running service.
 [Drain outstanding requests](http.md#stop-a-server) before switching.
 
 ## Build from source
