@@ -571,6 +571,50 @@ class Loopback(unittest.TestCase):
                 a.close()
                 b.close()
 
+    def test_close_a_full_pool_while_readers_hold_their_first_row(self) -> None:
+        callers = 16
+        for confirmed in (False, True):
+            with (
+                self.subTest(confirmed=confirmed),
+                viafold.serve(
+                    self.graph,
+                    workers=2,
+                    queue_timeout_ms=5000,
+                    max_queued=2,
+                    wait_for_admission=confirmed,
+                    timeout_s=10,
+                ) as client,
+            ):
+                start = Barrier(callers, timeout=10)
+                # Keep every admitted iterator open until all callers have
+                # either read a row or received an explicit refusal.
+                close_pool = Barrier(callers, action=client.close, timeout=10)
+
+                def read() -> str:
+                    start.wait()
+                    with closing(client.matrix(**MATRIX)) as rows:
+                        try:
+                            first = next(rows)
+                        except viafold.BusyError as busy:
+                            return busy.source
+                        finally:
+                            close_pool.wait()
+                        self.assertTrue(client.closed)
+                        self.assertEqual(first["minutes"], [15, 35])
+                        self.assertEqual(
+                            [row["minutes"] for row in rows], [[None, None]]
+                        )
+                        return "complete"
+
+                with ThreadPoolExecutor(max_workers=callers) as executor:
+                    attempts = [executor.submit(read) for _ in range(callers)]
+                    results = [attempt.result() for attempt in attempts]
+                self.assertCountEqual(results, ["complete"] * 4 + ["client"] * 12)
+                self.assertEqual(client._pool._active, 0)
+                self.assertEqual(client._pool._idle, [])
+                with self.assertRaisesRegex(viafold.ViafoldError, "closed"):
+                    client.info()
+
     def test_bounded_admission_and_no_implicit_retry(self) -> None:
         with viafold.serve(self.graph) as client:
             with closing(

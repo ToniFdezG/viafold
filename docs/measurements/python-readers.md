@@ -5,6 +5,31 @@ after a burst. Measure the process after loading, during a mixed
 workload, after closing the client and again after the workers have
 been idle. A finite run cannot establish a memory ceiling.
 
+## Close a full pool
+
+To reproduce the [installed reader check](../../scripts/check_readers.py)
+from a checkout, put one verified wheel for this host in `dist/`.
+Use an installed Python 3.13 and the synthetic transfer fixture.
+The test starts a temporary server on loopback.
+
+```sh
+uv run --offline --no-index --no-build --no-project --python 3.13 \
+  --with ./dist/*.whl python -IB scripts/check_readers.py -k close_a_full_pool
+```
+
+The server has two workers and two waiting places. Sixteen callers
+share a pool of four connections. Each admitted reader holds its
+first row until all callers reach a barrier. The last caller closes
+the pool. Check that four readers can still finish both rows and
+the terminal count. The other twelve must receive `BusyError` with source
+`"client"`. The closed pool must have no active requests or idle
+sockets and must refuse a new inventory query. Repeat with and
+without [permission to upload](../python.md#wait-before-uploading-a-large-request).
+
+Let every reader finish before [stopping the server](../http.md#stop-a-server).
+To check the server separately, [fill the waiting queue](graph-admission.md#exercise-a-full-queue)
+and verify that the server can reuse places after a client disconnects.
+
 ## How to reproduce the workload
 
 On 29 December 2026 use [the installed package](../installation.md#build-from-source)

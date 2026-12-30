@@ -2,6 +2,21 @@
 
 ## 2026-12-30
 
+### Close a full Python pool with concurrent readers
+
+The [installed reader check](scripts/check_readers.py) starts 16
+callers for four places in each [upload mode](docs/python.md#wait-before-uploading-a-large-request).
+Keep every first row until the client has refused the 12 excess calls.
+Close the pool, verify the remaining rows and final counts, then
+check that the pool has no connections or active requests.
+
+Repeat 32 times per interpreter on macOS arm64 with the wheel at
+`fc9205c`. Exercise CPython 3.11 through 3.14 and free-threaded 3.14.
+In a separate control, both modes detected an extra place, a missing
+place and a missing close. Run the installed tests, Python checks,
+workspace checks and demo. The test covers client admission and
+cleanup on loopback. Measure server throughput separately.
+
 ### Qualify the 0.1.0 preview on three build hosts
 
 The [integrated jobs](https://github.com/ToniFdezG/viafold/actions/runs/52778910042) at

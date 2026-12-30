@@ -788,6 +788,9 @@ still apply to p95, CPU and peak memory.
 - [x] [Check Python clients under sustained load](docs/measurements/python-readers.md).
   Verify thread and socket counts after closing readers. Separate live
   cache allocations from allocator retention in a follow-up profile.
+- [x] [Close a full pool with live readers](docs/measurements/python-readers.md#close-a-full-pool).
+  Distinguish client and server refusals. Finish the admitted
+  matrices and release every connection in both upload modes.
 - [x] [Bundle the first Python matrix](docs/python.md#try-a-matrix-offline)
   with the synthetic map, timetable and notices. [Check both departures](scripts/check_install.py)
   and the arrival second in an empty directory. Verify package data
