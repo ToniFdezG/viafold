@@ -4,6 +4,8 @@
 //! offsets use identical storage and retain the whole i32 range.
 use super::layer::{Pattern, TripSchedule};
 use crate::saved::io::Column;
+use crate::transit::RECORDS_PER_CHECK;
+use crate::{CancelToken, RouteError};
 use std::ops::Range;
 
 #[derive(Clone, Debug, Default)]
@@ -103,28 +105,53 @@ impl EventTimes {
 
     /// The fare search scans trips at a single stop. Store active
     /// trips together by stop, retaining their original selection order.
-    pub(super) fn by_stop(p: &Pattern, trips: &[u32]) -> Self {
+    pub(super) fn by_stop(
+        p: &Pattern,
+        trips: &[u32],
+        cancel: &CancelToken,
+    ) -> Result<Self, RouteError> {
+        cancel.check()?;
+        if trips.is_empty() {
+            return Ok(Self::default());
+        }
         let n = p.stops.len();
-        let calls = n * trips.len();
-        let separate = trips.iter().any(|&t| !p.trips[t as usize].times.shared());
+        let too_large = || RouteError::Invalid("fare timetable exceeds available memory".into());
+        let calls = n.checked_mul(trips.len()).ok_or_else(too_large)?;
+        let mut separate = false;
+        for block in trips.chunks(RECORDS_PER_CHECK) {
+            if block.iter().any(|&t| !p.trips[t as usize].times.shared()) {
+                separate = true;
+                break;
+            }
+            cancel.check()?;
+        }
         let departure_at = if separate { calls } else { 0 };
-        let mut values = Vec::with_capacity(calls + departure_at);
+        let size = calls.checked_add(departure_at).ok_or_else(too_large)?;
+        let mut values = Vec::new();
+        values.try_reserve_exact(size).map_err(|_| too_large())?;
         for departure in [false, true] {
             if departure && !separate {
                 break;
             }
             for pos in 0..n {
-                values.extend(
-                    trips
-                        .iter()
-                        .map(|&t| p.trips[t as usize].times.at(pos, departure)),
-                );
+                cancel.check_every(pos, RECORDS_PER_CHECK)?;
+                for (i, block) in trips.chunks(RECORDS_PER_CHECK).enumerate() {
+                    if i != 0 {
+                        cancel.check()?;
+                    }
+                    values.extend(
+                        block
+                            .iter()
+                            .map(|&t| p.trips[t as usize].times.at(pos, departure)),
+                    );
+                }
             }
         }
-        Self {
+        cancel.check()?;
+        Ok(Self {
             values: values.into_boxed_slice(),
             departure_at,
-        }
+        })
     }
 
     /// Shift a calendar or replace all values. Visit shared clocks once.

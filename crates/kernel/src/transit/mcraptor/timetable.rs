@@ -1,0 +1,157 @@
+// Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
+//! Request-local tables for the fare search. All workers share the clocks.
+//! The temporary stop marks are dropped before the search starts.
+
+use crate::transit::bitset::BitSet;
+use crate::transit::events::EventTimes;
+use crate::transit::layer::{Pattern, TransitLayer};
+use crate::transit::links::Runs;
+use crate::transit::raptor::DrawPlan;
+use crate::transit::{PATTERNS_PER_CHECK, RECORDS_PER_CHECK};
+use crate::{CancelToken, RouteError};
+use std::sync::Arc;
+
+pub(crate) struct Schedules {
+    /// Every worker draws its own offsets in this shared order.
+    pub(super) draw_plan: Arc<DrawPlan>,
+    pub(super) tables: Vec<Option<Timetable>>,
+    pub(super) links: Runs,
+}
+
+pub(super) struct Timetable {
+    /// For stop position i and active trip k, read i * settled.len() + k.
+    pub(super) times: EventTimes,
+    /// Per active trip, the first position after the last decreasing
+    /// arrival clock. Zero when every arrival is in order.
+    pub(super) settled: Box<[u32]>,
+    visits: Box<[Visit]>,
+}
+
+/// Two independent facts. A stop can occur three or more times.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+pub(super) struct Visit {
+    pub(super) earlier: bool,
+    pub(super) later: bool,
+}
+
+impl Schedules {
+    /// `allowed` and `active` as [`super::McRaptor::new`] takes them.
+    pub(crate) fn new(
+        layer: &TransitLayer,
+        allowed: &[bool],
+        active: &[bool],
+        cancel: &CancelToken,
+    ) -> Result<Self, RouteError> {
+        let draw_plan = Arc::new(DrawPlan::new(layer, cancel)?);
+        let links = Runs::new(layer, allowed, active, cancel)?;
+        let mut tables = Vec::with_capacity(layer.patterns.len());
+        let mut seen = None;
+        for (pi, p) in layer.patterns.iter().enumerate() {
+            cancel.check_every(pi, PATTERNS_PER_CHECK)?;
+            tables.push(if allowed[pi] && p.has_schedules && !p.has_frequencies {
+                let marks = seen.get_or_insert_with(|| BitSet::new(layer.stop_ids.len()));
+                Timetable::for_pattern(p, active, marks, cancel)?
+            } else {
+                None
+            });
+        }
+        cancel.check()?;
+        Ok(Self {
+            draw_plan,
+            links,
+            tables,
+        })
+    }
+}
+
+impl Timetable {
+    fn for_pattern(
+        p: &Pattern,
+        active: &[bool],
+        seen: &mut BitSet,
+        cancel: &CancelToken,
+    ) -> Result<Option<Self>, RouteError> {
+        // The general scan handles incomplete columns.
+        let n = p.stops.len();
+        let mut trips = Vec::new();
+        let mut settled = Vec::new();
+        for (i, trip) in p.trips.iter().enumerate() {
+            cancel.check_every(i, RECORDS_PER_CHECK)?;
+            let arrivals = trip.arrivals();
+            if trip.is_frequency() || trip.departures().len() != n || arrivals.len() != n {
+                return Ok(None);
+            }
+            if active[trip.service as usize] {
+                trips.push(i as u32);
+                settled.push(settled_from(arrivals, cancel)?);
+            }
+        }
+        let times = EventTimes::by_stop(p, &trips, cancel)?;
+        let visits = if trips.is_empty() {
+            Box::default()
+        } else {
+            visits(&p.stops, seen, cancel)?
+        };
+        Ok(Some(Self {
+            times,
+            settled: settled.into_boxed_slice(),
+            visits,
+        }))
+    }
+
+    pub(super) fn visit(&self, pos: usize) -> Visit {
+        self.visits.get(pos).copied().unwrap_or_default()
+    }
+}
+
+/// Scan back to the last decrease. Include the first clock of the
+/// next block in each comparison across a block boundary.
+fn settled_from(arrivals: &[i32], cancel: &CancelToken) -> Result<u32, RouteError> {
+    let mut end = arrivals.len().saturating_sub(1);
+    while end > 0 {
+        let start = end.saturating_sub(RECORDS_PER_CHECK);
+        if let Some(i) = arrivals[start..=end]
+            .windows(2)
+            .rposition(|pair| pair[0] > pair[1])
+        {
+            return Ok((start + i + 1) as u32);
+        }
+        end = start;
+        if end > 0 {
+            cancel.check()?;
+        }
+    }
+    Ok(0)
+}
+
+/// The forward pass leaves a mark for each distinct stop. In reverse
+/// order only its final occurrence can take the mark. On success every
+/// mark is clear for the next pattern. On cancellation drop the scratch.
+fn visits(
+    stops: &[u32],
+    seen: &mut BitSet,
+    cancel: &CancelToken,
+) -> Result<Box<[Visit]>, RouteError> {
+    let mut flags = Box::<[Visit]>::default();
+    for (i, &stop) in stops.iter().enumerate() {
+        cancel.check_every(i, RECORDS_PER_CHECK)?;
+        if seen.get(stop as usize) {
+            if flags.is_empty() {
+                flags = vec![Visit::default(); stops.len()].into_boxed_slice();
+            }
+            flags[i].earlier = true;
+        } else {
+            seen.set(stop as usize);
+        }
+    }
+    for (i, &stop) in stops.iter().enumerate().rev() {
+        cancel.check_every(i, RECORDS_PER_CHECK)?;
+        if !seen.take(stop as usize) {
+            flags[i].later = true;
+        }
+    }
+    Ok(flags)
+}
+
+#[cfg(test)]
+mod tests;
