@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+**Surface percentiles.** Labels that select the same sample share a
+[minute grid](crates/kernel/src/isochrone/mod.rs) and contour trace.
+All labels, cutoff orders and empty polygons remain visible. Street
+surfaces only store one grid per origin.
+
 **Matrix and surface memory.** Street and transit workers now fill
 [disjoint output rows](crates/kernel/src/rows.rs) without joining
 a second copy of the complete surface. While preparing the result,

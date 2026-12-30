@@ -729,6 +729,16 @@ Discard unfinished rows and clear pending edges on interruption.
 
 ## Walking to thousands of cells
 
+A [surface](crates/kernel/src/isochrone/mod.rs) keeps every
+requested percentile in ascending order. Each label points to the
+[rank](crates/kernel/src/isochrone/layers.rs) it selects from the
+sorted durations for a cell. With two scheduled departure minutes,
+P10 and P50 both select the earlier duration. P90 selects the later
+one. Street searches have one duration. Frequency and fare searches
+include every draw when choosing ranks. The result uses four bytes
+per origin, distinct rank and grid cell. Drawing a contour once for
+labels at the same rank gives each label its own output polygon.
+
 For a travel-time surface, run the timetable first. Each reachable stop
 has a lower bound equal to its best arrival among all draws. Skip stops
 that cannot improve the trip horizon. For each remaining stop, run a

@@ -2,6 +2,21 @@
 
 ## 2026-12-30
 
+### Trace one set of contours per selected sample rank
+
+Keep sorted percentile labels separate from the [stored grids](crates/kernel/src/isochrone/layers.rs).
+Five labels used to allocate five grids for a street origin. They
+now use one. The scheduled fixture uses one, two, three or four
+grids for windows of one, two, four or ten minutes. Compare the
+visible values when checking two surfaces for equality.
+
+The [tests](crates/kernel/src/isochrone/surface_tests.rs) cover
+203 sample counts, direct times, missing cells, seeded headways,
+fares, duplicates and individual polygon calls. All 296 kernel
+tests and 63 focused integration tests passed with Clippy.
+The native example still matches both digests. The output owns
+a separate polygon for each requested label.
+
 ### Fill matrix and surface rows in place
 
 Give [street and transit workers](crates/kernel/src/rows.rs) one

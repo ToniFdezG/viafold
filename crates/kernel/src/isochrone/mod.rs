@@ -24,8 +24,11 @@
 mod edges;
 mod grid;
 mod isoband;
+mod layers;
 pub(crate) mod linkage;
 mod separate;
+#[cfg(test)]
+mod surface_tests;
 
 pub(crate) use edges::street_edges;
 pub use edges::{isochrone_lines, IsochroneLine, StreetEdges};
@@ -33,10 +36,11 @@ pub use grid::WebMercatorGrid;
 pub use isoband::CxxLibrary;
 pub use separate::Polygon;
 
+use self::layers::Layers;
 use crate::street::router::{Mode, RouteParams, StreetRows};
 use crate::street::StreetNetwork;
 use crate::transit::matrix::TransitData;
-use crate::transit::matrix::{check_percentiles, percentile_index, Query};
+use crate::transit::matrix::{check_percentiles, Query};
 use crate::transit::raptor::UNREACHED;
 use crate::{RouteError, TransitLayer, TransitParams};
 
@@ -45,14 +49,28 @@ use crate::{RouteError, TransitLayer, TransitParams};
 /// `i32::MAX` where a cell is not
 /// reached. The minutes are not capped at the trip limit: a street time
 /// includes the partial edges at both ends and may pass it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub struct TravelTimeSurface {
     grid: WebMercatorGrid,
-    percentiles: Vec<i32>,
+    layers: Layers,
     n_origins: usize,
-    /// `minutes[(origin * n_percentiles + k) * n_cells + cell]`.
+    /// Values in origin, distinct sample rank and cell order.
     minutes: Vec<i32>,
 }
+
+// Equality describes what a caller can read. Different draw counts
+// can store the same minute grids with different numbers of layers.
+impl PartialEq for TravelTimeSurface {
+    fn eq(&self, other: &Self) -> bool {
+        self.grid == other.grid
+            && self.n_origins == other.n_origins
+            && self.percentiles() == other.percentiles()
+            && (0..self.n_origins).all(|i| {
+                (0..self.percentiles().len()).all(|k| self.minutes(i, k) == other.minutes(i, k))
+            })
+    }
+}
+impl Eq for TravelTimeSurface {}
 
 impl TravelTimeSurface {
     /// The grid of the cells.
@@ -60,9 +78,10 @@ impl TravelTimeSurface {
         &self.grid
     }
 
-    /// The percentiles, ascending.
+    /// The percentiles, ascending, including repeated labels.
+    /// Percentiles selecting the same sample share a read-only grid.
     pub fn percentiles(&self) -> &[i32] {
-        &self.percentiles
+        &self.layers.percentiles
     }
 
     /// Number of origins.
@@ -76,19 +95,13 @@ impl TravelTimeSurface {
     /// Panics when an index is out of range.
     pub fn minutes(&self, origin: usize, k: usize) -> &[i32] {
         assert!(
-            origin < self.n_origins && k < self.percentiles.len(),
+            origin < self.n_origins && k < self.percentiles().len(),
             "({origin}, {k}) is out of range"
         );
         let n = self.grid.n_cells();
-        let at = (origin * self.percentiles.len() + k) * n;
+        let at = self.layers.index(origin, k) * n;
         &self.minutes[at..at + n]
     }
-}
-
-fn surface_width(cells: usize, percentiles: usize) -> Result<usize, RouteError> {
-    cells
-        .checked_mul(percentiles)
-        .ok_or_else(|| RouteError::Invalid("surface row exceeds available memory".into()))
 }
 
 /// The work of [`crate::street_travel_time_surface`].
@@ -104,27 +117,18 @@ pub(crate) fn street_travel_time_surface(
     params.validate()?;
     no_scenario(&params.scenario)?;
     let grid = WebMercatorGrid::for_street(net, zoom)?;
-    let mut percentiles = percentiles.to_vec();
-    percentiles.sort_unstable();
-    let np = percentiles.len();
-    let n = grid.n_cells();
+    let layers = Layers::new(percentiles, 1);
     let links = linkage::grid_links(net, &grid, mode, params.n_threads, &params.cancel)?;
-    let width = surface_width(n, np)?;
     let minutes = StreetRows::new(net, mode, params)?.seconds(
         origins,
         &links,
-        width,
+        grid.n_cells(),
         UNREACHED,
-        |row, j, seconds| {
-            let minutes = seconds / 60;
-            for k in 0..np {
-                row[k * n + j] = minutes;
-            }
-        },
+        |row, j, seconds| row[j] = seconds / 60,
     )?;
     Ok(TravelTimeSurface {
         grid,
-        percentiles,
+        layers,
         n_origins: origins.len(),
         minutes,
     })
@@ -156,28 +160,20 @@ pub(crate) fn transit_travel_time_surface(
     no_scenario(&p.scenario)?;
     let grid = WebMercatorGrid::for_street(net, zoom)?;
     let q = Query::new_grid(net, layer, data, &grid, p)?;
-    let mut percentiles = p.percentiles.clone();
-    percentiles.sort_unstable();
-    let np = percentiles.len();
+    let layers = Layers::new(&p.percentiles, p.samples(layer));
     let n = grid.n_cells();
-    let width = surface_width(n, np)?;
+    let width = layers.width(n)?;
     let minutes = p
         .rows(origins.len())
         .fill(width, UNREACHED, |i, scratch, row| {
-            q.route_origin(origins[i], scratch, |j, tt| {
-                // TravelTimeReducer.extractTravelTimePercentilesAndRecord
-                tt.sort_unstable();
-                let len = tt.len();
-                for (k, &pc) in percentiles.iter().enumerate() {
-                    let v = tt[percentile_index(pc, len).min(len - 1)];
-                    row[k * n + j] = if v == UNREACHED { UNREACHED } else { v / 60 };
-                }
+            q.route_origin(origins[i], scratch, |j, times| {
+                layers.record(row, n, j, times)
             })?;
             Ok(())
         })?;
     Ok(TravelTimeSurface {
         grid,
-        percentiles,
+        layers,
         n_origins: origins.len(),
         minutes,
     })
@@ -296,10 +292,19 @@ pub(crate) fn isochrone_polygons_in(
     let y: Vec<f64> = (1..=g.height())
         .map(|i| f64::from(g.north() + i) - 0.5)
         .collect();
-    let mut out = Vec::new();
+    let mut out: Vec<IsochronePolygon> = Vec::new();
     let mut z = Vec::with_capacity(g.n_cells());
     for origin in 0..surface.n_origins {
-        for (k, &percentile) in surface.percentiles.iter().enumerate() {
+        for (k, &percentile) in surface.percentiles().iter().enumerate() {
+            if surface.layers.repeats(k) {
+                // Same input grid and cutoffs as the preceding percentile.
+                let start = out.len() - cutoffs.len();
+                out.extend_from_within(start..);
+                for item in &mut out[start + cutoffs.len()..] {
+                    item.percentile = percentile;
+                }
+                continue;
+            }
             z.clear();
             z.extend(surface.minutes(origin, k).iter().map(|&m| f64::from(m)));
             let mut bander = isoband::Isobander::new(

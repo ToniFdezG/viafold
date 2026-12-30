@@ -274,6 +274,13 @@ matrix and the previous 32-bit bound for surface and opportunity
 reductions. [Street tests](tests/streets/rows.rs) compare independent
 point matrices, weighted sums and grid cells after reload.
 
+Viafold's [surface layers](crates/kernel/src/isochrone/layers.rs)
+index the minute buffer and polygons from `isochrone/mod.rs` at
+`a20884e` by distinct sample rank. `transit/matrix.rs` supplies
+the validated draw count for both allocation and rank selection.
+[Tests](crates/kernel/src/isochrone/surface_tests.rs) compare
+individual calls, repeated ranks, headways, fares and contour order.
+
 [Timetable selection](crates/kernel/src/transit/matrix/timetable.rs)
 extracts preparation and transit calls from `transit/matrix.rs`.
 It builds either the range or the fare timetable. The latter reuses

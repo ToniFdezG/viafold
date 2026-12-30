@@ -273,9 +273,10 @@ See [where to resume](#where-to-resume) for the first experiments.
   and transit searches. Check cancellation during output allocation.
   [Reduce street times](crates/kernel/src/street/router/rows.rs)
   without holding an intermediate second for each destination.
+- [x] [Store each selected rank once](crates/kernel/src/isochrone/layers.rs).
+  Compare each label, grid and polygon with [separate calls](crates/kernel/src/isochrone/surface_tests.rs).
 - [ ] Measure surface memory and CPU with the same linked cells.
-  Check redundant percentile layers, mixed readers and cold grid
-  preparation separately.
+  Check mixed readers and cold grid preparation separately.
 - [x] [Cancel a walk inside a matrix origin](crates/kernel/src/transit/walk/frontier.rs).
   Clear the pending queue before reuse. [Reject an interrupted
   access row](crates/kernel/src/transit/matrix/batch.rs) without

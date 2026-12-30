@@ -155,6 +155,17 @@ impl TransitParams {
         self.check().map_err(RouteError::Invalid)
     }
 
+    /// Number of sampled stop arrivals per origin after validation.
+    /// A fare search draws even with a fully scheduled timetable.
+    pub(crate) fn samples(&self, layer: &TransitLayer) -> usize {
+        let per_minute = if layer.has_frequencies || self.fare_structure.is_some() {
+            self.draws_per_minute
+        } else {
+            1
+        };
+        (self.time_window * per_minute) as usize
+    }
+
     /// Split one origin range over the workers admitted for this call.
     pub(crate) fn rows(&self, count: usize) -> crate::rows::Rows<'_> {
         crate::rows::Rows::new(count, self.n_threads, &self.cancel)
@@ -583,12 +594,7 @@ impl<'a> Query<'a> {
         p.check().map_err(RouteError::Invalid)?;
         // RAPTOR keeps iterations x stops durations per origin; their byte
         // count must be a valid allocation size
-        let per_minute = if layer.has_frequencies || p.fare_structure.is_some() {
-            p.draws_per_minute as u64
-        } else {
-            1
-        };
-        let cells = p.time_window as u64 * per_minute * layer.stop_ids.len() as u64;
+        let cells = p.samples(layer) as u64 * layer.stop_ids.len() as u64;
         if cells > isize::MAX as u64 / 4 {
             return Err(RouteError::Invalid(format!(
                 "time_window x draws_per_minute x stops ({cells}) is too large to allocate"
