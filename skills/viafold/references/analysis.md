@@ -14,6 +14,21 @@ limits = {"walk_minutes": 5, "trip_minutes": 60, "rides": 2}
 closed = {**limits, "route_filter": {"exclude": [{"feed": "fixture", "route": "R2"}]}}
 
 with vf.example_network() as net:
+    points = dict(date=day, origins=[origin], destinations=[transfer, bravo], limits=limits)
+    for row in net.matrix(
+        **points, departures_s=[27600, 28500],
+        sampling={"window_minutes": 30, "percentiles": [50]},
+    ):
+        print("Median", row["departure_s"], row["minutes"])
+
+    for row in net.journey_matrix(**points, at_s=[28500]):
+        for cell in row["cells"]:
+            if cell["status"] != "found" or cell["estimated"]:
+                raise ValueError("Expected a scheduled trip to each stop")
+            print("Arrival and boardings", cell["arrival_s"], cell["boardings"])
+    for row in net.journey_durations(**points, at_s=[28500]):
+        print("Seconds", row["duration_s"])
+
     query = dict(date=day, origin=origin, destination=bravo, limits=limits)
     trip = net.route(**query, at_s=28500)
     if trip is None or trip["estimated"]:
@@ -42,6 +57,11 @@ with vf.example_network() as net:
 ```
 
 ```text
+Median 27600 [26, 46]
+Median 28500 [None, None]
+Arrival and boardings 29401 1
+Arrival and boardings 30601 2
+Seconds [901, 2101]
 Arrival 30601
 Final leg walk 1
 Deadline 30600 None
@@ -51,6 +71,13 @@ R2 closed 3.0
 40 MultiPolygon
 10 MultiPolygon
 ```
+
+Each 30-minute window starts at the given second. The scheduled
+fixture uses one sample per minute. At 07:40 the median is 26 and
+46 minutes. At 07:55 only four of the next 30 departures can catch
+R1. Missing trips sort last, so the 15th sample in sorted order
+is missing for each destination. The single 07:55 departure still
+works. Its 2,101 seconds to Bravo appear as 35 whole minutes.
 
 Arrival at the stop is 08:30:00. The last walk makes the appointment
 one second late. For 08:30:01 the latest start is 07:58:58. The traveler

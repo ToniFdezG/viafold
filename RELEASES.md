@@ -2,9 +2,16 @@
 
 ## Unreleased
 
+The [Python guide](docs/first-journey.md#choose-a-python-method) and
+[agent skill](skills/viafold/SKILL.md#choose-the-time-argument) show
+when to use a departure window, a list of fixed times or a single
+clock. Compare the median with the actual scheduled journey in seconds.
+
 See the [roadmap](ROADMAP.md#current-priorities) for work in progress.
 
 ## 0.1.0
+
+**30 December 2026** · [Python on PyPI](https://pypi.org/project/viafold/0.1.0/) · [Standalone CLI](https://github.com/ToniFdezG/viafold/releases/tag/v0.1.0) · [Source](https://github.com/ToniFdezG/viafold/tree/v0.1.0)
 
 Viafold computes travel-time matrices and individual journeys on
 the same OpenStreetMap and GTFS graph. The Python wheel includes
@@ -38,11 +45,14 @@ with the standalone command. In the Porto Alegre sample, the
 17 origins at 08:10. See [journey coverage and waiting assumptions](docs/reference-checks.md#replay-the-preview-against-otp)
 before migrating an OpenTripPlanner workload.
 
-**Distribution checks.** The [release procedure](docs/releasing.md)
-links each command archive to its Python wheel, source revision and
-platform job. Use the reviewed digest of `PROVENANCE.json` to check a
-download. The record itself is unsigned. The [installation check](docs/releasing.md#test-the-public-downloads)
-compares both public channels on Linux, macOS and Windows.
+**Distribution checks.** [Clean installs on all three platforms](https://github.com/ToniFdezG/viafold/actions/runs/52828624271)
+verified identical native commands from the wheel and the ZIP.
+[PyPI attestations](https://pypi.org/project/viafold/0.1.0/#files) cover all three wheels.
+The [manifest](https://github.com/ToniFdezG/viafold/releases/download/v0.1.0/PROVENANCE.json)
+lists the six hashes and the [build](https://github.com/ToniFdezG/viafold/actions/runs/52825307756).
+The manifest itself is unsigned. Its reviewed SHA-256 is
+`9c8c6c4f99f0840e5953e74f2b81cb934e672f99036f7c7b56116b74b640db4c`.
+[Reproduce the checks](docs/releasing.md#test-the-public-downloads).
 
 **Python installation.** A [distribution wheel](docs/installation.md#test-distribution-metadata)
 links to the guides at its source revision and specifies its exact

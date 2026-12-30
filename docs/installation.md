@@ -2,8 +2,9 @@
 
 Start with a verified [Python wheel](#install-from-a-wheel) or
 [standalone command](#install-the-standalone-command) for your system.
-Both include the same offline example. Check the version and
-platform in [GitHub Releases](https://github.com/ToniFdezG/viafold/releases).
+Both include the same offline example. For 0.1.0, match the
+[platform tag](#platform-scope) on [PyPI](https://pypi.org/project/viafold/0.1.0/)
+or [GitHub Releases](https://github.com/ToniFdezG/viafold/releases/tag/v0.1.0).
 If your target is unavailable, [build from source](#build-from-source).
 Use Cargo for the Rust library.
 The [MIT License](../LICENSE) covers original Viafold code. Keep the
@@ -36,11 +37,11 @@ synthetic map, a scheduled feed and their [notices](../THIRD_PARTY.md).
 
 ### From PyPI
 
-When version 0.1.0 is listed on both PyPI and
-[GitHub Releases](https://github.com/ToniFdezG/viafold/releases),
-check the [supported platforms](#platform-scope) and use
+Install [Viafold 0.1.0](https://pypi.org/project/viafold/0.1.0/) with
 [uv](https://docs.astral.sh/uv/) in your project. In a new empty
-directory, initialize the project first with `uv init --bare`.
+directory, run `uv init --bare` first. On a
+[supported platform](#platform-scope), this installs the library
+and the native command together.
 
 ```sh
 uv add "viafold==0.1.0" --no-build
@@ -194,7 +195,7 @@ all license notices, a CycloneDX dependency inventory and the
 [offline example](#try-the-bundled-cli-example). Running
 the command requires neither Python nor Rust. Choose the ZIP whose
 name ends in your [platform tag](#platform-scope) and its matching
-`.zip.sha256` file from [GitHub Releases](https://github.com/ToniFdezG/viafold/releases).
+`.zip.sha256` file from [GitHub Releases](https://github.com/ToniFdezG/viafold/releases/tag/v0.1.0).
 You can also [build the ZIP locally](#build-a-command-archive).
 
 Keep each build in a separate directory. On macOS or Linux, place
@@ -319,9 +320,8 @@ build. Use a fresh environment when comparing revisions.
 
 ## Prepare a local candidate
 
-The first target is **0.1.0** for Python and the standalone command.
-Record the commit and the hashes of both files.
-Follow [platform scope](#platform-scope) for tested hosts.
+Record the commit and the hashes of the wheel and standalone ZIP.
+Keep these local builds separate from the [published files](#platform-scope).
 
 From a clean checkout with the pinned compiler, Cargo dependencies
 and uv, choose a **new** directory for each build. These steps do
@@ -774,18 +774,34 @@ against the published kernel, including the registry checksum.
 
 ## Platform scope
 
-The target for 0.1.0 is a native command and a Python wheel for
-each of these three OS and CPU combinations. Both packages contain
-the same executable on each host. Check the [integrated build](https://github.com/ToniFdezG/viafold/actions/runs/52791652513)
-at `9e12058`. The table records the actual test hosts.
-The filename tags describe the builds. They do not prove compatibility
-with every release of an operating system.
+The [0.1.0 build](https://github.com/ToniFdezG/viafold/actions/runs/52825307756)
+used [`c2ab2f8`](https://github.com/ToniFdezG/viafold/commit/c2ab2f8f34dcde46a8bb3ff0281569eafc223333)
+for all six packages. [Fresh installations](https://github.com/ToniFdezG/viafold/actions/runs/52828624271)
+checked the published ZIP and PyPI wheel on each host below. Both
+delivered the same executable and ran the bundled examples.
+The platform tag in a filename does not establish support for every
+version of an operating system.
 
 | Test host and job | CPU | CPython | Platform tag |
 | --- | --- | --- | --- |
-| [Ubuntu 24.04.5 LTS](https://github.com/ToniFdezG/viafold/actions/runs/52791652513/job/163406167849) | x86_64 | 3.13.16 | `manylinux_2_34_x86_64` |
-| [macOS 15.8.3](https://github.com/ToniFdezG/viafold/actions/runs/52791652513/job/163406168310) | arm64 | 3.13.17 | `macosx_11_0_arm64` |
-| [Windows Server 2025](https://github.com/ToniFdezG/viafold/actions/runs/52791652513/job/163406168407) | x86_64 | 3.13.17 | `win_amd64` |
+| [Ubuntu 24.04.5 LTS](https://github.com/ToniFdezG/viafold/actions/runs/52828624271/job/163532349389) | x86_64 | 3.13.16 | `manylinux_2_34_x86_64` |
+| [macOS 15.8.3](https://github.com/ToniFdezG/viafold/actions/runs/52828624271/job/163532348845) | arm64 | 3.13.17 | `macosx_11_0_arm64` |
+| [Windows Server 2025](https://github.com/ToniFdezG/viafold/actions/runs/52828624271/job/163532349357) | x86_64 | 3.13.17 | `win_amd64` |
+
+The [release manifest](https://github.com/ToniFdezG/viafold/releases/download/v0.1.0/PROVENANCE.json)
+lists SHA-256 values for each ZIP and wheel. The [release notes](../RELEASES.md#010)
+record the reviewed manifest digest. PyPI also provides an attestation
+for each [wheel](https://pypi.org/project/viafold/0.1.0/#files). The macOS binary has an ad hoc
+signature without an Apple Developer ID. The Windows executable has no
+Authenticode signature.
+
+On macOS 26.6 arm64, clean PyPI installs with CPython 3.11.17,
+3.13.16 and 3.14.8 reproduced both [matrix rows](python.md#try-a-matrix-offline)
+and the 08:30:01 arrival. On 3.13.16, 39 [installation tests](../scripts/check_install.py)
+and 27 [reader tests](../scripts/check_readers.py) passed, including
+concurrent queries on loopback.
+
+### Local installation and rollback
 
 On each host the [platform check](../.github/workflows/platforms.yml)
 builds the previous pair at `b5646b3` and the candidate. It installs
@@ -819,9 +835,9 @@ Verify each archive against the hash for that specific build.
    hashes for each platform. Routine CI discards the files. Use the
    [release procedure](releasing.md#retain-one-approved-build) to
    retain one verified set from an approved commit.
-2. Check the [rendered project description](#check-the-python-project-page)
-   with a new reader. Have them try the packaged example and a local
-   dataset. Check the [skill](agents.md) and [release notes](../RELEASES.md).
+2. Check the [rendered project description](#check-the-python-project-page),
+   [skill](agents.md) and [release notes](../RELEASES.md). Track a first
+   reader's experience with the example and local data separately.
 3. Confirm control of the PyPI project name, the intended publisher,
    the release commit and explicit approval for each destination.
    Keep the preview guards until then. A missing registry page does

@@ -69,6 +69,22 @@ are whole values. Preserve `None` for no trip under these rules and
 `0` for a valid result. Treat errors as failures. Finish a generator
 before sending another request through the same synchronous reader.
 
+## Choose the time argument
+
+| Question | Method and time arguments | Result |
+| --- | --- | --- |
+| What is the median across 30 departure minutes? | `matrix(departures_s=[27600], sampling={"window_minutes": 30, "percentiles": [50]})` | Minutes by destination |
+| When will I arrive and how often do I board? | `journey_matrix(at_s=[28500])` | Status, arrival seconds and boardings per cell |
+| How long does each trip take? | `journey_durations(at_s=[28500])` | Elapsed seconds and estimate indices |
+| Which vehicles and walks are involved? | `route(at_s=28500)` | One itinerary or `None` |
+
+The three fixed-time calls apply GTFS transfer minima and prohibitions.
+Use `arrive_by=True` to treat `at_s` as a deadline. The sampled
+matrix uses physical connections, so it can count a prohibited change.
+[Run all four calls on one graph](references/analysis.md). Keep
+`origins` and `destinations` as lists for matrices. Give `route`
+one `origin` and one `destination`.
+
 ## Continue on the same graph
 
 - For private data, follow [build and query local files](references/local-data.md).
@@ -76,12 +92,9 @@ before sending another request through the same synchronous reader.
   and seconds from that service day's origin. Convert local times with
   `net.clock`. Check calendar exceptions, overnight service and clock
   changes. Never infer a feed's service dates from today's date.
-- For a deadline, use `route` or `journey_matrix` with `arrive_by=True`.
-  Preserve seconds, journey status and estimate flags. Do not infer the
-  last feasible departure from a whole-minute matrix.
-- For a fixed departure, check [the limits of sampled times](https://github.com/ToniFdezG/viafold/blob/main/docs/accuracy.md#choose-between-sampled-and-scheduled-times).
-  A sampled matrix can miss a faster trip, draw an offset on a published
-  timetable or allow a prohibited transfer. For fixed-time counts,
+- Preserve seconds, journey status and estimate flags. A [sampled matrix](https://github.com/ToniFdezG/viafold/blob/main/docs/accuracy.md#choose-between-sampled-and-scheduled-times)
+  can miss a faster later trip or draw an offset on a published
+  timetable. For fixed-time counts,
   use `journey_durations`, compare seconds with the cutoff and sum the
   qualifying destination weights.
 - For jobs or services use `accessibility` with weights in destination

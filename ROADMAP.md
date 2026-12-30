@@ -8,23 +8,22 @@ name, operator, host or benchmark.
 
 | When | Priorities |
 | --- | --- |
-| Now | [Release Python and the CLI](#current-priorities) and test [discovery by people and agents](#2-help-people-and-agents-find-and-use-viafold). |
-| After 0.1.0 | Start with [Docker](#ship-an-official-docker-image), then [performance history](#track-performance-over-time). Focus the first maintenance work on [accuracy](#resume-routing-comparisons), [first use](#make-the-first-trip-easy-to-reproduce) and [safe upgrades](#make-installation-and-upgrades-reliable). |
+| Now | Build and test [Docker and Compose](#ship-an-official-docker-image). Continue [first-use checks](#2-help-people-and-agents-find-and-use-viafold) on the [published packages](RELEASES.md#010). |
+| Next | Set up [performance history](#track-performance-over-time). Focus maintenance on [matrix accuracy](#resume-routing-comparisons), [first use](#make-the-first-trip-easy-to-reproduce) and [safe upgrades](#make-installation-and-upgrades-reliable). |
 | Before wider adoption | [Support contributors and researchers](#support-contributors-and-researchers) and check [integration requirements](#conditions-for-adoption) before expanding the [client interfaces](#extend-integrations-and-independent-comparisons). |
 
 [Evidence and next checks](#evidence-and-next-checks) · [Engineering history](CHANGELOG.md)
 
 ## Project checkpoint
 
-**30 December 2026 · 0.1.0 preview.** The [Python and CLI candidates](docs/installation.md#platform-scope)
-passed local installation, example and rollback checks on Linux,
-macOS and Windows. The [first matrix](docs/python.md#try-a-matrix-offline)
-uses bundled inputs. The [Viafold skill](docs/agents.md) is available
-from source. Next, retain and verify the exact files for PyPI and
-GitHub Releases. Recheck public installation after each publication.
-[Docker](#ship-an-official-docker-image) comes first after both packages
-ship. Defer routing optimizations unless a reproducible defect blocks
-the release.
+**30 December 2026 · 0.1.0 published.** Install [Python from PyPI](https://pypi.org/project/viafold/0.1.0/)
+or [download the CLI](https://github.com/ToniFdezG/viafold/releases/tag/v0.1.0).
+[Public installation checks](https://github.com/ToniFdezG/viafold/actions/runs/52828624271) passed on
+Linux x86_64, macOS arm64 and Windows x86_64. The two distributions
+contain the same native command on each platform. The
+[first matrix](docs/python.md#try-a-matrix-offline) uses bundled inputs.
+See the [skill trial](docs/agents.md#after-publication-of-010) for
+what an assistant found and ran. A first human reading is still open.
 
 The [public repository](https://github.com/ToniFdezG/viafold) includes
 [local HTTP service](docs/http.md) for one or more
@@ -109,26 +108,24 @@ use format 8. Format 7 stays readable and retains its version on save.
    and policies on both sides of any [new comparison](docs/measurements.md#before-replacing-a-reference-engine).
    Synthetic fixtures are in Git. Operational feeds and point sets are
    external.
-2. **Review the candidate.** Use the [platform results](docs/installation.md#platform-scope)
-   and [release checklist](docs/installation.md#before-publishing).
-   [Retain one reviewed build](docs/releasing.md#retain-one-approved-build).
-   Compare the files with the job records and use the same hashes
-   for both destinations. Run the independent first reading in parallel.
+2. **Start with [Docker and Compose](#ship-an-official-docker-image).**
+   Compare the bundled CLI records with the [0.1.0 downloads](docs/installation.md#platform-scope).
+   Test both architectures and keep loopback as the default. Image
+   publication needs separate approval.
 3. **Test discovery and first use.** [Repeat the clean-session
    checks](docs/agents.md#measure-discovery-separately) with the other
-   clients. After publication test the registry and release downloads
-   separately from local installation.
-4. **After release.** Start the [Docker image and Compose example](#ship-an-official-docker-image)
-   before optional routing work. Image publication needs separate approval.
-   Then set up the [public performance history](#track-performance-over-time).
+   clients. Have a new reader try the first trip and their own data.
+4. **Track performance.** Set up the [public history](#track-performance-over-time).
+   Measure each [proposed matrix rule](#resume-routing-comparisons)
+   separately. Retain the current fast path if it slows down.
 
 ## Current priorities
 
-### 1. Prepare the first Python and CLI release
+### 1. Verify the first Python and CLI release
 
 - [x] Build [Python wheels and standalone commands](docs/installation.md#platform-scope)
-  from [one integrated revision](https://github.com/ToniFdezG/viafold/actions/runs/52791652513)
-  (`9e12058`). Record the tested OS, CPU and interpreter. Document API
+  from [one integrated revision](https://github.com/ToniFdezG/viafold/actions/runs/52825307756)
+  (`c2ab2f8`). Record the tested OS, CPU and interpreter. Document API
   stability, readable graph formats and rebuild requirements in the
   [release notes](RELEASES.md).
 - [x] [Try the first matrix from the CLI archive](docs/installation.md#try-the-bundled-cli-example).
@@ -162,8 +159,8 @@ use format 8. Format 7 stays readable and retains its version on save.
 - [x] Verify the [dependency inventory and redistribution notices](THIRD_PARTY.md#changes-and-distribution)
   during packaging. Check hashes, [offline installation and rollback](scripts/check_wheel.py),
   and the [command archive](scripts/check_cli.py)
-  on all three hosts. Routine CI records digests and discards the files. Repeat
-  on the final builds. Report sensitive issues via [private disclosure](SECURITY.md).
+  on all three hosts, including the final builds. Routine CI discards
+  the files. Report sensitive issues via [private disclosure](SECURITY.md).
 - [x] Check the [rendered Python project page](docs/installation.md#check-the-python-project-page)
   locally with versioned diagrams, public links and a narrow viewport.
   Test light and dark colors, with and without images.
@@ -186,17 +183,18 @@ use format 8. Format 7 stays readable and retains its version on save.
   checkout modes. Reject the [first retained set](https://github.com/ToniFdezG/viafold/actions/runs/52815034605)
   at `b6d38bf`. The Windows typing marker differed by one byte.
   Keep the exact source check and rebuild all three platforms.
-- [ ] Retain the approved files and verify them against all three
-  jobs. Check the public command before handing off the Python files.
-  Confirm project creation on the first successful upload.
+- [x] [Verify the retained files](https://github.com/ToniFdezG/viafold/actions/runs/52825307756)
+  against all three jobs. Download all eight CLI assets, [rehearse the handoff](https://github.com/ToniFdezG/viafold/actions/runs/52827681318)
+  and [publish the original wheels](https://github.com/ToniFdezG/viafold/actions/runs/52828380079).
+  Check project creation, each file and all three PyPI attestations.
 - [x] Add a [read-only check of the public downloads](docs/releasing.md#test-the-public-downloads).
   Check all archive hashes and the Python resolution before installation.
 - [x] [Check the version in the installation guides](scripts/test_skill.py)
   against the distribution command. Keep registry availability and
   the instructions for a supplied local file separate.
-- [ ] After publication, [run the check](.github/workflows/check-release.yml)
-  on three hosts. Record the public results separately from the local
-  rehearsal before advertising either install or a version badge.
+- [x] [Verify public downloads](https://github.com/ToniFdezG/viafold/actions/runs/52828624271)
+  on three hosts. Keep [platform results](docs/installation.md#platform-scope)
+  separate from the local rehearsal.
 
 ### 2. Help people and agents find and use Viafold
 
@@ -220,9 +218,12 @@ use format 8. Format 7 stays readable and retains its version on save.
   identified Viafold. Neither unassisted answer did. Both separate
   sessions given a local wheel at `3876443` ran the example and
   reproduced the results.
-- [ ] Repeat with Claude Code and Gemini CLI, then with all three
-  clients against the public registry after release. Record discovery,
-  installation and correct results separately.
+- [x] Repeat the [Codex discovery trial](docs/agents.md#after-publication-of-010)
+  after publication. Separately verify a clean registry install and the
+  results of a fresh session using it offline.
+- [ ] Repeat with Claude Code and Gemini CLI. Check unaided installation
+  from the public registry. Keep discovery, installation and correct
+  results separate.
 - [x] Check the [two departures](docs/first-journey.md#compare-a-departure-with-a-deadline)
   on 15 July 2026. Expect `[15, 35]` minutes at 07:55 and
   `[None, None]` at 08:00 in Python. Confirm the final walk moves
@@ -321,35 +322,54 @@ as a reference for linking historical results to individual changes.
   transfer, a zero duration and an unreachable destination. Have a
   new user and a [fresh agent](docs/agents.md#measure-discovery-separately)
   repeat it. Assess discovery, installation, execution and interpretation separately.
-- [ ] Give the [skill](skills/viafold/SKILL.md) and first-use guides
-  the same decision table for a time window (`matrix`), a departure
-  or deadline (`journey_matrix`) and individual legs (`route`).
-  Check all three on the [same timetable](docs/first-journey.md).
-  Explain why a 35-minute result at 07:55 can miss an 08:30 deadline
-  when the final walk takes one extra second.
+- [x] Put a [decision table](docs/first-journey.md#choose-a-python-method)
+  and [runnable example](skills/viafold/references/analysis.md) in the guides.
+  [Check a fresh session](docs/agents.md#after-publication-of-010) with only
+  the skill and an installed wheel. Compute a 30-minute median with `matrix`
+  using [built-in sampling](docs/protocol.md#departure-windows), get arrival
+  times and boardings with `journey_matrix`, get just the elapsed seconds
+  with `journey_durations` and inspect the legs with `route`. Explain
+  which calls enforce [GTFS transfer restrictions](docs/protocol.md#calendars-and-transfer-rules)
+  at a fixed departure. Show why the 35-minute result at 07:55
+  misses the 08:30 deadline by [one second of walking](docs/first-journey.md#compare-a-departure-with-a-deadline).
 
 ### Resume routing comparisons
 
-**First accuracy checks after 0.1.0.** Keep these cases separate
-from the [rail approach investigation](docs/reference-checks.md#differences-that-affect-a-trip).
+**First matrix fixes after 0.1.0.** Test the two [prototypes](CHANGELOG.md#plan-two-matrix-fixes-after-010)
+separately, then together. Repeat the [native comparison](docs/measurements.md#compare-native-routers)
+on three contrasting networks with identical inputs. Compare every
+`matrix` result, including missing trips, and `accessibility` counts
+at cutoff boundaries. Keep the current default if warm p50 or p95,
+CPU time or peak RSS regresses reproducibly. Keep the [rail approach
+investigation](docs/reference-checks.md#differences-that-affect-a-trip) separate.
 
-- [ ] Turn the [two overtaking trips](docs/accuracy.md#a-later-vehicle-arrives-first)
-  into a permanent matrix regression. Compare all downstream arrivals
-  and scored opportunities with an exhaustive schedule. Check the last
-  feasible boarding second and its neighbors, tied departures,
-  changed input order, a prediction, a cancelled trip and graph reload.
-  Keep the faster later trip available without losing the faster
-  arrival at an intermediate stop.
-- [ ] Compare [exact frequency periods](docs/accuracy.md#an-exact-frequency-is-still-sampled)
-  with expanded departures in sampled matrices. Test exclusive ends,
-  mixed exact and estimated periods, repeated seeds, percentiles and
-  chunk invariance. Document any change to the sampling model.
+- [ ] **Keep the earliest arrival at each stop when vehicles overtake.**
+  Turn the [two scheduled trips](docs/accuracy.md#a-later-vehicle-arrives-first)
+  into a permanent regression test before changing the scan.
+  Expect 15 minutes to X and 25 to B from 07:55, with B inside the
+  28-minute cutoff. Group active trips only if they keep the same order
+  at every arrival and departure. Compare each downstream arrival with an
+  exhaustive timetable. Check the last boarding second and its neighbors,
+  ties, reordered input, predictions, cancellations and graph reload.
+  Investigate the seven remaining differences on the targeted panel.
+- [ ] **Use published departures for exact frequency periods.**
+  For `exact_times=1`, group identical stop offsets and compute the next
+  scheduled departure before the exclusive end. Turn the [two departures](docs/accuracy.md#an-exact-frequency-is-still-sampled)
+  into a regression test expecting 15 minutes for every seed.
+  Compare with expanded trips and preserve
+  seeded draws for inexact periods in mixed feeds. Check percentiles,
+  chunk and thread invariance and a real feed with exact periods.
+  Document how to reproduce results under the earlier sampling model.
+
+**Transfer restrictions.** Keep the current physical transfer model in
+`matrix` while the separate prototype has a repeatable slowdown.
+
 - [ ] Check [transfer minima and prohibitions](docs/accuracy.md#a-transfer-takes-exactly-five-minutes)
   against the detailed search. Test the interval one second below,
   at and above the minimum, including rules on parent stations.
   Measure the impact on reachability and document how to reproduce
   earlier studies that used physical connections.
-- [ ] Evaluate passenger transfer rules in accessibility and isochrones.
+- [ ] Evaluate GTFS transfer restrictions in accessibility and isochrones.
   Flag relevant restrictions when using physical connections. Compare
   fixed-time counts and surface cells with [journey durations](docs/protocol.md#duration-only)
   before rounding or drawing contours. Separate estimates and missing
@@ -982,10 +1002,11 @@ still apply to p95, CPU and peak memory.
 
 ### Make installation and upgrades reliable
 
-- [ ] Add linked badges as packages reach PyPI, crates.io, CRAN and npm.
-  Check each displayed version against its registry. Link GitHub
-  Releases and docs.rs when available. Publish R and Node.js minimums
-  once verified.
+- [x] Link the [README](README.md) to PyPI and GitHub Releases. Verify
+  both badges against the published 0.1.0 files.
+- [ ] Add linked badges for crates.io, docs.rs, CRAN and npm when available.
+  Check each displayed version against its registry. Publish R and Node.js
+  minimums once verified.
 - [x] [Verify offline replacement and rollback](docs/installation.md#verify-an-offline-installation)
   with two local preview builds on macOS ARM64. Test the installed
   command and Python library on the same saved graph with an empty

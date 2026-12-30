@@ -7,7 +7,8 @@ evaluation and network analysis. Pick a question to get started.
 
 ## Compute a multimodal travel-time matrix in Python
 
-[Start offline with OpenStreetMap and GTFS](python.md#try-a-matrix-offline).
+[Install from PyPI](installation.md#from-pypi) and [try the offline example](python.md#try-a-matrix-offline).
+For the command line, [run the same trip from the ZIP](installation.md#try-the-bundled-cli-example).
 Check the [two departures and the missed appointment](first-journey.md#compare-a-departure-with-a-deadline).
 Then [prepare local files](installation.md#your-first-network)
 and replace the synthetic points with longitude and latitude in that order.

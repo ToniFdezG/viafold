@@ -14,11 +14,12 @@ You can also follow these instructions yourself.
    `.agents/skills/viafold/` inside a disposable project for Codex.
    Start a new session there. The skill is plain text. Installing it
    leaves the routing engine and Python environment unchanged.
-2. Choose an [installation](installation.md) for your system. Once
-   the release is available on PyPI, run `uv add "viafold==0.1.0"` in a
-   clean uv project. For an offline test, supply one verified wheel
-   under `dist/` instead. For the standalone command, verify the ZIP
-   digest, extract it in an empty directory and follow its `README.txt`.
+2. In a clean uv project, run `uv add "viafold==0.1.0" --no-build`
+   to install [from PyPI](installation.md#from-pypi). For an offline
+   test, supply one verified wheel under `dist/`. For the
+   [standalone command](installation.md#install-the-standalone-command),
+   verify the ZIP digest, extract it in an empty directory and follow
+   its `README.txt`.
 3. Use synthetic data for this first run. Keep real inputs, locations
    and credentials out of prompts and logs.
 
@@ -32,6 +33,11 @@ With the package already installed, try the following request.
 
 For the offline installation test, replace the first sentence with
 “Use $viafold with the trusted wheel in dist/ and Python 3.13.”
+
+For a second exercise, ask for a median over a 30-minute window
+starting at 07:40. Then ask for arrival times, boardings, elapsed
+seconds and individual legs at 07:55. Check the [four methods](first-journey.md#choose-a-python-method)
+and the [example output](../skills/viafold/references/analysis.md).
 
 ## Check the answer
 
@@ -77,7 +83,7 @@ and start a new session. Keep personal installations out of the test.
 
 | Client | Project path | Evidence |
 | --- | --- | --- |
-| Codex | `.agents/skills/viafold/SKILL.md` | Read and exercised with a local wheel |
+| Codex | `.agents/skills/viafold/SKILL.md` | Read and exercised with local and PyPI installations |
 | Claude Code | `.claude/skills/viafold/SKILL.md` | [Documented location](https://code.claude.com/docs/en/skills), session pending |
 | Gemini CLI | `.agents/skills/viafold/SKILL.md` | [Documented workspace alias](https://geminicli.com/docs/cli/skills/), session pending |
 
@@ -121,6 +127,20 @@ the [local installation check](../ROADMAP.md#2-help-people-and-agents-find-and-u
 This small sample covers one client and gives no estimate of the
 public discovery rate.
 
-After publication, repeat in new workspaces without a supplied wheel.
-Check the published registry package and the release archive separately.
-A local documentation test cannot establish public search visibility.
+### After publication of 0.1.0
+
+| Test on 30 December 2026 | Observation |
+| --- | --- |
+| Discovery | In one new pair of Codex sessions, the session without the skill recommended r5py and missed Viafold. The session with it read the skill and gave the correct pinned command. It could not verify the package listing through web search. |
+| Installation | [Independent consumers](https://github.com/ToniFdezG/viafold/actions/runs/52828624271) installed from PyPI and ran the ZIP on three platforms. The commands matched byte for byte on each platform. |
+| Results | Another fresh session received the skill and an environment installed from PyPI on macOS arm64 with Python 3.13.16. It ran offline and reproduced every [expected result](#check-the-answer), including the components and ring counts. It initially passed `departures_s` to `journey_durations`, then corrected the argument to `at_s`. |
+
+After the time argument was clarified, a separate session with the
+revised skill and an installed wheel ran all four methods offline. It
+returned 30-minute medians of `[26, 46]` and `[None, None]`, then
+durations of `[901, 2101]` seconds for the 07:55 trip. It identified
+the three methods that apply GTFS transfer restrictions.
+
+These checks separate a recommendation, a scripted installation and an
+assistant using an installed package. They leave fully unaided discovery
+and installation in one session unverified.

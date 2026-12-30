@@ -13,6 +13,25 @@ after installation.
 The [illustrated guide](computations.md) follows the street walk,
 transfer, percentile ranks, contours and passenger loads for this network.
 
+## Choose a Python method
+
+| Question | Method and time arguments | Result |
+| --- | --- | --- |
+| What is the median across 30 departure minutes? | `matrix(departures_s=[27600], sampling={"window_minutes": 30, "percentiles": [50]})` | Minutes by destination |
+| When will I arrive and how often do I board? | `journey_matrix(at_s=[28500])` | Status, arrival seconds and boardings per cell |
+| How long does each trip take? | `journey_durations(at_s=[28500])` | Elapsed seconds and estimate indices |
+| Which vehicles and walks are involved? | `route(at_s=28500)` | One itinerary or `None` |
+
+The three fixed-time calls apply GTFS transfer minima and prohibitions.
+Use `arrive_by=True` to treat `at_s` as a deadline. The sampled
+matrix uses physical connections, so it can count a prohibited change.
+[Run the four calls offline](../skills/viafold/references/analysis.md)
+using the example network. The two matrix axes are lists. A single
+route takes one origin and destination. The [30-minute windows](protocol.md#departure-windows)
+start at 07:40 and 07:55. At 07:55 you can still catch R1, but most
+departures in the following half hour miss it. Both median times
+in the later window are missing.
+
 ## Build one graph
 
 [Install the CLI](installation.md) or use the executable bundled with
