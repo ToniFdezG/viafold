@@ -5,6 +5,9 @@ on:
     paths:
       - ".github/workflows/platforms.yml"
       - "scripts/package.py"
+      - "scripts/prepare_candidate.py"
+      - "python/viafold/_example_data/**"
+      - "examples/transfer.ndjson"
       - "scripts/check_notices.py"
       - "licenses/**"
       - "Cargo.lock"
@@ -19,6 +22,9 @@ on:
     paths:
       - ".github/workflows/platforms.yml"
       - "scripts/package.py"
+      - "scripts/prepare_candidate.py"
+      - "python/viafold/_example_data/**"
+      - "examples/transfer.ndjson"
       - "scripts/check_notices.py"
       - "licenses/**"
       - "Cargo.lock"
@@ -64,26 +70,15 @@ jobs:
         with:
           version: "0.12.24"
           enable-cache: false
-      - name: Build each revision on the target OS
+      - name: Build a compatible rollback pair with its own packaging scripts
+        working-directory: previous
         run: |
-          for project in previous candidate; do
-            (
-              cd "$project"
-              . ./scripts/env.sh
-              uv run --no-project --python 3.13 python -IB scripts/package.py
-              uv run --no-project --python 3.13 python -IB scripts/package_cli.py dist/*.whl
-            )
-          done
-      - name: Check the candidate wheel description
-        working-directory: candidate
-        run: uv run --no-project --python 3.13 --with 'readme-renderer[md]==46.0' python -IB scripts/check_project_page.py dist/*.whl
-      - name: Verify the two standalone commands and their notices
+          . ./scripts/env.sh
+          uv run --no-project --python 3.13 python -IB scripts/package.py
+          uv run --no-project --python 3.13 python -IB scripts/package_cli.py dist/*.whl
+      - name: Build and verify the wheel and standalone command offline
         working-directory: candidate
         run: |
-          uv run --no-project --python 3.13 python -IB scripts/check_cli.py dist/*.zip
-          uv run --no-project --python 3.13 python -IB scripts/check_cli.py dist/*.zip --previous ../previous/dist/*.zip
-      - name: Install offline, replace and roll back on one graph
-        working-directory: candidate
-        run: |
-          uv run --no-project --python 3.13 python -IB scripts/check_wheel.py dist/*.whl
-          uv run --no-project --python 3.13 python -IB scripts/check_wheel.py dist/*.whl --previous ../previous/dist/*.whl
+          . ./scripts/env.sh
+          uv run --no-project --python 3.13 --with 'readme-renderer[md]==46.0' python -IB scripts/prepare_candidate.py --out-dir dist --previous ../previous/dist
+          cat dist/CANDIDATE.json

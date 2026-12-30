@@ -2,14 +2,12 @@
 
 import argparse
 import os
-import re
 import shutil
 import stat
 import sys
 import tempfile
 import tomllib
 import zipfile
-from email.parser import BytesHeaderParser
 from pathlib import Path
 
 if sys.flags.isolated:
@@ -31,18 +29,10 @@ def write_checksum(path: Path) -> None:
     path.with_suffix(".zip.sha256").write_text(text, encoding="utf-8", newline="\n")
 
 
-def entries(source: zipfile.ZipFile, version: str, platform: str) -> dict[str, str]:
+def entries(source: zipfile.ZipFile, version: str) -> dict[str, str]:
     """Only copy the executable and the reviewed distribution files."""
     package.check_cli(source, windows=os.name == "nt")
     prefix = f"viafold-{version}.dist-info/"
-    metadata = BytesHeaderParser().parsebytes(source.read(prefix + "METADATA"))
-    tags = BytesHeaderParser().parsebytes(source.read(prefix + "WHEEL"))
-    if metadata.get("Name") != "viafold" or metadata.get("Version") != version:
-        raise ValueError("The package name or version differs from the wheel")
-    if set(tags.get_all("Tag", [])) != {
-        "py3-none-" + part for part in platform.split(".")
-    }:
-        raise ValueError("The platform tags differ from the wheel name")
     notices = notice_paths()
     expected = {prefix + "licenses/" + name for name in notices}
     names = source.namelist()
@@ -53,23 +43,20 @@ def entries(source: zipfile.ZipFile, version: str, platform: str) -> dict[str, s
     return {
         COMMAND: f"viafold-{version}.data/scripts/{COMMAND}",
         INVENTORY: prefix + "sboms/" + INVENTORY,
+        **package.example_entries(source),
         **{notice: prefix + "licenses/" + notice for notice in notices},
     }
 
 
 def build(wheel: Path) -> Path:
-    match = re.fullmatch(
-        r"viafold-([0-9][A-Za-z0-9.+_]*)-py3-none-([A-Za-z0-9_.]+)\.whl", wheel.name
-    )
-    if not match:
-        raise ValueError("Expected a versioned Viafold platform wheel")
-    version, platform = match.groups()
     package.verify(wheel)
+    with zipfile.ZipFile(wheel) as source:
+        version, platform = package.distribution(source, wheel.name)
     target = wheel.with_name(f"viafold-{version}-{platform}.zip")
     with tempfile.TemporaryDirectory(dir=wheel.parent) as tmp:
         path = Path(tmp) / target.name
         with zipfile.ZipFile(wheel) as source, zipfile.ZipFile(path, "x") as archive:
-            members = entries(source, version, platform)
+            members = entries(source, version)
             for name, origin in sorted(members.items()):
                 # Fixed timestamps and modes make repeated copies of one wheel
                 # independent of its build time and the caller's umask.

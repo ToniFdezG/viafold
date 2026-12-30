@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 import check_cli
 import package_cli
-from package import digest
+from package import ROOT, digest
 
 
 class PlatformArchive(unittest.TestCase):
@@ -19,10 +19,17 @@ class PlatformArchive(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.folder = Path(tmp.name)
-        self.tag = "win_amd64" if os.name == "nt" else "linux_x86_64"
+        self.tag = "win_amd64" if os.name == "nt" else "manylinux_2_28_x86_64"
         self.wheel = self.folder / f"viafold-1.2.3-py3-none-{self.tag}.whl"
 
-    def source(self, *, missing: str = "", tag: str | None = None) -> None:
+    def source(
+        self,
+        *,
+        missing: str = "",
+        tag: str | None = None,
+        broken: str = "",
+        extra: bool = False,
+    ) -> None:
         prefix = "viafold-1.2.3.dist-info/"
         binary = f"viafold-1.2.3.data/scripts/{package_cli.COMMAND}"
         notices = package_cli.notice_paths()
@@ -38,6 +45,21 @@ class PlatformArchive(unittest.TestCase):
                 if name != missing
             },
         }
+        for name in (
+            "fixture.zip",
+            "grid.osm.pbf",
+            "NOTICE.txt",
+            "transfer.ndjson",
+            "README.txt",
+        ):
+            if name == missing:
+                continue
+            path = "viafold/_example_data/" + name
+            payload[path] = (
+                b"wrong" if name == broken else (ROOT / "python" / path).read_bytes()
+            )
+        if extra:
+            payload["viafold/_example_data/private.zip"] = b"unexpected"
         with zipfile.ZipFile(self.wheel, "w") as archive:
             records = io.StringIO(newline="")
             table = csv.writer(records, lineterminator="\n")
@@ -49,7 +71,7 @@ class PlatformArchive(unittest.TestCase):
             table.writerow([prefix + "RECORD", "", ""])
             archive.writestr(prefix + "RECORD", records.getvalue().encode())
 
-    def test_only_the_command_inventory_and_notices_ship(self) -> None:
+    def test_command_inventory_notices_and_offline_example(self) -> None:
         self.source()
         result = package_cli.build(self.wheel)
         self.assertEqual(result.name, f"viafold-1.2.3-{self.tag}.zip")
@@ -60,7 +82,21 @@ class PlatformArchive(unittest.TestCase):
                 package_cli.COMMAND,
                 "viafold.cyclonedx.json",
                 *package_cli.notice_paths(),
+                "README.txt",
+                "example/NOTICE.txt",
+                "example/input/fixture.zip",
+                "example/input/grid.osm.pbf",
+                "example/transfer.ndjson",
             }
+            self.assertEqual(
+                archive.read("example/transfer.ndjson"),
+                (ROOT / "examples/transfer.ndjson").read_bytes(),
+            )
+            for filename in ("fixture.zip", "grid.osm.pbf"):
+                self.assertEqual(
+                    archive.read("example/input/" + filename),
+                    (ROOT / "tests/fixtures" / filename).read_bytes(),
+                )
             self.assertEqual(set(archive.namelist()), expected)
             self.assertEqual(archive.read(package_cli.COMMAND), b"MZtest")
             for name in package_cli.notice_paths():
@@ -69,6 +105,44 @@ class PlatformArchive(unittest.TestCase):
         exe = check_cli.install(result, self.folder / "consumer")
         self.assertEqual(exe.read_bytes(), b"MZtest")
         self.assertTrue(os.access(exe, os.X_OK))
+
+    def test_refuse_a_broken_or_unreviewed_demo_even_with_matching_records(
+        self,
+    ) -> None:
+        for name in (
+            "fixture.zip",
+            "grid.osm.pbf",
+            "NOTICE.txt",
+            "transfer.ndjson",
+            "README.txt",
+        ):
+            for broken, missing in ((name, ""), ("", name)):
+                self.source(broken=broken, missing=missing)
+                with self.assertRaises((KeyError, ValueError)):
+                    package_cli.build(self.wheel)
+        self.source(extra=True)
+        with self.assertRaises(ValueError):
+            package_cli.build(self.wheel)
+        self.assertEqual(list(self.folder.glob("*.zip")), [])
+
+    def test_native_linux_tag_cannot_enter_the_distribution(self) -> None:
+        for tag in ("linux_x86_64", "manylinux_2_28_x86_64.linux_x86_64", "any"):
+            self.wheel = self.folder / f"viafold-1.2.3-py3-none-{tag}.whl"
+            self.source(tag=tag)
+            with self.assertRaisesRegex(ValueError, "platform"):
+                package_cli.build(self.wheel)
+        self.assertEqual(list(self.folder.glob("*.zip")), [])
+
+    def test_multiple_compatible_linux_tags_must_all_be_declared(self) -> None:
+        self.wheel = (
+            self.folder
+            / "viafold-1.2.3-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl"
+        )
+        self.source(tag="manylinux_2_17_x86_64")
+        with self.assertRaisesRegex(ValueError, "platform"):
+            package_cli.build(self.wheel)
+        self.source(tag="manylinux_2_17_x86_64\nTag: py3-none-manylinux2014_x86_64")
+        self.assertTrue(package_cli.build(self.wheel).is_file())
 
     def test_missing_notice_or_wrong_platform_stops_packaging(self) -> None:
         self.source(missing="LICENSE")
@@ -90,7 +164,10 @@ class PlatformArchive(unittest.TestCase):
 
     def test_older_notice_set_only_works_as_a_rollback_source(self) -> None:
         names = sorted(check_cli.previous_notices())
-        with patch("package_cli.notice_paths", return_value=names):
+        with (
+            patch("package_cli.notice_paths", return_value=names),
+            patch("package_cli.package.example_entries", return_value={}),
+        ):
             self.source()
             prior = package_cli.build(self.wheel)
         root = self.folder / "prior"
