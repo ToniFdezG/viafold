@@ -126,7 +126,7 @@ repository README. Render the Markdown **from the wheel** with the
 [PyPA renderer](https://pypi.org/project/readme-renderer/).
 
 ```sh
-uv run --no-project --python 3.13 --with 'readme-renderer[md]==46.0' python -IB scripts/check_project_page.py dist/*.whl
+./scripts/with_release_tools scripts/check_project_page.py dist/*.whl
 ```
 
 [Check the metadata and rendered content](../scripts/check_project_page.py)
@@ -141,9 +141,14 @@ For an additional local check, run Twine in strict mode on the same
 wheel. This reads the metadata without uploading the file.
 
 ```sh
-uv run --no-project --python 3.13 --no-build --with twine==7.0.0 \
-  --with 'readme-renderer[md]==46.0' python -IB -m twine check --strict dist/*.whl
+./scripts/with_release_tools -m twine check --strict dist/*.whl
 ```
+
+The [review environment](../scripts/with_release_tools) uses CPython
+3.13. On Windows it builds one Markdown extension, `comrak` 0.0.16,
+from source, which requires Rust on the build host. The extension and
+Twine are absent from Viafold's runtime dependencies. The consumer
+installation always disables source builds.
 
 Keep the documentation, assets and examples in a reviewed commit
 before updating the full revision in the page and the Examples URL
@@ -302,8 +307,7 @@ not publish anything.
 
 ```sh
 . ./scripts/env.sh
-uv run --no-project --python 3.13 --with 'readme-renderer[md]==46.0' \
-  python -IB scripts/prepare_candidate.py --out-dir dist/preview
+./scripts/with_release_tools scripts/prepare_candidate.py --out-dir dist/preview
 (cd dist/preview && shasum -a 256 -c SHA256SUMS)
 ```
 
@@ -356,11 +360,9 @@ no upload. Run them in a clean checkout at the reviewed commit.
 ```sh
 . ./scripts/env.sh
 revision=$(git rev-parse HEAD)
-uv run --no-project --python 3.13 --with 'readme-renderer[md]==46.0' \
-  python -IB scripts/prepare_candidate.py --out-dir dist/distribution \
+./scripts/with_release_tools scripts/prepare_candidate.py --out-dir dist/distribution \
   --distribution-revision "$revision"
-uv run --no-project --python 3.13 --with 'readme-renderer[md]==46.0' \
-  python -IB scripts/check_project_page.py dist/distribution/*.whl \
+./scripts/with_release_tools scripts/check_project_page.py dist/distribution/*.whl \
   --distribution-revision "$revision"
 uv run --offline --no-project --python 3.13 \
   python -IB scripts/check_wheel.py dist/distribution/*.whl \

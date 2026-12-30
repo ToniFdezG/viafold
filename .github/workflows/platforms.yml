@@ -10,6 +10,7 @@ on:
       - "scripts/prepare_candidate.py"
       - "scripts/release_metadata.py"
       - "scripts/collect_release.py"
+      - "scripts/with_release_tools"
       - "Cargo.toml"
       - "rust-toolchain.toml"
       - "python/viafold/_example_data/**"
@@ -87,11 +88,10 @@ jobs:
           HOST_IMAGE: ${{ matrix.os }}
         run: |
           . ./scripts/env.sh
-          check=(uv run --no-project --python 3.13 --no-build --with 'readme-renderer[md]==46.0' --with twine==7.0.0 python -IB)
-          "${check[@]}" scripts/prepare_candidate.py --out-dir dist/preview --previous ../previous/dist
-          "${check[@]}" scripts/prepare_candidate.py --out-dir dist/distribution --previous ../previous/dist --distribution-revision "$GITHUB_SHA"
-          "${check[@]}" -m twine check --strict dist/distribution/*.whl
-          "${check[@]}" scripts/collect_release.py dist/distribution --check-host "$HOST_IMAGE" --run-id "$GITHUB_RUN_ID"
+          ./scripts/with_release_tools scripts/prepare_candidate.py --out-dir dist/preview --previous ../previous/dist
+          ./scripts/with_release_tools scripts/prepare_candidate.py --out-dir dist/distribution --previous ../previous/dist --distribution-revision "$GITHUB_SHA"
+          ./scripts/with_release_tools -m twine check --strict dist/distribution/*.whl
+          ./scripts/with_release_tools scripts/collect_release.py dist/distribution --check-host "$HOST_IMAGE" --run-id "$GITHUB_RUN_ID"
           cat dist/distribution/CANDIDATE.json
       - name: Retain this tested pair for an approved distribution
         if: >-

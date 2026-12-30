@@ -8,6 +8,7 @@
 /LICENSE text eol=lf
 /THIRD_PARTY.md text eol=lf
 /examples/transfer.ndjson text eol=lf
+/scripts/with_release_tools text eol=lf
 /python/viafold/*.py text eol=lf
 /python/viafold/_example_data/*.txt text eol=lf
 /python/viafold/_example_data/transfer.ndjson text eol=lf
