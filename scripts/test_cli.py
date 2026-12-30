@@ -2,6 +2,7 @@
 
 import csv
 import io
+import json
 import os
 import tempfile
 import unittest
@@ -10,6 +11,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import check_cli
+import check_notices
 import package_cli
 from package import ROOT, digest
 
@@ -19,6 +21,13 @@ class PlatformArchive(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.folder = Path(tmp.name)
+        # A tiny reviewed graph keeps these archive checks independent of Cargo.
+        notices = self.folder / "notices"
+        notices.mkdir()
+        (notices / "DEPENDENCIES.txt").write_bytes(
+            check_notices.inventory([], {("viafold", "1.2.3"): set()})
+        )
+        self.enterContext(patch.object(check_notices, "OUT", notices))
         self.tag = "win_amd64" if os.name == "nt" else "manylinux_2_28_x86_64"
         self.wheel = self.folder / f"viafold-1.2.3-py3-none-{self.tag}.whl"
 
@@ -36,7 +45,22 @@ class PlatformArchive(unittest.TestCase):
         payload = {
             prefix + "WHEEL": f"Tag: py3-none-{tag or self.tag}\n".encode(),
             prefix + "METADATA": b"Name: viafold\nVersion: 1.2.3\n",
-            prefix + "sboms/viafold.cyclonedx.json": b'{"bomFormat":"CycloneDX"}',
+            prefix + "sboms/viafold.cyclonedx.json": b"{}"
+            if broken == package_cli.INVENTORY
+            else json.dumps(
+                {
+                    "bomFormat": "CycloneDX",
+                    "metadata": {
+                        "component": {
+                            "name": "viafold",
+                            "version": "1.2.3",
+                            "bom-ref": "root",
+                        }
+                    },
+                    "components": [],
+                    "dependencies": [{"ref": "root"}],
+                }
+            ).encode(),
             binary: b"MZtest",
             "viafold/__init__.py": b"# must stay out",
             **{
@@ -181,6 +205,14 @@ class PlatformArchive(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "pinned"):
                 check_cli.install(prior, self.folder / "wrong", rollback=True)
 
+    def test_refuse_an_incomplete_inventory_even_with_matching_wheel_records(
+        self,
+    ) -> None:
+        self.source(broken=package_cli.INVENTORY)
+        with self.assertRaisesRegex(ValueError, "inventory"):
+            package_cli.build(self.wheel)
+        self.assertEqual(list(self.folder.glob("*.zip")), [])
+
     def test_require_the_reviewed_notice_even_with_matching_wheel_records(self) -> None:
         for name in ("LICENSE", "licenses/population/CC-BY-4.0.txt"):
             with self.subTest(name=name):
@@ -192,7 +224,12 @@ class PlatformArchive(unittest.TestCase):
     def test_reject_changed_assets_even_with_a_matching_zip_checksum(self) -> None:
         self.source()
         result = package_cli.build(self.wheel)
-        for name in ("LICENSE", "example/input/fixture.zip", "example/transfer.ndjson"):
+        for name in (
+            "LICENSE",
+            "example/input/fixture.zip",
+            "example/transfer.ndjson",
+            package_cli.INVENTORY,
+        ):
             with self.subTest(name=name):
                 altered = self.folder / "changed.zip"
                 with (
@@ -206,7 +243,7 @@ class PlatformArchive(unittest.TestCase):
                         archive.writestr(entry, data)
                 package_cli.write_checksum(altered)
                 destination = self.folder / name.replace("/", "-")
-                with self.assertRaisesRegex(ValueError, "notice|example"):
+                with self.assertRaisesRegex(ValueError, "notice|example|inventory"):
                     check_cli.install(altered, destination)
                 self.assertFalse(destination.exists())
 

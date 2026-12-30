@@ -770,9 +770,19 @@ review. The generator compares files and cannot determine rights.
 The [wheel builder](scripts/package.py) checks the machine-readable
 inventory separately against the locked Cargo graph. That graph
 includes non-host platforms. Test-only dependency edges are excluded.
-The [ZIP builder](scripts/package_cli.py) preserves that inventory,
-the executable and the same declaration set. Neither builder publishes
-an artifact.
+The [registry notices](licenses/rust/DEPENDENCIES.txt) record a SHA-256
+digest of this graph. To reproduce it, sort the rows by package name
+and version. Each row is a JSON array containing the name, version
+and sorted list of direct dependencies as name and version pairs.
+Hash the outer array as compact ASCII JSON without a trailing newline.
+
+The [ZIP builder](scripts/package_cli.py) and offline checks for the
+[wheel](scripts/check_wheel.py) and [command](scripts/check_cli.py)
+resolve the packaged CycloneDX references and compare the resulting
+graph with that record. Local paths, creation times, record order
+and build IDs can vary. This checks package identities and edges. A
+trusted archive hash is still needed to verify the rest of the file.
+Check an older rollback package at its own source revision.
 
 ## Changes and distribution
 

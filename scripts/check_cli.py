@@ -13,6 +13,7 @@ from pathlib import Path
 
 if sys.flags.isolated:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
+import check_notices
 from check_wheel import checksum, consumer_env
 from package import EXAMPLE, example_entries, notice_entries
 from package_cli import COMMAND, INVENTORY, notice_paths
@@ -59,6 +60,7 @@ def install(path: Path, folder: Path, *, rollback: bool = False) -> Path:
         if not rollback:
             notice_entries(archive, notices)
             example_entries(archive, standalone=True)
+            check_notices.verify_reviewed_inventory(archive.read(INVENTORY))
         folder.mkdir()
         for name in sorted(names):
             target = folder / name

@@ -2,6 +2,20 @@
 
 ## 2026-12-30
 
+### Check dependency graphs before offline installation
+
+The original wheel build verified the Cargo graph. A separate ZIP
+build and both consumer checks accepted a changed package version,
+a missing dependency or an empty CycloneDX inventory if the archive
+records were rebuilt. A [reviewed graph digest](THIRD_PARTY.md#binary-distribution-terms)
+now allows the same check without Cargo at installation time.
+
+Reproduced all nine cases on copies of the macOS packages and
+[checked the fix](scripts/test_notices.py) with reordered components
+and different local IDs. The digest covers package names, versions
+and directed dependencies. It cannot authenticate an executable.
+An older rollback pair needs verification against its own revision.
+
 ### Compare the candidate files with the reviewed source
 
 A copy of a wheel with changed Python bytes could pass the offline

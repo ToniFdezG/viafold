@@ -73,7 +73,9 @@ uv run --offline --no-project --python 3.13 python -IB scripts/check_wheel.py \
 
 The first command checks the wheel records and compares the candidate's
 Python modules, typing marker, example files and notice texts against
-the checkout. Run this check at the packaging revision. It then
+the checkout. It checks the dependency graph against the
+[reviewed inventory](../THIRD_PARTY.md#binary-distribution-terms)
+without running Cargo. Run this check at the packaging revision. It then
 creates a temporary application outside the checkout. The consumer
 runs with an empty executable search path, an isolated interpreter
 and no package index, compilation, cache or downloads. It checks the
@@ -196,15 +198,15 @@ uv run --no-project --python 3.13 python -IB scripts/check_cli.py dist/*.zip
 ```
 
 The [builder](../scripts/package_cli.py) verifies the wheel records,
-version, platform tags, notices and example files. Each archived
-file must match the wheel before the builder replaces the ZIP and
-checksum. Repacking the same
-wheel uses fixed timestamps and modes. A new compilation can change
-the executable or dependency metadata even at the same package version.
+version, platform tags, dependency graph, notices and example files.
+The builder compares each archived file with the wheel before
+replacing the ZIP and checksum. Repacking the same wheel uses fixed
+timestamps and modes. Recompiling the same version can change the
+executable or dependency metadata.
 
 The [consumer check](../scripts/check_cli.py) compares the candidate's
-notice texts and example files with the checkout before extraction.
-It then empties the command search path, builds the
+dependency graph, notice texts and example files with the checkout
+before extraction. It then empties the command search path, builds the
 [transfer graph](first-journey.md) from the extracted example in a
 temporary directory and checks the matrix, stream terminator and
 two journeys. To switch between builds, put

@@ -12,6 +12,7 @@ from pathlib import Path
 
 if sys.flags.isolated:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
+import check_notices
 import package
 from check_wheel import checksum
 
@@ -37,9 +38,11 @@ def entries(source: zipfile.ZipFile, version: str) -> dict[str, str]:
     names = source.namelist()
     if len(set(names)) != len(names):
         raise ValueError("Duplicate wheel entries")
+    inventory = prefix + "sboms/" + INVENTORY
+    check_notices.verify_reviewed_inventory(source.read(inventory))
     return {
         COMMAND: f"viafold-{version}.data/scripts/{COMMAND}",
-        INVENTORY: prefix + "sboms/" + INVENTORY,
+        INVENTORY: inventory,
         **package.example_entries(source),
         **package.notice_entries(source, notices, prefix + "licenses/"),
     }

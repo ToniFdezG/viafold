@@ -225,6 +225,7 @@ def reviewed_members(source: zipfile.ZipFile, filename: str) -> tuple[str, str]:
     if expected != set(names):
         raise ValueError("Unexpected or missing wheel files")
     check_cli(source, windows=os.name == "nt")
+    check_notices.verify_reviewed_inventory(source.read(sbom))
     return record, sbom
 
 
