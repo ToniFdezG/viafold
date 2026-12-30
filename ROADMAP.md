@@ -265,6 +265,10 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [x] Interrupt [destination delivery](crates/kernel/src/transit/expanded.rs)
   within a row. [Stop a surface tile](crates/kernel/src/transit/walk.rs)
   after one cell. [Reject cancellation at the last destination](crates/kernel/src/transit/matrix/batch.rs).
+- [x] [Compare every surface cell and repeated percentile](docs/measurements/surface-rows.md).
+  Run the [same input](examples/surfaces.json) at 1, 2, 4 and 8
+  workers. Verify [street opportunities](tests/streets/rows.rs) and
+  [reference time grids](tests/reference.rs) before tracing contours.
 - [ ] Check memory while collecting surfaces and compare each cell
   across worker counts. Share the allocation and row assignment
   mechanism between street and transit searches.

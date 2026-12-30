@@ -2,6 +2,21 @@
 
 ## 2026-12-30
 
+### Verify the minute grids before timing surface queries
+
+Add a [repeatable native example](docs/measurements/surface-rows.md).
+The street and transit digests each agreed with a single-worker
+reference at 1, 2, 4 and 8 workers. Each pass checks 6,400
+values, including the repeated median. Fifteen invalid inputs
+failed without a result.
+
+All 15 [street tests](tests/streets.rs) and nine [reference tests](tests/reference.rs)
+passed on the original output layout. Check street cells with a
+hierarchy matrix after reload and opportunity scores with direct
+sums. Compare every transit cell to the independent snapshots at
+three worker counts. The example verifies a synthetic network.
+Resource comparisons need larger graphs.
+
 ### Stop a cancelled destination row inside the kernel
 
 Cancelled each row from its first callback. An [ordinary matrix](crates/kernel/src/transit/matrix/batch.rs)

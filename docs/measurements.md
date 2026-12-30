@@ -1017,6 +1017,14 @@ and warm p95 in every group. The station workload with changing speeds
 had the largest increase in tail latency. Check the per-speed service
 index and waiting for the shared transfer workspace separately.
 
+## Compare travel-time surfaces
+
+[Check the grid and every sample](measurements/surface-rows.md)
+for multiple origins, repeated percentiles, missing cells and
+zero-minute travel times. Separate the first grid linkage from
+later searches. Check the [final geometry](computations.md#map-reachable-areas)
+after comparing the minute values.
+
 ## Compare native routers
 
 Use this check to isolate routing from Python, R, HTTP and the JVM.

@@ -5,6 +5,8 @@ mod baselines;
 mod directions;
 #[path = "streets/landings.rs"]
 mod landings;
+#[path = "streets/rows.rs"]
+mod rows;
 use viafold::kernel::{
     self as k, CarSpeeds, LtsChange, LtsLine, Mode, Network, RouteParams, Scenario, SpeedPolygon,
     StreetEngine, StreetMatrix,
@@ -77,16 +79,21 @@ fn hierarchy_matches_full_search_after_speed_changes_eviction_and_reload() {
     }
 }
 
-#[test]
-fn polygon_and_way_controls_are_isolated_and_obey_priority() {
-    let net = network();
-    let edges = k::street_edges(&net);
+fn car_ways(net: &Network) -> std::collections::BTreeSet<i64> {
+    let edges = k::street_edges(net);
     assert!(!edges.is_empty());
     let ways = (0..edges.len())
         .filter(|&i| edges.car(i))
         .map(|i| edges.osm_id(i))
         .collect::<std::collections::BTreeSet<_>>();
     assert!(!ways.is_empty());
+    ways
+}
+
+#[test]
+fn polygon_and_way_controls_are_isolated_and_obey_priority() {
+    let net = network();
+    let ways = car_ways(&net);
     let pts = axis();
     let mut p = RouteParams::default();
     p.engine = StreetEngine::Search;

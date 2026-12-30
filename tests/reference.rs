@@ -118,8 +118,13 @@ fn grid_walks_match_every_reference_cell_and_percentile() {
             p.max_trip_duration = 60;
             p.walk_speed = speed;
             p.seed = Some(27);
-            p.n_threads = 2;
+            p.n_threads = 1;
             let actual = compact::transit_travel_time_surface(&a, places, &p, zoom).unwrap();
+            for workers in [2, 4] {
+                p.n_threads = workers;
+                let parallel = compact::transit_travel_time_surface(&a, places, &p, zoom).unwrap();
+                assert_eq!(parallel, actual, "feed {f}, zoom {zoom}, workers {workers}");
+            }
             let rows: Vec<_> = answers.case(&format!("{f}_{zoom}")).collect();
             assert_eq!(rows.len(), places.len() * 3);
             // The reference normalizes percentiles before emitting grid rows.
