@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+**Routing comparisons.** [Compare the bundled r5r examples](docs/reference-checks.md#reproduce-the-r5r-examples)
+with the standalone command. In the Porto Alegre sample, the
+`9e12058` preview reaches fewer destinations within 45 minutes from
+17 origins at 08:10. See [journey coverage and waiting assumptions](docs/reference-checks.md#replay-the-preview-against-otp)
+before migrating an OpenTripPlanner workload.
+
 **Distribution checks.** The [release procedure](docs/releasing.md)
 links each command archive to its Python wheel, source revision and
 platform job. Use the reviewed digest of `PROVENANCE.json` to check a

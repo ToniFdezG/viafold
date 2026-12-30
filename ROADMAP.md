@@ -912,13 +912,21 @@ still apply to p95, CPU and peak memory.
 
 ### Extend integrations and independent comparisons
 
-- [x] Show the [two-network results](README.md#how-viafold-compares) in
-  the README and [Python project description](python/PYPI.md#check-the-evidence).
-  Report R5 matrix agreement separately from OpenTripPlanner journey
-  coverage. Distinguish [startup, first and repeated calls](docs/reference-checks.md#startup-and-first-matrix).
+- [x] Separate [matrix costs and journey coverage](README.md#how-viafold-compares)
+  in the README and [Python project description](python/PYPI.md#check-the-evidence).
+  Check [two public r5r samples](docs/reference-checks.md#reproduce-the-r5r-examples)
+  against the `9e12058` preview, including 45-minute destination counts.
+  [Replay the three OTP panels](docs/reference-checks.md#replay-the-preview-against-otp)
+  with default and adjusted policies.
+- [ ] Trace the [one-way difference on the Porto Alegre sample](docs/reference-checks.md#differences-that-affect-a-trip)
+  from grid row 11 to 23. Verify the walk to the platform against source
+  direction and access rules, replay in reverse, then decide whether a
+  change is warranted. Keep the two-feed case and the walking controls.
 - [ ] After the first release, [repeat the comparison](docs/migration.md#compare-routing-workloads)
   with redistributable OSM and GTFS inputs. Publish versions, checksums,
-  request generators, scoring code and per-run results. Separate matched
+  request generators, scoring code and per-run results. Report spread
+  across independent launches and [shared successes](docs/reference-checks.md#timing-only-requests-solved-by-both-planners)
+  alongside all requests. Separate matched
   search windows from production settings. Include coverage, latency,
   CPU and peak memory. Seek independent replication before generalizing
   the findings beyond the [measured workloads](docs/reference-checks.md).

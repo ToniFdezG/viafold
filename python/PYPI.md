@@ -7,12 +7,9 @@ Compute **multimodal travel-time matrices in Python** with OpenStreetMap
 
 [![CI on main](https://img.shields.io/github/actions/workflow/status/ToniFdezG/viafold/ci.yml?branch=main)](https://github.com/ToniFdezG/viafold/actions/workflows/ci.yml) [![Python 3.11 or later](https://img.shields.io/badge/Python-3.11%2B-007ec6)](https://github.com/ToniFdezG/viafold/blob/94975c9f55fef7f7f0861d9632860724f3745328/docs/installation.md#install-from-a-wheel) [![MIT license](https://img.shields.io/badge/license-MIT-007ec6)](https://github.com/ToniFdezG/viafold/blob/94975c9f55fef7f7f0861d9632860724f3745328/LICENSE)
 
-In [two matrix benchmarks](https://github.com/ToniFdezG/viafold/blob/94975c9f55fef7f7f0861d9632860724f3745328/docs/reference-checks.md#sampled-matrices-with-r5r),
-Viafold matched **all 291,200 results** from R5 via r5r. Median warm
-queries took **52 vs 432 ms** and **81 vs 1,148 ms**, with Viafold first.
-CPU time and peak memory were each **over 90% lower** on both networks.
-For [OpenTripPlanner](https://github.com/ToniFdezG/viafold/blob/94975c9f55fef7f7f0861d9632860724f3745328/docs/reference-checks.md#journeys-with-opentripplanner),
-compare latency alongside the trips each planner found.
+Find the destinations within 45 minutes, then inspect the walk, wait
+and transfers for a single trip. Everything runs locally without a JVM
+or a separate routing server.
 
 ## Install the preview
 
@@ -259,49 +256,29 @@ for differences in clocks, limits and estimates.
 
 ## Check the evidence
 
-These historical tests measured routing processes on macOS ARM64
-with synthetic demand on private networks. Peak RAM is process RSS,
-including R and the JVM where used. We excluded graph construction
-and the Python driver's CPU and memory. Each pair lists **Viafold first**.
-
 ### Travel-time matrices with R5
 
-[Viafold bb26fa3](https://github.com/ToniFdezG/viafold/commit/bb26fa3abf3a656685ecb961fa8911b1527ae217)
-and r5r 2.5.0 with R5 7.6 used two threads and ten calls per run.
-Median latency excludes the first call. CPU covers the whole process.
+We counted destinations within 45 minutes of each origin using
+Viafold `9e12058` and R5 7.6. At 08:10 the counts agreed across
+the São Paulo sample. In Porto Alegre, Viafold reached fewer
+destinations than R5 from 17 of 1,227 origins. Run
+`scripts/compare_r5r.R` from the Viafold source to check the
+example data supplied by r5r 2.5.0.
 
-* **A · 200 × 200, one feed.** Median 52.2 vs 432.0 ms,
-  CPU 1.083 vs 13.602 s, peak RAM 87.7 vs 1,597.2 MiB.
-* **B · 40 × 40, six feeds including frequency service.**
-  Median 81.2 vs 1,147.9 ms, CPU 1.636 vs 29.848 s,
-  peak RAM 282.6 vs 3,078.5 MiB.
-
-Both engines agreed on whole minutes and missing trips across seven
-distinct departures, including **47,973 cases with no trip**.
+For capacity planning, see the [timing and memory measurements](https://github.com/ToniFdezG/viafold/blob/94975c9f55fef7f7f0861d9632860724f3745328/docs/reference-checks.md#startup-and-first-matrix).
+On a private network with one feed, the Viafold command (`bb26fa3`) used 88 MiB
+of peak resident memory for a series of 200 × 200 matrices. R5 via r5r
+used 1,597 MiB including R and Java. This historical test measured the
+routing processes and excluded the Python client.
 
 ### Journey planning with OpenTripPlanner
 
-Viafold `plan` and [OTP 2.10.0](https://github.com/ToniFdezG/viafold/blob/94975c9f55fef7f7f0861d9632860724f3745328/docs/reference-checks.md#journeys-with-opentripplanner)
-each searched for up to 15 alternatives.
-Viafold used a fixed time. OTP searched a 30-minute window and retried
-some walks. Compare the costs alongside coverage. Median latency and
-CPU per 72 requests use the last three of five passes.
-
-* [**A · scheduled service**](https://github.com/ToniFdezG/viafold/blob/94975c9f55fef7f7f0861d9632860724f3745328/docs/reference-checks.md#server-resources) (`bb26fa3`).
-  Median 5.8 vs 35.9 ms, CPU 0.533 vs 4.174 s, peak RAM
-  89.7 vs 1,067.1 MiB. The planners found 62 vs 65 trips.
-  Of the 61 requests both solved, eight differed by over five minutes.
-  The median absolute time gap was 32 seconds.
-* [**B · frequency service**](https://github.com/ToniFdezG/viafold/blob/94975c9f55fef7f7f0861d9632860724f3745328/docs/reference-checks.md#server-costs-on-network-b)
-  (`304ef32`, full headway wait). Median 31.6 vs 81.9 ms,
-  CPU 2.504 vs 10.823 s, peak RAM 274.0 vs 1,922.2 MiB.
-  Both found 68 trips. Only 64 requests succeeded in both planners,
-  with a median absolute time gap of 69 seconds. Fifteen differed by
-  over five minutes.
-
-Review the [differences](https://github.com/ToniFdezG/viafold/blob/94975c9f55fef7f7f0861d9632860724f3745328/docs/accuracy.md#explain-the-eight-gaps-above-five-minutes)
-and [repeat the checks](https://github.com/ToniFdezG/viafold/blob/94975c9f55fef7f7f0861d9632860724f3745328/docs/measurements.md#before-replacing-a-reference-engine)
-on your data before choosing a service.
+On a network with frequency service, Viafold and OpenTripPlanner 2.10.0
+each found a journey for 68 of 72 requests. They shared 64 successes.
+Each found four journeys the other missed. Compare the
+[waiting assumptions](https://github.com/ToniFdezG/viafold/blob/94975c9f55fef7f7f0861d9632860724f3745328/docs/reference-checks.md#what-changes-with-the-wait-policy)
+and [search settings](https://github.com/ToniFdezG/viafold/blob/94975c9f55fef7f7f0861d9632860724f3745328/docs/migration.md#from-opentripplanner)
+before migrating a workload.
 
 [Python API](https://github.com/ToniFdezG/viafold/blob/94975c9f55fef7f7f0861d9632860724f3745328/docs/python.md#methods) · [Examples](https://github.com/ToniFdezG/viafold/tree/94975c9f55fef7f7f0861d9632860724f3745328/examples) ·
 [Agent skill](https://github.com/ToniFdezG/viafold/blob/94975c9f55fef7f7f0861d9632860724f3745328/docs/agents.md) ·
