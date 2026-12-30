@@ -2,6 +2,22 @@
 
 ## 2026-12-30
 
+### Check memory for walking and cycling with one and four workers
+
+Compared [street surfaces](docs/measurements/surface-rows.md#project-street-destinations-from-shared-walking-labels)
+at `3c244cd` and `0c6af47`. All 6,938,747,130 positions matched
+including independent single-thread grids. With eight origins,
+walking and cycling used 20.3–38.0% less peak RSS and 2.0–10.4%
+less CPU by median paired change. On B driving CPU rose 2.5%.
+With one origin walking CPU rose 1.4% on B and 0.8% on C.
+
+Ran the demo, 767 Rust tests, strict Python checks, 106 script
+tests, 38 installed package tests, 26 reader tests, offline
+replacement and rollback, loopback and component coverage. LLVM
+reported the same eight mismatched functions. Verified 46,872
+matrix cells at three worker and chunk settings, plus native
+comparisons for fixed and frequency service.
+
 ### Use vertex arrivals for street cycling
 
 Reuse the [same two states per vertex](crates/kernel/src/street/walk/frontier.rs)

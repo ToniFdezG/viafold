@@ -288,6 +288,11 @@ See [where to resume](#where-to-resume) for the first experiments.
   with different limits, cancellation and three feeds after reload.
 - [x] [Compare CPU and peak RSS for identical grids](docs/measurements/surface-rows.md#measure-the-effect-of-worker-and-result-storage).
   Check a single origin separately from eight origins.
+- [x] [Compare walking, cycling and driving](docs/measurements/surface-rows.md#project-street-destinations-from-shared-walking-labels)
+  after switching to vertex labels. Check all ranks with one and
+  four workers, including unreachable results.
+- [ ] Recheck cold cost on another host, especially driving on B.
+  Keep query preparation separate from repeated searches.
 - [ ] Reduce the [single-origin transit cost](docs/measurements/surface-rows.md#one-origin).
   Check both sparse and dense egress walks. Recheck partial tiles
   and memory per worker in walking, cycling and driving searches.

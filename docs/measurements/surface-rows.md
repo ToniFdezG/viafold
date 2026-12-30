@@ -256,3 +256,74 @@ a serial request. All 11,200 replies matched in 100 local runs.
 Only the [street projections](../../crates/kernel/src/isochrone/linkage.rs)
 are shared. Active readers can keep a displaced grid alive. Include
 those arrays and the cost of each search when sizing a service.
+
+## Project street destinations from shared walking labels
+
+Compare `3c244cd` with `0c6af47` on 30 December 2026. Use the
+[host and graphs above](concurrent-routing.md#workload). Copy the
+[updated example](../../examples/measure_surfaces.rs) into the
+earlier checkout to include cycling and driving. The executables
+occupy 1,915,328 and 1,939,472 bytes. Use the zoom 9 workload and
+[timers](#measure-the-effect-of-worker-and-result-storage).
+Alternate release processes within each pair. The arrows show the
+median of each version separately. Percentages use median changes
+within pairs.
+
+### Eight origins with four workers
+
+Compare all three street modes with six pairs and three passes on
+each network. Include the isolated origin and the repeated one.
+All 6,568,877,880 positions including the single-thread reference
+runs agreed.
+
+| Graph and mode | CPU s | Wall s | Peak MiB | Load ms | First ms | Warm ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A walk | 0.456 → 0.419 | 0.158 → 0.141 | 111.0 → 68.9 | 23.3 → 24.2 | 106.1 → 95.8 | 7.0 → 1.3 |
+| A bicycle | 0.740 → 0.607 | 0.278 → 0.208 | 111.5 → 70.0 | 44.5 → 39.6 | 163.1 → 131.4 | 21.5 → 5.5 |
+| A car | 0.778 → 0.769 | 0.287 → 0.285 | 115.1 → 115.0 | 35.1 → 35.4 | 144.4 → 144.1 | 41.4 → 41.8 |
+| B walk | 3.563 → 3.391 | 1.135 → 1.070 | 336.3 → 267.5 | 123.8 → 132.8 | 827.6 → 773.2 | 17.9 → 4.7 |
+| B bicycle | 3.007 → 2.899 | 1.004 → 0.932 | 337.9 → 269.4 | 123.7 → 124.5 | 685.3 → 652.4 | 26.7 → 6.3 |
+| B car | 3.943 → 4.064 | 1.314 → 1.367 | 347.6 → 347.5 | 117.5 → 126.4 | 783.9 → 804.7 | 144.9 → 147.5 |
+| C walk | 9.477 → 9.344 | 2.822 → 2.708 | 479.7 → 306.0 | 133.6 → 133.0 | 2263.2 → 2207.1 | 47.3 → 9.7 |
+| C bicycle | 9.168 → 8.460 | 2.809 → 2.493 | 480.2 → 305.9 | 135.6 → 132.4 | 2187.2 → 1985.9 | 63.5 → 9.8 |
+| C car | 11.875 → 11.144 | 3.569 → 3.357 | 488.5 → 487.1 | 131.7 → 134.7 | 2514.0 → 2345.5 | 277.8 → 268.1 |
+
+For walking and cycling, peak RSS and warm time fell in all 36
+pairs. The median peak fell by 20.3–38.0% and the median warm
+time by 73.6–85.1%. The effect on whole-process CPU was smaller,
+down 2.0–10.4%. On the first call the engine still projects every
+grid cell onto the street network.
+
+Driving retains incoming edges to price turns. On B, driving
+took 2.5% more CPU, 2.8% more wall time and 2.5% more warm time.
+On C the same measurements fell by 5.0%, 5.2% and 3.0%. The
+placement of work in the first request affects total CPU. These
+trials do not establish an improvement for driving.
+
+The intermediate walking change at `6d89e2d` reduced warm time by
+76.8–81.2% across 18 pairs and lowered the peak in every pair.
+At that revision walking CPU rose 1.6% on B and warm driving time
+rose 3.4% on A and 3.5% on B. Keep driving in the comparison
+when changing the street index.
+
+### One origin and one worker
+
+Keep only the first origin. Use four pairs and three passes per
+network for walking and cycling. All 369,869,250 positions,
+including the reference grids, agreed.
+
+| Graph and mode | CPU s | Wall s | Peak MiB | Load ms | First ms | Warm ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A walk | 0.588 → 0.533 | 0.590 → 0.535 | 86.0 → 66.6 | 31.5 → 30.0 | 534.2 → 497.2 | 8.1 → 0.8 |
+| A bicycle | 0.421 → 0.404 | 0.424 → 0.407 | 86.1 → 66.7 | 32.3 → 31.2 | 360.0 → 363.1 | 12.6 → 2.5 |
+| B walk | 1.792 → 1.803 | 1.795 → 1.806 | 291.1 → 256.8 | 84.1 → 82.3 | 1673.5 → 1700.2 | 8.9 → 1.2 |
+| B bicycle | 1.429 → 1.452 | 1.434 → 1.502 | 291.5 → 257.1 | 75.5 → 79.1 | 1308.8 → 1389.0 | 13.4 → 1.7 |
+| C walk | 4.201 → 4.230 | 4.205 → 4.273 | 355.8 → 304.7 | 95.5 → 97.7 | 4023.8 → 4132.6 | 27.8 → 2.6 |
+| C bicycle | 3.995 → 3.793 | 4.018 → 3.815 | 356.1 → 304.8 | 95.7 → 97.2 | 3817.6 → 3675.7 | 35.1 → 2.6 |
+
+Warm time fell in all 24 pairs. The median peak fell by 11.7–22.6%.
+Two walking pairs had a higher peak. On B and C walking CPU rose
+1.4% and 0.8%. Across the same graphs, cycling CPU fell 1.1% and
+3.5%. On B one walking process took 3.57 s of wall time for
+2.28 s of CPU. The table retains all runs. Check cold cost on
+a second host before relying on small differences.
