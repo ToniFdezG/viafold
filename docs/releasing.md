@@ -58,8 +58,7 @@ job or an incomplete set cannot be used. Start with new directories.
 ```sh
 gh run watch "$run" --exit-status
 gh run download "$run" --dir dist/incoming
-uv run --no-project --python 3.13 --no-build --with 'readme-renderer[md]==46.0' \
-  python -IB scripts/collect_release.py dist/incoming --run-id "$run" \
+./scripts/with_release_tools scripts/collect_release.py dist/incoming --run-id "$run" \
   --out-dir dist/verified
 (cd dist/verified/cli && shasum -a 256 -c SHA256SUMS)
 ```

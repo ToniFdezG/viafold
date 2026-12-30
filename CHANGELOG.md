@@ -2,6 +2,16 @@
 
 ## 2026-12-30
 
+### Isolate the Windows Markdown build from consumer installation
+
+The [Windows check](https://github.com/ToniFdezG/viafold/actions/runs/52803169968/job/163445622901)
+failed before building the candidate. The renderer depends on a
+native extension without a CPython 3.13 wheel for Windows. Allow only
+`comrak` 0.0.16 to build from source in the [review environment](scripts/with_release_tools).
+Test the arguments for all three hosts and run a clean source build
+of the extension on macOS. Check the rendered page, Twine, workspace
+and demo. Native Windows verification remains a separate CI check.
+
 ### Separate matrix performance, accessibility and journey coverage
 
 Replace the headline on the [README](README.md#how-viafold-compares)

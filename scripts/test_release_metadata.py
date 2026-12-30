@@ -1,7 +1,9 @@
 """Keep a deliberate boundary between a private preview and a public wheel."""
 
 from email.parser import BytesHeaderParser
+import os
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -85,3 +87,31 @@ class ReleaseMetadata(unittest.TestCase):
             self.assertIn("--no-index", add)
             self.assertIn("--offline", add)
             self.assertNotIn("./dist/test.whl", add)
+
+    @unittest.skipUnless(os.name == "posix", "Check the shell adapter on POSIX")
+    def test_only_the_windows_review_may_compile_the_markdown_extension(self) -> None:
+        with tempfile.TemporaryDirectory() as work:
+            uv = Path(work) / "uv"
+            uv.write_text('#!/bin/sh\nprintf "%s\\n" "$@"\n', encoding="utf-8")
+            uv.chmod(0o755)
+            for system in ("Windows_NT", "Windows", "Linux", "macOS"):
+                with self.subTest(system=system):
+                    key = "OS" if system == "Windows_NT" else "RUNNER_OS"
+                    args = subprocess.check_output(
+                        [
+                            check_wheel.ROOT / "scripts/with_release_tools",
+                            "review file.py",
+                        ],
+                        env={"PATH": work, key: system},
+                        text=True,
+                        timeout=5,
+                    ).splitlines()
+                    self.assertIn("--no-build", args)
+                    self.assertEqual(args[-3:], ["python", "-IB", "review file.py"])
+                    if system in ("Windows_NT", "Windows"):
+                        self.assertEqual(args.count("--no-binary-package"), 1)
+                        pos = args.index("--no-binary-package")
+                        self.assertEqual(args[pos + 1], "comrak")
+                        self.assertIn("comrak==0.0.16", args)
+                    else:
+                        self.assertNotIn("--no-binary-package", args)

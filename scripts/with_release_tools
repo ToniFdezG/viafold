@@ -1,0 +1,10 @@
+#!/bin/sh
+# Developer tools only. Consumer installs run independently with --no-build.
+set -eu
+set -- python -IB "$@"
+if [ "${RUNNER_OS:-}" = Windows ] || [ "${OS:-}" = Windows_NT ]; then
+    # comrak 0.0.16 has Windows wheels for CPython 3.14 but none for 3.13.
+    set -- --no-binary-package comrak --with comrak==0.0.16 "$@"
+fi
+exec uv run --no-project --python 3.13 --no-build \
+    --with 'readme-renderer[md]==46.0' --with twine==7.0.0 "$@"
