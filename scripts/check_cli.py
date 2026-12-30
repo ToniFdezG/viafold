@@ -13,8 +13,9 @@ from pathlib import Path
 
 if sys.flags.isolated:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
+import check_notices
 from check_wheel import checksum, consumer_env
-from package import EXAMPLE
+from package import EXAMPLE, example_entries, notice_entries
 from package_cli import COMMAND, INVENTORY, notice_paths
 
 
@@ -42,7 +43,8 @@ def install(path: Path, folder: Path, *, rollback: bool = False) -> Path:
     expected = f"{checksum(path)}  {path.name}\n"
     if path.with_suffix(".zip.sha256").read_text(encoding="utf-8") != expected:
         raise ValueError("Invalid archive checksum")
-    names = {COMMAND, INVENTORY, *notice_paths(), *EXAMPLE}
+    notices = notice_paths()
+    names = {COMMAND, INVENTORY, *notices, *EXAMPLE}
     with zipfile.ZipFile(path) as archive:
         actual = sorted(archive.namelist())
         if rollback and actual != sorted(names):
@@ -54,6 +56,11 @@ def install(path: Path, folder: Path, *, rollback: bool = False) -> Path:
             expected_mode = 0o755 if entry.filename == COMMAND else 0o644
             if mode != (stat.S_IFREG | expected_mode) or entry.file_size == 0:
                 raise ValueError("Invalid command, notice or example entry")
+        # A previous build has its own notice texts and example revision.
+        if not rollback:
+            notice_entries(archive, notices)
+            example_entries(archive, standalone=True)
+            check_notices.verify_reviewed_inventory(archive.read(INVENTORY))
         folder.mkdir()
         for name in sorted(names):
             target = folder / name

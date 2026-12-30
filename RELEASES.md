@@ -26,12 +26,17 @@ external files. Saved graphs and routing results are unaffected.
 **Native notices.** The wheel and CLI archive include [registry and
 runtime notices](THIRD_PARTY.md#binary-distribution-terms). The wheel
 describes the combined distribution in its license metadata. Viafold's
-own work retains its MIT license. Preview uploads remain disabled.
+own work retains its MIT license. The [candidate checks](docs/installation.md#verify-an-offline-installation)
+compare notices, synthetic examples and Python sources with the
+packaging commit. They also verify the dependency graph offline,
+including the exact versions and edges. Preview uploads remain disabled.
 
 **Getting started.** The [project overview](README.md) links to the
 [offline Python example](docs/python.md#try-a-matrix-offline), supported
-inputs and interface guides. The preview still requires a local build
-or a matching wheel.
+inputs and interface guides. The [Viafold skill](docs/agents.md)
+includes the same matrix, an arrival deadline, a route closure,
+isochrones and a local graph build. Use a verified preview wheel
+or CLI archive, or build from source.
 
 - Plain cycling matrices, surface grids and opportunity scores now
   use [vertex labels](ARCHITECTURE.md#walking-from-each-origin).

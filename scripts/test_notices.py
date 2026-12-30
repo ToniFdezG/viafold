@@ -1,10 +1,12 @@
 """Check the license evidence distributed with each native build."""
 
+import json
 import tempfile
 import tomllib
 import unittest
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 import check_notices
 
@@ -62,7 +64,8 @@ class RegistryNotices(unittest.TestCase):
                     check_notices.Crate(
                         "example", "1.2.3", "MIT", "a" * 64, folder, ("sample",)
                     )
-                ]
+                ],
+                {},
             )
             self.assertIn(b"tz/LICENSE", data)
             self.assertIn(b"Nested\n", data)
@@ -99,6 +102,50 @@ class Inventory(unittest.TestCase):
         self.source["dependencies"][0]["dependsOn"] = ["2"]
         with self.assertRaisesRegex(ValueError, "edges"):
             check_notices.verify_inventory(self.source, self.graph)
+
+    def test_check_edges_offline_ignoring_order_and_machine_local_ids(self) -> None:
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work)
+            self.enterContext(patch.object(check_notices, "OUT", folder))
+            (folder / "DEPENDENCIES.txt").write_bytes(
+                check_notices.inventory([], self.graph)
+            )
+
+            def check() -> None:
+                check_notices.verify_reviewed_inventory(
+                    json.dumps(self.source).encode()
+                )
+
+            edges = self.source["dependencies"]
+            edges[0]["ref"] = "new-root-id"
+            self.source["metadata"]["component"]["bom-ref"] = "new-root-id"
+            self.source["components"].reverse()
+            edges.reverse()
+            check()
+            for changed in [[], ["2"]]:
+                edges[-1]["dependsOn"] = changed
+                with (
+                    self.subTest(targets=changed),
+                    self.assertRaisesRegex(ValueError, "reviewed Cargo graph"),
+                ):
+                    check()
+            edges[-1]["dependsOn"] = ["1"]
+            self.source["components"][0]["version"] = "3"
+            with self.assertRaisesRegex(ValueError, "reviewed Cargo graph"):
+                check()
+
+    def test_require_complete_unambiguous_versions_and_dependencies(self) -> None:
+        components = self.source["components"]
+        for version in [None, "", 3, "2"]:
+            components[0]["version"] = version
+            with self.subTest(version=version), self.assertRaises(ValueError):
+                check_notices.inventory_graph(self.source)
+        components[0]["version"] = "1"
+        self.source["dependencies"].pop()
+        with self.assertRaisesRegex(ValueError, "Incomplete"):
+            check_notices.inventory_graph(self.source)
+        with self.assertRaisesRegex(ValueError, "Invalid dependency inventory"):
+            check_notices.verify_reviewed_inventory(b"invalid JSON")
 
     def test_malformed_or_ambiguous_inventory_is_rejected(self) -> None:
         for missing in ("components", "dependencies", "metadata", "bomFormat"):

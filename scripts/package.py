@@ -35,24 +35,69 @@ EXAMPLE = {
 }
 
 
-def example_entries(source: zipfile.ZipFile) -> dict[str, str]:
+def verify_files(archive: zipfile.ZipFile, files: dict[str, Path], kind: str) -> None:
+    """Compare packaged bytes to the checkout, independently of archive hashes."""
+    for member, path in files.items():
+        try:
+            entry = archive.getinfo(member)
+        except KeyError as exc:
+            raise ValueError(f"Missing {kind} file {member}") from exc
+        if (
+            entry.file_size != path.stat().st_size
+            or archive.read(entry) != path.read_bytes()
+        ):
+            raise ValueError(f"Incorrect {kind} file {member}")
+
+
+def binding_entries(source: zipfile.ZipFile) -> set[str]:
+    """Compare included Python modules and the typing marker to their sources."""
+    folder = ROOT / "python/viafold"
+    files = {
+        f"viafold/{path.name}": path
+        for path in [*folder.glob("*.py"), folder / "py.typed"]
+    }
+    verify_files(source, files, "Python")
+    return set(files)
+
+
+def notice_entries(
+    source: zipfile.ZipFile, notices: list[str], prefix: str = ""
+) -> dict[str, str]:
+    """Notice paths are relative to the license directory in a wheel or the ZIP root."""
+    members = {name: prefix + name for name in notices}
+    if prefix and {
+        name for name in source.namelist() if name.startswith(prefix)
+    } != set(members.values()):
+        raise ValueError("Wheel notices do not match the reviewed manifest")
+    verify_files(
+        source, {member: ROOT / name for name, member in members.items()}, "notice"
+    )
+    return members
+
+
+def example_entries(
+    source: zipfile.ZipFile, *, standalone: bool = False
+) -> dict[str, str]:
     """Refuse an incomplete, modified or unexpected example payload."""
     prefix = "viafold/_example_data/"
-    members = {target: prefix + name for target, name in EXAMPLE.items()}
-    if sorted(x for x in source.namelist() if x.startswith(prefix)) != sorted(
-        members.values()
-    ):
+    members = {
+        target: target if standalone else prefix + name
+        for target, name in EXAMPLE.items()
+    }
+    if not standalone and sorted(
+        x for x in source.namelist() if x.startswith(prefix)
+    ) != sorted(members.values()):
         raise ValueError("Unexpected example files")
     references = {
         "grid.osm.pbf": ROOT / "tests/fixtures/grid.osm.pbf",
         "fixture.zip": ROOT / "tests/fixtures/fixture.zip",
         "transfer.ndjson": ROOT / "examples/transfer.ndjson",
     }
-    for target, member in members.items():
-        name = EXAMPLE[target]
-        original = references.get(name, ROOT / "python" / member)
-        if source.read(member) != original.read_bytes():
-            raise ValueError(f"Incorrect packaged example file {name}")
+    files = {
+        members[target]: references.get(name, ROOT / "python" / prefix / name)
+        for target, name in EXAMPLE.items()
+    }
+    verify_files(source, files, "example")
     return members
 
 
@@ -148,50 +193,47 @@ def check_cli(source: zipfile.ZipFile, *, windows: bool) -> None:
         raise ValueError("Missing executable permission")
 
 
+def reviewed_members(source: zipfile.ZipFile, filename: str) -> tuple[str, str]:
+    """Check the wheel against source before normalization or a local test install."""
+    version, _ = distribution(source, filename)
+    names = source.namelist()
+    if len(set(names)) != len(names):
+        raise ValueError("Duplicate wheel entries")
+    prefix = f"viafold-{version}.dist-info/"
+    record = prefix + "RECORD"
+    sbom = prefix + "sboms/viafold.cyclonedx.json"
+    metadata = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    headers = BytesHeaderParser().parsebytes(source.read(prefix + "METADATA"))
+    notices = metadata["project"]["license-files"]
+    if headers.get_all("License-Expression") != [metadata["project"]["license"]]:
+        raise ValueError("Wheel terms differ from the reviewed distribution manifest")
+    if sorted(headers.get_all("License-File", [])) != sorted(notices):
+        raise ValueError("Wheel license file declarations differ from the manifest")
+    expected = binding_entries(source)
+    expected.update(example_entries(source).values())
+    expected.update(notice_entries(source, notices, prefix + "licenses/").values())
+    command = "viafold.exe" if os.name == "nt" else "viafold"
+    expected.update(
+        {
+            f"viafold-{version}.data/scripts/{command}",
+            prefix + "METADATA",
+            prefix + "WHEEL",
+            record,
+            sbom,
+        }
+    )
+    if expected != set(names):
+        raise ValueError("Unexpected or missing wheel files")
+    check_cli(source, windows=os.name == "nt")
+    check_notices.verify_reviewed_inventory(source.read(sbom))
+    return record, sbom
+
+
 def package(wheel: Path, folder: Path) -> Path:
     """Keep the original notice files, SBOM graph and executable permissions."""
     target = folder / wheel.name
     with zipfile.ZipFile(wheel) as source, zipfile.ZipFile(target, "x") as archive:
-        version, _ = distribution(source, wheel.name)
-        names = source.namelist()
-        if len(set(names)) != len(names):
-            raise ValueError("Duplicate wheel entries")
-        (record,) = (name for name in names if name.endswith(".dist-info/RECORD"))
-        (sbom,) = (
-            name for name in names if name.endswith("/sboms/viafold.cyclonedx.json")
-        )
-        prefix = record.removesuffix("RECORD")
-        metadata = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-        headers = BytesHeaderParser().parsebytes(source.read(prefix + "METADATA"))
-        notices = metadata["project"]["license-files"]
-        if headers.get_all("License-Expression") != [metadata["project"]["license"]]:
-            raise ValueError(
-                "Wheel terms differ from the reviewed distribution manifest"
-            )
-        if sorted(headers.get_all("License-File", [])) != sorted(notices):
-            raise ValueError("Wheel license file declarations differ from the manifest")
-        for path in notices:
-            if source.read(prefix + "licenses/" + path) != (ROOT / path).read_bytes():
-                raise ValueError("Missing or modified notice")
-        expected = {
-            f"viafold/{item.name}" for item in (ROOT / "python/viafold").glob("*.py")
-        }
-        command = "viafold.exe" if os.name == "nt" else "viafold"
-        expected.update(example_entries(source).values())
-        expected.update(prefix + "licenses/" + name for name in notices)
-        expected.update(
-            {
-                "viafold/py.typed",
-                f"viafold-{version}.data/scripts/{command}",
-                prefix + "METADATA",
-                prefix + "WHEEL",
-                prefix + "RECORD",
-                prefix + "sboms/viafold.cyclonedx.json",
-            }
-        )
-        if prefix != f"viafold-{version}.dist-info/" or expected != set(names):
-            raise ValueError("Unexpected or missing wheel files")
-        check_cli(source, windows=os.name == "nt")
+        record, sbom = reviewed_members(source, wheel.name)
         table = io.StringIO(newline="")
         writer = csv.writer(table, lineterminator="\n")
         for entry in source.infolist():

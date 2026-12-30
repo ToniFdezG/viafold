@@ -102,9 +102,10 @@ use format 8. Format 7 stays readable and retains its version on save.
 2. **Prepare the candidate.** Record the revision, supported platforms
    and known limits. Test the actual wheel and CLI archive. Record
    any release blocker with its reproducer and the affected platform.
-3. **Test discovery and first use.** Run the same question in fresh
-   sessions. Record which step failed and what the user saw.
-   Keep tests with a supplied package separate from public discovery.
+3. **Test discovery and first use.** [Repeat the clean-session
+   checks](docs/agents.md#measure-discovery-separately) on the candidate
+   with the other clients. Keep the local installation and public
+   registry results separate.
 
 ## Current priorities
 
@@ -127,6 +128,14 @@ use format 8. Format 7 stays readable and retains its version on save.
 - [x] [Prepare a candidate locally](docs/installation.md#prepare-a-local-candidate).
   Record the source revision, interpreter, platform and SHA-256 digests.
   Reject plain Linux platform tags and test each installed archive.
+- [x] [Compare distributed files to the checkout](scripts/test_package.py).
+  Check the Python modules, typing marker, notices and example inputs
+  before candidate installation. [Reject changed notices and ZIPs](scripts/test_cli.py)
+  even when a fresh checksum describes the changed bytes.
+- [x] [Verify the packaged dependency graph](scripts/test_notices.py)
+  without Cargo. Check every component name, version and directed edge
+  against the [reviewed graph digest](THIRD_PARTY.md#binary-distribution-terms)
+  before a candidate installation.
 - [ ] Verify the [dependency inventory and redistribution notices](THIRD_PARTY.md#changes-and-distribution)
   against each binary. Verify checksums, [clean installation](scripts/check_install.py),
   [replacement and rollback](scripts/check_wheel.py) and [command archive](scripts/check_cli.py)
@@ -148,20 +157,23 @@ use format 8. Format 7 stays readable and retains its version on save.
   the [README](README.md#try-it) and describe the task in the
   [package metadata](pyproject.toml). Link status, prerequisites,
   data formats and guides from the README badges.
-- [ ] Align the GitHub description and topics with the question
+- [x] Align the GitHub description and topics with the question
   “How do I compute multimodal travel-time matrices in Python with
-  OpenStreetMap and GTFS?” Check whether an optional `llms.txt`
-  improves discovery beyond the [documentation index](docs/README.md).
-- [ ] Package a Viafold skill with tested steps for installation,
-  graph building, matrices and [isochrones](docs/protocol.md#reach).
-  Cover longitude before latitude, service dates, units and missing
-  journeys. Use a clean workspace outside the repository.
-- [ ] Give the question above to fresh Codex, Claude Code and Gemini CLI
-  sessions without naming Viafold. Repeat with the skill installed.
-  Record discovery, successful installation and correct results
-  separately. A supplied wheel tests usability only. Repeat against
-  the public registry after release.
-- [ ] Check the [two departures](docs/first-journey.md#compare-a-departure-with-a-deadline)
+  OpenStreetMap and GTFS?” Keep the [documentation index](docs/README.md).
+  In one local comparison, adding `llms.txt` gave no extra correct
+  answers. Public search visibility remains unverified.
+- [x] Package a [Viafold skill](docs/agents.md) for wheel and CLI users.
+  [Test the examples](scripts/check_wheel.py) outside the checkout.
+  Cover graph building, point order, service dates, units, missing
+  journeys, arrival deadlines, closures and [isochrones](docs/protocol.md#reach).
+- [x] [Compare fresh Codex sessions](docs/agents.md#measure-discovery-separately)
+  with and without the skill. Only the assisted answer identified
+  Viafold. Both separate sessions given a local wheel at `3876443`
+  ran the example and reproduced the results.
+- [ ] Repeat with Claude Code and Gemini CLI, then with all three
+  clients against the public registry after release. Record discovery,
+  installation and correct results separately.
+- [x] Check the [two departures](docs/first-journey.md#compare-a-departure-with-a-deadline)
   on 15 July 2026. Expect `[15, 35]` minutes at 07:55 and
   `[None, None]` at 08:00 in Python. Confirm the final walk moves
   arrival to 08:30:01 and [closing R2](examples/service_change.py)

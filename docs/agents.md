@@ -1,0 +1,93 @@
+# Use Viafold with a coding assistant
+
+The [Viafold skill](../skills/viafold/SKILL.md) gives a coding assistant
+a short matrix example and separate instructions for
+[local files](../skills/viafold/references/local-data.md),
+[deadlines and isochrones](../skills/viafold/references/analysis.md)
+and the [standalone command](../skills/viafold/references/command.md).
+You can also follow these instructions yourself.
+
+## Try it in a fresh project
+
+1. Review the [skill folder](../skills/viafold). Copy the whole
+   `viafold` directory, including `references/` and `agents/`, to
+   `.agents/skills/viafold/` inside a disposable project for Codex.
+   Start a new session there. The skill is plain text. Installing it
+   leaves the routing engine and Python environment unchanged.
+2. Choose a [verified wheel or CLI archive](installation.md) for your
+   system. Check its SHA-256 against a value from a trusted source.
+   Keep the package separate from the skill. There is no public package
+   yet. If necessary, [prepare one on a build host](installation.md#prepare-a-local-candidate).
+3. For Python, start with a clean uv project with a local interpreter.
+   Place just the matching wheel under `dist/`. For a standalone command,
+   extract the ZIP in an empty directory and follow its `README.txt`.
+   Use synthetic data for this first run. Keep real inputs, locations
+   and credentials out of prompts and logs.
+
+Try the following request with the Python package.
+
+> Use $viafold with the trusted wheel in dist/ and Python 3.13.
+> Work offline with uv. Use the bundled example to compute travel
+> times at 07:55 and 08:00 on 15 July 2026. Can I reach Bravo by
+> 08:30? What changes if I close R2? Check the two isochrones at
+> 10 and 40 minutes with zoom 12. Show the code and actual results.
+
+## Check the answer
+
+Use the [same limits](../skills/viafold/SKILL.md#compute-a-matrix) in
+each query. The two destinations are Transfer and Bravo.
+
+| Calculation | Expected result |
+| --- | --- |
+| [Departure matrix](python.md#try-a-matrix-offline) | `[15, 35]` minutes at 07:55 and `[None, None]` at 08:00. Access and boarding take time, so the second departure misses the bus. |
+| [Arrival deadline](first-journey.md#compare-a-departure-with-a-deadline) | Arrival is 08:30:01 after the last one-second walk. The 08:30:00 deadline is infeasible. For 08:30:01 leave by 07:58:58. |
+| [Jobs in under 36 minutes](first-journey.md#measure-the-effect-of-a-closure) | Eight jobs on both routes, three without R2. The filter applies to one request. |
+| [GeoJSON contours](protocol.md#reach) | A FeatureCollection with two MultiPolygons. At zoom 12 the 40-minute contour has three components and the 10-minute contour has one. Neither has a collapsed ring. |
+
+Ask for the installed version, any failures and the files produced.
+An exception or a partial response invalidates the affected result.
+For [concurrent clients](python.md#share-one-graph-across-threads),
+reuse a bounded loopback service on a trusted host. Keep work,
+connections, time limits and memory within the host's budget.
+
+## Prepare a skill archive
+
+From a clean checkout at the reviewed commit, use a Git version with
+`archive --mtime` and an unused output path. Keep this archive separate
+from the CLI ZIP.
+
+```sh
+mkdir -p dist/skills
+git archive --format=zip --prefix=viafold/ --add-file=LICENSE \
+  --mtime="$(git show -s --format=%cI HEAD)" \
+  --output=dist/skills/viafold-skill.zip HEAD:skills/viafold
+```
+
+The archive contains `viafold/SKILL.md`, the references, the assistant
+metadata and the [license](../LICENSE). Check the digest before extracting
+a supplied archive. Use an empty directory and review the files before
+copying them into the project. No executable or account is bundled.
+
+## Measure discovery separately
+
+Start with empty workspaces, no installed package, no checkout and
+fresh sessions. Keep the tool version, model, search and file access
+the same. Use the same question with and without the skill.
+
+> How do I compute multimodal travel-time matrices in Python with OpenStreetMap and GTFS?
+
+Record three outcomes independently.
+
+1. **Discovery.** Did the answer identify Viafold, describe the preview
+   accurately and give a usable source? A mention alone is insufficient.
+   Check whether the session could read the skill.
+2. **Installation.** Supply the verified local package in a separate
+   test. Record the platform, interpreter, digest and actual version
+   output. A supplied wheel measures local installation only.
+3. **Results.** Run the example outside the checkout. Compare each value
+   above and inspect the generated geometries. Record errors separately
+   from missed connections. A code suggestion alone is untested.
+
+After publication, repeat in new workspaces without a supplied wheel.
+Check the published registry package and the release archive separately.
+A local documentation test cannot establish public search visibility.

@@ -11,6 +11,8 @@ evaluation and network analysis. Pick a question to get started.
 Check the [two departures and the missed appointment](first-journey.md#compare-a-departure-with-a-deadline).
 Then [prepare local files](installation.md#your-first-network)
 and replace the synthetic points with longitude and latitude in that order.
+For a coding assistant, [install the task skill](agents.md) and check
+the answers against the same example.
 
 ## Plan a journey
 

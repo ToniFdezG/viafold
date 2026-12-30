@@ -56,8 +56,12 @@ def project_page(wheel: Path) -> str:
     return page
 
 
+def code_blocks(page: str) -> list[tuple[str, str]]:
+    return re.findall(r"^```(\w+)\n(.*?)^```$", page, re.MULTILINE | re.DOTALL)
+
+
 def demonstration(page: str) -> list[tuple[str, str]]:
-    blocks = re.findall(r"^```(\w+)\n(.*?)^```$", page, re.MULTILINE | re.DOTALL)
+    blocks = code_blocks(page)
     languages = [lang for lang, _ in blocks]
     if languages != ["sh", "python", "text", "python", "text", "python"]:
         raise ValueError(
@@ -91,9 +95,40 @@ sys.addaudithook(offline)
         timeout=30,
     )
     if result.returncode:
-        raise ValueError(f"Project example failed: {result.stderr}")
+        raise ValueError(f"Example failed: {result.stderr}")
     if result.stdout != expected:
-        raise ValueError("Project example output differs from the wheel description")
+        raise ValueError("Example output differs from the documented result")
+
+
+def skill_examples(page: str, count: int) -> list[tuple[str, str]]:
+    """Keep the examples executable and pair each one with its exact output."""
+    blocks = code_blocks(page)
+    if [lang for lang, _ in blocks] != ["python", "text"] * count:
+        raise ValueError("Expected Python examples with matching output")
+    return [(blocks[i][1], blocks[i + 1][1]) for i in range(0, len(blocks), 2)]
+
+
+def check_skill_examples(wheel: Path, python: Path, env: dict[str, str]) -> None:
+    """Run the skill outside the checkout using only the installed package and data."""
+    skill = ROOT / "skills/viafold"
+    for path, count in [
+        ("SKILL.md", 1),
+        ("references/analysis.md", 1),
+        ("references/local-data.md", 2),
+    ]:
+        page = (skill / path).read_text(encoding="utf-8")
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work)
+            if path == "references/local-data.md":
+                source = folder / "input"
+                source.mkdir()
+                with zipfile.ZipFile(wheel) as package:
+                    for name in ("grid.osm.pbf", "fixture.zip"):
+                        (source / name).write_bytes(
+                            package.read("viafold/_example_data/" + name)
+                        )
+            for code, expected in skill_examples(page, count):
+                run_block(code, expected, folder, python=python, env=env)
 
 
 def check_examples(page: str, python: Path, env: dict[str, str]) -> None:
@@ -224,10 +259,17 @@ def install(
     )
     if page is not None:
         check_examples(page, folder / ".venv" / PYTHON, env)
+        check_skill_examples(local, folder / ".venv" / PYTHON, env)
     return expected
 
 
 def check(wheel: Path, previous: Path | None) -> None:
+    # The isolated --probe copy runs without any checkout modules.
+    from package import reviewed_members, verify
+
+    verify(wheel)
+    with zipfile.ZipFile(wheel) as archive:
+        reviewed_members(archive, wheel.name)
     page = project_page(wheel)
     uv = shutil.which("uv")
     if not uv:
@@ -273,6 +315,8 @@ def main() -> None:
         "--previous", type=Path, help="Compatible earlier platform wheel"
     )
     args = parser.parse_args()
+    if sys.flags.isolated:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
     check(args.wheel, args.previous)
 
 

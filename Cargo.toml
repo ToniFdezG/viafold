@@ -5,7 +5,8 @@ edition = "2024"
 rust-version = "1.97"
 license = "MIT"
 publish = false
-description = "Transit matrices and detailed journeys on a shared network"
+description = "Multimodal travel-time matrices, transit journeys, accessibility and isochrones with OpenStreetMap and GTFS"
+keywords = ["routing", "openstreetmap", "gtfs", "travel-time-matrix", "isochrones"]
 repository = "https://github.com/ToniFdezG/viafold"
 
 # Ship the test inputs and Rust examples used by this crate.
