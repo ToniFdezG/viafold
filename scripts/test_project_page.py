@@ -4,9 +4,10 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from unittest.mock import patch
 
 from check_project_page import Page, check_target
-from check_wheel import ROOT, demonstration, project_page, run_block
+from check_wheel import ROOT, add_to_project, demonstration, project_page, run_block
 
 REV = "13" * 20
 BLOB = "https://github.com/ToniFdezG/viafold/blob/"
@@ -53,6 +54,25 @@ class ProjectPage(unittest.TestCase):
         ]:
             with self.subTest(image=image), self.assertRaises(ValueError):
                 Page().feed(image)
+
+    def test_only_the_first_install_initializes_the_project(self) -> None:
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work)
+            wheel = folder / "dist" / "test.whl"
+            with patch("check_wheel.subprocess.run") as run:
+                add_to_project("uv", folder, {}, wheel)
+                (folder / "pyproject.toml").write_text("[project]\n", encoding="utf-8")
+                add_to_project("uv", folder, {}, wheel)
+            commands = [call.args[0] for call in run.call_args_list]
+            self.assertEqual([cmd[1] for cmd in commands], ["init", "add", "add"])
+            self.assertIn("--bare", commands[0])
+            for cmd in commands:
+                self.assertIn("--offline", cmd)
+                self.assertIn("--no-python-downloads", cmd)
+            for cmd in commands[1:]:
+                self.assertIn("./dist/test.whl", cmd)
+                self.assertIn("--no-build", cmd)
+                self.assertIn("--no-index", cmd)
 
     def test_preview_install_must_handle_an_empty_directory(self) -> None:
         source = (ROOT / "python/PYPI.md").read_text(encoding="utf-8")

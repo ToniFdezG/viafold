@@ -2,6 +2,21 @@
 
 ## 2026-12-30
 
+### Exercise project initialization in the offline consumer check
+
+Use `uv init --bare --offline` to create the [test project](docs/installation.md#verify-an-offline-installation).
+Install the wheel by its local path. Keep the same project during
+replacement and rollback. Test the order of the commands and the
+restrictions on downloads, indexes and source builds. Run the
+workspace checks, demo, Python checks and installed tests.
+
+A third local Codex session with the rendered page at `ffad3ff`
+kept its project, used the renamed feed and reproduced the matrix
+and closure without an initialization error. Its graph matched the
+independent build byte for byte. Repeat the [discovery comparison](docs/agents.md#measure-discovery-separately)
+after integrating the skill. Both pairs identified Viafold only
+with the skill. Neither comparison measured a public installation.
+
 ### Check for an existing Python project before initialization
 
 In a second fresh session at `a831337`, the cache option and route

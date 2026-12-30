@@ -148,7 +148,8 @@ use format 8. Format 7 stays readable and retains its version on save.
 - [x] Test the [rendered page](python/PYPI.md) in fresh Codex projects
   with a supplied wheel. Compare the example and the saved graph.
   [Check offline installation](scripts/test_project_page.py) in a new
-  folder and on a second run. Explain how the ZIP name affects a
+  folder and on a second run. [Initialize the project with uv](scripts/check_wheel.py)
+  before the first installation. Explain how the ZIP name affects a
   [route filter](docs/installation.md#your-first-network).
 - [ ] Ask a first-time human reader to reproduce the example, explain
   the missed connection and [switch to local files](docs/installation.md#your-first-network).
@@ -176,9 +177,10 @@ use format 8. Format 7 stays readable and retains its version on save.
   Cover graph building, point order, service dates, units, missing
   journeys, arrival deadlines, closures and [isochrones](docs/protocol.md#reach).
 - [x] [Compare fresh Codex sessions](docs/agents.md#measure-discovery-separately)
-  with and without the skill. Only the assisted answer identified
-  Viafold. Both separate sessions given a local wheel at `3876443`
-  ran the example and reproduced the results.
+  with and without the skill. In two pairs, both assisted answers
+  identified Viafold. Neither unassisted answer did. Both separate
+  sessions given a local wheel at `3876443` ran the example and
+  reproduced the results.
 - [ ] Repeat with Claude Code and Gemini CLI, then with all three
   clients against the public registry after release. Record discovery,
   installation and correct results separately.

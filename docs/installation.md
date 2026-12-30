@@ -83,11 +83,14 @@ The first command checks the wheel records and compares the candidate's
 Python modules, typing marker, example files and notice texts against
 the checkout. It checks the dependency graph against the
 [reviewed inventory](../THIRD_PARTY.md#binary-distribution-terms)
-without running Cargo. Run this check at the packaging revision. It then
-creates a temporary application outside the checkout. The consumer
-runs with an empty executable search path, an isolated interpreter
-and no package index, compilation, cache or downloads. It checks the
-installed paths, Python files, package data, version and binary digest.
+without running Cargo. Run this check at the packaging revision.
+The script creates a temporary project outside the checkout with
+`uv init --bare --offline` and adds the wheel by its local path.
+It passes the installed interpreter explicitly and skips initialization
+on subsequent installs. The consumer runs with an empty executable
+search path and an isolated interpreter. It uses no package index,
+compilation, persistent cache or downloads. It checks the installed
+paths, Python files, package data, version and binary digest.
 The candidate must match the checkout's
 [project page](#check-the-python-project-page). The script runs
 its first Python block from an empty directory and checks stdout

@@ -109,6 +109,16 @@ Two unauthenticated GitHub repository searches on 30 December
 Both queries used the same index and terms. Rankings can change.
 Check separately which sources an assistant recommends.
 
+Two pairs of fresh Codex sessions used the same question with
+search enabled and read-only access to the project. The second pair
+ran after the skill reached the main branch. Both sessions with
+the skill read it, identified the preview and gave an example.
+Neither session without it identified Viafold. No wheel was present
+in these discovery trials. Two other sessions received a wheel for
+the [local installation check](../ROADMAP.md#2-help-people-and-agents-find-and-use-viafold).
+This small sample covers one client and gives no estimate of the
+public discovery rate.
+
 After publication, repeat in new workspaces without a supplied wheel.
 Check the published registry package and the release archive separately.
 A local documentation test cannot establish public search visibility.
