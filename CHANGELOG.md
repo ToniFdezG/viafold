@@ -2,6 +2,16 @@
 
 ## 2026-12-30
 
+### Check recovery and completed calls independently
+
+[Measure the first and last replacement](docs/measurements/disconnect.md)
+after dropping all clients on `e599bae` and `4581cef`. Verify 14,688
+inventories and 648 complete matrices around the interruptions.
+All 21,060 additional HTTP replies matched. The benefit varies
+with the time of the disconnect. One network still spent several
+milliseconds on preparation. Completed wide walks used 1.4–2.6%
+more CPU in a serial stream. Measure both costs on the next change.
+
 ### Measure the return of all HTTP workers
 
 Add a [disconnect test](docs/measurements.md#reclaim-every-worker-after-a-disconnect)

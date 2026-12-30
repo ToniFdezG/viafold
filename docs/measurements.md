@@ -777,6 +777,9 @@ clients for passes, up to 16 MiB of input and at most 4,096 calls
 across the passes. Keep retries, admission timing, fixed arrivals,
 synchronization and operation reports in separate runs.
 
+[Compare dropped and completed requests](measurements/disconnect.md)
+with one and eight workers and two delays.
+
 ### Measure time to admission
 
 To separate the wait for a worker from end-to-end response time,

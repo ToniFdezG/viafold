@@ -173,6 +173,12 @@ See [where to resume](#where-to-resume) for the first experiments.
   Check [the last reachable second](crates/kernel/src/transit/walk/access_tests.rs)
   against the exclusive limit. Keep the two origin costs even for
   endpoints beyond that limit.
+- [x] [Measure admission after disconnecting every worker](docs/measurements/disconnect.md).
+  Verify inventory and matrix replies and distinguish the requested
+  delay from the actual delay. Check CPU during completed queries too.
+- [ ] Interrupt [timetable selection](crates/kernel/src/transit/matrix/timetable.rs)
+  before a walk begins. Recheck the cost of cancellation on
+  [completed wide walks](docs/measurements/disconnect.md#keep-completed-work-separate).
 - [x] [Cancel a walk inside a matrix origin](crates/kernel/src/transit/walk/frontier.rs).
   Clear the pending queue before reuse. [Reject an interrupted
   access row](crates/kernel/src/transit/matrix/batch.rs) without
