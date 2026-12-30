@@ -2,6 +2,18 @@
 
 ## 2026-12-30
 
+### Compare sparse and complete price tables under load
+
+Run the [new example](examples/measure_fares.rs) against both
+revisions in [isolated build directories](docs/measurements/fare-policies.md).
+All 235,008 synthetic matrix entries and 14,688 journey checks
+matched. Check one and eight readers, reversed rule order and
+missing results. For a single price on three larger graphs, all
+139,968 matrix entries and 5,184 route replies matched. Total
+setup took longer even though the measured price conversion
+and lookup took less time. Recheck timetable costs and the
+higher journey p95 on B.
+
 ### Prepare fixed decimal fares without temporary text
 
 Separate [pattern resolution and bounds](crates/kernel/src/fares/prepare.rs)

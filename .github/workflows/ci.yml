@@ -77,6 +77,7 @@ jobs:
           cargo run --locked --example frequency_assignment
           cargo run --locked --example facilities
           cargo run --locked --example service
+          cargo run --locked --example measure_fares -- 64 varied 8 3
           cargo run --locked --example transfer -- "$RUNNER_TEMP/demo.viafold"
           cargo run --locked --example paired_itineraries -- "$RUNNER_TEMP/demo.viafold"
           python3 -IB scripts/compare_builds.py "$RUNNER_TEMP/transfer" --baseline target/debug/viafold --candidate target/debug/viafold --repeats 2

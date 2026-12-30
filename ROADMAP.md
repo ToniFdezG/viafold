@@ -225,8 +225,14 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [x] [Store discounts by the number of rules](crates/kernel/src/fares/discounts.rs).
   Preserve zero prices, repeated pairs, directed transfers and
   [the overflow bound](crates/kernel/src/fares/tests.rs).
-- [ ] Check the cost of validation, matrix calls and individual
-  journeys with mixed policies and concurrent readers.
+- [x] [Compare repeated validation, matrices and journeys](docs/measurements/fare-policies.md)
+  with one and eight readers. Include [a runnable workload](examples/measure_fares.rs)
+  with sparse and complete price tables.
+- [ ] Reduce [schedule construction time](docs/measurements/fare-policies.md#separate-validation-from-schedule-construction)
+  for short queries. Check peak memory, boarding costs and long
+  repeated runs before changing the layout.
+- [ ] Recheck [single journey p95](docs/measurements/fare-policies.md#check-the-other-routing-paths)
+  on another host, including the first reply and both run orders.
 - [x] [Use the same boarding calculation](crates/kernel/src/fares/boarding.rs)
   for cumulative journey prices and matrix labels. [Compare each prefix](crates/kernel/src/fares/tests/replay.rs)
   before, on and after a discount deadline.
