@@ -2,6 +2,18 @@
 
 ## 2026-12-30
 
+### Explain two limits of sampled travel times
+
+Repeat the [scheduled and frequency examples](docs/accuracy.md#choose-between-sampled-and-scheduled-times)
+on macOS arm64 with the `f1c900b` CLI. The matrix misses an overtaking
+trip and the 28-minute score changes. Test the boarding boundary
+and reorder the input. Compare five seeds on an exact period with
+separate scheduled departures. Check `route` and `journey_matrix`
+independently. Update the Python page, release notes, protocol and
+skill. Run the workspace, demo, package and documentation checks.
+The [matrix regressions](ROADMAP.md#resume-routing-comparisons)
+remain open. This change leaves routing behavior unchanged.
+
 ### Prepare the versioned installation guides for 0.1.0
 
 Separate the [registry instructions](docs/installation.md#from-pypi)

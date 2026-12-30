@@ -758,6 +758,12 @@ and [typed request and result fields](../python/viafold/_types.py).
 The detailed queries accept a date, an integer second, origin and destination
 as keyword arguments. Use `arrive_by=True` for an arrival deadline.
 
+For a particular departure, prefer `route`, `journey_matrix` or
+`journey_durations`. The sampled `matrix` can miss a faster trip
+when vehicles overtake and draws offsets even for `exact_times=1`.
+This can change `accessibility` counts. See [the two examples and how
+to count destinations at a fixed time](accuracy.md#choose-between-sampled-and-scheduled-times).
+
 | Method | Result |
 | --- | --- |
 | `network.info()` | Inventory, format revision and source diagnostics |

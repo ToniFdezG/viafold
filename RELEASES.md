@@ -24,6 +24,12 @@ version on save. Rebuild for finer station lengths and lift levels.
 Keep the old command and its graph together when upgrading. The Rust
 crates remain available from the source tree.
 
+**Known matrix limits.** A scheduled vehicle that leaves later and
+arrives earlier can be missed by `matrix` on a shared pattern. Entries
+with `exact_times=1` still use sampled offsets. Both can change
+`accessibility` counts. For a fixed departure, use `journey_matrix`
+or check `journey_durations` in seconds. See [both examples](docs/accuracy.md#choose-between-sampled-and-scheduled-times).
+
 **Routing comparisons.** [Compare the bundled r5r examples](docs/reference-checks.md#reproduce-the-r5r-examples)
 with the standalone command. In the Porto Alegre sample, the
 `9e12058` preview reaches fewer destinations within 45 minutes from

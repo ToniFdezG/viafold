@@ -238,6 +238,12 @@ Replace each point with **(longitude, latitude)** in degrees.
 
 ## Choose a calculation
 
+For a fixed departure, use `route()` or `journey_matrix()`.
+The sampled `matrix()` can miss a later vehicle that arrives first
+on the same pattern. It also samples frequencies marked `exact_times=1`.
+Both can change `accessibility()` counts. For a cutoff at a specific
+departure, compare `journey_durations()` with the limit in seconds.
+
 | Question | Python example | Result |
 | --- | --- | --- |
 | How long to each stop? | [`matrix()`](https://github.com/ToniFdezG/viafold/blob/94975c9f55fef7f7f0861d9632860724f3745328/examples/first_matrix.py) | Whole minutes or `None` |

@@ -288,6 +288,21 @@ as a reference for linking historical results to individual changes.
 
 ### Resume routing comparisons
 
+**First accuracy checks after 0.1.0.** Keep these cases separate
+from the [rail approach investigation](docs/reference-checks.md#differences-that-affect-a-trip).
+
+- [ ] Turn the [two overtaking trips](docs/accuracy.md#a-later-vehicle-arrives-first)
+  into a permanent matrix regression. Compare all downstream arrivals
+  and scored opportunities with an exhaustive schedule. Check the last
+  feasible boarding second and its neighbors, tied departures,
+  changed input order, a prediction, a cancelled trip and graph reload.
+  Keep the faster later trip available without losing the faster
+  arrival at an intermediate stop.
+- [ ] Compare [exact frequency periods](docs/accuracy.md#an-exact-frequency-is-still-sampled)
+  with expanded departures in sampled matrices. Test exclusive ends,
+  mixed exact and estimated periods, repeated seeds, percentiles and
+  chunk invariance. Document any change to the sampling model.
+
 1. **Trace street linkage and preferences.** The [entrance controls](docs/reference-checks.md#check-the-order-of-entrance-linking)
    account for five large gaps on C. The sixth depends on
    [walking preferences and elapsed time](docs/accuracy.md#account-for-the-connected-walk).
