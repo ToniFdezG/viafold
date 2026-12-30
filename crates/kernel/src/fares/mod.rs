@@ -20,6 +20,7 @@
 //! `LICENSE-THIRD-PARTY`.
 
 mod boarding;
+pub(crate) mod builder;
 mod discounts;
 pub(crate) mod incremental;
 mod routes;
@@ -27,13 +28,13 @@ mod routes;
 mod tests;
 pub(crate) mod zipio;
 
+pub(crate) use builder::setup_fare_structure;
+pub use builder::InitialTransfers;
 pub use zipio::{read_fare_structure, write_fare_structure};
 
 pub(crate) use self::boarding::{FareBounds, FareProgress, FareState};
 use self::discounts::Discounts;
 use self::routes::RouteRules;
-use crate::jcompat::{string_hash, JavaHashMap};
-use crate::transit::raptor::route_type_mode;
 use crate::{RouteError, TransitLayer};
 
 /// One fare type of a [`FareStructure`] (a `fares_per_type` row).
@@ -300,108 +301,6 @@ fn cents(f: f32) -> i32 {
 /// A number of the structure as Java reads it from the JSON.
 fn as_float(x: f64) -> f32 {
     jackson_float(&jsonlite_number(x))
-}
-
-/// `TransitLayer.getTransitModes(route_type).toString()`.
-fn mode_name(route_type: i32) -> Result<&'static str, String> {
-    match route_type_mode(route_type) {
-        Some(Some(m)) => Ok(m.name()),
-        Some(None) => Ok("AIR"),
-        None => Err(format!("unsupported GTFS route_type {route_type}")),
-    }
-}
-
-/// The work of [`crate::setup_fare_structure`].
-pub(crate) fn setup_fare_structure(
-    layer: &TransitLayer,
-    base_fare: f64,
-    by: &str,
-) -> Result<FareStructure, RouteError> {
-    // rJava::.jfloat(base_fare), and Jackson writing the float back
-    let fare_f = base_fare as f32;
-    if !fare_f.is_finite() {
-        return Err(RouteError::Invalid(format!(
-            "base_fare must be finite, got {base_fare}"
-        )));
-    }
-    let fare = float_to_r(fare_f);
-    let mut types: JavaHashMap<Option<String>> = JavaHashMap::new();
-    let mut routes = Vec::with_capacity(layer.routes.len());
-    for r in &layer.routes {
-        let mode = mode_name(r.route_type).map_err(RouteError::Invalid)?;
-        let t = match by {
-            "MODE" => Some(mode.to_string()),
-            "AGENCY" | "AGENCY_ID" => r.agency_id.clone(),
-            "AGENCY_NAME" => r.agency_name.clone(),
-            _ => Some("GENERIC".to_string()),
-        };
-        let h = string_hash(t.as_deref());
-        types.insert(t.clone(), h).map_err(RouteError::Invalid)?;
-        routes.push(FarePerRoute {
-            feed_id: None,
-            agency_id: r.agency_id.clone(),
-            agency_name: r.agency_name.clone(),
-            route_id: Some(r.route_id.clone()),
-            route_short_name: r.short_name.clone(),
-            route_long_name: r.long_name.clone(),
-            mode: Some(mode.to_string()),
-            route_fare: fare,
-            fare_type: t,
-        });
-    }
-    routes::scope_collisions(layer, &mut routes)?;
-    let names: Vec<Option<String>> = types.order().map(|i| types.key(i).clone()).collect();
-    // transfers: a HashSet of "a&b" strings (null is "null"), split on "&"
-    let mut transfers: JavaHashMap<String> = JavaHashMap::new();
-    for a in &names {
-        for b in &names {
-            let s = format!(
-                "{}&{}",
-                a.as_deref().unwrap_or("null"),
-                b.as_deref().unwrap_or("null")
-            );
-            let h = string_hash(Some(&s));
-            transfers.insert(s, h).map_err(RouteError::Invalid)?;
-        }
-    }
-    let mut fares_per_transfer = Vec::new();
-    for i in transfers.order() {
-        let legs = java_split_amp(transfers.key(i));
-        if legs.len() < 2 {
-            return Err(RouteError::Invalid(format!(
-                "this fare structure cannot be built: the transfer {:?} does not split into \
-                 two fare types",
-                transfers.key(i)
-            )));
-        }
-        fares_per_transfer.push(FarePerTransfer {
-            first_leg: Some(legs[0].clone()),
-            second_leg: Some(legs[1].clone()),
-            fare,
-        });
-    }
-    Ok(FareStructure {
-        fares_per_type: names
-            .into_iter()
-            .map(|t| FarePerType {
-                fare_type: t,
-                fare,
-                ..FarePerType::default()
-            })
-            .collect(),
-        fares_per_transfer,
-        fares_per_route: routes,
-        ..FareStructure::default()
-    })
-}
-
-/// Java's `s.split("&")`: the pieces, trailing empty ones dropped.
-fn java_split_amp(s: &str) -> Vec<String> {
-    let mut v: Vec<String> = s.split('&').map(str::to_string).collect();
-    while v.last().is_some_and(String::is_empty) {
-        v.pop();
-    }
-    v
 }
 
 impl FareStructure {

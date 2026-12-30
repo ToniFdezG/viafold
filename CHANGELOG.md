@@ -2,6 +2,18 @@
 
 ## 2026-12-30
 
+### Generate transfer prices without splitting names
+
+Three regressions covered an ampersand in a type name and
+two policies that failed in crowded buckets. Keep identity
+separate from [display order](crates/kernel/src/jcompat.rs)
+and [support starting without discounts](docs/advanced.md#start-with-no-transfer-discounts).
+Compare 18 sizes with literal bucket growth and round-trip
+names through the archive. Check the exact byte limit and
+4,096 types without a square. The default 64 MiB generation
+limit covers rows and their name bytes only. The caller can
+supply a different budget.
+
 ### Apply the same charge during routing and reconstruction
 
 Move three copies of the boarding logic into [one calculation](crates/kernel/src/fares/boarding.rs).

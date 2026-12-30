@@ -255,3 +255,41 @@ fn feed_labels_keep_literal_missing_markers_and_punctuation() {
         assert!(k::setup_fare_structure(&ambiguous, 2.50, "GENERIC").is_err());
     }
 }
+
+#[test]
+fn add_only_the_transfer_prices_needed_by_a_network() {
+    let net = paired();
+    let mut fares =
+        k::setup_fare_structure_with_transfers(&net, 2.50, "GENERIC", k::InitialTransfers::None)
+            .unwrap();
+    assert!(fares.fares_per_transfer.is_empty());
+    let mut p = query();
+    p.max_fare = 3.25;
+    p.fare_structure = Some(Arc::new(fares.clone()));
+    assert_eq!(travel(&net, &p), [Some(14), None]);
+
+    let mut rule = k::FarePerTransfer::default();
+    rule.first_leg = Some("GENERIC".into());
+    rule.second_leg = Some("GENERIC".into());
+    rule.fare = 3.25;
+    fares.fares_per_transfer.push(rule);
+    fares.validate_for(&net).unwrap();
+    let bytes = k::write_fare_structure(&fares).unwrap();
+    let policy = k::read_fare_structure(&bytes, "UTF-8").unwrap();
+    p.fare_structure = Some(Arc::new(policy));
+    assert_eq!(travel(&net, &p), [Some(14), Some(34)]);
+    p.max_fare = 3.24;
+    assert_eq!(travel(&net, &p), [Some(14), None]);
+
+    let full = k::setup_fare_structure_with_transfers(
+        &net,
+        2.50,
+        "GENERIC",
+        k::InitialTransfers::AllPairs { max_bytes: 4096 },
+    )
+    .unwrap();
+    assert_eq!(
+        full,
+        k::setup_fare_structure(&net, 2.50, "GENERIC").unwrap()
+    );
+}

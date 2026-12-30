@@ -1,3 +1,4 @@
+mod builder;
 mod replay;
 
 use super::{setup_fare_structure, FareCalculator, FareProgress};

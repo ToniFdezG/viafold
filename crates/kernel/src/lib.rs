@@ -45,7 +45,7 @@ pub use elevation::Elevation;
 pub use error::NetworkError;
 pub use fares::{
     read_fare_structure, write_fare_structure, FarePerRoute, FarePerTransfer, FarePerType,
-    FareStructure,
+    FareStructure, InitialTransfers,
 };
 pub use gtfs::validate::{gtfs_errors, GtfsErrorPriority, GtfsFeedError};
 pub use inspect::{Snap, StreetVertices, TransitRoutes, TransitStops};
@@ -70,10 +70,11 @@ pub use location::{
 pub use network::{
     apply_transit_scenario, arrival_travel_time_matrix, build_from_bytes,
     build_from_bytes_with_elevation, build_from_dir, build_network, expanded_travel_time_matrix,
-    find_snap, pareto_frontier, setup_fare_structure, street_accessibility, street_edges,
-    street_travel_time_matrix, street_travel_time_surface, street_vertices, transit_accessibility,
-    transit_patterns, transit_routes, transit_scenario_summary, transit_service_dates,
-    transit_stops, transit_travel_time_matrix, transit_travel_time_surface, Network,
+    find_snap, pareto_frontier, setup_fare_structure, setup_fare_structure_with_transfers,
+    street_accessibility, street_edges, street_travel_time_matrix, street_travel_time_surface,
+    street_vertices, transit_accessibility, transit_patterns, transit_routes,
+    transit_scenario_summary, transit_service_dates, transit_stops, transit_travel_time_matrix,
+    transit_travel_time_surface, Network,
 };
 pub use options::{
     trip_options, write_trip_options_csv, write_trip_options_csv_with, Criterion,

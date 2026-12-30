@@ -339,6 +339,36 @@ one row offset per type, a final offset and eight bytes per
 distinct rule. These counts describe the prepared table.
 They exclude input strings and temporary storage.
 
+### Start with no transfer discounts
+
+For a sparse tariff, pass `InitialTransfers::None` to
+`setup_fare_structure_with_transfers`. The [Rust example](../tests/native/fare_feeds.rs)
+builds a two-feed policy with a 2.50 base price and no discounts.
+Two rides cost 5.00. Adding one rule for the ordered pair
+`GENERIC` to `GENERIC` changes the cost of the same journey to
+3.25. For two distinct types, add the reverse direction
+separately. Check the example at 3.24 and 3.25 with
+
+```sh
+cargo test --locked --test native add_only_the_transfer_prices_needed_by_a_network
+```
+
+With `n` types, the original `setup_fare_structure` helper creates
+`n × n` joint prices. The initial transfer rows have a 64 MiB
+budget. To set your own limit, use `InitialTransfers::AllPairs { max_bytes }`.
+Count the row structures and both UTF-8 names in each row. This
+excludes allocator overhead, temporary indices and the rest of the
+policy. The builder checks the size before generating pairs and
+returns an error if it would exceed the budget. It never returns
+a partial list. A loaded or manually edited policy is independent
+of this builder limit.
+
+Names such as `A&B` stay intact. The [builder](../crates/kernel/src/fares/builder.rs)
+uses the original bucket order, then insertion order within each
+bucket. A crowded bucket that previously failed to build follows
+the same tie rule. The display order affects neither identity nor
+the selected price.
+
 ### Set fares across feeds
 
 Start with `setup_fare_structure(&net, 2.50, "GENERIC")`. When the same

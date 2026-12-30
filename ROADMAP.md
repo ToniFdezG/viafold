@@ -230,8 +230,12 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [x] [Use the same boarding calculation](crates/kernel/src/fares/boarding.rs)
   for cumulative journey prices and matrix labels. [Compare each prefix](crates/kernel/src/fares/tests/replay.rs)
   before, on and after a discount deadline.
-- [ ] Keep fare type names intact when generating transfer rules.
-  Check names with punctuation and the order of large tables.
+- [x] [Generate joint prices without splitting fare type names](crates/kernel/src/fares/builder.rs).
+  [Test the budget and row order](crates/kernel/src/fares/tests/builder.rs)
+  and [start with no transfers](docs/advanced.md#start-with-no-transfer-discounts)
+  on large policies.
+- [ ] Check cancellation during preparation of a large fare
+  structure in matrix and passenger searches.
 - [ ] Interrupt [destination delivery](crates/kernel/src/transit/expanded.rs)
   within a row. Check memory while collecting surfaces and compare
   each cell across worker counts.

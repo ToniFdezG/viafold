@@ -376,6 +376,15 @@ from `fares/incremental.rs` scans only defined discounts in a
 sparse policy. Tests compare all directed pairs with literal updates
 and [check the cached arithmetic bound](crates/kernel/src/fares/tests.rs).
 
+The [initial price builder](crates/kernel/src/fares/builder.rs)
+extracts the starting policy from `fares/mod.rs` at `a20884e`.
+Viafold uses two type indices instead of a delimited string.
+The [ordering helper](crates/kernel/src/jcompat.rs) adapted from
+`jcompat.rs` retains insertion order inside crowded buckets.
+[Builder tests](crates/kernel/src/fares/tests/builder.rs)
+compare literal bucket growth, punctuation, sparse setup and
+the byte limit of a full table.
+
 The [matrix access step](crates/kernel/src/transit/matrix/access.rs)
 extracts origin linkage, vehicle selection and stop collection from
 `transit/matrix.rs` at `a20884e`. Both matrix views reuse per-worker

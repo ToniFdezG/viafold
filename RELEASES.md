@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+**Starting fare policies.** The Rust [fare builder](docs/advanced.md#start-with-no-transfer-discounts)
+keeps names containing `&` and accepts crowded name buckets.
+Generating all initial discounts now has a 64 MiB limit on
+row data. Use `setup_fare_structure_with_transfers` with
+`InitialTransfers::None` to add just the rules you need, or
+`InitialTransfers::AllPairs { max_bytes }` for a custom budget.
+
 **Large fare policies.** [Discount preparation](docs/advanced.md#compare-time-and-fare)
 can now store just the defined prices and row offsets for sparse
 policies. Full tables keep a direct lookup. Both preserve zero
