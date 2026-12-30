@@ -103,7 +103,7 @@ fn a_cancelled_window_cannot_change_the_selection_at_entry() {
         Err(RouteError::Cancelled)
     ));
     assert!(matches!(
-        crate::transit::mcraptor::Schedules::new(layer, &allowed, &active, &stopped),
+        crate::transit::mcraptor::Schedules::new(layer, allowed.clone(), active.clone(), &stopped),
         Err(RouteError::Cancelled)
     ));
     assert_eq!(

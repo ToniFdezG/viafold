@@ -12,6 +12,10 @@ use crate::{CancelToken, RouteError};
 use std::sync::Arc;
 
 pub(crate) struct Schedules {
+    /// Patterns selected by the route, mode and service filters.
+    pub(super) allowed: Vec<bool>,
+    /// Active service IDs used by the direct scan.
+    pub(super) active: Vec<bool>,
     /// Every worker draws its own offsets in this shared order.
     pub(super) draw_plan: Arc<DrawPlan>,
     pub(super) tables: Vec<Service>,
@@ -29,13 +33,34 @@ pub(super) enum Service {
 #[derive(Copy, Clone)]
 pub(super) struct Template {
     pub(super) index: u32,
-    pub(super) settled: u32,
-    /// Bounds include inactive periods of this template and all offsets.
+    /// Lower bound at the first possible alighting. Keep the full
+    /// scan when this is i32::MIN, even if it is the actual bound.
     pub(super) earliest_arrival: i32,
-    pub(super) latest_departure: i32,
 }
 
 impl Template {
+    /// Select only active templates. A pattern can mix a few active
+    /// trips with a much larger set of inactive services.
+    fn for_pattern(
+        pattern: &Pattern,
+        active: &[bool],
+        cancel: &CancelToken,
+    ) -> Result<Box<[Self]>, RouteError> {
+        let mut count = 0;
+        for block in pattern.trips.chunks(RECORDS_PER_CHECK) {
+            cancel.check()?;
+            count += block.iter().filter(|t| active[t.service as usize]).count();
+        }
+        let mut templates = Vec::with_capacity(count);
+        for (i, t) in pattern.trips.iter().enumerate() {
+            cancel.check_every(i + 1, RECORDS_PER_CHECK)?;
+            if active[t.service as usize] {
+                templates.push(Self::new(i as u32, t, cancel)?);
+            }
+        }
+        Ok(templates.into_boxed_slice())
+    }
+
     fn new(index: u32, t: &TripSchedule, cancel: &CancelToken) -> Result<Self, RouteError> {
         let settled = settled_from(t.arrivals(), cancel)?;
         // The first possible drop-off is at position 1. Its template
@@ -55,18 +80,9 @@ impl Template {
             }
             _ => i32::MIN,
         };
-        let mut latest = i32::MIN;
-        for block in t.departures().chunks(RECORDS_PER_CHECK) {
-            cancel.check()?;
-            if let Some(&clock) = block.iter().max() {
-                latest = latest.max(clock);
-            }
-        }
         Ok(Self {
             index,
-            settled,
             earliest_arrival,
-            latest_departure: latest.saturating_add(end),
         })
     }
 }
@@ -88,15 +104,14 @@ pub(super) struct Visit {
 }
 
 impl Schedules {
-    /// `allowed` and `active` as [`super::McRaptor::new`] takes them.
     pub(crate) fn new(
         layer: &TransitLayer,
-        allowed: &[bool],
-        active: &[bool],
+        allowed: Vec<bool>,
+        active: Vec<bool>,
         cancel: &CancelToken,
     ) -> Result<Self, RouteError> {
         let draw_plan = Arc::new(DrawPlan::new(layer, cancel)?);
-        let links = Runs::new(layer, allowed, active, cancel)?;
+        let links = Runs::new(layer, &allowed, &active, cancel)?;
         let mut tables = Vec::with_capacity(layer.patterns.len());
         let mut seen = None;
         for (pi, p) in layer.patterns.iter().enumerate() {
@@ -104,18 +119,11 @@ impl Schedules {
             let table = match (allowed[pi], p.has_schedules, p.has_frequencies) {
                 (true, true, false) => {
                     let marks = seen.get_or_insert_with(|| BitSet::new(layer.stop_ids.len()));
-                    Timetable::for_pattern(p, active, marks, cancel)?
+                    Timetable::for_pattern(p, &active, marks, cancel)?
                         .map_or(Service::Direct, Service::Scheduled)
                 }
                 (true, false, true) => {
-                    let mut templates = Vec::new();
-                    for (i, t) in p.trips.iter().enumerate() {
-                        cancel.check_every(i, RECORDS_PER_CHECK)?;
-                        if active[t.service as usize] {
-                            templates.push(Template::new(i as u32, t, cancel)?);
-                        }
-                    }
-                    Service::Frequency(templates.into_boxed_slice())
+                    Service::Frequency(Template::for_pattern(p, &active, cancel)?)
                 }
                 _ => Service::Direct,
             };
@@ -123,6 +131,8 @@ impl Schedules {
         }
         cancel.check()?;
         Ok(Self {
+            allowed,
+            active,
             draw_plan,
             links,
             tables,

@@ -207,8 +207,16 @@ See [where to resume](#where-to-resume) for the first experiments.
   Check cancellation during one long [frequency period scan](crates/kernel/src/transit/mcraptor/frequency/tests.rs).
   Match [the original sequence of draws](crates/kernel/src/transit/raptor/preparation.rs)
   and the first qualifying trip in pattern order.
-- [ ] Reduce memory for active fare templates. Check allocator
-  requests separately from peak resident memory with eight readers.
+- [x] [Keep a draw index and a clock bound per active template](crates/kernel/src/transit/mcraptor/timetable.rs).
+  [Reuse fare lists](crates/kernel/src/transit/mcraptor/bags.rs) within one
+  worker. Check [large lists during a draw](crates/kernel/src/transit/mcraptor/bags/tests.rs)
+  and release large allocations before the next draw.
+- [ ] Skip transfers after the last ride when the clocks allow it.
+  Check the largest accepted ride count and station row reuse.
+- [ ] Compare allocation requests separately from peak resident
+  memory with eight readers on the same fare matrices.
+- [ ] Test generated fare rules across feeds with identical
+  agency and route IDs. Preserve explicit policy validation.
 - [ ] Interrupt [destination delivery](crates/kernel/src/transit/expanded.rs)
   within a row. Check memory while collecting surfaces and compare
   each cell across worker counts.

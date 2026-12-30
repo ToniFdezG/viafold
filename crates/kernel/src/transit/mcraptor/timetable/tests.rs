@@ -150,9 +150,7 @@ fn visits_match_each_prefix_and_suffix_with_reused_marks() {
     assert!(seen.ones().next().is_none());
 }
 
-#[test]
-fn template_bounds_cover_every_shift_and_fall_back_on_wrap() {
-    use crate::transit::layer::FrequencyEntry;
+fn frequency_pattern() -> Pattern {
     let net = crate::build_from_bytes(
         include_bytes!("../../../../../../tests/fixtures/grid.osm.pbf"),
         &[(
@@ -163,7 +161,42 @@ fn template_bounds_cover_every_shift_and_fall_back_on_wrap() {
     )
     .unwrap();
     let (layer, _) = net.transit_parts().unwrap();
-    let mut trip = layer.patterns[0].trips[0].clone();
+    layer.patterns[0].clone()
+}
+
+#[test]
+fn active_templates_keep_their_draw_indices_across_blocks() {
+    let mut pattern = frequency_pattern();
+    let trip = pattern.trips[0].clone();
+    pattern.trips = (0..RECORDS_PER_CHECK * 3 + 1)
+        .map(|i| {
+            let mut t = trip.clone();
+            t.service = u32::from(i % RECORDS_PER_CHECK == 0);
+            t
+        })
+        .collect();
+    for active in [[false, false], [false, true], [true, false], [true, true]] {
+        let templates = Template::for_pattern(&pattern, &active, &CancelToken::new()).unwrap();
+        let indices = pattern
+            .trips
+            .iter()
+            .enumerate()
+            .filter(|(_, t)| active[t.service as usize])
+            .map(|(i, _)| i as u32);
+        assert!(templates.iter().map(|t| t.index).eq(indices));
+    }
+    let stopped = CancelToken::new();
+    stopped.cancel();
+    assert!(matches!(
+        Template::for_pattern(&pattern, &[true, true], &stopped),
+        Err(RouteError::Cancelled)
+    ));
+}
+
+#[test]
+fn template_bounds_cover_every_shift_and_fall_back_on_wrap() {
+    use crate::transit::layer::FrequencyEntry;
+    let mut trip = frequency_pattern().trips[0].clone();
     trip.frequencies = vec![
         FrequencyEntry {
             start: 50,
@@ -181,13 +214,10 @@ fn template_bounds_cover_every_shift_and_fall_back_on_wrap() {
     let mut bounds = |arrivals: Vec<i32>, departures: Vec<i32>| {
         trip.times = EventTimes::new(arrivals, departures);
         let t = Template::new(0, &trip, &CancelToken::new()).unwrap();
-        (t.earliest_arrival, t.latest_departure)
+        t.earliest_arrival
     };
-    assert_eq!(bounds(vec![-2, 7], vec![0, 12]), (2, 132));
-    assert_eq!(bounds(vec![0, 12, 10], vec![0, 23, 11]), (i32::MIN, 143));
-    assert_eq!(bounds(vec![0, i32::MIN], vec![0, 1]), (i32::MIN, 121));
-    assert_eq!(
-        bounds(vec![0, 1, i32::MAX], vec![0, 1, i32::MAX]),
-        (i32::MIN, i32::MAX)
-    );
+    assert_eq!(bounds(vec![-2, 7], vec![0, 12]), 2);
+    assert_eq!(bounds(vec![0, 12, 10], vec![0, 23, 11]), i32::MIN);
+    assert_eq!(bounds(vec![0, i32::MIN], vec![0, 1]), i32::MIN);
+    assert_eq!(bounds(vec![0, 1, i32::MAX], vec![0, 1, i32::MAX]), i32::MIN);
 }

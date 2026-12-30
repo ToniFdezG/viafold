@@ -338,9 +338,19 @@ check cancellation in the final callback.
 
 The fare rounds and random offsets in `transit/mcraptor.rs` and
 `transit/raptor.rs` at `a20884e` now check for cancellation
-during boarding and while generating offsets. [Trip tests](crates/kernel/src/transit/mcraptor/tests.rs)
+during boarding and while generating offsets. [Trip tests](crates/kernel/src/transit/mcraptor/scheduled.rs)
 check the first qualifying trip in pattern order. [Offset tests](crates/kernel/src/transit/raptor/preparation.rs)
 compare the entire sequence with one draw per period.
+
+The [scheduled scan](crates/kernel/src/transit/mcraptor/scheduled.rs)
+and [fare lists](crates/kernel/src/transit/mcraptor/bags.rs) come
+from `transit/mcraptor.rs` at `a20884e`. Viafold stores reached
+stops in first insertion order and reuses their slots within
+one worker in the [matrix search](crates/kernel/src/transit/matrix.rs).
+[List tests](crates/kernel/src/transit/mcraptor/bags/tests.rs) check
+each insertion against literal removal, including wrapped costs.
+[Timetable tests](crates/kernel/src/transit/mcraptor/timetable/tests.rs)
+check the original draw indices of active templates.
 
 The [matrix access step](crates/kernel/src/transit/matrix/access.rs)
 extracts origin linkage, vehicle selection and stop collection from

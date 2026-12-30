@@ -1521,6 +1521,22 @@ progress and the previous arrival through closed terminals without
 creating a chain of itinerary legs. The final fare cap applies to
 the amount paid, including any unspent transfer credit.
 
+Workers share the [selected timetable](crates/kernel/src/transit/mcraptor/timetable.rs)
+and the service masks for one query. A frequency template keeps
+its original trip index and a lower bound for its first possible
+alighting, eight bytes in total. A decreasing suffix or a clock
+that could wrap disables the bound. Boarding still checks the
+period and the offset at the actual stop.
+
+Each [worker](crates/kernel/src/transit/matrix.rs) owns an index
+of four bytes per stop. Only reached stops get [two fare lists](crates/kernel/src/transit/mcraptor/bags.rs).
+Slots follow first insertion order within one draw. Either list
+can grow to hold all incomparable states. Before the next draw,
+clear the index and previous-round ranges for the reached stops.
+Keep space for up to two entries per list and release larger
+allocations. A slot can then serve a different stop or origin.
+No other worker reads the slot. The pool ends with its matrix call.
+
 A fare search reuses its [round buffers](crates/kernel/src/transit/mcraptor.rs)
 for all draws from one origin. It reads marked patterns in
 ascending order. Before walking between stops, copy the marks

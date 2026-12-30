@@ -3,7 +3,7 @@ use super::*;
 use crate::fares::{FareCalculator, FareProgress};
 use crate::transit::events::EventTimes;
 use crate::transit::layer::{FrequencyEntry, TransitLayer};
-use crate::transit::mcraptor::{McRequest, Schedules, Service};
+use crate::transit::mcraptor::{Bags, McRequest, Schedules, Service};
 use crate::{build_from_bytes, BuildOptions, CancelToken, Network};
 
 fn graph(feed: &[u8]) -> Network {
@@ -38,21 +38,14 @@ fn cancellation_during_the_final_draw_cannot_return_success() {
     let allowed = vec![true; layer.patterns.len()];
     let active = vec![true; layer.services.len()];
     let cancel = CancelToken::new();
-    let schedules = Schedules::new(layer, &allowed, &active, &cancel).unwrap();
+    let schedules = Schedules::new(layer, allowed, active, &cancel).unwrap();
     let req = McRequest {
         monte_carlo_draws: 1,
         ..request(7, 500)
     };
     let calc = calculator(layer, 2.50, false);
-    let mut router = McRaptor::new(
-        layer,
-        &data.transfers,
-        &allowed,
-        &active,
-        &schedules,
-        &req,
-        &calc,
-    );
+    let mut bags = Default::default();
+    let mut router = McRaptor::new(layer, &data.transfers, &schedules, &req, &calc, &mut bags);
     let mut draws = 0;
     let result = router.route(&[(0, 0)], &cancel, |_, _| {
         draws += 1;
@@ -90,12 +83,18 @@ fn cancellation_inside_one_boarding_stops_reading_periods() {
 #[test]
 fn the_horizon_needs_an_ordered_suffix_and_checked_shifted_clocks() {
     let v = [0, 5, 4, 8];
-    assert_eq!(first_arrival(&v, 0, 2, 7, 0), None);
-    assert_eq!(first_arrival(&v, 1, 2, -1, 3), Some(3));
-    assert_eq!(first_arrival(&v, 1, 2, -1, 4), None);
-    assert_eq!(first_arrival(&v, 1, 2, i32::MAX - 7, 0), None);
-    assert_eq!(first_arrival(&v, 1, 2, i32::MAX - 8, 0), Some(i32::MAX - 4));
-    assert_eq!(first_arrival(&[0, -1, 3], 0, 0, i32::MIN, i32::MIN), None);
+    assert_eq!(first_arrival(&v, 0, false, 7, 0), None);
+    assert_eq!(first_arrival(&v, 1, true, -1, 3), Some(3));
+    assert_eq!(first_arrival(&v, 1, true, -1, 4), None);
+    assert_eq!(first_arrival(&v, 1, true, i32::MAX - 7, 0), None);
+    assert_eq!(
+        first_arrival(&v, 1, true, i32::MAX - 8, 0),
+        Some(i32::MAX - 4)
+    );
+    assert_eq!(
+        first_arrival(&[0, -1, 3], 0, true, i32::MIN, i32::MIN),
+        None
+    );
 }
 
 fn calculator(layer: &TransitLayer, base: f64, transfers: bool) -> FareCalculator {
@@ -108,6 +107,8 @@ fn calculator(layer: &TransitLayer, base: f64, transfers: bool) -> FareCalculato
 
 #[test]
 fn every_stop_and_draw_matches_a_scan_retaining_all_boardings() {
+    // One worker switches feeds, access stops, draws and fare policies.
+    let mut reused = Default::default();
     for feed in [
         &include_bytes!("../../../../../../tests/fixtures/headways.zip")[..],
         &include_bytes!("../../../../../../tests/fixtures/dense.zip")[..],
@@ -117,7 +118,8 @@ fn every_stop_and_draw_matches_a_scan_retaining_all_boardings() {
         let (layer, data) = net.transit_parts().unwrap();
         let active = vec![true; layer.services.len()];
         let allowed = vec![true; layer.patterns.len()];
-        let make = || Schedules::new(layer, &allowed, &active, &CancelToken::new()).unwrap();
+        let make =
+            || Schedules::new(layer, allowed.clone(), active.clone(), &CancelToken::new()).unwrap();
         let fast = make();
         let mut full = make();
         let mut count = 0;
@@ -125,9 +127,7 @@ fn every_stop_and_draw_matches_a_scan_retaining_all_boardings() {
             if let Service::Frequency(templates) = table {
                 // Force the entire template through the general path.
                 for t in templates.iter_mut() {
-                    t.settled = u32::MAX;
                     t.earliest_arrival = i32::MIN;
-                    t.latest_departure = i32::MAX;
                     count += 1;
                 }
             }
@@ -141,25 +141,38 @@ fn every_stop_and_draw_matches_a_scan_retaining_all_boardings() {
             for cap in [249, 250, 499, 500] {
                 for seed in [1, 7, 1729] {
                     let req = request(seed, cap);
-                    let run = |schedules: &Schedules| {
-                        let mut search = McRaptor::new(
-                            layer,
-                            &data.transfers,
-                            &allowed,
-                            &active,
-                            schedules,
-                            &req,
-                            &calc,
-                        );
+                    let selected = match seed {
+                        1 => &access[..],
+                        7 => &access[..1],
+                        _ => &access[1..],
+                    };
+                    let run = |schedules: &Schedules,
+                               bags: &mut Bags,
+                               stops: &[(u32, i32)],
+                               abort: bool| {
+                        let token = CancelToken::new();
+                        let mut search =
+                            McRaptor::new(layer, &data.transfers, schedules, &req, &calc, bags);
                         let mut rows = Vec::new();
-                        search
-                            .route(&access, &CancelToken::new(), |i, times| {
-                                rows.push((i, times.to_vec()))
-                            })
-                            .unwrap();
+                        let result = search.route(stops, &token, |i, times| {
+                            rows.push((i, times.to_vec()));
+                            if abort {
+                                token.cancel();
+                            }
+                        });
+                        if abort {
+                            assert_eq!(result, Err(RouteError::Cancelled));
+                            assert_eq!(rows.len(), 1);
+                        } else {
+                            result.unwrap();
+                        }
                         rows
                     };
-                    assert_eq!(run(&fast), run(&full));
+                    run(&fast, &mut reused, &access, true);
+                    for stops in [selected, &[]] {
+                        let expected = run(&full, &mut Default::default(), stops, false);
+                        assert_eq!(run(&fast, &mut reused, stops, false), expected);
+                    }
                 }
             }
         }
@@ -199,7 +212,7 @@ fn enumerate(
         let (start, end) = router.before_range[stop as usize];
         for &(s, at) in &before[start as usize..end as usize] {
             for (ti, t) in p.trips.iter().enumerate() {
-                if !router.active[t.service as usize] {
+                if !router.schedules.active[t.service as usize] {
                     continue;
                 }
                 let local = t.departures()[pos];
@@ -298,18 +311,12 @@ fn seed_states(router: &mut McRaptor<'_>, pat: usize) -> Vec<(u32, i32)> {
 
 fn assert_same(fast: &McRaptor<'_>, literal: &McRaptor<'_>) {
     assert_eq!(fast.progress, literal.progress);
-    assert_eq!(fast.with_bag, literal.with_bag);
-    assert_eq!(fast.has_bag, literal.has_bag);
+    assert_eq!(fast.bags.active().len(), literal.bags.active().len());
     assert!(fast.touched_stops.ones().eq(literal.touched_stops.ones()));
-    for (a, b) in fast.bags.iter().zip(&literal.bags) {
-        for (x, y) in [(&a.best, &b.best), (&a.nt, &b.nt)] {
-            let entries = |list: &[crate::transit::mcraptor::Entry]| {
-                list.iter()
-                    .map(|e| (e.id, e.time, e.round, e.fare(), e.consumed))
-                    .collect::<Vec<_>>()
-            };
-            assert_eq!(entries(x), entries(y));
-        }
+    for (a, b) in fast.bags.active().iter().zip(literal.bags.active()) {
+        assert_eq!(a.stop, b.stop);
+        assert_eq!(a.best, b.best);
+        assert_eq!(a.alightings, b.alightings);
     }
 }
 
@@ -357,22 +364,25 @@ fn match_all_vehicles_on_loops_with_dwell_discount_expiry_and_inactive_periods()
             .map(|p| p == pat)
             .collect::<Vec<_>>();
         for active in [[true, false], [true, true], [false, true], [false, false]] {
-            let schedules = Schedules::new(&layer, &allowed, &active, &CancelToken::new()).unwrap();
+            let schedules = Schedules::new(
+                &layer,
+                allowed.clone(),
+                active.to_vec(),
+                &CancelToken::new(),
+            )
+            .unwrap();
             for (base, transfers) in [(2.50, false), (2.50, true), (4_000_000., false)] {
                 let calc = calculator(&layer, base, transfers);
                 for req in requests() {
-                    let new = || {
-                        McRaptor::new(
-                            &layer,
-                            &data.transfers,
-                            &allowed,
-                            &active,
-                            &schedules,
-                            &req,
-                            &calc,
-                        )
+                    let new = |bags| {
+                        McRaptor::new(&layer, &data.transfers, &schedules, &req, &calc, bags)
                     };
-                    match compare_scan(new(), new(), pat, &mut scan) {
+                    match compare_scan(
+                        new(&mut Default::default()),
+                        new(&mut Default::default()),
+                        pat,
+                        &mut scan,
+                    ) {
                         Ok(omitted) => {
                             reduced |= omitted
                                 && !irregular

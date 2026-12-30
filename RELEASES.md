@@ -6,8 +6,8 @@
 [fare router](crates/kernel/src/transit/mcraptor.rs) can stop
 during a round and checks the token after handing off the last
 draw. See [query timeouts](docs/http.md#bound-output-and-query-time).
-Workers reuse boarding buffers across draws and keep the original
-stop order.
+Workers reuse boarding buffers and [fare lists](crates/kernel/src/transit/mcraptor/bags.rs)
+for reached stops. The order of ties stays the same.
 
 **Frequency service in fare matrices.** The
 [frequency search](crates/kernel/src/transit/mcraptor/frequency.rs)

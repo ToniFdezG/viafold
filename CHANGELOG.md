@@ -2,6 +2,16 @@
 
 ## 2026-12-30
 
+### Allocate fare lists only for reached stops
+
+Keep the original trip index and an arrival bound per active
+frequency template. [Workers reuse the storage](crates/kernel/src/transit/mcraptor/bags.rs)
+of reached stops, including across origins. Release larger lists
+on reset. [Compare 4,096 insertions](crates/kernel/src/transit/mcraptor/bags/tests.rs)
+and check reuse after cancellation, changes of fare cap and
+reordered stops. All 251 kernel tests and seven examples passed.
+There is no cap on feasible states within the current draw.
+
 ### Interrupt a long fare round
 
 The [one-boarding regression](crates/kernel/src/transit/mcraptor/frequency/tests.rs)

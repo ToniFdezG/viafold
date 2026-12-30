@@ -31,22 +31,3 @@ fn long_windows_skip_missed_vehicles_without_wrapping_a_clock() {
     assert_eq!(next_departure(10, 90, 40, 90), Some(90));
     assert_eq!(next_departure(10, 90, 40, 91), None);
 }
-
-#[test]
-fn the_first_later_trip_keeps_pattern_order_across_blocks() {
-    use super::{first_later, CancelToken, RouteError, RECORDS_PER_CHECK};
-    let mut row = vec![70; RECORDS_PER_CHECK * 3 + 1];
-    let running = CancelToken::new();
-    assert_eq!(first_later(&row, 70, &running), Ok(None));
-    let interrupted = CancelToken::new();
-    interrupted.cancel();
-    assert_eq!(
-        first_later(&row, 70, &interrupted),
-        Err(RouteError::Cancelled)
-    );
-    for i in (0..row.len()).rev() {
-        row[i] = 72;
-        assert_eq!(first_later(&row, 70, &running), Ok(Some(i)));
-        row[i] = 71;
-    }
-}

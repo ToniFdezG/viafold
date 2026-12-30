@@ -49,12 +49,12 @@ impl FrequencyScan {
 fn first_arrival(
     arrivals: &[i32],
     pos: usize,
-    settled: u32,
+    ordered: bool,
     shift: i32,
     prior: i32,
 ) -> Option<i32> {
     let next = pos + 1;
-    if next < settled as usize {
+    if !ordered {
         return None;
     }
     let first = arrivals[next].checked_add(shift)?;
@@ -164,9 +164,6 @@ impl McRaptor<'_> {
                 let earliest = i64::from(s_time) + i64::from(BOARD_SLACK);
                 for (i, (template, earlier)) in scan.eligible.iter_mut().enumerate() {
                     cancel.check_every(i + 1, RECORDS_PER_CHECK)?;
-                    if i64::from(template.latest_departure) < earliest {
-                        continue;
-                    }
                     let ti = template.index as usize;
                     let t = &pattern.trips[ti];
                     let local = t.departures()[pos];
@@ -179,9 +176,13 @@ impl McRaptor<'_> {
                     };
                     let shift = board_time.wrapping_sub(local);
                     let mut memo = None;
-                    if let Some(arrival) =
-                        first_arrival(t.arrivals(), pos, template.settled, shift, s_time)
-                    {
+                    if let Some(arrival) = first_arrival(
+                        t.arrivals(),
+                        pos,
+                        template.earliest_arrival != i32::MIN,
+                        shift,
+                        s_time,
+                    ) {
                         if arrival > latest {
                             continue;
                         }

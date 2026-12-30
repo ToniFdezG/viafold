@@ -22,7 +22,9 @@
 //! keeps only the last entry of the last trip and so does not ride those
 //! trips before their last period of the day.
 
+mod bags;
 mod frequency;
+mod scheduled;
 #[cfg(test)]
 mod tests;
 mod through;
@@ -35,9 +37,11 @@ use crate::fares::{FareBounds, FareCalculator, FareProgress};
 use crate::jcompat::{double_hash, objects_hash, MersenneTwister};
 use crate::transit::{PATTERNS_PER_CHECK, RECORDS_PER_CHECK};
 use crate::{CancelToken, RouteError};
+pub(super) use bags::Bags;
 use frequency::FrequencyScan;
+use scheduled::ScheduledScan;
 pub(crate) use timetable::Schedules;
-use timetable::{Service, Timetable};
+use timetable::Service;
 
 /// `McRaptorSuboptimalPathProfileRouter.BOARD_SLACK`.
 const BOARD_SLACK: i32 = 60;
@@ -60,17 +64,9 @@ pub(crate) struct McRequest {
     pub(crate) origin: (f64, f64),
 }
 
-/// A state bag (`McRaptorStateBag`): the best states, and those whose last
-/// step was not a walk between stops.
-#[derive(Default, Clone)]
-struct Bag {
-    best: Vec<Entry>,
-    nt: Vec<Entry>,
-}
-
 /// Comparisons use the fare at this stop. Consumed fare excludes
 /// transferable credit that may still reduce the final cost.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Entry {
     id: u32,
     time: i32,
@@ -95,25 +91,6 @@ struct Slot {
     board_pos: i32,
     prior_time: i32,
     /// Cleared on every boarding.
-    memo: Memo,
-}
-
-/// A state on board along a pattern with a [`Timetable`]: what the scratch
-/// maps hold for it, beside it.
-#[derive(Debug, Clone, Copy)]
-struct Rider {
-    /// The state, and its time.
-    s: u32,
-    s_time: i32,
-    /// Trip among the running trips and its boarding time.
-    k: u32,
-    board_time: i32,
-    /// It boarded at the pattern's last visit to its stop.
-    at_last_visit: bool,
-    /// A state that boarded the same trip before it, at the last visit to
-    /// its own stop, offers states no worse than this one's at every stop
-    /// (see [`McRaptor::ride_timetable`]).
-    shadowed: bool,
     memo: Memo,
 }
 
@@ -159,44 +136,6 @@ impl Entry {
             expiration: self.expiration,
         }
     }
-}
-
-/// Scan in list order. Refuse the new entry without changing the suffix at
-/// the first state of the list that dominates it; the states before that
-/// one which `new` dominates are removed; `new` goes to the end when no
-/// state refuses it.
-///
-/// R5 (and the first version of this port) removes each state at once,
-/// shifting the rest of the list down, then goes on from the same index.
-/// Here the states that stay are moved down as the scan goes (`w` is where
-/// the next one goes, `r` the next to examine), and a refusal moves the
-/// states not yet examined down as well. Both examine every state once, in
-/// the list's order, with the same two tests on the same values, and leave
-/// the survivors in their order followed by the unexamined ones: the same
-/// list, and the same answer.
-#[inline(always)]
-fn list_add(list: &mut Vec<Entry>, new: Entry) -> bool {
-    let n = list.len();
-    let mut w = 0;
-    for r in 0..n {
-        let old = list[r];
-        if fare_better_or_equal(&old, &new) {
-            if w != r {
-                list.copy_within(r..n, w);
-                list.truncate(n - (r - w));
-            }
-            return false;
-        }
-        if !fare_better_or_equal(&new, &old) {
-            if w != r {
-                list[w] = old;
-            }
-            w += 1;
-        }
-    }
-    list.truncate(w);
-    list.push(new);
-    true
 }
 
 /// [`fare_better_or_equal`] of two states of the same time, from their
@@ -245,42 +184,10 @@ impl Round {
     }
 }
 
-#[derive(Default)]
-struct ScheduledScan {
-    states: Vec<Rider>,
-    /// Per running trip, fares that can dominate another boarding.
-    shadow: Vec<Vec<FareBounds>>,
-    /// Trips whose lists need clearing before the next pattern.
-    shadow_trips: Vec<u32>,
-}
-
-/// The trip order is significant even if another vehicle overtakes it.
-/// Short rows need only the check in the outer loop.
-#[inline]
-fn first_later(
-    departures: &[i32],
-    earliest: i32,
-    cancel: &CancelToken,
-) -> Result<Option<usize>, RouteError> {
-    for (block, clocks) in departures.chunks(RECORDS_PER_CHECK).enumerate() {
-        if block > 0 {
-            cancel.check()?;
-        }
-        if let Some(i) = clocks.iter().position(|&d| d > earliest) {
-            return Ok(Some(block * RECORDS_PER_CHECK + i));
-        }
-    }
-    Ok(None)
-}
-
 /// The router. Build it once per origin (it holds the per-draw state).
-pub(crate) struct McRaptor<'a> {
+pub(super) struct McRaptor<'a> {
     layer: &'a TransitLayer,
     transfers: &'a crate::transit::speed::Transfers,
-    /// Per pattern: running on the date and of an allowed mode.
-    allowed: &'a [bool],
-    /// Per service: running on the date.
-    active: &'a [bool],
     schedules: &'a Schedules,
     req: &'a McRequest,
     calc: &'a FareCalculator,
@@ -288,13 +195,7 @@ pub(crate) struct McRaptor<'a> {
     // per draw
     /// Per accepted entry, indexed by its ID for the current draw.
     progress: Vec<FareProgress>,
-    /// A bag per stop; `has_bag` tells the stops whose bag the draw has
-    /// made (`with_bag`, in the order they were made). The lists of the
-    /// other stops are empty: a draw empties those it made instead of
-    /// freeing them, so the next draw does not allocate them again.
-    bags: Vec<Bag>,
-    has_bag: Vec<bool>,
-    with_bag: Vec<u32>,
+    bags: &'a mut Bags,
     /// Each stop's slice of the previous round, empty before any boarding.
     before_range: Vec<(u32, u32)>,
     /// With the fare list, [`FareCalculator::exact_within`] the rides of
@@ -309,16 +210,16 @@ pub(crate) struct McRaptor<'a> {
 }
 
 impl<'a> McRaptor<'a> {
-    pub(crate) fn new(
+    pub(super) fn new(
         layer: &'a TransitLayer,
         transfers: &'a crate::transit::speed::Transfers,
-        allowed: &'a [bool],
-        active: &'a [bool],
         schedules: &'a Schedules,
         req: &'a McRequest,
         calc: &'a FareCalculator,
+        bags: &'a mut Bags,
     ) -> Self {
         let n_stops = layer.stop_ids.len();
+        bags.prepare(n_stops);
         let offsets_mt = match req.seed {
             Some(seed) => MersenneTwister::from_long(i64::from(objects_hash(&[
                 seed,
@@ -331,16 +232,12 @@ impl<'a> McRaptor<'a> {
         McRaptor {
             layer,
             transfers,
-            allowed,
-            active,
             schedules,
             req,
             calc,
             offsets: Offsets::with_plan(schedules.draw_plan.clone(), offsets_mt),
             progress: Vec::new(),
-            bags: vec![Bag::default(); n_stops],
-            has_bag: vec![false; n_stops],
-            with_bag: Vec::new(),
+            bags,
             before_range: vec![(0, 0); n_stops],
             exact_fares,
             touched_stops: BitSet::new(n_stops),
@@ -351,7 +248,7 @@ impl<'a> McRaptor<'a> {
     }
 
     /// Send stop durations for each draw, in sampling order.
-    pub(crate) fn route(
+    pub(super) fn route(
         &mut self,
         access: &[(u32, i32)],
         cancel: &CancelToken,
@@ -372,15 +269,7 @@ impl<'a> McRaptor<'a> {
             cancel.check()?;
             self.departure = dep;
             self.offsets.randomize(cancel)?;
-            for (i, &s) in self.with_bag.iter().enumerate() {
-                cancel.check_every(i + 1, RECORDS_PER_CHECK)?;
-                let bag = &mut self.bags[s as usize];
-                bag.best.clear();
-                bag.nt.clear();
-                self.has_bag[s as usize] = false;
-                self.before_range[s as usize] = (0, 0);
-            }
-            self.with_bag.clear();
+            self.bags.reset(&mut self.before_range, cancel)?;
             self.progress.clear();
             self.touched_stops.clear();
             self.round = 0;
@@ -471,11 +360,6 @@ impl<'a> McRaptor<'a> {
         if consumed > self.req.max_fare {
             return Ok(false);
         }
-        let stop_index = stop as usize;
-        if !self.has_bag[stop_index] {
-            self.has_bag[stop_index] = true;
-            self.with_bag.push(stop);
-        }
         let entry = Entry {
             id: u32::try_from(self.progress.len())
                 .map_err(|_| RouteError::Invalid("too many fare states".into()))?,
@@ -487,13 +371,11 @@ impl<'a> McRaptor<'a> {
             expiration: fare.expiration,
             number: fare.number,
         };
-        let bag = &mut self.bags[stop_index];
-        let best = list_add(&mut bag.best, entry);
-        let ridden = off_vehicle && list_add(&mut bag.nt, entry);
-        if best || ridden {
+        let accepted = self.bags.add(stop, entry, off_vehicle);
+        if accepted {
             self.progress.push(progress);
         }
-        Ok(best || ridden)
+        Ok(accepted)
     }
 
     /// `doOneRound`: `true` when a pattern is to be explored next round.
@@ -502,22 +384,17 @@ impl<'a> McRaptor<'a> {
         scratch: &mut Round,
         cancel: &CancelToken,
     ) -> Result<bool, RouteError> {
-        // bestStatesBeforeRound: a copy of every bag's best states. R5
-        // copies each list whole and, when boarding, skips the states
-        // whose round is not the one before this (before anything else is
-        // done with them); the copy here leaves those out, and takes the
-        // time, the one other value boarding reads of a state. A stop
-        // whose bag is made during the round has no copy in R5 and an
-        // empty one here (`before_range` is emptied for every stop at the
-        // start of the draw and written only for the stops with a bag):
-        // nothing boards there either way.
+        // Only the preceding round can board. Snapshot its IDs and clocks
+        // before any new arrivals change the lists. Stops first reached
+        // during this round still have an empty slice.
         let before = &mut scratch.before;
         before.clear();
         let previous = self.round - 1;
-        for (i, &s) in self.with_bag.iter().enumerate() {
+        for (i, bag) in self.bags.active().iter().enumerate() {
+            let s = bag.stop;
             cancel.check_every(i + 1, RECORDS_PER_CHECK)?;
             let start = before.len() as u32;
-            for e in &self.bags[s as usize].best {
+            for e in &bag.best {
                 if e.round == previous {
                     before.push((e.id, e.time));
                 }
@@ -541,7 +418,7 @@ impl<'a> McRaptor<'a> {
         let states = &mut scratch.on_board;
         for (i, pat) in scratch.patterns.ones().enumerate() {
             cancel.check_every(i, PATTERNS_PER_CHECK)?;
-            if !self.allowed[pat] {
+            if !self.schedules.allowed[pat] {
                 continue;
             }
             let pattern = &layer.patterns[pat];
@@ -612,7 +489,7 @@ impl<'a> McRaptor<'a> {
                     if pattern.has_schedules {
                         for (ti, t) in pattern.trips.iter().enumerate() {
                             cancel.check_every(ti + 1, RECORDS_PER_CHECK)?;
-                            if !self.active[t.service as usize] {
+                            if !self.schedules.active[t.service as usize] {
                                 continue;
                             }
                             if t.departures()[pos] > s_time.wrapping_add(BOARD_SLACK) {
@@ -622,226 +499,6 @@ impl<'a> McRaptor<'a> {
                             }
                         }
                     }
-                }
-            }
-        }
-        Ok(())
-    }
-
-    /// One pattern of [`McRaptor::ride_patterns`] from its timetable: what
-    /// the loop there does for a pattern that runs by schedule only (the
-    /// frequency branches and the mixed-pattern error cannot be reached
-    /// for it), reading the same times from the timetable.
-    ///
-    /// - Getting off: every trip is scheduled, so the state arrives at
-    ///   `trip.arrivals[pos]` having boarded at
-    ///   `trip.departures[board_pos]`; these are `arrivals[pos * n + k]`
-    ///   and `departures[board_pos * n + k]` for the `k`-th running trip.
-    /// - Getting on: R5 takes the first trip of the pattern, in its order,
-    ///   that runs on the date and leaves the stop after the state's time
-    ///   plus the slack. The timetable has the running trips in that
-    ///   order: the first `k` with `departures[pos * n + k]` after it.
-    ///
-    /// R5 keeps the trip and the board position of the states on board in
-    /// maps keyed by the state, where a later boarding of the same state
-    /// replaces an earlier one, for every copy of the state on board. A
-    /// state boards only at its own stop (the candidates at a position are
-    /// the best states of that position's stop, each once), so that
-    /// happens only where the pattern comes back to a stop. Here each
-    /// state on board carries its own trip and boarding time
-    /// ([`Rider`]), and a boarding at such a position rewrites those of
-    /// the state's earlier copies, with their fare memo emptied.
-    ///
-    /// A state on board is left behind once it can only be refused for
-    /// the rest of the pattern. R5 keeps it on board to the last stop and
-    /// offers a new state at every stop. The state on board `s` is dropped
-    /// at `pos` when all of these hold:
-    ///
-    /// 1. it boarded at the pattern's last visit to its stop, so the state
-    ///    does not board again further on and its trip `k` (and the fare
-    ///    of what it offers, its memo) is the same at every later
-    ///    position. (A state that boarded at an earlier visit of a stop
-    ///    the pattern comes back to stays on board whatever its time: a
-    ///    second boarding there would change its trip.)
-    /// 2. `pos >= settled[k]`: the arrivals of trip `k` do not decrease
-    ///    from `pos` to the end of the pattern, so the state offered at
-    ///    `pos` and at every later position `q` has a time
-    ///    `arrivals[q * n + k] >= arrivals[pos * n + k]`.
-    /// 3. one of:
-    ///    - (a) its arrival at `pos` is later than `limit` (the end of the
-    ///      window plus the longest trip, the same for the whole search):
-    ///      `add_state` refuses such a state in its first statement;
-    ///    - (b) with the fare list, its arrival at `pos` is not before the
-    ///      time of `s` and either is later than the draw's `max_clock`
-    ///      or the fare of what it offers, already worked out, is over
-    ///      `max_fare`. The remaining arrivals will pass the chronology
-    ///      check and fail the same time or fare test before insertion.
-    ///    - (c) with the fare list and exact fares, its arrival at `pos` is
-    ///      not before the time of `s` and it is shadowed: a state `a`
-    ///      boarded the same trip `k` before it (it comes earlier in the
-    ///      order of the states on board), at the last visit to its own
-    ///      stop, and the fare `a` offers is no worse than the fare this
-    ///      one offers ([`fare_no_worse`]). At `pos` and at every later
-    ///      position both offer a state of the same time (the trip's
-    ///      arrival), `a` first. Call the two states offered at a stop
-    ///      `A` and `B`: `betterOrEqual(A, B)`, at every such stop. Then
-    ///      offering `B` changes nothing:
-    ///
-    ///      - `betterOrEqual` is transitive when fares are exact (what is
-    ///        paid less the value of the allowance is not a wrapped
-    ///        number, [`FareCalculator::exact_within`]) since the value of
-    ///        an allowance is never negative: with `X >= A` and `A >= B`,
-    ///        by the first rule both times `X.paid <= A.paid - A.value <=
-    ///        A.paid <= B.paid - B.value`; by the first then the second,
-    ///        `X.paid <= A.paid - A.value <= B.paid - B.value` (`A` pays no
-    ///        more and holds no less); by the second then the first,
-    ///        `X.paid <= A.paid <= B.paid - B.value`; by the second both
-    ///        times, each of its comparisons is transitive. The same shows
-    ///        `A.paid - A.value <= B.paid - B.value`.
-    ///      - No state of a list is better than or equal to another of the
-    ///        same list: a state enters only after a scan of the whole
-    ///        list that removed those it is better than or equal to and
-    ///        found none better than or equal to it.
-    ///      - If `A` was offered to a list, the list has from then on a
-    ///        state `X >= A`: `A` itself or the state that refused it; and
-    ///        `X` leaves a list only in the scan of a state `C >= X`,
-    ///        which then enters (`C >= A`) or is refused by a state
-    ///        `F >= C >= A` that stays.
-    ///      - So when `B` is offered to that list, with `X >= A >= B`: its
-    ///        scan stops at `X` at the latest, refused; and it removes
-    ///        nothing on the way, for a state `O` with `B >= O` would have
-    ///        `X >= O`, two states of one list.
-    ///      - `A` and `B`, both off a vehicle, are offered to the same two
-    ///        lists of the stop. When `A` is not offered to them, `B` is
-    ///        also refused. Both respect chronology. They have the same
-    ///        arrival time. Whenever the consumed fare of `A` exceeds
-    ///        `max_fare`, so does that of `B`.
-    ///      - When `a` has itself been left behind, by (a) or (b) its
-    ///        offers would be refused on grounds that refuse `B` too, as
-    ///        just shown, and by (c) it is shadowed by a state whose fare
-    ///        is no worse than its own, hence than this one's.
-    ///
-    /// In every case the remaining states are offered in the same order.
-    fn ride_timetable(
-        &mut self,
-        pat: usize,
-        table: &Timetable,
-        before: &[(u32, i32)],
-        scan: &mut ScheduledScan,
-        cancel: &CancelToken,
-    ) -> Result<(), RouteError> {
-        let layer = self.layer;
-        let n = table.settled.len();
-        let arrivals = table.times.arrivals();
-        let departures = table.times.departures();
-        // `add_state`'s first test
-        let limit = self.req.to_time.wrapping_add(self.req.max_trip_s);
-        let max_clock = self.departure.wrapping_add(self.req.max_trip_s);
-        let max_fare = self.req.max_fare;
-        let over =
-            |memo: &Memo| matches!(memo, Some((f, _)) if f.paid.wrapping_sub(f.value) > max_fare);
-        // (c): the fares that can shadow, per trip
-        let shadowing = self.exact_fares.then_some(self.calc);
-        let ScheduledScan {
-            states,
-            shadow,
-            shadow_trips,
-        } = scan;
-        for k in shadow_trips.drain(..) {
-            shadow[k as usize].clear();
-        }
-        if shadow.len() < n {
-            shadow.resize(n, Vec::new());
-        }
-        states.clear();
-        let pattern = &layer.patterns[pat];
-        for (pos, &stop) in pattern.stops.iter().enumerate() {
-            cancel.check_every(pos + 1, RECORDS_PER_CHECK)?;
-            let at = pos * n;
-            // Pass through closed calls without losing riders already on board.
-            if pattern.dropoffs[pos] {
-                let mut kept = 0;
-                for r in 0..states.len() {
-                    cancel.check_every(r + 1, RECORDS_PER_CHECK)?;
-                    let mut rider = states[r];
-                    let k = rider.k as usize;
-                    let arrival = arrivals[at + k];
-                    if rider.at_last_visit
-                        && pos as u32 >= table.settled[k]
-                        && (arrival > limit
-                            || (arrival >= rider.s_time
-                                && (arrival > max_clock || over(&rider.memo) || rider.shadowed)))
-                    {
-                        continue;
-                    }
-                    let added = self.add_state(
-                        stop,
-                        arrival,
-                        FareFrom::Ride {
-                            prior: (rider.s, rider.s_time),
-                            pattern: pat as i32,
-                            board_time: rider.board_time,
-                            memo: &mut rider.memo,
-                        },
-                    );
-                    states[kept] = rider;
-                    kept += 1;
-                    if added? {
-                        self.touched_stops.set(stop as usize);
-                    }
-                }
-                states.truncate(kept);
-            }
-            if !pattern.pickups[pos] {
-                continue;
-            }
-            let (from, to) = self.before_range[stop as usize];
-            let visit = table.visit(pos);
-            for &(s, s_time) in &before[from as usize..to as usize] {
-                let earliest = s_time.wrapping_add(BOARD_SLACK);
-                if let Some(k) = first_later(&departures[at..at + n], earliest, cancel)? {
-                    // `trip.departures[board_pos]` of the generic loop
-                    let board_time = departures[at + k];
-                    if visit.earlier {
-                        for earlier in states.iter_mut().filter(|r| r.s == s) {
-                            earlier.k = k as u32;
-                            earlier.board_time = board_time;
-                            earlier.memo = None;
-                        }
-                    }
-                    let at_last_visit = !visit.later;
-                    let mut memo = None;
-                    let mut shadowed = false;
-                    if let Some(calc) = shadowing {
-                        // The fare for the current boarding, reused at the
-                        // first stop that needs it
-                        let p = calc.ride(&self.progress[s as usize], pat as i32, board_time);
-                        let f = calc.bounds(&p);
-                        memo = Some((f, p));
-                        if at_last_visit {
-                            let seen = &mut shadow[k];
-                            if seen.iter().any(|a| fare_no_worse(a, &f)) {
-                                shadowed = true;
-                            } else {
-                                // this one shadows whatever those it is
-                                // no worse than would (transitivity)
-                                if seen.is_empty() {
-                                    shadow_trips.push(k as u32);
-                                }
-                                seen.retain(|o| !fare_no_worse(&f, o));
-                                seen.push(f);
-                            }
-                        }
-                    }
-                    states.push(Rider {
-                        s,
-                        s_time,
-                        k: k as u32,
-                        board_time,
-                        at_last_visit,
-                        shadowed,
-                        memo,
-                    });
                 }
             }
         }
@@ -883,8 +540,8 @@ impl<'a> McRaptor<'a> {
         for (i, stop) in origins.ones().enumerate() {
             cancel.check_every(i, RECORDS_PER_CHECK)?;
             let row = self.transfers.row(stop).ok_or(RouteError::Cancelled)?;
-            for i in 0..self.bags[stop].nt.len() {
-                let e = self.bags[stop].nt[i];
+            for i in 0..self.bags.alightings(stop).len() {
+                let e = self.bags.alightings(stop)[i];
                 for (j, &(to, mm)) in row.iter().enumerate() {
                     cancel.check_every(j + 1, RECORDS_PER_CHECK)?;
                     let walk = (f64::from(mm) / self.req.walk_mms) as i32;
@@ -903,10 +560,10 @@ impl<'a> McRaptor<'a> {
     /// state off a vehicle whose fare is within `max_fare`.
     fn collate(&self, times: &mut [i32]) {
         times.fill(UNREACHED);
-        for &stop in &self.with_bag {
-            let bag = &self.bags[stop as usize];
+        for bag in self.bags.active() {
+            let stop = bag.stop;
             if let Some(arrival) = bag
-                .nt
+                .alightings
                 .iter()
                 .filter(|e| e.paid <= self.req.max_fare)
                 .map(|e| e.time)
