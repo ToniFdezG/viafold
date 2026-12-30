@@ -1,6 +1,6 @@
 use super::*;
 use crate::http::{
-    Admission, Networks, Service, routes,
+    Admission, Networks, Service, Workers, routes,
     tests::{get, post_body, read as response},
 };
 use axum::{
@@ -22,6 +22,7 @@ fn selected(mut request: Request, id: &str) -> Request {
 fn service(graphs: Arc<Directory>) -> Arc<Service> {
     Arc::new(Service {
         networks: Networks::Multiple(graphs),
+        workers: Workers::new(2),
         admission: Admission::new(2, None),
         query_timeout: None,
     })
@@ -30,7 +31,6 @@ fn service(graphs: Arc<Directory>) -> Arc<Service> {
 fn run(test: impl Future<Output = ()>) {
     Builder::new_current_thread()
         .enable_all()
-        .max_blocking_threads(2)
         .build()
         .unwrap()
         .block_on(test);
@@ -158,6 +158,7 @@ fn single_graph_servers_reject_a_selector_instead_of_routing_on_the_wrong_networ
         let app = routes(
             Arc::new(Service {
                 networks: Networks::Single(Arc::new(engine)),
+                workers: Workers::new(1),
                 admission: Admission::new(1, None),
                 query_timeout: None,
             }),

@@ -326,6 +326,10 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [ ] Profile the [repeated increases on B](docs/measurements/worker-availability.md#repeat-the-increases).
   Separate one-origin journeys from four-worker matrices. Repeat
   on a second host before changing dispatch.
+- [x] [Report a refused HTTP worker start](ARCHITECTURE.md#dispatch-admitted-requests).
+  [Test the handoff](src/bin/viafold/http/workers/tests.rs) during
+  refresh, timeout, failure and shutdown. Keep a refused thread
+  distinct from queue exhaustion and an unreachable journey.
 - [x] [Share auxiliary routing threads](docs/installation.md#share-capacity-across-networks)
   between independent Rust engines and their realtime revisions.
   [Check concurrent reservations](tests/support/parallelism.rs) and

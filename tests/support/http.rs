@@ -20,6 +20,7 @@ fn router(
     let state = Arc::new(Service {
         networks: Networks::Single(engine),
         admission,
+        workers: Workers::new(1),
         query_timeout,
     });
     routes(state, port)
@@ -258,6 +259,7 @@ fn reservations_precede_body_reads_and_interrupted_outputs_release_slots() {
         .block_on(async {
             let service = Arc::new(Service {
                 networks: Networks::Single(Arc::new(graph().into())),
+                workers: Workers::new(1),
                 admission: Admission::new(1, None),
                 query_timeout: None,
             });
@@ -380,13 +382,13 @@ fn an_expired_search_returns_one_error_and_releases_capacity() {
 fn slow_readers_cannot_starve_health_or_keep_all_slots_past_their_deadlines() {
     Builder::new_current_thread()
         .enable_all()
-        .max_blocking_threads(8)
         .build()
         .unwrap()
         .block_on(async {
             let engine = Arc::new(Graph::from(graph().with_routing_threads(8, 8).unwrap()));
             let service = Arc::new(Service {
                 networks: Networks::Single(engine),
+                workers: Workers::new(8),
                 admission: Admission::new(8, None),
                 query_timeout: Some(Duration::from_millis(200)),
             });
@@ -432,6 +434,7 @@ fn queued_uploads_leave_the_body_unread_until_a_worker_is_available() {
         .block_on(async {
             let service = Arc::new(Service {
                 networks: Networks::Single(Arc::new(graph().into())),
+                workers: Workers::new(1),
                 admission: Admission::new(
                     1,
                     Some(admission::Waiting {
@@ -504,6 +507,7 @@ fn a_completed_upload_cannot_revive_an_expired_body_read() {
         .block_on(async {
             let service = Arc::new(Service {
                 networks: Networks::Single(Arc::new(graph().into())),
+                workers: Workers::new(1),
                 admission: Admission::new(1, None),
                 query_timeout: None,
             });
@@ -530,4 +534,24 @@ fn a_completed_upload_cannot_revive_an_expired_body_read() {
                 assert!(service.admission.enter(None).await.is_some());
             }
         });
+}
+
+#[tokio::test]
+async fn refused_worker_releases_the_permit_without_claiming_a_busy_queue() {
+    let service = Arc::new(Service {
+        networks: Networks::Single(Arc::new(graph().into())),
+        admission: Admission::new(1, None),
+        workers: Workers::new(0),
+        query_timeout: None,
+    });
+    let app = routes(service.clone(), 8080);
+    for req in [get("/v1/info"), post_body(r#"{"op":"info"}"#)] {
+        let reply = read(&app, req, StatusCode::SERVICE_UNAVAILABLE).await;
+        assert_eq!(reply, br#"{"error":"request worker unavailable"}"#);
+        drop(service.admission.try_enter(None).unwrap());
+        assert_eq!(
+            read(&app, get("/healthz"), StatusCode::OK).await,
+            br#"{"status":"ok"}"#
+        );
+    }
 }

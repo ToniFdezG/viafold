@@ -5,7 +5,7 @@ use super::{
     graphs::Directory,
 };
 use std::time::Duration;
-use tokio::task::{JoinHandle, spawn_blocking};
+use tokio::task::JoinHandle;
 
 pub(super) fn start(service: Shared, interval: Duration) -> JoinHandle<()> {
     tokio::spawn(async move {
@@ -15,18 +15,23 @@ pub(super) fn start(service: Shared, interval: Duration) -> JoinHandle<()> {
             let current = service.clone();
             // Aborting this task cannot interrupt an in-progress blocking
             // read. It can stop the sweep before it opens another file.
-            let (stop, _running) = tokio::sync::oneshot::channel::<()>();
-            let pass = spawn_blocking(move || match &current.networks {
-                Networks::Single(graph) => {
-                    if !stop.is_closed() && graph.refresh().is_err() {
-                        eprintln!("GTFS-Realtime refresh failed. Retained previous revision.");
+            let (send, pass) = tokio::sync::oneshot::channel();
+            let job = move || {
+                let next = match &current.networks {
+                    Networks::Single(graph) => {
+                        if !send.is_closed() && graph.refresh().is_err() {
+                            eprintln!("GTFS-Realtime refresh failed. Retained previous revision.");
+                        }
+                        0
                     }
-                    0
-                }
-                Networks::Multiple(graphs) => {
-                    sweep(graphs, &current.admission, start, || stop.is_closed())
-                }
-            });
+                    Networks::Multiple(graphs) => {
+                        sweep(graphs, &current.admission, start, || send.is_closed())
+                    }
+                };
+                let _ = send.send(next);
+            };
+            // A refused start also closes the channel.
+            let _ = service.workers.refresh(job);
             match pass.await {
                 Ok(next) => start = next,
                 Err(_) => eprintln!("Graph refresh worker unavailable."),

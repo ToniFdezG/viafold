@@ -2,6 +2,24 @@
 
 ## 2026-12-30
 
+### Return a service error when an HTTP worker cannot start
+
+Injected three temporary start failures in a disposable build.
+The former server disconnected those clients. With the new
+[worker pool](src/bin/viafold/http/workers.rs) they received 503.
+The next five inventory requests and all eight health probes
+succeeded on both builds. A separate [handoff test](src/bin/viafold/http/workers/tests.rs)
+reproduced a pending refresh taking a query's place in an early
+prototype. Reserve its own slot and take admitted queries first.
+
+All 71 HTTP binary tests and Clippy passed. The seven worker
+tests also passed in 100 consecutive runs. Loopback replies
+agreed during graph replacements on a three-graph service.
+In 24 bursts of 512 clients, 6,144 waiting places were reused.
+All 512 matrix streams completed during 32 shutdowns on macOS.
+Refusal was simulated at the thread factory without exhausting
+system resources.
+
 ### Compare worker availability and normal operation
 
 [Four HTTP workers and 32 clients](docs/measurements/worker-availability.md)
