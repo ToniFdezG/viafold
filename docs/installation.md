@@ -254,6 +254,46 @@ before installing artifacts. Version 0.1.0 identifies the development
 series. Record the Git revision and wheel digest to identify a specific
 build. Use a fresh environment when comparing revisions.
 
+## Prepare a local candidate
+
+The first target is **0.1.0** for Python and the standalone command.
+There is no public package yet. Matching version strings alone cannot
+identify a preview. Record the commit and the hashes of both files.
+Follow [platform scope](#platform-scope) for tested hosts.
+
+From a clean checkout with the pinned compiler, Cargo dependencies
+and uv, choose a **new** directory for each build. These steps do
+not publish anything.
+
+```sh
+. ./scripts/env.sh
+uv run --no-project --python 3.13 --with 'readme-renderer[md]==46.0' \
+  python -IB scripts/prepare_candidate.py --out-dir dist/preview
+(cd dist/preview && shasum -a 256 -c SHA256SUMS)
+```
+
+The [preparation script](../scripts/prepare_candidate.py) builds the
+wheel, derives the ZIP, checks the rendered project page and runs both
+offline consumer checks. Building can download dependencies. The consumer
+tests use a fresh directory, a local wheel or ZIP and an empty tool
+search path. Add `--previous previous/dist` to rehearse replacement
+and rollback using a compatible earlier pair and its ZIP checksum.
+Keep the earlier build in a separate directory.
+
+The directory contains the wheel, the command ZIP, its `.zip.sha256`
+file and a `SHA256SUMS` list for both archives. `CANDIDATE.json`
+records the revision, version, Python interpreter, platform tag, system,
+architecture and both hashes. It is an unsigned local test record.
+Compare the hashes to an independently trusted source before running
+downloaded files.
+
+Maturin [checks the platform](https://www.maturin.rs/distribution.html)
+during packaging. A plain `linux_x86_64` wheel is unsuitable for
+PyPI. Inspect the resulting [compatibility tag](https://packaging.python.org/en/latest/specifications/platform-compatibility-tags/)
+and test on the claimed systems. Do not relabel an unverified binary.
+Keep the preview guards in place until the publisher, package ownership
+and release are approved. Rebuild and recheck after any metadata change.
+
 ## Your first network
 
 Follow the [worked tutorial](first-journey.md) for expected results

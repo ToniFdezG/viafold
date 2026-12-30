@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+**0.1.0 preview scope.** The first candidate pairs a Python wheel
+with a standalone command. Both run the same native executable.
+[Record both hashes and the commit](docs/installation.md#prepare-a-local-candidate).
+The Python API and stream remain subject to change before 1.0.
+New graphs use format 8. Format 7 stays readable and retains its
+version on save. Rebuild for finer station lengths and lift levels.
+Keep the old command and its graph together when upgrading.
+
 **Standalone example.** The command ZIP includes the synthetic map,
 schedule, [matrix and journey requests](examples/transfer.ndjson).
 [Run the example](docs/installation.md#try-the-bundled-cli-example)

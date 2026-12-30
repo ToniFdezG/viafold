@@ -19,7 +19,7 @@ class PlatformArchive(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.folder = Path(tmp.name)
-        self.tag = "win_amd64" if os.name == "nt" else "linux_x86_64"
+        self.tag = "win_amd64" if os.name == "nt" else "manylinux_2_28_x86_64"
         self.wheel = self.folder / f"viafold-1.2.3-py3-none-{self.tag}.whl"
 
     def source(
@@ -124,6 +124,25 @@ class PlatformArchive(unittest.TestCase):
         with self.assertRaises(ValueError):
             package_cli.build(self.wheel)
         self.assertEqual(list(self.folder.glob("*.zip")), [])
+
+    def test_native_linux_tag_cannot_enter_the_distribution(self) -> None:
+        for tag in ("linux_x86_64", "manylinux_2_28_x86_64.linux_x86_64", "any"):
+            self.wheel = self.folder / f"viafold-1.2.3-py3-none-{tag}.whl"
+            self.source(tag=tag)
+            with self.assertRaisesRegex(ValueError, "platform"):
+                package_cli.build(self.wheel)
+        self.assertEqual(list(self.folder.glob("*.zip")), [])
+
+    def test_multiple_compatible_linux_tags_must_all_be_declared(self) -> None:
+        self.wheel = (
+            self.folder
+            / "viafold-1.2.3-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl"
+        )
+        self.source(tag="manylinux_2_17_x86_64")
+        with self.assertRaisesRegex(ValueError, "platform"):
+            package_cli.build(self.wheel)
+        self.source(tag="manylinux_2_17_x86_64\nTag: py3-none-manylinux2014_x86_64")
+        self.assertTrue(package_cli.build(self.wheel).is_file())
 
     def test_missing_notice_or_wrong_platform_stops_packaging(self) -> None:
         self.source(missing="LICENSE")

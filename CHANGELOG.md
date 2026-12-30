@@ -2,6 +2,25 @@
 
 ## 2026-12-30
 
+### Identify a verified pair of local distributions
+
+[The previous Linux build](https://github.com/ToniFdezG/viafold/actions/runs/52734278419/job/163211307168)
+used an unaudited native tag. A regression test accepted that tag.
+Request Maturin's PyPI compatibility and library checks, verify the
+filename against every wheel tag and reject unexpected files.
+A second regression caught a temporary build directory in the source
+check. Keep intermediates under ignored build storage.
+
+[Prepare the pair](docs/installation.md#prepare-a-local-candidate)
+from a clean commit. Retain the SHA-256 digests and platform details
+after checking the installed examples. Run the same preparation on
+the target hosts and restore a compatible earlier pair.
+
+Verified 123 script tests, strict types, the audited platform option,
+local installation, replacement and rollback on macOS 26.6 arm64
+with CPython 3.13. Public installation, package ownership and
+publication remain unverified.
+
 ### Run the first matrix from the standalone archive
 
 A test reproduced the missing request file in the command ZIP. A second

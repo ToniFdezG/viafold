@@ -124,6 +124,9 @@ use format 8. Format 7 stays readable and retains its version on save.
 - [x] Include an offline [GPWv4.11 mask](THIRD_PARTY.md#population-screening-for-gtfs-stops)
   for [stop validation](tests/validate.rs). Reproduce all cells, report
   missing estimates separately and keep the mask out of graph builds.
+- [x] [Prepare a candidate locally](docs/installation.md#prepare-a-local-candidate).
+  Record the source revision, interpreter, platform and SHA-256 digests.
+  Reject plain Linux platform tags and test each installed archive.
 - [ ] Verify the [dependency inventory and redistribution notices](THIRD_PARTY.md#changes-and-distribution)
   against each binary. Verify checksums, [clean installation](scripts/check_install.py),
   [replacement and rollback](scripts/check_wheel.py) and [command archive](scripts/check_cli.py)

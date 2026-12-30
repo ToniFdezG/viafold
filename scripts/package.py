@@ -7,6 +7,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -69,13 +70,56 @@ def build(folder: Path) -> Path:
         ]
     )
     subprocess.run(
-        ["uv", "build", "--wheel", "--python", sys.executable, "--out-dir", folder],
+        [
+            "uv",
+            "build",
+            "--wheel",
+            "--python",
+            sys.executable,
+            "--out-dir",
+            folder,
+            # Maturin 1.17.1 defaults to --compatibility off in its PEP 517
+            # backend. Require an audited platform without bundling extra libraries.
+            "--config-setting",
+            "maturin.build-args=--compatibility=pypi --auditwheel=check",
+        ],
         cwd=ROOT,
         env=env,
         check=True,
     )
     (wheel,) = folder.glob("*.whl")
     return wheel
+
+
+def identity(filename: str) -> tuple[str, str]:
+    match = re.fullmatch(
+        r"viafold-([0-9][A-Za-z0-9.+_]*)-py3-none-([A-Za-z0-9_.]+)\.whl", filename
+    )
+    if not match:
+        raise ValueError("Expected a versioned Viafold platform wheel")
+    return match[1], match[2]
+
+
+def distribution(source: zipfile.ZipFile, filename: str) -> tuple[str, str]:
+    """Cross-check the native wheel name, metadata and every platform tag."""
+    version, platform = identity(filename)
+    prefix = f"viafold-{version}.dist-info/"
+    metadata = BytesHeaderParser().parsebytes(source.read(prefix + "METADATA"))
+    tags = BytesHeaderParser().parsebytes(source.read(prefix + "WHEEL"))
+    if metadata.get_all("Name") != ["viafold"] or metadata.get_all("Version") != [
+        version
+    ]:
+        raise ValueError("The package name or version differs from the wheel")
+    platforms = platform.split(".")
+    if len(set(platforms)) != len(platforms) or any(
+        not part or part == "any" or part.startswith("linux_") for part in platforms
+    ):
+        raise ValueError("Expected an audited native platform")
+    if sorted(tags.get_all("Tag", [])) != sorted(
+        "py3-none-" + part for part in platforms
+    ):
+        raise ValueError("The platform tags differ from the wheel name")
+    return version, platform
 
 
 def digest(data: bytes) -> str:
@@ -108,6 +152,7 @@ def package(wheel: Path, folder: Path) -> Path:
     """Keep the original notice files, SBOM graph and executable permissions."""
     target = folder / wheel.name
     with zipfile.ZipFile(wheel) as source, zipfile.ZipFile(target, "x") as archive:
+        version, _ = distribution(source, wheel.name)
         names = source.namelist()
         if len(set(names)) != len(names):
             raise ValueError("Duplicate wheel entries")
@@ -131,9 +176,21 @@ def package(wheel: Path, folder: Path) -> Path:
         expected = {
             f"viafold/{item.name}" for item in (ROOT / "python/viafold").glob("*.py")
         }
-        if not (expected | {"viafold/py.typed"}) <= set(names):
-            raise ValueError("Missing Python module or type marker")
-        example_entries(source)
+        command = "viafold.exe" if os.name == "nt" else "viafold"
+        expected.update(example_entries(source).values())
+        expected.update(prefix + "licenses/" + name for name in notices)
+        expected.update(
+            {
+                "viafold/py.typed",
+                f"viafold-{version}.data/scripts/{command}",
+                prefix + "METADATA",
+                prefix + "WHEEL",
+                prefix + "RECORD",
+                prefix + "sboms/viafold.cyclonedx.json",
+            }
+        )
+        if prefix != f"viafold-{version}.dist-info/" or expected != set(names):
+            raise ValueError("Unexpected or missing wheel files")
         check_cli(source, windows=os.name == "nt")
         table = io.StringIO(newline="")
         writer = csv.writer(table, lineterminator="\n")

@@ -60,6 +60,11 @@ include lists and package inventory tests in sync with any new source,
 example or fixture needed outside the workspace. CI tests the extracted
 pair offline and does not upload the archives.
 
+For a first release, [prepare both files together](docs/installation.md#prepare-a-local-candidate)
+from a clean commit. Keep the candidate record and trusted digests
+outside Git. A local preview still carries the upload guard. Repeat
+the checks for the exact builds intended for distribution.
+
 Build the [standalone archive](docs/installation.md#build-a-command-archive)
 from the same reviewed wheel. Check its checksum, command and
 license list. [Regenerate registry and compiler notices](THIRD_PARTY.md#binary-distribution-terms)
