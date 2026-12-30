@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 from pathlib import Path
 import platform
 import subprocess
@@ -78,7 +79,7 @@ def record(
     ):
         raise ValueError("Invalid archive checksum")
     package_cli.verify_pair(wheel, archive)
-    metadata = {
+    metadata: dict[str, object] = {
         "kind": "distribution" if release else "preview",
         "revision": commit,
         "version": version,
@@ -88,6 +89,11 @@ def record(
         "machine": platform.machine(),
         "sha256": checksums,
     }
+    if release and os.environ.get("GITHUB_ACTIONS") == "true":
+        if os.environ["GITHUB_SHA"] != commit:
+            raise ValueError("Actions revision differs from the checkout")
+        metadata["run_id"] = os.environ["GITHUB_RUN_ID"]
+        metadata["attempt"] = int(os.environ["GITHUB_RUN_ATTEMPT"])
     text = "".join(f"{digest}  {name}\n" for name, digest in checksums.items())
     (wheel.parent / "SHA256SUMS").write_text(text, encoding="utf-8", newline="\n")
     (wheel.parent / "CANDIDATE.json").write_text(
@@ -96,6 +102,7 @@ def record(
         newline="\n",
     )
     print(text, end="")
+    print(f"{check_wheel.checksum(wheel.parent / 'CANDIDATE.json')}  CANDIDATE.json")
 
 
 def prepare(

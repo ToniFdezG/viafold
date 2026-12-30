@@ -792,9 +792,9 @@ Verify each archive against the hash for that specific build.
 
 1. Keep the candidate record from a clean commit. Retain the matching
    [notices](../THIRD_PARTY.md#binary-distribution-terms), inventory and
-   hashes for each platform. Rebuild any discarded CI artifacts.
-   The workflow records checksums and test results without uploading
-   the packages.
+   hashes for each platform. Routine CI discards the files. Use the
+   [release procedure](releasing.md#retain-one-approved-build) to
+   retain one verified set from an approved commit.
 2. Check the [rendered project description](#check-the-python-project-page)
    with a new reader. Have them try the packaged example and a local
    dataset. Check the [skill](agents.md) and [release notes](../RELEASES.md).

@@ -2,6 +2,19 @@
 
 ## 2026-12-30
 
+### Verify both release channels against one platform run
+
+Keep ordinary CI disposable. Require the exact main commit to
+[retain tested files](docs/releasing.md#retain-one-approved-build).
+Compare each host record, wheel and ZIP before creating a common
+provenance record. Require the public command assets to match before
+passing the wheels to the [protected publishing job](.github/workflows/publish.yml).
+Exercise altered checksums, mixed runs, changed files during copying
+and incomplete input sets in the [collector tests](scripts/test_collect_release.py).
+Check both workflows with actionlint and simulated API responses.
+Run the workspace checks, script tests and demo. Live retention,
+registry publication and public installation need separate checks.
+
 ### Test a separate Python distribution without changing the preview
 
 Require the clean commit for [distribution metadata](docs/installation.md#test-distribution-metadata).

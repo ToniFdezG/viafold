@@ -2,10 +2,16 @@ name: Check platform packages
 on:
   # Only packaging changes need the extra native builds on every host.
   pull_request:
-    paths:
+    paths: &package_paths
       - ".github/workflows/platforms.yml"
+      - ".github/workflows/publish.yml"
+      - ".gitattributes"
       - "scripts/package.py"
       - "scripts/prepare_candidate.py"
+      - "scripts/release_metadata.py"
+      - "scripts/collect_release.py"
+      - "Cargo.toml"
+      - "rust-toolchain.toml"
       - "python/viafold/_example_data/**"
       - "examples/transfer.ndjson"
       - "scripts/check_notices.py"
@@ -19,29 +25,20 @@ on:
       - "python/PYPI.md"
   push:
     branches: [main]
-    paths:
-      - ".github/workflows/platforms.yml"
-      - "scripts/package.py"
-      - "scripts/prepare_candidate.py"
-      - "python/viafold/_example_data/**"
-      - "examples/transfer.ndjson"
-      - "scripts/check_notices.py"
-      - "licenses/**"
-      - "Cargo.lock"
-      - "scripts/package_cli.py"
-      - "scripts/check_cli.py"
-      - "scripts/check_wheel.py"
-      - "scripts/check_project_page.py"
-      - "pyproject.toml"
-      - "python/PYPI.md"
+    paths: *package_paths
   workflow_dispatch:
+    inputs:
+      retain_revision:
+        description: "Full approved main commit to retain public artifacts. Leave empty for a dry run."
+        type: string
+        required: false
 
 permissions:
   contents: read
 
 concurrency:
   group: viafold-packages-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 jobs:
   replace:
@@ -55,6 +52,14 @@ jobs:
       run:
         shell: bash
     steps:
+      - name: Require the reviewed main commit before retaining files
+        if: github.event_name == 'workflow_dispatch' && inputs.retain_revision != ''
+        env:
+          REVISION: ${{ inputs.retain_revision }}
+        run: |
+          test "$GITHUB_REPOSITORY" = ToniFdezG/viafold
+          test "$GITHUB_REF" = refs/heads/main
+          test "$REVISION" = "$GITHUB_SHA"
       - name: Check out the proposed or integrated revision
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -76,9 +81,31 @@ jobs:
           . ./scripts/env.sh
           uv run --no-project --python 3.13 python -IB scripts/package.py
           uv run --no-project --python 3.13 python -IB scripts/package_cli.py dist/*.whl
-      - name: Build and verify the wheel and standalone command offline
+      - name: Verify the guarded preview and distribution separately
         working-directory: candidate
+        env:
+          HOST_IMAGE: ${{ matrix.os }}
         run: |
           . ./scripts/env.sh
-          uv run --no-project --python 3.13 --with 'readme-renderer[md]==46.0' python -IB scripts/prepare_candidate.py --out-dir dist --previous ../previous/dist
-          cat dist/CANDIDATE.json
+          check=(uv run --no-project --python 3.13 --no-build --with 'readme-renderer[md]==46.0' --with twine==7.0.0 python -IB)
+          "${check[@]}" scripts/prepare_candidate.py --out-dir dist/preview --previous ../previous/dist
+          "${check[@]}" scripts/prepare_candidate.py --out-dir dist/distribution --previous ../previous/dist --distribution-revision "$GITHUB_SHA"
+          "${check[@]}" -m twine check --strict dist/distribution/*.whl
+          "${check[@]}" scripts/collect_release.py dist/distribution --check-host "$HOST_IMAGE" --run-id "$GITHUB_RUN_ID"
+          cat dist/distribution/CANDIDATE.json
+      - name: Retain this tested pair for an approved distribution
+        if: >-
+          github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+          github.repository == 'ToniFdezG/viafold' && inputs.retain_revision == github.sha
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: viafold-${{ matrix.os }}
+          path: |
+            candidate/dist/distribution/*.whl
+            candidate/dist/distribution/*.zip
+            candidate/dist/distribution/*.zip.sha256
+            candidate/dist/distribution/SHA256SUMS
+            candidate/dist/distribution/CANDIDATE.json
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0

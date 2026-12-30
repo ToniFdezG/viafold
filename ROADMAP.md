@@ -105,9 +105,9 @@ use format 8. Format 7 stays readable and retains its version on save.
    external.
 2. **Review the candidate.** Use the [platform results](docs/installation.md#platform-scope)
    and [release checklist](docs/installation.md#before-publishing).
-   Confirm the publisher, keep ordinary previews guarded and verify
-   the files for each approved destination. Record the hashes of the
-   final builds. Run the independent first reading in parallel.
+   [Retain one reviewed build](docs/releasing.md#retain-one-approved-build).
+   Compare the files with the job records and use the same hashes
+   for both destinations. Run the independent first reading in parallel.
 3. **Test discovery and first use.** [Repeat the clean-session
    checks](docs/agents.md#measure-discovery-separately) with the other
    clients. After publication test the registry and release downloads
@@ -155,7 +155,7 @@ use format 8. Format 7 stays readable and retains its version on save.
 - [x] Verify the [dependency inventory and redistribution notices](THIRD_PARTY.md#changes-and-distribution)
   during packaging. Check hashes, [offline installation and rollback](scripts/check_wheel.py),
   and the [command archive](scripts/check_cli.py)
-  on all three hosts. CI records digests and discards the files. Repeat
+  on all three hosts. Routine CI records digests and discards the files. Repeat
   on the final builds. Report sensitive issues via [private disclosure](SECURITY.md).
 - [x] Check the [rendered Python project page](docs/installation.md#check-the-python-project-page)
   locally with versioned diagrams, public links and a narrow viewport.
@@ -169,8 +169,15 @@ use format 8. Format 7 stays readable and retains its version on save.
 - [ ] Ask a first-time human reader to reproduce the example, explain
   the missed connection and [switch to local files](docs/installation.md#your-first-network).
   Record where the reader gets stuck.
-- [ ] Confirm package ownership and publisher setup. Keep preview
-  upload guards until approval. Rebuild and recheck the final files.
+- [x] Configure a pending [Trusted Publisher](docs/releasing.md#check-the-release-scope)
+  and restrict the environment to the release tag. The pending entry
+  does not reserve the project name.
+- [x] Separate [artifact retention and publishing](docs/releasing.md)
+  from routine tests. Check a complete set against one run and reject
+  a different [provenance digest](scripts/test_collect_release.py).
+- [ ] Retain the approved files and verify them against all three
+  jobs. Check the public command before handing off the Python files.
+  Confirm project creation on the first successful upload.
 - [ ] After publication, install from PyPI and GitHub Releases in clean
   environments. Check the command and example again before advertising
   either install or a version badge.
