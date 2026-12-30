@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+**Routing comparisons.** [Compare the bundled r5r examples](docs/reference-checks.md#reproduce-the-r5r-examples)
+with the standalone command. In the Porto Alegre sample, the
+`9e12058` preview reaches fewer destinations within 45 minutes from
+17 origins at 08:10. See [journey coverage and waiting assumptions](docs/reference-checks.md#replay-the-preview-against-otp)
+before migrating an OpenTripPlanner workload.
+
 **0.1.0 preview scope.** The first candidate pairs a Python wheel
 with a standalone command. Both run the same native executable.
 [Record both hashes and the commit](docs/installation.md#prepare-a-local-candidate).

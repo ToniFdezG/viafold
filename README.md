@@ -22,13 +22,11 @@ Viafold is a multimodal routing engine written in Rust. Compute
 graph built from OpenStreetMap (OSM) and optional GTFS schedules.
 Use the same graph from Python, Rust, the command line or a local HTTP client.
 
-In two matrix benchmarks, Viafold matched **all 291,200 results** from
-R5 via r5r. Median warm queries took **52 vs 432 ms** and **81 vs
-1,148 ms**, with Viafold first. CPU time and peak memory were each
-**over 90% lower** on both networks.
-[See the measurements and the separate OpenTripPlanner comparison](#how-viafold-compares).
+Run locally without a JVM or a separate routing server. Find which
+destinations are within 45 minutes, then inspect the walk, wait and
+transfers for a single trip.
 
-[Try it](#try-it) · [How it works](docs/computations.md) · [Documentation](docs/README.md) · [Install](docs/installation.md) · [Python](docs/python.md) · [CLI](docs/protocol.md) · [HTTP](docs/http.md) · [Rust](examples/transfer.rs) · [Export](docs/export.md)
+[Try it](#try-it) · [How it works](docs/computations.md) · [Documentation](docs/README.md) · [Install](docs/installation.md) · [Python](docs/python.md) · [CLI](docs/protocol.md) · [HTTP](docs/http.md) · [Rust](examples/transfer.rs) · [Export](docs/export.md) · [Compare with R5 and OTP](#how-viafold-compares)
 
 **Development preview.** There is no public package yet.
 [Build from source](docs/installation.md#build-from-source) or use a
@@ -230,57 +228,54 @@ use longitude first. The clock uses GTFS service seconds measured from local noo
 
 ### Travel-time matrices with R5
 
-The [matrix benchmark](docs/reference-checks.md#sampled-matrices-with-r5r)
-compared Viafold `bb26fa3` with R5 7.6 through r5r 2.5.0. Network A used one
-feed and a 200 × 200 matrix. B used six feeds, including frequency
-service, and a 40 × 40 matrix. Both engines used two routing threads.
+**How long does a matrix take?** We timed complete matrices from
+`viafold stream` (`bb26fa3`) and R5 7.6 through r5r 2.5.0 on macOS
+ARM64. Each engine loaded its own graph and used two routing threads.
+The median and 95th percentile cover 36 warm calls per row, nine from
+each of four runs. Peak memory includes R and Java for r5r.
 
-| Network · metric | Viafold | r5r |
-| --- | ---: | ---: |
-| A · Warm median | **52.2 ms** | 432.0 ms |
-| A · CPU per run | 1.083 s | 13.602 s |
-| A · Peak RAM | 87.7 MiB | 1,597.2 MiB |
-| B · Warm median | **81.2 ms** | 1,147.9 ms |
-| B · CPU per run | 1.636 s | 29.848 s |
-| B · Peak RAM | 282.6 MiB | 3,078.5 MiB |
+| Matrix and engine | Median | p95 | Peak memory |
+| --- | ---: | ---: | ---: |
+| 200 × 200 · Viafold | 52 ms | 55 ms | 88 MiB |
+| 200 × 200 · r5r | 432 ms | 479 ms | 1,597 MiB |
+| 40 × 40 · Viafold | 81 ms | 98 ms | 283 MiB |
+| 40 × 40 · r5r | 1,148 ms | 1,250 ms | 3,078 MiB |
 
-Each engine ran four times per network, with ten calls at seven
-distinct departure times.
-The median pools the last nine calls per run. CPU covers the full
-process, including [startup and loading](docs/reference-checks.md#startup-and-first-matrix).
-The engines agreed on every whole-minute result and on all
-**47,973 cases with no trip**.
+The [historical benchmark](docs/reference-checks.md#sampled-matrices-with-r5r)
+used two private networks. The smaller matrix ran on the larger network
+with six feeds and frequency service. The clients handle output
+differently. See [CPU time, startup and variation across runs](docs/reference-checks.md#startup-and-first-matrix).
+
+**How many destinations are within 45 minutes?** You can
+[repeat this check](docs/reference-checks.md#reproduce-the-r5r-examples)
+with the two networks included in r5r. At 08:10 the counts for the
+Viafold preview (`9e12058`) and R5 agreed
+at every origin in the São Paulo sample. In Porto Alegre, Viafold
+reached fewer destinations from 17 of 1,227 origins. The largest
+difference was 36 destinations at one origin.
 
 ### Journey planning with OpenTripPlanner
 
-Each network had 36 departure requests and 36 arrival deadlines.
-Both planners could return up to 15 alternatives. Viafold `plan`
-searched at the requested time. OTP 2.10.0 searched a 30-minute
-window and retried some walks. These costs reflect different searches.
+**Which requests did each planner solve?** We replayed 240 departure
+requests and arrival deadlines with `9e12058` against archived OTP
+2.10.0 responses. We counted a request once if at least one itinerary
+met the limits, including estimated times.
 
-| Network · metric | Viafold | OTP |
-| --- | ---: | ---: |
-| A · Trips found | 62/72 | 65/72 |
-| A · Warm median | 5.8 ms | 35.9 ms |
-| A · CPU per pass | 0.533 s | 4.174 s |
-| A · Peak RAM | 89.7 MiB | 1,067.1 MiB |
-| B · Trips found | 68/72 | 68/72 |
-| B · Warm median | 31.6 ms | 81.9 ms |
-| B · CPU per pass | 2.504 s | 10.823 s |
-| B · Peak RAM | 274.0 MiB | 1,922.2 MiB |
+| Service | Both | Viafold only | OTP only | Neither |
+| --- | ---: | ---: | ---: | ---: |
+| Scheduled | 61 | 1 | 4 | 6 |
+| Frequency-based | 64 | 4 | 4 | 0 |
+| Mapped stations | 86 | 3 | 0 | 7 |
 
-On [network A](docs/reference-checks.md#journeys-with-opentripplanner)
-(`bb26fa3`), both found a trip for 61 requests. On [network B](docs/reference-checks.md#journeys-on-a-network-with-headways)
-(`304ef32`, full headway wait), each found four trips the other missed.
-For the requests both solved, the median absolute difference in arrival
-or departure time was 32 seconds on A and 69 seconds on B.
-Latency and CPU use the last three of five 72-request passes per process.
+On the frequency network, both planners found 68 trips but disagreed
+on eight requests. Even where both found a trip, the assumed wait
+mattered. Changing Viafold from half to a full service interval reduced
+the median time gap from 341 to 69 seconds with the other settings held
+fixed. [See the policies and all three networks](docs/reference-checks.md#replay-the-preview-against-otp).
 
-Both studies ran on macOS ARM64 with synthetic requests on private
-networks. Peak RAM is process RSS, including R and the JVM where used.
-The [measurements](docs/reference-checks.md#routing-setup) exclude graph
-construction and the Python driver's CPU and memory.
-[Compare on your data](docs/migration.md#compare-routing-workloads) before choosing an engine.
+OTP searched a 30-minute window and sometimes retried a walk.
+Viafold searched at a fixed time. See how the [historical server timings](docs/reference-checks.md#timing-only-requests-solved-by-both-planners)
+change when we time only the requests both planners solved.
 
 ### Features and interfaces
 

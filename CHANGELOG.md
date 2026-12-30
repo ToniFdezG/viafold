@@ -2,6 +2,17 @@
 
 ## 2026-12-30
 
+### Separate matrix performance, accessibility and journey coverage
+
+Replace the headline on the [README](README.md#how-viafold-compares)
+and [Python page](python/PYPI.md#check-the-evidence). Compare the
+`9e12058` command with [both r5r examples](docs/reference-checks.md#reproduce-the-r5r-examples)
+and archived OTP responses on three graphs. The public matrix check
+reproduced a difference on one rail approach. The cause remains open.
+Check the 45-minute counts, both walking controls and 109 deadlines.
+Reanalyse the historical timings separately from the preview replay.
+Run the documentation, demo, wheel and Markdown rendering checks.
+
 ### Record the integrated 0.1.0 preview checks
 
 The [platform jobs](https://github.com/ToniFdezG/viafold/actions/runs/52791652513)
