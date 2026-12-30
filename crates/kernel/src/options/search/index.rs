@@ -4,6 +4,7 @@
 //! within a proven interval. Each new policy gets fresh destination bounds.
 use super::{periods, station_costs, Config, FareModel, Network, PatternRun, Runs, TransitLayer};
 use crate::options::bounds::Graph;
+use crate::transit::{PATTERNS_PER_CHECK, RECORDS_PER_CHECK};
 use crate::{CancelToken, RouteError};
 use std::sync::Arc;
 
@@ -142,7 +143,7 @@ impl<'a> Network<'a> {
             ),
             None => (
                 active_patterns(layer, allowed, active, cfg.timing.equal_stops, cancel)?,
-                Arc::new(Runs::new(layer, allowed, active)),
+                Arc::new(Runs::new(layer, allowed, active, cancel)?),
                 None,
             ),
         };
@@ -182,7 +183,7 @@ fn active_patterns(
     equal_stops: bool,
     cancel: &CancelToken,
 ) -> Result<Arc<[Option<PatternRun>]>, RouteError> {
-    if let Some((trip, h)) = layer.non_positive_headway() {
+    if let Some((trip, h)) = layer.non_positive_headway(cancel)? {
         return Err(RouteError::Invalid(format!(
             "trip '{trip}' runs by frequency with a headway_secs of {h}, which cannot be \
                  boarded"
@@ -193,18 +194,14 @@ fn active_patterns(
         .iter()
         .enumerate()
         .map(|(pi, p)| {
-            if pi % 64 == 0 {
-                cancel.check()?;
-            }
+            cancel.check_every(pi, PATTERNS_PER_CHECK)?;
             if !allowed[pi] {
                 return Ok(None);
             }
             let mut sched = Vec::new();
             let mut freq = Vec::new();
             for (ti, t) in p.trips.iter().enumerate() {
-                if ti % 256 == 0 {
-                    cancel.check()?;
-                }
+                cancel.check_every(ti, RECORDS_PER_CHECK)?;
                 if !active[t.service as usize] {
                     continue;
                 }

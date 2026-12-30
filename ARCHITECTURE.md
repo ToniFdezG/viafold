@@ -182,6 +182,15 @@ chooses one timetable for every origin and fare cap.
   both columns if even one active trip has separate clocks. Mixed
   patterns still read directly from the graph.
 
+During [selection](crates/kernel/src/transit/raptor/selection.rs),
+both searches validate every frequency pattern, including those
+excluded by the caller. Their periods still consume seeded draws.
+The graph records which patterns have periods and [checks those
+flags on load](crates/kernel/src/transit/saved.rs). Scheduled-only
+patterns need no headway validation. The batch owns its selected
+window and draw plan. A cancelled batch cannot change another
+reader's window.
+
 The [departure index](crates/kernel/src/transit/raptor/order.rs)
 retains one set of active services per transit layer. A route filter
 selects whole patterns. It never changes the active ranks within one.

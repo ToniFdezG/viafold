@@ -38,6 +38,11 @@ use crate::NetworkError;
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 
+// Both journey and matrix preparation check progress at the same
+// intervals. A pattern can contain many trips, so scan it in blocks too.
+pub(crate) const PATTERNS_PER_CHECK: usize = 64;
+pub(crate) const RECORDS_PER_CHECK: usize = 256;
+
 /// The work of [`crate::build_from_bytes`].
 pub(crate) fn build_from_bytes(
     pbf: &[u8],

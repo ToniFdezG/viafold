@@ -318,6 +318,13 @@ This is separate from the passenger's travel time budget.
 A cancelled query returns an error record if the connection still
 accepts data. Discard all rows from that query.
 
+During [timetable selection](../crates/kernel/src/transit/raptor/selection.rs)
+a matrix can stop before routing the first origin. Workers check
+when choosing active trips, building the frequency draw plan and
+selecting a new departure window. Journeys and fleet reports also
+check when matching [linked trips](protocol.md#staying-on-board).
+A cancelled request cannot publish an incomplete service index.
+
 During walking access for a transit matrix, workers check the same
 cancellation token while examining street edges, pricing the final
 walk to destination points and collecting stop times. The

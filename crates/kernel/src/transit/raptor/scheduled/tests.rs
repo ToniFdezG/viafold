@@ -39,7 +39,13 @@ fn check_round(runs: &[(u32, i32, i32, i32, i32)], check: impl FnOnce(&Worker<'_
         );
         pattern.trips.push(trip);
     }
-    let filtered = Filtered::new(&layer, &[true, false], &allowed).unwrap();
+    let filtered = Filtered::new(
+        &layer,
+        &[true, false],
+        &allowed,
+        &crate::CancelToken::default(),
+    )
+    .unwrap();
     let req = RaptorRequest {
         from_time: 800,
         time_window: 1,
@@ -226,8 +232,13 @@ fn competing_service_masks_and_route_filters_keep_their_own_ranks() {
                     for i in 0..24 {
                         let k = (i + id) % 8;
                         let active = [k & 1 != 0, k & 2 != 0];
-                        let filtered =
-                            Filtered::new(original.layer, &active, masks[k / 4]).unwrap();
+                        let filtered = Filtered::new(
+                            original.layer,
+                            &active,
+                            masks[k / 4],
+                            &crate::CancelToken::default(),
+                        )
+                        .unwrap();
                         let worker = Worker {
                             filtered: &filtered,
                             ..*original

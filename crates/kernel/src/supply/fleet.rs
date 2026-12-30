@@ -179,7 +179,7 @@ pub fn transit_vehicles<'a>(
     let mut network = Stats::new(params.grid);
     network.prepare_peak(&runs, count);
     let mut blocks = HashMap::<_, Pool>::new();
-    let links = continuity::links(layer, date, &runs);
+    let links = continuity::links(layer, date, &runs, cancel)?;
     let mut reserved = HashMap::new();
     let mut vehicles = 0;
     for (dep, idx) in order::departures(&runs) {

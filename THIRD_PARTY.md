@@ -305,6 +305,14 @@ for the two connector states in the adapted walking search. The
 [walking checks](crates/kernel/src/transit/walk/access_tests.rs) compare vertices,
 partial streets and times against the edge-based search.
 
+[Timetable selection](crates/kernel/src/transit/raptor/selection.rs)
+extracts filtering and headway checks from `transit/raptor.rs` at
+`a20884e`. Viafold checks for cancellation in both timetable paths,
+in the draw plan and when matching [through services](crates/kernel/src/transit/links.rs).
+[Preparation tests](crates/kernel/src/transit/raptor/preparation.rs)
+check invalid headways even on excluded routes and compare concurrent
+readers with independent batches on the same saved graph.
+
 The [matrix access step](crates/kernel/src/transit/matrix/access.rs)
 extracts origin linkage, vehicle selection and stop collection from
 `transit/matrix.rs` at `a20884e`. Both matrix views reuse per-worker

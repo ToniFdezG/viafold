@@ -149,8 +149,7 @@ impl<'a> TransitBatch<'a> {
         if time != self.query.departure {
             let q = &mut self.query;
             q.p.check_at(time).map_err(RouteError::Invalid)?;
-            q.timetable
-                .restrict_window(q.layer, time, q.p.time_window, q.max_t);
+            q.timetable.restrict_window(q.layer, time, q.p)?;
             q.departure = time;
         }
         Ok(())

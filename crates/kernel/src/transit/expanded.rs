@@ -385,11 +385,12 @@ impl<'a> Context<'a> {
         p: &'a TransitParams,
         expected: bool,
     ) -> Result<Self, RouteError> {
+        p.cancel.check()?;
         let active = layer.active_services(p.date, weekday(p.date));
         let allowed = layer
             .allowed_patterns(&active, &p.transit_modes, p.routes.as_ref())
             .map_err(RouteError::Invalid)?;
-        let filtered = Filtered::new(layer, &active, &allowed).map_err(RouteError::Invalid)?;
+        let filtered = Filtered::new(layer, &active, &allowed, &p.cancel)?;
         let walk_speed = (p.walk_speed * 5.0 / 18.0) as f32;
         let walk_mms = (walk_speed * 1000.0f32) as i32;
         let link = |mode| {

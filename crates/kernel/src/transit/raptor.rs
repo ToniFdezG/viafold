@@ -10,7 +10,10 @@ mod order;
 #[cfg(test)]
 mod preparation;
 mod scheduled;
+mod selection;
+pub(super) use selection::check_mc_timetable;
 mod through;
+use crate::transit::{PATTERNS_PER_CHECK, RECORDS_PER_CHECK};
 use order::Order;
 pub(super) use order::OrderCache;
 use std::{collections::HashMap, sync::Arc};
@@ -389,160 +392,6 @@ pub struct Filtered<'a> {
     running_frequency: Vec<bool>,
 }
 
-/// All headway draws are made in network order, even for an excluded pattern.
-fn check_headways(layer: &TransitLayer) -> Result<(), String> {
-    // FrequencyRandomOffsets.randomize draws an offset for every entry
-    // of every frequency trip of the network with nextInt(headway),
-    // which throws for a headway that is not positive: R5 then fails
-    // every search that reaches a stop. Viafold fails the request.
-    if let Some((trip, h)) = layer.non_positive_headway() {
-        return Err(format!(
-            "trip '{trip}' runs by frequency with a headway_secs of {h}; public \
-             transport cannot be routed on a network with such an entry: give it a \
-             positive headway_secs in frequencies.txt and build the network again"
-        ));
-    }
-    Ok(())
-}
-
-/// Keep the same input errors without preparing a second timetable.
-pub(crate) fn check_mc_timetable(
-    layer: &TransitLayer,
-    active: &[bool],
-    allowed: &[bool],
-) -> Result<(), String> {
-    check_headways(layer)?;
-    for (pi, p) in layer.patterns.iter().enumerate() {
-        if allowed[pi] {
-            for trip in p.trips.iter() {
-                if active[trip.service as usize] {
-                    trip.check_stop_count(p.stops.len())?;
-                }
-            }
-        }
-    }
-    Ok(())
-}
-
-impl<'a> Filtered<'a> {
-    /// Select running trips only on patterns allowed for this request.
-    pub fn new(layer: &'a TransitLayer, active: &[bool], allowed: &[bool]) -> Result<Self, String> {
-        check_headways(layer)?;
-        #[cfg(test)]
-        preparation::FAST.set(preparation::FAST.get() + 1);
-        let calendar = layer
-            .departure_orders
-            .calendar(active, layer.patterns.len());
-        let mut f = Filtered {
-            draw_plan: std::sync::Arc::new(DrawPlan::new(layer)),
-            patterns: Vec::with_capacity(layer.patterns.len()),
-            selected: Vec::new(),
-            groups: Vec::new(),
-            links: Default::default(),
-            running_scheduled: vec![false; layer.patterns.len()],
-            running_frequency: vec![false; layer.patterns.len()],
-        };
-        for (pi, p) in layer.patterns.iter().enumerate() {
-            if !allowed[pi] {
-                f.patterns.push(None);
-                continue;
-            }
-            let mut sched = Vec::new();
-            let mut freq = Vec::new();
-            for (ti, t) in p.trips.iter().enumerate() {
-                if active[t.service as usize] {
-                    t.check_stop_count(p.stops.len())?;
-                    if t.is_frequency() {
-                        freq.push(Template::new(ti, t));
-                    } else {
-                        sched.push(t.times.clocks());
-                    }
-                }
-            }
-            let stops = p.stops.len();
-            let order = calendar.order(pi, stops, sched.len(), || {
-                sched.windows(2).any(|pair| {
-                    pair[0]
-                        .departures(stops)
-                        .iter()
-                        .zip(pair[1].departures(stops))
-                        .any(|(a, b)| a > b)
-                })
-            });
-            let start = f.selected.len();
-            f.selected.extend(0..freq.len() as u32);
-            f.patterns.push(Some(RunningTrips {
-                scheduled: sched,
-                order,
-                templates: freq,
-                selected: start..f.selected.len(),
-            }));
-            f.running_frequency[pi] = p.has_frequencies;
-            f.running_scheduled[pi] = p.has_schedules;
-        }
-        f.links = super::links::Runs::new(layer, &f.running_scheduled, active);
-        Ok(f)
-    }
-    /// Discard a template only if none of its periods can supply a vehicle
-    /// on any round, minute or draw. Keep the RNG plan untouched. The extra
-    /// headway in the upper bound covers Java truncation for a short period
-    /// whose first random departure falls just after its end. Retain anomalous
-    /// feeds on the ordinary path, where wrapping arithmetic is defined.
-    pub(crate) fn restrict_window(
-        &mut self,
-        layer: &TransitLayer,
-        start: i32,
-        minutes: i32,
-        max_secs: i32,
-    ) {
-        if !layer.has_frequencies {
-            return;
-        }
-        self.groups.resize_with(layer.patterns.len(), Vec::new);
-        let earliest = i64::from(start) + i64::from(MINIMUM_BOARD_WAIT_SEC);
-        let latest = i64::from(start) + i64::from(minutes - 1) * 60 + i64::from(max_secs);
-        self.selected.clear();
-        for (pi, pat) in self.patterns.iter_mut().enumerate() {
-            let Some(running) = pat else { continue };
-            let first_slot = self.selected.len();
-            for (k, template) in running.templates.iter().enumerate() {
-                let Template {
-                    trip,
-                    min_tt: lo,
-                    max_tt: hi,
-                    monotone,
-                } = *template;
-                let t = &layer.patterns[pi].trips[trip as usize];
-                let keep = t.frequencies.iter().any(|e| {
-                    const MAX: i32 = 1 << 28;
-                    if e.start < 0
-                        || e.start > e.end
-                        || e.end >= MAX
-                        || !(1..MAX).contains(&e.headway)
-                        || lo <= -MAX
-                        || hi >= MAX
-                    {
-                        return true;
-                    }
-                    let first = i64::from(e.start) + i64::from(lo);
-                    let last = i64::from(e.end) + i64::from(e.headway) + i64::from(hi) + 1;
-                    last >= earliest && (!monotone || first < latest)
-                });
-                if keep {
-                    self.selected.push(k as u32);
-                }
-            }
-            running.selected = first_slot..self.selected.len();
-            self.running_frequency[pi] = !running.selected.is_empty();
-            let trips = self.selected[running.selected.clone()]
-                .iter()
-                .map(|&id| running.templates[id as usize].trip);
-            self.groups[pi] =
-                grouped::group(&layer.patterns[pi], trips, &self.draw_plan.starts[pi]);
-        }
-    }
-}
-
 /// Stable draw order is part of the seeded matrix contract. Keep a slot for
 /// every frequency, even if it is inactive on this date or outside the
 /// departure window. Reordering or dropping one changes all subsequent draws.
@@ -552,14 +401,18 @@ pub(super) struct DrawPlan {
 }
 
 impl DrawPlan {
-    pub(super) fn new(layer: &TransitLayer) -> Self {
+    pub(super) fn new(
+        layer: &TransitLayer,
+        cancel: &CancelToken,
+    ) -> Result<Self, crate::RouteError> {
+        cancel.check()?;
         #[cfg(test)]
         preparation::PLANS.set(preparation::PLANS.get() + 1);
         if !layer.has_frequencies {
-            return Self {
+            return Ok(Self {
                 starts: Vec::new(),
                 headways: Vec::new(),
-            };
+            });
         }
         let mut keys = TroveIntKeys::new();
         // Preserve the static Trove iteration order regardless of how many
@@ -569,6 +422,7 @@ impl DrawPlan {
             .first()
             .map_or(layer.patterns.len(), |d| d.pattern);
         for (pi, p) in layer.patterns[..stop].iter().enumerate() {
+            cancel.check_every(pi, PATTERNS_PER_CHECK)?;
             if p.has_frequencies {
                 keys.insert(pi as i32);
             }
@@ -576,19 +430,23 @@ impl DrawPlan {
         let mut starts = vec![Vec::new(); layer.patterns.len()];
         let mut headways = Vec::new();
         for key in keys.iteration_order() {
+            cancel.check()?;
             let pi = key as usize;
             starts[pi].reserve(layer.patterns[pi].trips.len());
-            for trip in layer.patterns[pi].trips.iter() {
+            for (ti, trip) in layer.patterns[pi].trips.iter().enumerate() {
+                cancel.check_every(ti, RECORDS_PER_CHECK)?;
                 starts[pi].push(headways.len());
                 headways.extend(trip.frequencies.iter().map(|f| f.headway));
             }
         }
         let mut claimed = std::collections::HashSet::new();
         for source in &layer.window_draws {
+            cancel.check()?;
             let pi = source.pattern;
             let trips = &layer.patterns[pi].trips;
             starts[pi].reserve(trips.len());
-            for (trip, old) in trips.iter().zip(&source.inactive) {
+            for (ti, (trip, old)) in trips.iter().zip(&source.inactive).enumerate() {
+                cancel.check_every(ti, RECORDS_PER_CHECK)?;
                 let first = match old {
                     Some(ti) if claimed.insert((source.original, *ti)) => {
                         starts[source.original][*ti]
@@ -602,7 +460,8 @@ impl DrawPlan {
                 starts[pi].push(first);
             }
         }
-        Self { starts, headways }
+        cancel.check()?;
+        Ok(Self { starts, headways })
     }
 }
 
@@ -615,7 +474,10 @@ pub(crate) struct Offsets {
 impl Offsets {
     #[cfg(test)]
     pub(crate) fn new(layer: &TransitLayer, mt: MersenneTwister) -> Self {
-        Self::with_plan(std::sync::Arc::new(DrawPlan::new(layer)), mt)
+        Self::with_plan(
+            Arc::new(DrawPlan::new(layer, &CancelToken::default()).unwrap()),
+            mt,
+        )
     }
     pub(super) fn with_plan(plan: std::sync::Arc<DrawPlan>, mt: MersenneTwister) -> Self {
         Self {

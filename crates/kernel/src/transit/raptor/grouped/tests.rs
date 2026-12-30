@@ -40,16 +40,23 @@ fn compare(feed: &[u8]) {
             let allowed = layer
                 .allowed_patterns(&active, TransitMode::ALL, None)
                 .unwrap();
-            let mut filtered = Filtered::new(layer, &active, &allowed).unwrap();
-            filtered.restrict_window(layer, start, 4, 3600);
+            let mut filtered =
+                Filtered::new(layer, &active, &allowed, &crate::CancelToken::default()).unwrap();
+            filtered
+                .restrict_window(layer, start, 4, 3600, &crate::CancelToken::default())
+                .unwrap();
             filtered
         };
         let mut optimized = make();
         // Reusing a filter for an empty late window must leave every
         // original trip available again on a return to the morning.
-        optimized.restrict_window(layer, 100000, 1, 1200);
+        optimized
+            .restrict_window(layer, 100000, 1, 1200, &crate::CancelToken::default())
+            .unwrap();
         assert!(optimized.groups.iter().all(Vec::is_empty));
-        optimized.restrict_window(layer, start, 4, 3600);
+        optimized
+            .restrict_window(layer, start, 4, 3600, &crate::CancelToken::default())
+            .unwrap();
         assert!(optimized.groups.iter().any(|g| !g.is_empty()));
         let mut reference = make();
         reference.groups.clear();

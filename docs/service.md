@@ -132,8 +132,10 @@ vehicle positions or on-time performance.
 On a valid inactive date, supply has no groups and the fleet has an
 empty network summary. A graph without transit fails explicitly.
 The maximum is five million selected departures, 131,072 supply groups
-and one million requested grid values across all summaries. A cancelled
-call or a failed sink invalidates all preceding rows.
+and one million requested grid values across all summaries. Fleet
+reports check for cancellation while matching [through services](protocol.md#staying-on-board)
+and counting the successors of each vehicle. A cancelled call or a
+failed sink invalidates all preceding rows.
 
 [Regression tests](../tests/supply.rs) check the example, cancellations,
 simultaneous work, delayed connections, feed scope, graph reload and

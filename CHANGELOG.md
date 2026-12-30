@@ -2,6 +2,27 @@
 
 ## 2026-12-30
 
+### Check latency before and after the first matrix row
+
+[Compare interruption during preparation](docs/measurements/disconnect.md#stop-while-selecting-the-timetable)
+on `4581cef` and `2cab58e`. All 13,824 replacement inventories
+and 432 surrounding matrices matched. Check 5,760 journey replies,
+30,420 completed HTTP calls and 12,672 replies in the repeated
+mixed test. Wide bursts used less CPU. Mixed p95 varied with
+the graph and with repeated runs of the same version. Repeat on
+a second host before setting a performance budget.
+
+### Stop a cancelled request during timetable selection
+
+A cancelled matrix could still build its draw plan. Check before
+[preparing a timetable](crates/kernel/src/transit/raptor/selection.rs),
+inside the trip and pattern scans and during [link selection](crates/kernel/src/transit/links.rs).
+Skip headway validation only where verified graph flags rule out
+frequency service. [Tests](crates/kernel/src/transit/raptor/preparation.rs)
+interleave active and inactive calendars, fare policies, repeated
+departures and cancelled readers after a reload. One long pattern
+or sort can still delay cancellation.
+
 ### Check recovery and completed calls independently
 
 [Measure the first and last replacement](docs/measurements/disconnect.md)
