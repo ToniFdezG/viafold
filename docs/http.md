@@ -325,6 +325,13 @@ selecting a new departure window. Journeys and fleet reports also
 check when matching [linked trips](protocol.md#staying-on-board).
 A cancelled request cannot publish an incomplete service index.
 
+While routing a [fare matrix](../crates/kernel/src/transit/mcraptor.rs),
+a worker can stop during a round. This includes long departure
+lists, frequency periods and transfers. During a single boarding
+the [period scan](../crates/kernel/src/transit/mcraptor/frequency.rs)
+checks the token every 256 periods. A check interval counts
+records. It gives no upper bound in milliseconds.
+
 During walking access for a transit matrix, workers check the same
 cancellation token while examining street edges, pricing the final
 walk to destination points and collecting stop times. The

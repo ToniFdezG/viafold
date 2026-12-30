@@ -6,6 +6,8 @@ use super::timetable::Template;
 use super::{fare_no_worse, FareFrom, McRaptor, Memo, BOARD_SLACK};
 use crate::fares::FareBounds;
 use crate::transit::layer::FrequencyEntry;
+use crate::transit::RECORDS_PER_CHECK;
+use crate::{CancelToken, RouteError};
 
 /// A rider retained earlier in the same scan of the same template.
 /// One witness per template bounds the cost of each comparison. A
@@ -23,15 +25,21 @@ pub(super) struct FrequencyScan {
 }
 
 impl FrequencyScan {
-    fn reset(&mut self, templates: &[Template], limit: i32) {
+    fn reset(
+        &mut self,
+        templates: &[Template],
+        limit: i32,
+        cancel: &CancelToken,
+    ) -> Result<(), RouteError> {
         self.riders.clear();
         self.eligible.clear();
-        self.eligible.extend(
-            templates
-                .iter()
-                .filter(|t| t.earliest_arrival <= limit)
-                .map(|t| (*t, None)),
-        );
+        for (i, &template) in templates.iter().enumerate() {
+            cancel.check_every(i + 1, RECORDS_PER_CHECK)?;
+            if template.earliest_arrival <= limit {
+                self.eligible.push((template, None));
+            }
+        }
+        Ok(())
     }
 }
 
@@ -78,21 +86,23 @@ fn first_boarding(
     periods: &[FrequencyEntry],
     local: i32,
     earliest: i64,
+    cancel: &CancelToken,
     offset: impl Fn(usize) -> i32,
-) -> Option<i32> {
+) -> Result<Option<i32>, RouteError> {
     let local = i64::from(local);
-    periods
-        .iter()
-        .enumerate()
-        .filter_map(|(i, f)| {
-            let last = i64::from(f.end) + local;
-            if earliest > last {
-                return None;
-            }
-            let first = i64::from(f.start) + local + i64::from(offset(i));
-            next_departure(first, last, f.headway, earliest)
-        })
-        .min()
+    let mut best = None;
+    for (i, f) in periods.iter().enumerate() {
+        cancel.check_every(i + 1, RECORDS_PER_CHECK)?;
+        let last = i64::from(f.end) + local;
+        if earliest > last {
+            continue;
+        }
+        let first = i64::from(f.start) + local + i64::from(offset(i));
+        if let Some(time) = next_departure(first, last, f.headway, earliest) {
+            best = Some(best.map_or(time, |old: i32| old.min(time)));
+        }
+    }
+    Ok(best)
 }
 
 /// A sampled vehicle and the time shift from its frequency template.
@@ -116,17 +126,20 @@ impl McRaptor<'_> {
         templates: &[Template],
         before: &[(u32, i32)],
         scan: &mut FrequencyScan,
-    ) -> Result<(), String> {
+        cancel: &CancelToken,
+    ) -> Result<(), RouteError> {
         let pattern = &self.layer.patterns[pat];
         let limit = self.req.to_time.wrapping_add(self.req.max_trip_s);
-        scan.reset(templates, limit);
+        scan.reset(templates, limit, cancel)?;
         if scan.eligible.is_empty() {
             return Ok(());
         }
         let latest = self.departure.wrapping_add(self.req.max_trip_s).min(limit);
         for (pos, &stop) in pattern.stops.iter().enumerate() {
+            cancel.check_every(pos + 1, RECORDS_PER_CHECK)?;
             if pattern.dropoffs[pos] {
-                for r in &mut scan.riders {
+                for (i, r) in scan.riders.iter_mut().enumerate() {
+                    cancel.check_every(i + 1, RECORDS_PER_CHECK)?;
                     let t = &pattern.trips[r.trip as usize];
                     let added = self.add_state(
                         stop,
@@ -149,16 +162,19 @@ impl McRaptor<'_> {
             let (from, to) = self.before_range[stop as usize];
             for &(s, s_time) in &before[from as usize..to as usize] {
                 let earliest = i64::from(s_time) + i64::from(BOARD_SLACK);
-                for (template, earlier) in &mut scan.eligible {
+                for (i, (template, earlier)) in scan.eligible.iter_mut().enumerate() {
+                    cancel.check_every(i + 1, RECORDS_PER_CHECK)?;
                     if i64::from(template.latest_departure) < earliest {
                         continue;
                     }
                     let ti = template.index as usize;
                     let t = &pattern.trips[ti];
                     let local = t.departures()[pos];
-                    let Some(board_time) = first_boarding(&t.frequencies, local, earliest, |e| {
-                        self.offsets.get(pat, ti, e)
-                    }) else {
+                    let Some(board_time) =
+                        first_boarding(&t.frequencies, local, earliest, cancel, |e| {
+                            self.offsets.get(pat, ti, e)
+                        })?
+                    else {
                         continue;
                     };
                     let shift = board_time.wrapping_sub(local);

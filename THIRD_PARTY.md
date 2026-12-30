@@ -336,6 +336,12 @@ boarding buffers across draws. The [fare comparisons](tests/reference.rs)
 check the matrix results. [Draw tests](crates/kernel/src/transit/mcraptor/frequency/tests.rs)
 check cancellation in the final callback.
 
+The fare rounds and random offsets in `transit/mcraptor.rs` and
+`transit/raptor.rs` at `a20884e` now check for cancellation
+during boarding and while generating offsets. [Trip tests](crates/kernel/src/transit/mcraptor/tests.rs)
+check the first qualifying trip in pattern order. [Offset tests](crates/kernel/src/transit/raptor/preparation.rs)
+compare the entire sequence with one draw per period.
+
 The [matrix access step](crates/kernel/src/transit/matrix/access.rs)
 extracts origin linkage, vehicle selection and stop collection from
 `transit/matrix.rs` at `a20884e`. Both matrix views reuse per-worker

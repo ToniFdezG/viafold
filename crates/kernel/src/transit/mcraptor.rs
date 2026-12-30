@@ -33,7 +33,8 @@ use super::layer::TransitLayer;
 use super::raptor::{Offsets, UNREACHED};
 use crate::fares::{FareBounds, FareCalculator, FareProgress};
 use crate::jcompat::{double_hash, objects_hash, MersenneTwister};
-use crate::CancelToken;
+use crate::transit::{PATTERNS_PER_CHECK, RECORDS_PER_CHECK};
+use crate::{CancelToken, RouteError};
 use frequency::FrequencyScan;
 pub(crate) use timetable::Schedules;
 use timetable::{Service, Timetable};
@@ -253,6 +254,25 @@ struct ScheduledScan {
     shadow_trips: Vec<u32>,
 }
 
+/// The trip order is significant even if another vehicle overtakes it.
+/// Short rows need only the check in the outer loop.
+#[inline]
+fn first_later(
+    departures: &[i32],
+    earliest: i32,
+    cancel: &CancelToken,
+) -> Result<Option<usize>, RouteError> {
+    for (block, clocks) in departures.chunks(RECORDS_PER_CHECK).enumerate() {
+        if block > 0 {
+            cancel.check()?;
+        }
+        if let Some(i) = clocks.iter().position(|&d| d > earliest) {
+            return Ok(Some(block * RECORDS_PER_CHECK + i));
+        }
+    }
+    Ok(None)
+}
+
 /// The router. Build it once per origin (it holds the per-draw state).
 pub(crate) struct McRaptor<'a> {
     layer: &'a TransitLayer,
@@ -336,7 +356,7 @@ impl<'a> McRaptor<'a> {
         access: &[(u32, i32)],
         cancel: &CancelToken,
         mut sink: impl FnMut(usize, &[i32]),
-    ) -> Result<(), crate::RouteError> {
+    ) -> Result<(), RouteError> {
         let r = self.req;
         let deps = super::sampling::departures(
             r.origin,
@@ -351,8 +371,9 @@ impl<'a> McRaptor<'a> {
         for (index, dep) in deps.into_iter().enumerate() {
             cancel.check()?;
             self.departure = dep;
-            self.offsets.randomize();
-            for &s in &self.with_bag {
+            self.offsets.randomize(cancel)?;
+            for (i, &s) in self.with_bag.iter().enumerate() {
+                cancel.check_every(i + 1, RECORDS_PER_CHECK)?;
                 let bag = &mut self.bags[s as usize];
                 bag.best.clear();
                 bag.nt.clear();
@@ -363,38 +384,42 @@ impl<'a> McRaptor<'a> {
             self.progress.clear();
             self.touched_stops.clear();
             self.round = 0;
-            for &(stop, t) in access {
-                if self
-                    .add_state(stop, dep.wrapping_add(t), FareFrom::Access)
-                    .map_err(crate::RouteError::Invalid)?
-                {
+            for (i, &(stop, t)) in access.iter().enumerate() {
+                cancel.check_every(i + 1, RECORDS_PER_CHECK)?;
+                if self.add_state(stop, dep.wrapping_add(t), FareFrom::Access)? {
                     self.touched_stops.set(stop as usize);
                 }
             }
-            self.mark_patterns(&mut scratch.patterns);
+            self.mark_patterns(&mut scratch.patterns, cancel)?;
             self.round += 1;
-            while self
-                .do_one_round(&mut scratch)
-                .map_err(crate::RouteError::Invalid)?
+            while self.do_one_round(&mut scratch, cancel)?
                 && self.round < self.req.max_rides as i32 + 1
             {
                 cancel.check()?;
             }
             cancel.check()?;
             self.collate(&mut times);
+            cancel.check()?;
             sink(index, &times);
         }
         cancel.check()
     }
 
-    fn mark_patterns(&mut self, patterns: &mut BitSet) {
+    fn mark_patterns(
+        &mut self,
+        patterns: &mut BitSet,
+        cancel: &CancelToken,
+    ) -> Result<(), RouteError> {
         patterns.clear();
-        for stop in self.touched_stops.ones() {
-            for &p in &self.layer.patterns_for_stop[stop] {
-                patterns.set(p as usize);
+        for (i, stop) in self.touched_stops.ones().enumerate() {
+            cancel.check_every(i + 1, RECORDS_PER_CHECK)?;
+            for (j, &pattern) in self.layer.patterns_for_stop[stop].iter().enumerate() {
+                cancel.check_every(j + 1, RECORDS_PER_CHECK)?;
+                patterns.set(pattern as usize);
             }
         }
         self.touched_stops.clear();
+        Ok(())
     }
 
     /// A boarding has one fare across all its alighting stops.
@@ -428,12 +453,14 @@ impl<'a> McRaptor<'a> {
     // Specialize each source at its call site to avoid materializing
     // the whole fare transition for every visited stop.
     #[inline(always)]
-    fn add_state(&mut self, stop: u32, time: i32, from: FareFrom<'_>) -> Result<bool, String> {
+    fn add_state(&mut self, stop: u32, time: i32, from: FareFrom<'_>) -> Result<bool, RouteError> {
         if time > self.req.to_time.wrapping_add(self.req.max_trip_s) {
             return Ok(false);
         }
         if from.previous_time().is_some_and(|previous| previous > time) {
-            return Err("internal error in the multi-criteria router: a state is earlier than the one it comes from".into());
+            return Err(RouteError::Invalid(
+                "internal error in the multi-criteria router: a state is earlier than the one it comes from".into(),
+            ));
         }
         if time > self.departure.wrapping_add(self.req.max_trip_s) {
             return Ok(false);
@@ -450,7 +477,8 @@ impl<'a> McRaptor<'a> {
             self.with_bag.push(stop);
         }
         let entry = Entry {
-            id: u32::try_from(self.progress.len()).map_err(|_| "too many fare states")?,
+            id: u32::try_from(self.progress.len())
+                .map_err(|_| RouteError::Invalid("too many fare states".into()))?,
             time,
             round: self.round,
             paid: fare.paid,
@@ -469,7 +497,11 @@ impl<'a> McRaptor<'a> {
     }
 
     /// `doOneRound`: `true` when a pattern is to be explored next round.
-    fn do_one_round(&mut self, scratch: &mut Round) -> Result<bool, String> {
+    fn do_one_round(
+        &mut self,
+        scratch: &mut Round,
+        cancel: &CancelToken,
+    ) -> Result<bool, RouteError> {
         // bestStatesBeforeRound: a copy of every bag's best states. R5
         // copies each list whole and, when boarding, skips the states
         // whose round is not the one before this (before anything else is
@@ -482,7 +514,8 @@ impl<'a> McRaptor<'a> {
         let before = &mut scratch.before;
         before.clear();
         let previous = self.round - 1;
-        for &s in &self.with_bag {
+        for (i, &s) in self.with_bag.iter().enumerate() {
+            cancel.check_every(i + 1, RECORDS_PER_CHECK)?;
             let start = before.len() as u32;
             for e in &self.bags[s as usize].best {
                 if e.round == previous {
@@ -491,39 +524,46 @@ impl<'a> McRaptor<'a> {
             }
             self.before_range[s as usize] = (start, before.len() as u32);
         }
-        self.ride_patterns(scratch)?;
-        self.do_transfers(&mut scratch.transfer_origins)?;
-        self.mark_patterns(&mut scratch.patterns);
+        self.ride_patterns(scratch, cancel)?;
+        self.do_transfers(&mut scratch.transfer_origins, cancel)?;
+        self.mark_patterns(&mut scratch.patterns, cancel)?;
         self.round += 1;
         Ok(!scratch.patterns.is_empty())
     }
 
-    fn ride_patterns(&mut self, scratch: &mut Round) -> Result<(), String> {
+    fn ride_patterns(
+        &mut self,
+        scratch: &mut Round,
+        cancel: &CancelToken,
+    ) -> Result<(), RouteError> {
         let layer = self.layer;
         let before = &scratch.before;
         let states = &mut scratch.on_board;
-        for pat in scratch.patterns.ones() {
+        for (i, pat) in scratch.patterns.ones().enumerate() {
+            cancel.check_every(i, PATTERNS_PER_CHECK)?;
             if !self.allowed[pat] {
                 continue;
             }
             let pattern = &layer.patterns[pat];
             states.clear();
-            self.ride_through(pat, before)?;
+            self.ride_through(pat, before, cancel)?;
             match &self.schedules.tables[pat] {
                 Service::Scheduled(table) => {
-                    self.ride_timetable(pat, table, before, &mut scratch.scheduled)?;
+                    self.ride_timetable(pat, table, before, &mut scratch.scheduled, cancel)?;
                     continue;
                 }
                 Service::Frequency(templates) => {
-                    self.ride_frequencies(pat, templates, before, &mut scratch.frequency)?;
+                    self.ride_frequencies(pat, templates, before, &mut scratch.frequency, cancel)?;
                     continue;
                 }
                 Service::Direct => {}
             }
             for (pos, &stop) in pattern.stops.iter().enumerate() {
+                cancel.check_every(pos + 1, RECORDS_PER_CHECK)?;
                 // Pass through closed calls without losing riders already on board.
                 if pattern.dropoffs[pos] {
-                    for &s in states.iter() {
+                    for (i, &s) in states.iter().enumerate() {
+                        cancel.check_every(i + 1, RECORDS_PER_CHECK)?;
                         let Slot {
                             trip, board_pos, ..
                         } = self.slot[s as usize];
@@ -563,14 +603,15 @@ impl<'a> McRaptor<'a> {
                 let (from, to) = self.before_range[stop as usize];
                 for &(s, s_time) in &before[from as usize..to as usize] {
                     if pattern.has_frequencies && pattern.has_schedules {
-                        return Err(
+                        return Err(RouteError::Invalid(
                             "the multi-criteria router does not support frequencies and \
                                     schedules in the same trip pattern"
                                 .into(),
-                        );
+                        ));
                     }
                     if pattern.has_schedules {
                         for (ti, t) in pattern.trips.iter().enumerate() {
+                            cancel.check_every(ti + 1, RECORDS_PER_CHECK)?;
                             if !self.active[t.service as usize] {
                                 continue;
                             }
@@ -687,7 +728,8 @@ impl<'a> McRaptor<'a> {
         table: &Timetable,
         before: &[(u32, i32)],
         scan: &mut ScheduledScan,
-    ) -> Result<(), String> {
+        cancel: &CancelToken,
+    ) -> Result<(), RouteError> {
         let layer = self.layer;
         let n = table.settled.len();
         let arrivals = table.times.arrivals();
@@ -714,11 +756,13 @@ impl<'a> McRaptor<'a> {
         states.clear();
         let pattern = &layer.patterns[pat];
         for (pos, &stop) in pattern.stops.iter().enumerate() {
+            cancel.check_every(pos + 1, RECORDS_PER_CHECK)?;
             let at = pos * n;
             // Pass through closed calls without losing riders already on board.
             if pattern.dropoffs[pos] {
                 let mut kept = 0;
                 for r in 0..states.len() {
+                    cancel.check_every(r + 1, RECORDS_PER_CHECK)?;
                     let mut rider = states[r];
                     let k = rider.k as usize;
                     let arrival = arrivals[at + k];
@@ -755,7 +799,7 @@ impl<'a> McRaptor<'a> {
             let visit = table.visit(pos);
             for &(s, s_time) in &before[from as usize..to as usize] {
                 let earliest = s_time.wrapping_add(BOARD_SLACK);
-                if let Some(k) = departures[at..at + n].iter().position(|&d| d > earliest) {
+                if let Some(k) = first_later(&departures[at..at + n], earliest, cancel)? {
                     // `trip.departures[board_pos]` of the generic loop
                     let board_time = departures[at + k];
                     if visit.earlier {
@@ -830,15 +874,19 @@ impl<'a> McRaptor<'a> {
     /// Walk only from stops reached on board. Snapshot the marks
     /// before adding transfer destinations. A walk can change the best
     /// list but never the non-transfer list, even on a self transfer.
-    fn do_transfers(&mut self, origins: &mut BitSet) -> Result<(), String> {
+    fn do_transfers(
+        &mut self,
+        origins: &mut BitSet,
+        cancel: &CancelToken,
+    ) -> Result<(), RouteError> {
         origins.copy_from(&self.touched_stops);
-        for stop in origins.ones() {
-            let Some(row) = self.transfers.row(stop) else {
-                break;
-            };
+        for (i, stop) in origins.ones().enumerate() {
+            cancel.check_every(i, RECORDS_PER_CHECK)?;
+            let row = self.transfers.row(stop).ok_or(RouteError::Cancelled)?;
             for i in 0..self.bags[stop].nt.len() {
                 let e = self.bags[stop].nt[i];
-                for &(to, mm) in row {
+                for (j, &(to, mm)) in row.iter().enumerate() {
+                    cancel.check_every(j + 1, RECORDS_PER_CHECK)?;
                     let walk = (f64::from(mm) / self.req.walk_mms) as i32;
                     let time = e.time.wrapping_add(walk);
                     if self.add_state(to, time, FareFrom::Walk(e))? {

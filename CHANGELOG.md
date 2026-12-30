@@ -2,6 +2,17 @@
 
 ## 2026-12-30
 
+### Interrupt a long fare round
+
+The [one-boarding regression](crates/kernel/src/transit/mcraptor/frequency/tests.rs)
+read all 768 periods after cancellation at the first one. Return
+a typed cancellation within the first block of 256. Check the same
+token while selecting trips, handling riders, walking to other
+stops and drawing offsets. [Seeded draws](crates/kernel/src/transit/raptor/preparation.rs)
+matched a scalar generator. All 66,764 native positions per
+strategy matched across 156 comparisons. A single fare list
+update can still finish before the next check.
+
 ### Check cancellation after delivering the last draw
 
 A [one-draw test](crates/kernel/src/transit/mcraptor/frequency/tests.rs)

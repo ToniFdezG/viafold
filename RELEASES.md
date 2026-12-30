@@ -2,10 +2,12 @@
 
 ## Unreleased
 
-**Cancellation after the final fare draw.** The
-[fare router](crates/kernel/src/transit/mcraptor.rs) checks the
-token after handing off the final draw. Workers reuse boarding
-buffers across draws and keep the original stop order.
+**Cancellation in fare matrices.** The
+[fare router](crates/kernel/src/transit/mcraptor.rs) can stop
+during a round and checks the token after handing off the last
+draw. See [query timeouts](docs/http.md#bound-output-and-query-time).
+Workers reuse boarding buffers across draws and keep the original
+stop order.
 
 **Frequency service in fare matrices.** The
 [frequency search](crates/kernel/src/transit/mcraptor/frequency.rs)

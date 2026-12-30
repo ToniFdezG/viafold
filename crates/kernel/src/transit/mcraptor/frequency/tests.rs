@@ -63,6 +63,31 @@ fn cancellation_during_the_final_draw_cannot_return_success() {
 }
 
 #[test]
+fn cancellation_inside_one_boarding_stops_reading_periods() {
+    let periods = [FrequencyEntry {
+        start: 0,
+        end: 75,
+        headway: 60,
+        exact: false,
+    }; RECORDS_PER_CHECK * 3];
+    let cancel = CancelToken::new();
+    let seen = std::cell::Cell::new(0);
+    let result = first_boarding(&periods, 0, 60, &cancel, |i| {
+        if i == 0 {
+            cancel.cancel();
+        }
+        seen.set(i + 1);
+        0
+    });
+    assert!(
+        seen.get() <= RECORDS_PER_CHECK,
+        "read {} periods",
+        seen.get()
+    );
+    assert_eq!(result, Err(RouteError::Cancelled));
+}
+
+#[test]
 fn the_horizon_needs_an_ordered_suffix_and_checked_shifted_clocks() {
     let v = [0, 5, 4, 8];
     assert_eq!(first_arrival(&v, 0, 2, 7, 0), None);
@@ -147,7 +172,7 @@ fn enumerate(
     router: &mut McRaptor<'_>,
     pat: usize,
     before: &[(u32, i32)],
-) -> Result<usize, String> {
+) -> Result<usize, crate::RouteError> {
     let p = &router.layer.patterns[pat];
     let mut boarded = Vec::<(usize, u32, i32, i32, i32)>::new();
     for (pos, &stop) in p.stops.iter().enumerate() {
@@ -246,7 +271,7 @@ fn layer_with_loops(base: &TransitLayer, irregular: bool) -> (TransitLayer, usiz
 }
 
 fn seed_states(router: &mut McRaptor<'_>, pat: usize) -> Vec<(u32, i32)> {
-    router.offsets.randomize();
+    router.offsets.randomize(&CancelToken::new()).unwrap();
     router.departure = 28_500;
     router.round = 2;
     let mut before = Vec::new();
@@ -293,14 +318,14 @@ fn compare_scan(
     mut full: McRaptor<'_>,
     pat: usize,
     scan: &mut FrequencyScan,
-) -> Result<bool, String> {
+) -> Result<bool, crate::RouteError> {
     let Service::Frequency(templates) = &fast.schedules.tables[pat] else {
         panic!("expected a frequency pattern")
     };
     let before = seed_states(&mut fast, pat);
     assert_eq!(seed_states(&mut full, pat), before);
     let expected = enumerate(&mut full, pat, &before);
-    let got = fast.ride_frequencies(pat, templates, &before, scan);
+    let got = fast.ride_frequencies(pat, templates, &before, scan, &CancelToken::new());
     assert_eq!(got, expected.as_ref().map(|_| ()).map_err(Clone::clone));
     assert_same(&fast, &full);
     expected.map(|n| n > scan.riders.len())

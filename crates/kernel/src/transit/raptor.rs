@@ -436,7 +436,7 @@ impl DrawPlan {
             for (ti, trip) in layer.patterns[pi].trips.iter().enumerate() {
                 cancel.check_every(ti, RECORDS_PER_CHECK)?;
                 starts[pi].push(headways.len());
-                headways.extend(trip.frequencies.iter().map(|f| f.headway));
+                extend_headways(&mut headways, &trip.frequencies, cancel)?;
             }
         }
         let mut claimed = std::collections::HashSet::new();
@@ -453,7 +453,7 @@ impl DrawPlan {
                     }
                     _ => {
                         let next = headways.len();
-                        headways.extend(trip.frequencies.iter().map(|f| f.headway));
+                        extend_headways(&mut headways, &trip.frequencies, cancel)?;
                         next
                     }
                 };
@@ -463,6 +463,18 @@ impl DrawPlan {
         cancel.check()?;
         Ok(Self { starts, headways })
     }
+}
+
+fn extend_headways(
+    headways: &mut Vec<i32>,
+    periods: &[super::layer::FrequencyEntry],
+    cancel: &CancelToken,
+) -> Result<(), crate::RouteError> {
+    for (i, period) in periods.iter().enumerate() {
+        cancel.check_every(i + 1, RECORDS_PER_CHECK)?;
+        headways.push(period.headway);
+    }
+    Ok(())
 }
 
 /// One flat random buffer per active worker, independent of trip count.
@@ -490,10 +502,16 @@ impl Offsets {
     pub(crate) fn get(&self, pattern: usize, trip: usize, entry: usize) -> i32 {
         self.offsets[self.plan.starts[pattern][trip] + entry]
     }
-    pub(crate) fn randomize(&mut self) {
+    /// Draw whole blocks in the original order, including inactive trips.
+    /// The caller discards the worker when a draw is interrupted.
+    pub(super) fn randomize(&mut self, cancel: &CancelToken) -> Result<(), crate::RouteError> {
         self.offsets.clear();
-        self.offsets
-            .extend(self.plan.headways.iter().map(|&h| self.mt.next_int(h)));
+        for block in self.plan.headways.chunks(RECORDS_PER_CHECK) {
+            cancel.check()?;
+            self.offsets
+                .extend(block.iter().map(|&h| self.mt.next_int(h)));
+        }
+        Ok(())
     }
 }
 
@@ -1199,7 +1217,9 @@ fn route_impl<const P: bool>(
                     }
                 }
                 let f = &mut draw;
-                offsets.randomize();
+                if offsets.randomize(cancel).is_err() {
+                    return;
+                }
                 for r in 1..=req.max_rides {
                     min_merge_previous(f, r);
                     w.scheduled_round(f, r);

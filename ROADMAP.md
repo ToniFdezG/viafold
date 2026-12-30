@@ -203,6 +203,10 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [x] [Keep one set of buffers per fare round](crates/kernel/src/transit/mcraptor.rs).
   Preserve ascending stop and pattern order. [Check cancellation
   at the final draw](crates/kernel/src/transit/mcraptor/frequency/tests.rs).
+- [x] [Interrupt fare searches inside one round](crates/kernel/src/transit/mcraptor.rs).
+  Check cancellation during one long [frequency period scan](crates/kernel/src/transit/mcraptor/frequency/tests.rs).
+  Match [the original sequence of draws](crates/kernel/src/transit/raptor/preparation.rs)
+  and the first qualifying trip in pattern order.
 - [ ] Reduce memory for active fare templates. Check allocator
   requests separately from peak resident memory with eight readers.
 - [ ] Interrupt [destination delivery](crates/kernel/src/transit/expanded.rs)
