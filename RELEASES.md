@@ -9,8 +9,10 @@ Check [latency and CPU together](docs/measurements/container-http.md).
 
 Build a [local Linux image](docs/docker.md) for AMD64 or ARM64.
 Run the CLI without root, build a saved graph in a fresh volume and
-open it read-only from other containers. No image has been published.
-The Python wheels and standalone ZIPs for 0.1.0 are unchanged.
+open it read-only from other containers. The [Compose example](docs/docker.md#serve-on-a-private-compose-network)
+uses mutual TLS on a private network. Select [multiple independent graphs](docs/docker.md#select-one-of-two-graphs)
+by ID. No image has been published. The Python wheels and standalone
+ZIPs for 0.1.0 are unchanged.
 
 The [Python guide](docs/first-journey.md#choose-a-python-method) and
 [agent skill](skills/viafold/SKILL.md#choose-the-time-argument) show

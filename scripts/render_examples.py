@@ -856,7 +856,15 @@ def main() -> None:
                 verify_asset(
                     name, narrow, args.write, draw(binary, graph, base, narrow)
                 )
-    for name in ("network", "adjacency", "station", "fleet", "assignment", "transfer"):
+    for name in (
+        "network",
+        "adjacency",
+        "station",
+        "fleet",
+        "assignment",
+        "transfer",
+        "compose",
+    ):
         for narrow in (False, True):
             verify_asset(name, narrow, args.write)
 

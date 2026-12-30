@@ -9,7 +9,7 @@ at the median. Health probes stayed fast in both cases.
 
 ## Isolate the wait
 
-On 30 December 2026 start from [the first image build](https://github.com/ToniFdezG/viafold/commit/493dd598e0e4407472608e96f5639c328eb31399).
+To reproduce the 30 December 2026 test, start from [the first image build](https://github.com/ToniFdezG/viafold/commit/493dd598e0e4407472608e96f5639c328eb31399).
 Run the [example graph](../docker.md#build-once-and-query-offline)
 with two HTTP workers and two routing threads. With Python 3.13.16
 use HTTP/1.1 on loopback. Post just the first line of the example.
@@ -36,7 +36,8 @@ timing threshold on shared CI runners.
 
 ## Compare the same executable with both settings
 
-Use [the six requests](concurrent-routing.md#workload) on each of
+Use [the tested server revision](https://github.com/ToniFdezG/viafold/commit/b6d00b524b5affe7673d783b1e4b31e0660c76de)
+and [the six requests](concurrent-routing.md#workload) on each of
 three saved graphs. A, B and C occupy 52,443,256, 176,487,280 and
 226,522,544 bytes respectively. Each pass issues four matrices and
 two journey duration queries, one for departure and one for arrival.

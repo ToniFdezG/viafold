@@ -8,7 +8,7 @@ name, operator, host or benchmark.
 
 | When | Priorities |
 | --- | --- |
-| Now | Build and test [Docker and Compose](#ship-an-official-docker-image). Continue [first-use checks](#2-help-people-and-agents-find-and-use-viafold) on the [published packages](RELEASES.md#010). |
+| Now | [Docker and Compose](#ship-an-official-docker-image) are available for local builds. Publishing an image needs approval. Continue [first-use checks](#2-help-people-and-agents-find-and-use-viafold) on the [published packages](RELEASES.md#010). |
 | Next | Set up [performance history](#track-performance-over-time). Focus maintenance on [matrix accuracy](#resume-routing-comparisons), [first use](#make-the-first-trip-easy-to-reproduce) and [safe upgrades](#make-installation-and-upgrades-reliable). |
 | Before wider adoption | [Support contributors and researchers](#support-contributors-and-researchers) and check [integration requirements](#conditions-for-adoption) before expanding the [client interfaces](#extend-integrations-and-independent-comparisons). |
 
@@ -108,10 +108,11 @@ use format 8. Format 7 stays readable and retains its version on save.
    and policies on both sides of any [new comparison](docs/measurements.md#before-replacing-a-reference-engine).
    Synthetic fixtures are in Git. Operational feeds and point sets are
    external.
-2. **Start with [Docker and Compose](#ship-an-official-docker-image).**
-   Compare the bundled CLI records with the [0.1.0 downloads](docs/installation.md#platform-scope).
-   Test both architectures and keep loopback as the default. Image
-   publication needs separate approval.
+2. **Check the [container build](#ship-an-official-docker-image).**
+   The [offline CLI and private Compose service](docs/docker.md) run
+   from source. Keep builds local until registry publication has
+   separate approval. Use [the deployment checks](docs/docker.md#check-the-deployment)
+   on each target.
 3. **Test discovery and first use.** [Repeat the clean-session
    checks](docs/agents.md#measure-discovery-separately) with the other
    clients. Have a new reader try the first trip and their own data.
@@ -237,14 +238,12 @@ separate from the decision to release a package.
 
 ### Ship an official Docker image
 
-**High priority after the first Python and CLI release.** Start before
-discretionary routing optimizations. Keep image builds, registry access
-and container tests independent of the first release and its CI checks.
-
-The [Linux ARM64 trial](CHANGELOG.md#schedule-docker-after-the-first-release)
-at `94975c9` ran the CLI and served two independent graphs in one
-container. The [HTTP listener and host checks](src/bin/viafold/http.rs)
-currently accept local clients only. Publishing a port is insufficient.
+**Local builds available after 0.1.0.** The [first ARM64 trial](CHANGELOG.md#schedule-docker-after-the-first-release)
+ran the CLI and two graphs in one container. The
+[native image checks](https://github.com/ToniFdezG/viafold/actions/runs/52836062920)
+then passed on AMD64 and ARM64. The [private gateway](docker/nginx.conf)
+keeps the [Viafold listener](src/bin/viafold/http.rs) on loopback.
+Image publication and package releases are separate decisions.
 
 - [x] [Build a non-root image](docs/docker.md) for `linux/amd64` and
   `linux/arm64` from the [standalone bundle](docs/installation.md#build-a-command-archive).
@@ -252,21 +251,19 @@ currently accept local clients only. Publishing a port is insufficient.
   in the dependency inventory. [Compare all five records twice](scripts/check_container.py)
   on ARM64 and emulated AMD64 with the installed command. Run
   [native container checks](.github/workflows/containers.yml) separately.
-- [ ] Keep loopback as the default. Design an explicit private network
-  mode with authenticated access and allowed hosts. Decide where to
-  enforce authentication before enabling it. Check an authorized client
-  in a separate container, denied requests and the existing
-  [local safeguards](SECURITY.md#operating-boundary).
-- [ ] Provide a Docker Compose example for people and agents. Build
-  from read-only OSM and GTFS inputs, persist graphs in a volume and
-  serve them read-only after restart. Query the service by name from
-  a separate client on the private network. Show a single graph and
-  [several time zones in one process](docs/graphs.md#start-with-two-networks).
-  Select each graph by ID and verify its local clock.
-- [ ] Exercise [health and readiness](docs/http.md#check-readiness),
-  [graceful shutdown](docs/http.md#stop-a-server), graph reload and
-  eviction. Test connection and worker limits under CPU and memory
-  caps.
+- [x] Keep loopback and the [local safeguards](SECURITY.md#operating-boundary).
+  Authenticate clients with mutual TLS on an internal network.
+  [Check](scripts/check_compose_client.py) the host, missing certificate,
+  disallowed requests and isolation of the direct listener.
+- [x] [Use Compose](docs/docker.md#serve-on-a-private-compose-network)
+  to build from read-only OSM and GTFS inputs, persist graphs in a
+  volume and serve them read-only after restart. Compare the CLI with
+  a separate client. Select [two graph IDs](docs/docker.md#select-one-of-two-graphs)
+  and verify their independent clocks.
+- [x] [Exercise](scripts/check_compose.py) health, readiness, shutdown,
+  graph replacement, eviction and reload. Occupy the connection and
+  worker slots separately and check recovery under CPU and memory
+  caps. The example settings cover small synthetic inputs.
 - [x] [Compare container and native HTTP](docs/measurements/container-http.md)
   on three networks. Verify latency, CPU, peak process RSS and every
   reply. Keep [immediate TCP writes](docs/http.md#send-small-responses-on-reused-connections)

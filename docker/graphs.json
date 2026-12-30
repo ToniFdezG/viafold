@@ -1,0 +1,19 @@
+{
+  "memory_bytes": 134217728,
+  "graphs": [
+    {
+      "id": "early",
+      "file": "/graph/first.viafold",
+      "resident_bytes": 12582912,
+      "load_bytes": 4194304,
+      "query_bytes": 8388608
+    },
+    {
+      "id": "late",
+      "file": "/graph/second.viafold",
+      "resident_bytes": 12582912,
+      "load_bytes": 4194304,
+      "query_bytes": 8388608
+    }
+  ]
+}

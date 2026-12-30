@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="442" viewBox="0 0 960 442" role="img" aria-labelledby="title description">
+  <title id="title">Storage and request paths in the Viafold Compose example</title>
+  <desc id="description">An offline builder reads OSM and GTFS from /input and writes a graph to the graphs volume. Viafold mounts the volume read-only. On an internal network the client connects to viafold:8443 with a certificate. Only the gateway shares the server's network namespace and forwards to 127.0.0.1:8787.</desc>
+  <style>
+    text { font: 20px "Helvetica Neue", Arial, sans-serif; font-variant-numeric: tabular-nums; fill: #162c40 }
+    .head { font-size: 24px; font-weight: 600 }
+    .component { font: 600 21px "SFMono-Regular", Menlo, Consolas, monospace }
+    .route { font: 18px "SFMono-Regular", Menlo, Consolas, monospace; fill: #345a7a }
+    .mount { font: 18px "SFMono-Regular", Menlo, Consolas, monospace; fill: #006a72 }
+    .key { font-size: 18px; fill: #415568 }
+  </style>
+  <style id="dark">
+    @media (prefers-color-scheme: dark) {
+      [fill="#006a72"], .mount { fill: #52d3c5 }
+      text { fill: #e5edf5 }
+      [fill="#345a7a"], .route { fill: #90bafa }
+      .key { fill: #bacbdd }
+      [fill="#eff5f7"] { fill: #1b2b3c }
+      [fill="white"] { fill: #101b27 }
+      [stroke="#006a72"] { stroke: #52d3c5 }
+      [stroke="#345a7a"] { stroke: #90bafa }
+      [stroke="#415568"] { stroke: #bacbdd }
+    }
+  </style>
+  <rect width="960" height="442" fill="white"/>
+  <g id="storage">
+    <text class="head" x="26" y="36">Graph storage</text>
+    <text class="key" x="932" y="35" text-anchor="end">Only the offline builder writes the volume</text>
+    <path d="M26 51H934" stroke="#415568" stroke-width="1.5"/>
+    <text class="component" x="26" y="100">OSM + GTFS</text>
+    <text class="key" x="26" y="132">Host files</text>
+    <path d="M171 94H340" stroke="#006a72" stroke-width="2"/>
+    <path d="M344 94l-10 5v-10Z" fill="#006a72"/>
+    <text class="mount" x="256" y="84" text-anchor="middle">/input</text>
+    <text class="key" x="256" y="121" text-anchor="middle">read only</text>
+    <text class="component" x="363" y="100">builder</text>
+    <text class="key" x="363" y="132">No network</text>
+    <path d="M494 94H710" stroke="#006a72" stroke-width="2"/>
+    <path d="M714 94l-10 5v-10Z" fill="#006a72"/>
+    <text class="mount" x="602" y="84" text-anchor="middle">/graph</text>
+    <text class="key" x="602" y="121" text-anchor="middle">create or reuse</text>
+    <text class="component" x="734" y="100">graphs</text>
+    <text class="key" x="734" y="132">Persistent volume</text>
+  </g>
+  <g id="requests">
+    <text class="head" x="26" y="207">Private network</text>
+    <text class="key" x="676" y="206" text-anchor="end">No host ports</text>
+    <path d="M26 222H679" stroke="#415568" stroke-width="1.5"/>
+    <rect x="337" y="247" width="597" height="166" fill="#eff5f7"/>
+    <text class="key" x="363" y="279">Shared network namespace</text>
+    <path d="M738 150V301" stroke="#006a72" stroke-width="2"/>
+    <path d="M738 305l-5 -10h10Z" fill="#006a72"/>
+    <text class="mount" x="755" y="198">/graph</text>
+    <text class="key" x="755" y="224">read only</text>
+    <text class="component" x="26" y="337">client</text>
+    <text class="key" x="26" y="372">Client key</text>
+    <path d="M147 331H341" stroke="#345a7a" stroke-width="2"/>
+    <path d="M345 331l-10 5v-10Z" fill="#345a7a"/>
+    <text class="key" x="244" y="319" text-anchor="middle">Mutual TLS</text>
+    <text class="route" x="244" y="358" text-anchor="middle">viafold:8443</text>
+    <text class="component" x="363" y="337">gateway</text>
+    <text class="key" x="363" y="372">Server key</text>
+    <path d="M494 331H710" stroke="#345a7a" stroke-width="2"/>
+    <path d="M714 331l-10 5v-10Z" fill="#345a7a"/>
+    <text class="key" x="602" y="319" text-anchor="middle">HTTP</text>
+    <text class="route" x="602" y="358" text-anchor="middle">127.0.0.1:8787</text>
+    <text class="component" x="734" y="337">viafold</text>
+    <text class="key" x="734" y="372">Two workers</text>
+  </g>
+</svg>

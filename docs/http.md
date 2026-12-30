@@ -5,6 +5,8 @@ Use `viafold serve` to share one loaded graph or
 computer. It uses the same queries and response records as the
 [stream protocol](protocol.md). This API has no authentication. Use
 `stream` when you only need one client or want to avoid a listening port.
+For separate containers on a trusted host, the [private Compose example](docker.md#serve-on-a-private-compose-network)
+authenticates clients at a gateway and keeps Viafold on loopback.
 
 From Python, [open a pool of local connections](python.md#connect-to-a-running-service)
 with `viafold.HttpNetwork`. To manage the server process in the same

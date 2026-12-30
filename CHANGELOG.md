@@ -2,6 +2,18 @@
 
 ## 2026-12-30
 
+### Serve saved graphs on a private Compose network
+
+Keep the [builder](docker/compose.yaml) offline and the graph volume
+read-only in the server. Add a [gateway](docker/nginx.conf) with
+mutual TLS and no published port. [Check both examples](docs/docker.md#check-the-deployment)
+against the command from `b6d00b5`. Verify five matching records
+across restart, two service clocks, graph replacement and eviction,
+denied requests, saturation, recovery and orderly shutdown. Run the
+workspace, Python and diagram checks. Extend the native Linux CI
+jobs to exercise Compose. All admitted clients can query every graph.
+Certificates are temporary and no image was uploaded.
+
 ### Isolate a wait on reused HTTP connections in Docker
 
 Reproduce the wait after the headers with the bundled matrix on

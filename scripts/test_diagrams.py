@@ -40,6 +40,18 @@ class Diagrams(unittest.TestCase):
                 used.update((page.parent / name).resolve() for name in (source, image))
         self.assertEqual(used, set(ASSETS.glob("*.svg")))
 
+    def test_compose_endpoints(self) -> None:
+        proxy = (ROOT / "docker" / "nginx.conf").read_text()
+        (public,) = re.findall(r'if \(\$http_host != "([^"]+)"\)', proxy)
+        (upstream,) = re.findall(r"server (127\.0\.0\.1:[0-9]+);", proxy)
+        self.assertIn(f"listen {public.split(':')[1]} ssl;", proxy)
+        self.assertIn(f"proxy_set_header Host {upstream};", proxy)
+        for suffix in ("", "-narrow"):
+            diagram = ET.parse(ASSETS / f"compose{suffix}.svg")
+            labels = {node.text for node in diagram.iter(SVG + "text")}
+            self.assertIn(public, labels)
+            self.assertIn(upstream, labels)
+
     def test_graph_inputs_place_the_stops_at_their_street_crossings(self) -> None:
         stops = rows("fixture", "stops")
         trips = rows("fixture", "trips")

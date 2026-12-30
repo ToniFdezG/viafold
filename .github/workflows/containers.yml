@@ -7,6 +7,14 @@ on:
       - "Dockerfile"
       - "docker/**"
       - "scripts/check_container.py"
+      - "scripts/check_compose.py"
+      - "scripts/check_compose_client.py"
+      - "src/bin/viafold/http.rs"
+      - "src/bin/viafold/http/**"
+      - "examples/transfer.ndjson"
+      - "tests/fixtures/grid.osm.pbf"
+      - "tests/fixtures/weekday.zip"
+      - "tests/fixtures/mixed_clock.zip"
       - "scripts/check_notices.py"
       - "scripts/package.py"
       - "scripts/package_cli.py"
@@ -51,3 +59,5 @@ jobs:
         run: docker build --platform "linux/$ARCH" -t viafold:local .
       - name: Compare the container with its command on the host
         run: python3 -IB scripts/check_container.py viafold:local --arch "$ARCH"
+      - name: Verify the private Compose service and graph lifecycle
+        run: python3 -IB scripts/check_compose.py viafold:local

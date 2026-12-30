@@ -1,0 +1,125 @@
+# No host port is published. Only the gateway and the client have TLS keys.
+x-sandbox: &sandbox
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  pids_limit: 64
+  cpus: 1
+  mem_limit: 256m
+  memswap_limit: 256m
+
+x-engine: &engine
+  <<: *sandbox
+  image: ${VIAFOLD_IMAGE:-viafold:local}
+  pull_policy: never
+
+services:
+  builder:
+    <<: *engine
+    profiles: [tools]
+    network_mode: none
+    volumes:
+      - type: bind
+        source: ${VIAFOLD_INPUT:-../python/viafold/_example_data}
+        target: /input
+        read_only: true
+        bind:
+          create_host_path: false
+      - graphs:/graph
+    command: [build, /input, demo.viafold, --reuse]
+
+  viafold:
+    <<: *engine
+    networks: [private]
+    volumes:
+      - graphs:/graph:ro
+    command:
+      - serve
+      - demo.viafold
+      - --workers
+      - "2"
+      - --routing-threads
+      - "2"
+      - --max-connections
+      - "16"
+      - --tcp-nodelay
+      - "${VIAFOLD_TCP_NODELAY:-off}"
+      - --queue-timeout-ms
+      - "100"
+      - --max-queued
+      - "4"
+      - --query-timeout-s
+      - "20"
+      - --shutdown-timeout-s
+      - "25"
+    stop_grace_period: 30s
+
+  gateway:
+    <<: *sandbox
+    image: nginx:stable-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
+    user: "${VIAFOLD_TLS_USER:?Use the UID and GID of the non-root owner of the certificates}"
+    network_mode: service:viafold
+    depends_on: [viafold]
+    stop_signal: SIGQUIT
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=8m
+    volumes:
+      - type: bind
+        source: ./nginx.conf
+        target: /etc/nginx/nginx.conf
+        read_only: true
+        bind:
+          create_host_path: false
+    secrets: [ca.crt, server.crt, server.key]
+    entrypoint: [nginx, -g, "daemon off;"]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8787/readyz"]
+      interval: 5s
+      timeout: 2s
+      retries: 5
+      start_period: 10s
+    stop_grace_period: 30s
+
+  client:
+    <<: *sandbox
+    profiles: [tools]
+    image: curlimages/curl@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c
+    user: "${VIAFOLD_TLS_USER:?Set the certificate owner}"
+    networks: [private]
+    secrets: [ca.crt, client.crt, client.key]
+    entrypoint:
+      - curl
+      - --disable
+      - --noproxy
+      - "*"
+      - --fail
+      - --show-error
+      - --silent
+      - --max-time
+      - "35"
+      - --cacert
+      - /run/secrets/ca.crt
+      - --cert
+      - /run/secrets/client.crt
+      - --key
+      - /run/secrets/client.key
+    command: ["https://viafold:8443/readyz"]
+
+networks:
+  private:
+    internal: true
+
+volumes:
+  graphs:
+
+secrets:
+  ca.crt:
+    file: ${VIAFOLD_TLS_DIR:?Set the private certificate directory}/ca.crt
+  server.crt:
+    file: ${VIAFOLD_TLS_DIR}/server.crt
+  server.key:
+    file: ${VIAFOLD_TLS_DIR}/server.key
+  client.crt:
+    file: ${VIAFOLD_TLS_DIR}/client.crt
+  client.key:
+    file: ${VIAFOLD_TLS_DIR}/client.key
