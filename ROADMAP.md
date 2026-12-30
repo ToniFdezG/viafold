@@ -193,6 +193,13 @@ See [where to resume](#where-to-resume) for the first experiments.
   in two passes over the stop positions. [Test loop positions](crates/kernel/src/transit/mcraptor/timetable/tests.rs),
   service masks and clock order across blocks. Check cancellation
   while transposing [the two clock columns](crates/kernel/src/transit/events.rs).
+- [x] [Compare repeated stops and active clocks](docs/measurements/fare-tables.md)
+  with one and eight readers. Include long paths, service masks
+  and deadlines while copying both columns.
+- [ ] Reduce the cost of [fare searches on frequency patterns](crates/kernel/src/transit/mcraptor.rs).
+  Retain independent template speeds, signed shifts, intermediate
+  boardings and allowance expiry. Check every offer against an
+  enumeration with no pruning.
 - [ ] Interrupt [destination delivery](crates/kernel/src/transit/expanded.rs)
   within a row. Check memory while collecting surfaces and compare
   each cell across worker counts.

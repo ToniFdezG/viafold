@@ -2943,6 +2943,9 @@ The fixed-speed comparison does not cover frequent changes of speed.
 
 ## Prepare a fare matrix
 
+See also [repeated stops in the fare table](measurements/fare-tables.md)
+for long loops, cancellation and eight concurrent readers.
+
 On 29 December 2026 compare `eac1a16` with [one timetable per
 query](../crates/kernel/src/transit/matrix/timetable.rs). Use the
 [same host and saved graphs](#compare-compact-journey-rows).

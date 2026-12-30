@@ -2,6 +2,15 @@
 
 ## 2026-12-30
 
+### Measure fare preparation separately from routing
+
+[Compare the same fare matrices](docs/measurements/fare-tables.md)
+on `2cab58e` and `16cdc15`. All 116,640 values matched with
+and without fares. Synthetic loop preparation improved. On one
+graph a lower median coincided with a higher single-reader p95.
+Track boarding and alighting on frequency patterns separately
+before changing the fare scan.
+
 ### Find repeated stops in two passes
 
 Move [fare table preparation](crates/kernel/src/transit/mcraptor/timetable.rs)
