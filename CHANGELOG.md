@@ -2,6 +2,26 @@
 
 ## 2026-12-30
 
+### Plan two matrix fixes after 0.1.0
+
+Prioritize [scheduled overtaking and exact frequencies](ROADMAP.md#resume-routing-comparisons)
+after release. In isolated trials against `b6d38bf`, the overtaking
+prototype left all 1,152 ordinary results unchanged across three graphs.
+Of 609 departures chosen to expose overtaking, 285 changed. All 285
+then agreed with `journey_matrix` in whole minutes. Seven other differences
+remain. The grouped frequency prototype matched 810 values from expanded
+timetables and 270 mixed-service controls. All three original graphs
+lacked exact periods, so those checks used synthetic schedules.
+
+Keep transfer handling separate. On one graph the revised transfer
+prototype took 8.0% longer across eight paired warm runs. Recheck
+the [five-minute connection](docs/accuracy.md#a-transfer-takes-exactly-five-minutes)
+using all four Python calls. A fresh agent with the skill folder alone
+could identify the calls but lacked the window parameters and the
+fixed-departure transfer guarantee. Expand the [skill acceptance test](ROADMAP.md#make-the-first-trip-easy-to-reproduce).
+Check links and diagrams, run the workspace checks and replay the
+bundled example. The prototypes remain outside the release.
+
 ### Preserve the Python typing marker across checkouts
 
 Reject [the first retained build](https://github.com/ToniFdezG/viafold/actions/runs/52815034605)
