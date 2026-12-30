@@ -14,14 +14,14 @@ use crate::fares::FareStructure;
 use crate::isochrone::linkage::{grid_links, Links};
 use crate::shared::Shared;
 
-use crate::street::link::{find_split, link_points};
-use crate::street::router::{
-    access_search_from, check_speed, worker_threads, Mode, ModeGraph, Search,
-};
+use crate::street::link::link_points;
+use crate::street::router::{check_speed, worker_threads, Mode};
 use crate::street::StreetNetwork;
 use crate::{CancelToken, RouteError};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+mod access;
+pub(super) use access::{Access, AccessScratch, AccessTimes};
 mod batch;
 pub use batch::TransitBatch;
 pub(super) mod rows;
@@ -528,115 +528,6 @@ pub(crate) struct Query<'a> {
     walk_mms_f: f64,
 }
 
-/// The street search from an origin of a public transport query (R5
-/// `TravelTimeComputer`, part I): by the access mode within its time
-/// limit, carried on on foot after a bicycle or car (`keepRoutingOnFoot`).
-/// It gives the access times to the stops and the direct times to the
-/// destinations.
-pub(crate) struct Access {
-    /// Walking needs only the speed. Other modes require per-edge states
-    /// and a second graph to continue the search on foot.
-    vehicle: Option<(ModeGraph, ModeGraph)>,
-    walk_speed: f32,
-    /// `min(max_trip_duration, the access mode's own limit)` in seconds
-    /// (`ProfileRequest.getMaxTimeSeconds`).
-    pub(crate) limit: i32,
-}
-
-#[derive(Default)]
-pub(super) struct AccessScratch {
-    walk: walk::PointAccess,
-    vehicle: Option<Search>,
-}
-
-impl Access {
-    pub(crate) fn new(net: &StreetNetwork, p: &TransitParams) -> Self {
-        let graph = |mode| ModeGraph::with_speeds(net, mode, p.walk_speed, p.bike_speed, p.max_lts);
-        let mode_limit = match p.mode {
-            Mode::Walk => p.max_walk_time,
-            Mode::Bicycle => p.max_bike_time,
-            Mode::Car => p.max_car_time,
-        };
-        Access {
-            vehicle: (p.mode != Mode::Walk).then(|| (graph(p.mode), graph(Mode::Walk))),
-            walk_speed: (p.walk_speed * 5.0 / 18.0) as f32,
-            limit: p.max_trip_duration.min(mode_limit) * 60,
-        }
-    }
-
-    /// The street mode of the access and of the direct trip.
-    pub(crate) fn mode(&self) -> Mode {
-        self.vehicle
-            .as_ref()
-            .map_or(Mode::Walk, |(graph, _)| graph.mode())
-    }
-
-    /// Search from `(lat, lon)`: afterwards `access` holds `(stop, seconds)`
-    /// of the stops reached, in stop order, and `direct` the direct time to
-    /// each destination of `dest_splits` (`UNREACHED` where unreachable).
-    /// `false`, with neither filled in, when the origin cannot be linked to
-    /// the streets by the access mode.
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn search(
-        &self,
-        net: &StreetNetwork,
-        layer: &TransitLayer,
-        (lat, lon): (f64, f64),
-        dest_splits: &[Option<crate::street::link::Split>],
-        split: &mut Vec<u32>,
-        search: &mut AccessScratch,
-        direct: &mut Vec<i32>,
-        access: &mut Vec<(u32, i32)>,
-    ) -> bool {
-        let Some(origin) = find_split(net, lat, lon, self.mode(), split) else {
-            return false;
-        };
-        access.clear();
-        if let Some((graph, foot)) = &self.vehicle {
-            let search = search.vehicle.get_or_insert_with(|| Search::new(net));
-            access_search_from(
-                net,
-                graph,
-                Some(foot),
-                &origin,
-                dest_splits,
-                self.limit,
-                search,
-                direct,
-            );
-            let vertex_time = search.vertex_time();
-            self.collect(layer, access, |v| vertex_time[v as usize]);
-        } else {
-            let walk = &mut search.walk;
-            walk.access(
-                net,
-                &origin,
-                dest_splits,
-                self.walk_speed,
-                self.limit,
-                direct,
-            );
-            self.collect(layer, access, |v| walk.distance(v));
-        }
-        true
-    }
-
-    fn collect(
-        &self,
-        layer: &TransitLayer,
-        access: &mut Vec<(u32, i32)>,
-        time: impl Fn(u32) -> i32,
-    ) {
-        access.extend(layer.stop_vertex.iter().enumerate().filter_map(|(s, &v)| {
-            if v < 0 {
-                return None;
-            }
-            let t = time(v as u32);
-            (t < self.limit).then_some((s as u32, t))
-        }));
-    }
-}
-
 /// The destinations of a [`Query`].
 #[derive(Clone, Copy)]
 enum Dests<'p> {
@@ -649,11 +540,9 @@ enum Dests<'p> {
 /// Per-thread buffers reused across origins.
 #[derive(Default)]
 pub(crate) struct Scratch {
-    split: Vec<u32>,
     times: Vec<i32>,
     search: AccessScratch,
-    direct: Vec<i32>,
-    access: Vec<(u32, i32)>,
+    access: AccessTimes,
     stop_times: StopTimes,
 }
 
@@ -842,35 +731,27 @@ impl<'a> Query<'a> {
         mut per_destination: impl FnMut(usize, &mut [i32]),
     ) -> Result<bool, RouteError> {
         let (net, layer, p) = (self.scen.as_ref().unwrap_or(self.net), self.layer, self.p);
+        p.cancel.check()?;
         let Scratch {
-            split,
             times: tt,
             search,
-            direct,
-            access,
+            access: times,
             stop_times,
         } = scratch;
         let (direct, access) = match slot.and_then(batch::Slot::read) {
             Some(batch::AccessRow::Unlinked) => return Ok(false),
             Some(batch::AccessRow::Linked { direct, stops }) => (direct.as_ref(), stops.as_ref()),
             None => {
-                let linked = self.access.search(
-                    net,
-                    layer,
-                    (lat, lon),
-                    &self.dest_splits,
-                    split,
-                    search,
-                    direct,
-                    access,
-                );
+                let linked =
+                    self.access
+                        .search(net, layer, (lat, lon), &self.dest_splits, search, times)?;
                 if let Some(slot) = slot {
-                    slot.save(linked, direct, access);
+                    slot.save(linked, &times.direct, &times.stops);
                 }
                 if !linked {
                     return Ok(false);
                 }
-                (direct.as_slice(), access.as_slice())
+                (times.direct.as_slice(), times.stops.as_slice())
             }
         };
         let transit = !access.is_empty();

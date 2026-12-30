@@ -215,6 +215,60 @@ mod tests {
     use super::*;
 
     #[test]
+    fn cancelled_origin_does_not_claim_a_batch_row() {
+        let graph = crate::build_from_bytes(
+            include_bytes!("../../../../../tests/fixtures/grid.osm.pbf"),
+            &[(
+                "fixture.zip",
+                include_bytes!("../../../../../tests/fixtures/fixture.zip"),
+            )],
+            &crate::BuildOptions::default(),
+        )
+        .unwrap();
+        let points = [(38.9, -77.05), (0., 0.)];
+        for priced in [false, true] {
+            for cached in [false, true] {
+                let p = TransitParams {
+                    date: 20260715,
+                    departure_time: 28_500,
+                    time_window: 2,
+                    seed: Some(1729),
+                    fare_structure: priced.then(|| {
+                        std::sync::Arc::new(
+                            crate::setup_fare_structure(&graph, 2.50, "GENERIC").unwrap(),
+                        )
+                    }),
+                    ..Default::default()
+                };
+                let mut batch = TransitBatch::new(&graph, &points, &points, &p)
+                    .unwrap()
+                    .reuse_access();
+                let mut scratch = Scratch::default();
+                if cached {
+                    for index in 0..points.len() {
+                        assert_eq!(
+                            batch.route(index, &mut scratch, |_, _| {}).unwrap(),
+                            index == 0
+                        );
+                    }
+                }
+                batch
+                    .select(p.departure_time + 60, &(0..points.len()))
+                    .unwrap();
+                let initial = batch.memo.remaining.load(Ordering::Relaxed);
+                // The worker has claimed an origin since the last cancellation check.
+                p.cancel.cancel();
+                for index in 0..points.len() {
+                    let result = batch.route(index, &mut scratch, |_, _| panic!("cancelled row"));
+                    assert_eq!(batch.memo.slot(index).unwrap().read().is_some(), cached);
+                    assert_eq!(batch.memo.remaining.load(Ordering::Relaxed), initial);
+                    assert_eq!(result, Err(RouteError::Cancelled));
+                }
+            }
+        }
+    }
+
+    #[test]
     fn only_complete_rows_fit_and_negative_lookups_are_distinct() {
         let header = 3 * size_of::<Entry>();
         let m = Memo::new(3, header + 16);

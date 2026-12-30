@@ -735,6 +735,51 @@ out of order. An input count alone cannot predict routing cost.
 Check the [largest requests](measurements/work-admission.md#check-the-largest-charges)
 before choosing a budget.
 
+### Reclaim every worker after a disconnect
+
+Use the [same graph, mixed requests and reference](#exercise-excess-demand)
+as the admission check. The [recovery test](../scripts/http_recovery.py)
+requires one client per worker and a queue large enough for a second
+group of that size. The following example disconnects all eight clients
+2 ms after the last HTTP 200 header.
+
+```sh
+uv run --no-project --python 3.13 python -IB scripts/measure_http.py \
+  "$D/transfer.viafold" "$D/mixed.ndjson" --clients 8 --workers 8 \
+  --routing-threads 8 --queue-timeout-ms 5000 --max-queued 8 \
+  --passes 64 --reference "$D/serial.json" --disconnect-after-ms 2
+```
+
+Each worker receives the same line in a burst. After all workers grant
+admission, send the bodies. Wait for the response headers, delay and
+close the sockets without consuming the results. On connections opened
+before the burst, send one inventory request header per worker. Hold
+back **all** inventory bodies until every worker has admitted a
+replacement. One fast worker cannot answer several probes this way.
+Verify each inventory and repeat the serial pass after the last burst.
+
+| Reported times | Interval |
+| --- | --- |
+| `response_headers` | First upload body to last HTTP 200 header |
+| `observed_delay` | Last header to start of shutdown |
+| `first_admission`, `last_admission` | Start of shutdown to first and last HTTP 100 for replacements |
+
+Read p50, p95 and p99 in milliseconds across bursts. The last interval
+includes client, socket and scheduler work. A fast request can finish
+before the disconnect. Vary the delay and compare it with the duration
+of a complete query. Use kernel tests to verify where a worker stops.
+The driver counts only inventory and serial replies as verified.
+A refusal, timeout or changed reply fails the test.
+
+Use 0–10,000 ms below the socket timeout. In this mode `--timeout-s`
+also sets the server query deadline. Use 1–8 workers, a multiple of
+clients for passes, up to 16 MiB of input and at most 4,096 calls
+across the passes. Keep retries, admission timing, fixed arrivals,
+synchronization and operation reports in separate runs.
+
+[Compare dropped and completed requests](measurements/disconnect.md)
+with one and eight workers and two delays.
+
 ### Measure time to admission
 
 To separate the wait for a worker from end-to-end response time,

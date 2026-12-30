@@ -669,6 +669,15 @@ requested through the kernel. Egress and transfer distances remain
 32-bit millimetres. Surface propagation reuses a full label array
 across stop searches.
 
+Both [matrix views](crates/kernel/src/transit/matrix/access.rs)
+share origin linkage, collection in stop order and the request's
+cancellation token. A worker owns the street buffers separately
+from the direct and stop times. This lets a surface query release
+its search state before propagating results to cells. Check for
+cancellation before accepting a cached row and between groups of
+1,024 edges, destination splits or stops during walking access.
+Discard unfinished rows and clear pending edges on interruption.
+
 ## Walking to thousands of cells
 
 For a travel-time surface, run the timetable first. Each reachable stop

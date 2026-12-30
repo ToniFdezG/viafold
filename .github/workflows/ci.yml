@@ -91,6 +91,7 @@ jobs:
           cat examples/transfer.ndjson examples/deadlines.ndjson > "$RUNNER_TEMP/mixed.ndjson"
           python3 -IB scripts/measure_http.py "$RUNNER_TEMP/demo.viafold" "$RUNNER_TEMP/mixed.ndjson" --binary target/debug/viafold --clients 1 > "$RUNNER_TEMP/serial.json"
           python3 -IB scripts/measure_http.py "$RUNNER_TEMP/demo.viafold" "$RUNNER_TEMP/mixed.ndjson" --binary target/debug/viafold --clients 4 --reference "$RUNNER_TEMP/serial.json"
+          python3 -IB scripts/measure_http.py "$RUNNER_TEMP/demo.viafold" "$RUNNER_TEMP/mixed.ndjson" --binary target/debug/viafold --clients 4 --reference "$RUNNER_TEMP/serial.json" --queue-timeout-ms 5000 --disconnect-after-ms 0
           python3 -IB scripts/measure_http.py "$RUNNER_TEMP/demo.viafold" "$RUNNER_TEMP/mixed.ndjson" --binary target/debug/viafold --clients 16 --workers 4 --routing-threads 4 --retry-busy 100 --passes 16 --reference "$RUNNER_TEMP/serial.json"
           python3 -IB scripts/measure_http.py "$RUNNER_TEMP/demo.viafold" "$RUNNER_TEMP/mixed.ndjson" --binary target/debug/viafold --clients 8 --workers 4 --routing-threads 4 --queue-timeout-ms 10000 --passes 16 --reference "$RUNNER_TEMP/serial.json"
           python3 -IB scripts/measure_http.py "$RUNNER_TEMP/demo.viafold" "$RUNNER_TEMP/mixed.ndjson" --binary target/debug/viafold --clients 32 --workers 8 --routing-threads 8 --queue-timeout-ms 10000 --max-queued 24 --passes 32 --reference "$RUNNER_TEMP/serial.json" --by-operation

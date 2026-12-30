@@ -173,6 +173,17 @@ See [where to resume](#where-to-resume) for the first experiments.
   Check [the last reachable second](crates/kernel/src/transit/walk/access_tests.rs)
   against the exclusive limit. Keep the two origin costs even for
   endpoints beyond that limit.
+- [x] [Measure admission after disconnecting every worker](docs/measurements/disconnect.md).
+  Verify inventory and matrix replies and distinguish the requested
+  delay from the actual delay. Check CPU during completed queries too.
+- [ ] Interrupt [timetable selection](crates/kernel/src/transit/matrix/timetable.rs)
+  before a walk begins. Recheck the cost of cancellation on
+  [completed wide walks](docs/measurements/disconnect.md#keep-completed-work-separate).
+- [x] [Cancel a walk inside a matrix origin](crates/kernel/src/transit/walk/frontier.rs).
+  Clear the pending queue before reuse. [Reject an interrupted
+  access row](crates/kernel/src/transit/matrix/batch.rs) without
+  spending the batch memory allowance. Check the same path for
+  ordinary, priced and expanded matrices.
 - [x] [Keep exact walking seconds in smaller blocks](ARCHITECTURE.md#walking-from-each-origin).
   Use a [stack per second](crates/kernel/src/transit/walk/pending.rs)
   with one pool for pending edges. Reuse blocks across origins and
@@ -230,6 +241,10 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [x] [Size the waiting queue independently](docs/http.md#absorb-a-short-burst)
   of workers and routing threads. Check cancellation, overload,
   queue order and the [Python pool](docs/python.md#share-one-graph-across-threads).
+- [x] [Disconnect after receiving every response header](docs/measurements.md#reclaim-every-worker-after-a-disconnect).
+  Verify all replacement slots at once. Check [timeouts, refusals and
+  changed replies](scripts/test_http_recovery.py). Keep interrupted
+  calls separate from verified responses.
 - [x] [Measure admission separately](docs/measurements.md#measure-time-to-admission)
   from end-to-end latency, including any refusal and retry delays.
   Check the [handshake and failure cases](scripts/test_http_admission.py).

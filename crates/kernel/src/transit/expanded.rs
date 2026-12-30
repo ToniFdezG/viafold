@@ -493,25 +493,23 @@ impl<'a> Context<'a> {
         sc: &mut OriginScratch,
         wanted: impl Fn(usize) -> bool,
         mut on_destination: impl FnMut(usize, &mut Records) -> Result<(), String>,
-    ) -> Result<bool, String> {
+    ) -> Result<bool, RouteError> {
         let p = self.p;
         let m = p.max_trip_duration;
         let max_t = m * 60;
         let tw = p.time_window as usize;
-        let mut access = Vec::new();
         if !self.access.search(
             self.scen.as_ref().unwrap_or(self.net),
             self.layer,
             (lat, lon),
             &self.dest_splits,
-            &mut sc.split,
             &mut sc.search,
-            &mut sc.direct,
-            &mut access,
-        ) {
+            &mut sc.access,
+        )? {
             return Ok(false);
         }
-        let direct = &sc.direct;
+        let direct = &sc.access.direct;
+        let access = &sc.access.stops;
         let dp = &mut sc.records;
         dp.by_minute.resize_with(tw, Vec::new);
         dp.built.resize(tw, false);
@@ -540,7 +538,7 @@ impl<'a> Context<'a> {
                     src: None,
                     has_transit: false,
                 };
-                on_destination(j, &mut rec)?;
+                on_destination(j, &mut rec).map_err(RouteError::Invalid)?;
             }
             return Ok(true);
         }
@@ -568,7 +566,7 @@ impl<'a> Context<'a> {
             self.layer,
             &self.data.transfers,
             &self.filtered,
-            &access,
+            access,
             &req,
             &self.retain,
             &p.cancel,
@@ -595,12 +593,13 @@ impl<'a> Context<'a> {
         let per_minute = if self.expected {
             1
         } else {
-            req.iterations_per_minute(self.layer.has_frequencies)?
+            req.iterations_per_minute(self.layer.has_frequencies)
+                .map_err(RouteError::Invalid)?
         };
         let n_iter = times.len() / n_stops.max(1);
         let to_time = p.departure_time + p.time_window * 60;
         let mut access_time = vec![-1; self.layer.stop_ids.len()];
-        for &(s, t) in &access {
+        for &(s, t) in access {
             access_time[s as usize] = t;
         }
         // The route list of each path, built once per path.
@@ -653,7 +652,7 @@ impl<'a> Context<'a> {
                     to_time,
                 }),
             };
-            on_destination(j, &mut rec)?;
+            on_destination(j, &mut rec).map_err(RouteError::Invalid)?;
         }
         Ok(true)
     }
@@ -662,9 +661,8 @@ impl<'a> Context<'a> {
 /// Per-thread buffers reused across origins.
 #[derive(Default)]
 pub(crate) struct OriginScratch {
-    split: Vec<u32>,
     search: super::matrix::AccessScratch,
-    direct: Vec<i32>,
+    access: super::matrix::AccessTimes,
     records: DestinationPaths,
     /// RAPTOR durations, iteration-major, and paths.
     times: Vec<i32>,
@@ -820,11 +818,11 @@ fn per_origin<T: Send>(
     origins: &[(f64, f64)],
     n_threads: usize,
     cancel: &CancelToken,
-    f: impl Fn(f64, f64, &mut OriginScratch) -> Result<T, String> + Sync,
+    f: impl Fn(f64, f64, &mut OriginScratch) -> Result<T, RouteError> + Sync,
 ) -> Result<Vec<T>, RouteError> {
     let n_threads = worker_threads(n_threads, origins.len());
     let next = AtomicUsize::new(0);
-    let done: Vec<Vec<(usize, Result<T, String>)>> = crate::sys::scoped(0..n_threads, |_| {
+    let done: Vec<Vec<(usize, Result<T, RouteError>)>> = crate::sys::scoped(0..n_threads, |_| {
         let mut done = Vec::new();
         let mut scratch = OriginScratch::default();
         while !cancel.is_cancelled() {
@@ -840,7 +838,7 @@ fn per_origin<T: Send>(
     cancel.check()?;
     let mut out: Vec<Option<T>> = (0..origins.len()).map(|_| None).collect();
     for (i, r) in done.into_iter().flatten() {
-        out[i] = Some(r.map_err(RouteError::Invalid)?);
+        out[i] = Some(r?);
     }
     Ok(out
         .into_iter()
@@ -1012,4 +1010,49 @@ pub(crate) fn arrival_travel_time_matrix(
         rows,
         destinations: destinations.len(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cancelled_origin_is_distinct_from_an_unlinked_origin_or_an_invalid_record() {
+        let graph = crate::build_from_bytes(
+            include_bytes!("../../../../tests/fixtures/grid.osm.pbf"),
+            &[(
+                "fixture.zip",
+                include_bytes!("../../../../tests/fixtures/fixture.zip"),
+            )],
+            &crate::BuildOptions::default(),
+        )
+        .unwrap();
+        let p = TransitParams {
+            date: 20260715,
+            departure_time: 28_500,
+            time_window: 1,
+            ..Default::default()
+        };
+        let (layer, data) = graph.transit_parts().unwrap();
+        let (lat, lon) = (38.9, -77.05);
+        let ctx = Context::new(graph.street(), layer, data, &[(lat, lon)], &p).unwrap();
+        let mut scratch = OriginScratch::default();
+        let mut run = |x, y| {
+            ctx.origin_paths(
+                x,
+                y,
+                &mut scratch,
+                |_| true,
+                |_, _| Err("invalid record".into()),
+            )
+        };
+        assert_eq!(run(0., 0.), Ok(false));
+        assert_eq!(
+            run(lat, lon),
+            Err(RouteError::Invalid("invalid record".into()))
+        );
+        p.cancel.cancel();
+        assert_eq!(run(lat, lon), Err(RouteError::Cancelled));
+        assert_eq!(run(0., 0.), Err(RouteError::Cancelled));
+    }
 }

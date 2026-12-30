@@ -305,6 +305,13 @@ for the two connector states in the adapted walking search. The
 [walking checks](crates/kernel/src/transit/walk/access_tests.rs) compare vertices,
 partial streets and times against the edge-based search.
 
+The [matrix access step](crates/kernel/src/transit/matrix/access.rs)
+extracts origin linkage, vehicle selection and stop collection from
+`transit/matrix.rs` at `a20884e`. Both matrix views reuse per-worker
+buffers. Viafold adds cooperative cancellation while walking and
+collecting destinations. [Batch tests](crates/kernel/src/transit/matrix/batch.rs)
+check cancellation after selecting an origin and before storing a row.
+
 The [walking search](crates/kernel/src/transit/walk/frontier.rs)
 extracts edge relaxation from the kernel's `transit/walk.rs` at
 `a20884e`. Viafold keeps separate connector costs and records first

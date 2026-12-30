@@ -2,6 +2,41 @@
 
 ## 2026-12-30
 
+### Check recovery and completed calls independently
+
+[Measure the first and last replacement](docs/measurements/disconnect.md)
+after dropping all clients on `e599bae` and `4581cef`. Verify 14,688
+inventories and 648 complete matrices around the interruptions.
+All 21,060 additional HTTP replies matched. The benefit varies
+with the time of the disconnect. One network still spent several
+milliseconds on preparation. Completed wide walks used 1.4–2.6%
+more CPU in a serial stream. Measure both costs on the next change.
+
+### Measure the return of all HTTP workers
+
+Add a [disconnect test](docs/measurements.md#reclaim-every-worker-after-a-disconnect)
+to the existing HTTP driver. Withhold all replacement bodies until the
+last HTTP 100. Verify each inventory reply and replay the initial serial
+workload. Bound request bytes, socket counts and delay. Check refusal,
+timeout, changed results, unsupported options and the installed service.
+The synthetic workload checks capacity and response integrity. It can
+finish before the client closes a socket.
+
+### Interrupt a walk after a worker claims an origin
+
+A [batch test](crates/kernel/src/transit/matrix/batch.rs) reproduced
+a cancelled worker filling its memo before the next check. The caller
+already discarded the result. Check before reading an existing row
+and [between groups of street edges](crates/kernel/src/transit/walk/frontier.rs).
+Clear pending entries on interruption. Reuse [one access routine](crates/kernel/src/transit/matrix/access.rs)
+and per-worker buffers for both matrix views. [Expanded results](crates/kernel/src/transit/expanded.rs)
+preserve distinct errors for cancellation and invalid records.
+
+Verify positive and negative cache hits, priced and unpriced searches,
+a shorter subsequent walk with both queues, the native comparisons,
+workspace checks, demo and the installed client. This is cooperative.
+A single lookup, vehicle search or timetable setup can delay recovery.
+
 ### Measure concurrent point searches
 
 [Compare origin walks](docs/measurements/point-access.md) between
