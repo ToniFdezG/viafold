@@ -98,7 +98,12 @@ import viafold
 report = viafold.validate_gtfs("tests/fixtures/weekday.zip")
 if report["high"]:
     raise ValueError(report["issues"])
+print(report["population"])  # {"checked": 4, "flagged": 0, "uncovered": 0}
 ```
+
+The included command checks stop positions offline. `flagged` is a
+subset of `checked`. A position with no estimate is `uncovered`.
+An older command passed via `binary=` may omit `population`.
 
 A readable feed can have blocking issues. An unreadable archive raises
 `ViafoldError`. See [report fields and limits](installation.md#check-one-feed-before-building).

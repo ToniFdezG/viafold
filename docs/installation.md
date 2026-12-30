@@ -185,7 +185,11 @@ uv run --no-project --python 3.13 python -IB scripts/check_cli.py \
 ```
 
 This runs the previous, candidate and previous commands on a
-byte-identical saved graph. It does not update a running service.
+byte-identical saved graph. Build each archive with its own packaging
+scripts. The rollback test accepts the smaller notice list from
+`b5646b3` only for the previous command. It checks the complete
+[current list](../THIRD_PARTY.md#binary-distribution-terms) for
+the candidate. It does not update a running service.
 [Drain outstanding requests](http.md#stop-a-server) before switching.
 
 ## Build from source
@@ -396,6 +400,19 @@ and `unknown` counts plus up to 64 `issues`, highest priority first.
 Each issue contains the table, CSV record (header 1, whole table 0),
 field, kind and priority. The report omits row values and paths. Exit 1
 signals a failed check such as an unreadable ZIP. Discard its output.
+
+The `population` object records how many valid stop positions the
+offline [GPWv4.11 mask](../THIRD_PARTY.md#population-screening-for-gtfs-stops)
+could assess. `checked` includes the `flagged` subset in sparse cells.
+`uncovered` counts positions with no estimate. Invalid coordinates
+retain their own diagnostics. Optional indoor nodes without a position
+are skipped. The mask is shared within a process and needs no download.
+
+A medium `SuspectStopLocationError` can indicate a sparse cell or
+invalid coordinates. Check the original location before editing the
+feed. The estimate uses 2015 data and quarter-degree cells. A rural
+stop can be legitimate. Population does not affect graph construction,
+trip selection or travel times.
 
 The checks mirror the native loader's single-feed diagnostics. Expect
 further checks at build time for calendars, transfer rules, identifiers

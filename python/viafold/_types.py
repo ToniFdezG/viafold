@@ -28,6 +28,14 @@ class FeedIssue(TypedDict):
     priority: Literal["HIGH", "MEDIUM", "LOW", "UNKNOWN"]
 
 
+class PopulationCoverage(TypedDict):
+    """Stop positions with data, the sparse subset and those with no data."""
+
+    checked: int
+    flagged: int
+    uncovered: int
+
+
 class FeedCheck(TypedDict):
     """Complete counts and at most 64 diagnostics from one GTFS feed."""
 
@@ -36,6 +44,7 @@ class FeedCheck(TypedDict):
     low: int
     unknown: int
     issues: list[FeedIssue]
+    population: NotRequired[PopulationCoverage]
 
 
 class RouteKey(TypedDict):

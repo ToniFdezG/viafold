@@ -687,10 +687,43 @@ class Wheel(unittest.TestCase):
                         35 if profile == "standard" else 45,
                     )
 
+    def test_check_gtfs_respects_coverage_contract_and_earlier_overrides(self) -> None:
+        earlier = {"high": 0, "medium": 0, "low": 0, "unknown": 0, "issues": []}
+        valid = {"checked": 2, "flagged": 1, "uncovered": 1}
+        with patch("viafold._client.subprocess.run") as run:
+            run.return_value.returncode = 0
+            run.return_value.stdout = json.dumps(earlier).encode()
+            self.assertEqual(
+                viafold.validate_gtfs("feed.zip", binary=sys.executable), earlier
+            )
+            with self.assertRaises(viafold.ViafoldError):
+                viafold.validate_gtfs("feed.zip")
+            for bad in (
+                None,
+                {},
+                valid | {"checked": True},
+                valid | {"flagged": 3},
+                valid | {"uncovered": -1},
+            ):
+                run.return_value.stdout = json.dumps(
+                    earlier | {"population": bad}
+                ).encode()
+                with self.assertRaises(viafold.ViafoldError):
+                    viafold.validate_gtfs("feed.zip", binary=sys.executable)
+
     def test_feed_check_precedes_graph_build(self) -> None:
         fixtures = ROOT / "tests/fixtures"
         self.assertEqual(viafold.validate_gtfs(fixtures / "weekday.zip")["high"], 0)
+        coverage = viafold.validate_gtfs(fixtures / "population.zip")
+        self.assertEqual(
+            coverage["population"], {"checked": 5, "flagged": 1, "uncovered": 1}
+        )
+        self.assertEqual(coverage["medium"], 1)
+        self.assertEqual(coverage["issues"][0]["line"], 6)
         report = viafold.validate_gtfs(fixtures / "invalid_records.zip")
+        self.assertEqual(
+            report["population"], {"checked": 4, "flagged": 0, "uncovered": 0}
+        )
         self.assertEqual(report["high"], 70)
         self.assertEqual(report["medium"], 70)
         self.assertEqual(len(report["issues"]), 64)

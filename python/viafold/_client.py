@@ -45,7 +45,9 @@ def validate_gtfs(source: PathLike, *, binary: PathLike | None = None) -> FeedCh
     """Check one trusted ZIP without building a network.
 
     A nonzero high count blocks compilation. An unreadable archive raises
-    ViafoldError. Further checks apply when building a network.
+    ViafoldError. The bundled command reports population coverage
+    separately. Earlier binary overrides may omit it. Further checks
+    apply when building a network.
     """
     child = subprocess.run(
         [_binary(binary), "validate", source],
@@ -60,8 +62,18 @@ def validate_gtfs(source: PathLike, *, binary: PathLike | None = None) -> FeedCh
         report = json.loads(child.stdout)
         if not isinstance(report, dict) or type(report.get("high")) is not int:
             raise ValueError
-        if bool(report["high"]) != (child.returncode == 2):
+        if report["high"] < 0 or bool(report["high"]) != (child.returncode == 2):
             raise ValueError
+        if binary is None or "population" in report:
+            coverage = report.get("population")
+            if not isinstance(coverage, dict):
+                raise ValueError
+            for key in ("checked", "flagged", "uncovered"):
+                count = coverage.get(key)
+                if type(count) is not int or count < 0:
+                    raise ValueError
+            if coverage["flagged"] > coverage["checked"]:
+                raise ValueError
     except ValueError as exc:
         raise ViafoldError("Invalid GTFS check response.") from exc
     return cast(FeedCheck, report)

@@ -5,6 +5,9 @@ on:
     paths:
       - ".github/workflows/platforms.yml"
       - "scripts/package.py"
+      - "scripts/check_notices.py"
+      - "licenses/**"
+      - "Cargo.lock"
       - "scripts/package_cli.py"
       - "scripts/check_cli.py"
       - "scripts/check_wheel.py"
@@ -16,6 +19,9 @@ on:
     paths:
       - ".github/workflows/platforms.yml"
       - "scripts/package.py"
+      - "scripts/check_notices.py"
+      - "licenses/**"
+      - "Cargo.lock"
       - "scripts/package_cli.py"
       - "scripts/check_cli.py"
       - "scripts/check_wheel.py"
@@ -48,10 +54,10 @@ jobs:
         with:
           path: candidate
           persist-credentials: false
-      - name: Check out a compatible preview before HTTP queue sizing
+      - name: Check out a compatible preview with its own CLI packager
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: 52017032280e6de88f61bcd7f701c58bfee89650
+          ref: b5646b3b27497bf75697940de648ef1f85cba8ae
           path: previous
           persist-credentials: false
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
@@ -65,6 +71,7 @@ jobs:
               cd "$project"
               . ./scripts/env.sh
               uv run --no-project --python 3.13 python -IB scripts/package.py
+              uv run --no-project --python 3.13 python -IB scripts/package_cli.py dist/*.whl
             )
           done
       - name: Check the candidate wheel description
@@ -73,9 +80,6 @@ jobs:
       - name: Verify the two standalone commands and their notices
         working-directory: candidate
         run: |
-          for folder in ../previous/dist dist; do
-            uv run --no-project --python 3.13 python -IB scripts/package_cli.py "$folder"/*.whl
-          done
           uv run --no-project --python 3.13 python -IB scripts/check_cli.py dist/*.zip
           uv run --no-project --python 3.13 python -IB scripts/check_cli.py dist/*.zip --previous ../previous/dist/*.zip
       - name: Install offline, replace and roll back on one graph

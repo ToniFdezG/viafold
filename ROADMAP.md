@@ -114,6 +114,13 @@ use format 8. Format 7 stays readable and retains its version on save.
   from one reviewed revision for PyPI and GitHub Releases. List each
   tested OS, CPU and interpreter. Document API stability, readable graph
   formats and rebuild requirements in the [release notes](RELEASES.md).
+- [x] [Reproduce the native notices](THIRD_PARTY.md#binary-distribution-terms)
+  for three build targets. Check all package identities and dependency
+  edges against Cargo. Refuse an incomplete CLI inventory during
+  [installation and rollback](scripts/test_cli.py).
+- [x] Include an offline [GPWv4.11 mask](THIRD_PARTY.md#population-screening-for-gtfs-stops)
+  for [stop validation](tests/validate.rs). Reproduce all cells, report
+  missing estimates separately and keep the mask out of graph builds.
 - [ ] Verify the [dependency inventory and redistribution notices](THIRD_PARTY.md#changes-and-distribution)
   against each binary. Verify checksums, [clean installation](scripts/check_install.py),
   [replacement and rollback](scripts/check_wheel.py) and [command archive](scripts/check_cli.py)

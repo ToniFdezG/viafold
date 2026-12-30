@@ -1,6 +1,6 @@
 //! GTFS loader diagnostics without street compilation.
 use serde::Serialize;
-use viafold_kernel::{GtfsErrorPriority, gtfs_errors};
+use viafold_kernel::{GtfsErrorPriority, gtfs_report};
 
 /// One diagnostic. Identifiers, values and local paths are deliberately omitted.
 #[derive(Debug, Serialize)]
@@ -17,6 +17,17 @@ pub struct FeedIssue {
     pub priority: &'static str,
 }
 
+/// Coverage of the bundled population estimate for valid stop positions.
+#[derive(Debug, Default, PartialEq, Eq, Serialize)]
+pub struct PopulationCoverage {
+    /// Stops with data, including flagged stops.
+    pub checked: usize,
+    /// Checked stops in sparse cells.
+    pub flagged: usize,
+    /// Stops without data. These raise no population advisory.
+    pub uncovered: usize,
+}
+
 /// Complete severity counts with a bounded sample. A zero high count is
 /// necessary for loading, but a build performs additional consistency checks.
 #[derive(Debug, Default, Serialize)]
@@ -29,6 +40,8 @@ pub struct FeedCheck {
     pub low: usize,
     /// Errors with no priority.
     pub unknown: usize,
+    /// The offline population check excludes invalid or absent positions.
+    pub population: PopulationCoverage,
     /// At most 64 diagnostics in descending priority, then loader order.
     pub issues: Vec<FeedIssue>,
 }
@@ -38,9 +51,17 @@ pub struct FeedCheck {
 /// This is not a full GTFS specification validator.
 pub fn validate_gtfs(bytes: &[u8]) -> Result<FeedCheck, String> {
     use GtfsErrorPriority::{High, Low, Medium, Unknown};
-    let errors = gtfs_errors("feed.zip", bytes)
+    let feed = gtfs_report("feed.zip", bytes)
         .map_err(|_| "cannot inspect this GTFS archive".to_owned())?;
-    let mut report = FeedCheck::default();
+    let errors = feed.errors;
+    let mut report = FeedCheck {
+        population: PopulationCoverage {
+            checked: feed.checked,
+            flagged: feed.flagged,
+            uncovered: feed.uncovered,
+        },
+        ..Default::default()
+    };
     for issue in &errors {
         match issue.priority() {
             High => report.high += 1,

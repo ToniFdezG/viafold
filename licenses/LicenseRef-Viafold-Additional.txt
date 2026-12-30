@@ -1,0 +1,24 @@
+LicenseRef-Viafold-Additional
+
+Keep these notices with the binary and the synthetic example. This
+index identifies the additional terms in the attached upstream files.
+It does not replace a grant or add conditions to the original Viafold
+code, which remains under the MIT license.
+
+- The prime table in jcompat.rs uses the CERN permission notice.
+  See licenses/kernel/LICENSE-THIRD-PARTY, section 3.
+- The fdlibm translation retains the Sun Microsystems notice.
+  See licenses/kernel/LICENSE-THIRD-PARTY, section 9.
+- The population mask is a Viafold adaptation of CIESIN, Columbia
+  University, GPWv4.11, UN-adjusted density for 2015 (2018).
+  Attribution, transformation and source https://doi.org/10.7927/H4F47M65
+  are in THIRD_PARTY.md. Keep licenses/population/CC-BY-4.0.txt.
+  Section 8 of licenses/kernel/LICENSE-THIRD-PARTY describes an
+  earlier mask that is absent from this distribution.
+- The standard library report in licenses/rust/COPYRIGHT-library.html
+  and registry notices in licenses/rust/DEPENDENCIES.txt include
+  platform-specific terms and additional permissions for individual
+  files. Some entries apply only to other targets or to build tools.
+
+The synthetic map and timetable have separate attributions in
+THIRD_PARTY.md. User-provided OSM and GTFS data are outside this grant.

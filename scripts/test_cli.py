@@ -88,6 +88,20 @@ class PlatformArchive(unittest.TestCase):
                 package_cli.build(self.wheel)
         self.assertEqual(list(self.folder.glob("*.zip")), [])
 
+    def test_older_notice_set_only_works_as_a_rollback_source(self) -> None:
+        names = sorted(check_cli.previous_notices())
+        with patch("package_cli.notice_paths", return_value=names):
+            self.source()
+            prior = package_cli.build(self.wheel)
+        root = self.folder / "prior"
+        with self.assertRaisesRegex(ValueError, "entries"):
+            check_cli.install(prior, root)
+        self.assertFalse(root.exists())
+        self.assertTrue(check_cli.install(prior, root, rollback=True).is_file())
+        with patch("check_cli.notice_paths", return_value=names[:-1]):
+            with self.assertRaisesRegex(ValueError, "pinned"):
+                check_cli.install(prior, self.folder / "wrong", rollback=True)
+
     def test_wrong_permissions_prevent_installation(self) -> None:
         self.source()
         result = package_cli.build(self.wheel)

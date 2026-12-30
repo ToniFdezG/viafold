@@ -15,6 +15,10 @@ import zipfile
 from email.parser import BytesHeaderParser
 from pathlib import Path
 
+if sys.flags.isolated:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+import check_notices
+
 ROOT = Path(__file__).resolve().parents[1]
 CARGO = Path(os.environ.get("CARGO_HOME", Path.home() / ".cargo")).resolve()
 
@@ -83,8 +87,10 @@ def package(wheel: Path, folder: Path) -> Path:
         metadata = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
         headers = BytesHeaderParser().parsebytes(source.read(prefix + "METADATA"))
         notices = metadata["project"]["license-files"]
-        if headers.get_all("License-Expression") != ["MIT"]:
-            raise ValueError("Expected MIT in the wheel license expression")
+        if headers.get_all("License-Expression") != [metadata["project"]["license"]]:
+            raise ValueError(
+                "Wheel terms differ from the reviewed distribution manifest"
+            )
         if sorted(headers.get_all("License-File", [])) != sorted(notices):
             raise ValueError("Wheel license file declarations differ from the manifest")
         for path in notices:
@@ -118,11 +124,9 @@ def package(wheel: Path, folder: Path) -> Path:
                 # The same replacement applies to both bom-ref and dependsOn.
                 data = data.replace(ROOT.as_uri().encode(), b"file:./viafold")
                 manifest = json.loads(data)
-                if (
-                    manifest.get("bomFormat") != "CycloneDX"
-                    or not manifest["components"]
-                ):
-                    raise ValueError("Unexpected Rust dependency inventory")
+                check_notices.verify_inventory(
+                    manifest, check_notices.expected_inventory()
+                )
             for marker in (
                 str(ROOT).encode(),
                 str(CARGO).encode(),

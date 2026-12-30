@@ -51,7 +51,7 @@ pub use fares::{
     read_fare_structure, write_fare_structure, FarePerRoute, FarePerTransfer, FarePerType,
     FareStructure, InitialTransfers,
 };
-pub use gtfs::validate::{gtfs_errors, GtfsErrorPriority, GtfsFeedError};
+pub use gtfs::validate::{gtfs_errors, gtfs_report, GtfsErrorPriority, GtfsFeedError, GtfsReport};
 pub use inspect::{Snap, StreetVertices, TransitRoutes, TransitStops};
 pub use isochrone::{
     isochrone_cutoffs, isochrone_lines, isochrone_polygons, isochrone_trip_limit, IsochroneLine,

@@ -357,11 +357,13 @@ Keep tracking admission separately on new workloads.
 
 ## Check recovery for two hours
 
-On 29–30 December 2026 run two more checks on the [same host and
+On 29–30 December 2026 run three checks on the [same host and
 three networks](#match-the-requests-and-resources). Each check uses
-one process for 120 cycles. Test `92b1998` and `16cdc15`. The latter
+one process for 120 cycles. Test `92b1998`, `16cdc15` and `980f483`.
+The second revision
 includes [atomic worker assignment](#return-a-waiting-place-during-assignment)
-and other changes. Reuse the same graph files. Disable refresh.
+and other changes. The third handles failure to start an HTTP worker.
+This run uses normal worker startup. Reuse the same graph files. Disable refresh.
 Keep the six workers, six routing threads and 192 connections.
 Allow 136 waiting requests and an eight-second queue deadline. Set
 two workers and 128 waiting requests per ID.
@@ -384,7 +386,7 @@ two workers and 128 waiting requests per ID.
    minute after the burst started. After the last idle reading,
    terminate cleanly and check that the server logged no messages.
 
-Both checks returned 16,320 matching burst responses, 5,760 matching
+All three checks returned 16,320 matching burst responses each, 5,760 matching
 mixed responses and 720 successful probes. Each refused the expected
 1,080 excess requests. All 7,680 replacement places were available.
 Every idle sample showed one thread and the listening socket.
@@ -393,6 +395,7 @@ Every idle sample showed one thread and the listening socket.
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | `92b1998` | 9,912,608 | 11,482.80 | 4,260 | 137.58 | 549.16 | 326.18 | 325.39 | 323.95 |
 | `16cdc15` | 9,947,168 | 8,236.55 | 1,022 | 139.88 | 548.44 | 327.06 | 314.85 | 317.55 |
+| `980f483` | 10,008,400 | 11,566.49 | 4,340 | 153.42 | 550.95 | 321.90 | 315.05 | 325.78 |
 
 The first and last 20 columns give median post-burst RSS. Peak
 and CPU cover the server's lifetime, including loading. Elapsed

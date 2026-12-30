@@ -205,7 +205,7 @@ def check(wheel: Path) -> None:
     if (
         headers.get("Summary") != project["description"]
         or headers.get("Requires-Python") != ">=3.11"
-        or headers.get("License-Expression") != "MIT"
+        or headers.get_all("License-Expression") != [project["license"]]
         or not headers.get("Description-Content-Type", "").startswith("text/markdown")
         or headers.get("Keywords") != ",".join(project["keywords"])
         or sorted(headers.get_all("Classifier", [])) != sorted(project["classifiers"])
