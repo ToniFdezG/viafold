@@ -2,6 +2,20 @@
 
 ## 2026-12-30
 
+### Use one row scheduler for street projections
+
+The previous [point linker](crates/kernel/src/street/link.rs) panicked
+on an impossible capacity. The [row scheduler](crates/kernel/src/rows.rs)
+checks the reservation first, initializes in 64 KiB blocks and
+hands out the exact final batch. A projection worker still checks
+cancellation between batches of 512 points.
+
+Reproduced the capacity overflow and checked every split at six
+sizes with one, two and eight workers. Cancellation at the last
+point discards all output. All 311 kernel tests, 64 focused
+integration tests and kernel Clippy passed. One batch can finish
+before a cancellation takes effect.
+
 ### Prepare a missing grid once for overlapping readers
 
 A cancelled token could take a cached array. [Check it](crates/kernel/src/isochrone/linkage.rs)

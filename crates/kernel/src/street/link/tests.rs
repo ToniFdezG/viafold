@@ -215,3 +215,58 @@ fn retry_on_probe_boundary_and_keep_the_original_strict_radii() {
         assert_eq!(result.map(|s| s.fixed_lat), (dy < 144_000).then_some(-dy));
     }
 }
+
+#[test]
+fn an_impossible_link_array_does_not_unwind() {
+    let net = StreetNetwork::default();
+    let result = link_points(
+        &net,
+        usize::MAX,
+        |_| unreachable!(),
+        Mode::Walk,
+        4,
+        &crate::CancelToken::new(),
+    );
+    assert!(matches!(result, Err(crate::RouteError::Invalid(_))));
+}
+
+#[test]
+fn split_order_survives_partial_batches_and_cancellation() {
+    let street = streets(0, 0);
+    let point = |i: usize| {
+        if i.is_multiple_of(29) {
+            (2., 3.)
+        } else {
+            ((i % 13) as f64 / 1800., -((i % 37) as f64) / 4900.)
+        }
+    };
+    for count in [0, 1, 511, 512, 513, 1539] {
+        let expected = (0..count)
+            .map(|i| {
+                let (lat, lon) = point(i);
+                find_split(&street, lat, lon, Mode::Walk, &mut Vec::new())
+            })
+            .collect::<Vec<_>>();
+        for workers in [1, 2, 8] {
+            let cancel = crate::CancelToken::new();
+            let actual = link_points(&street, count, point, Mode::Walk, workers, &cancel).unwrap();
+            assert_eq!(actual, expected);
+            if count != 0 {
+                let cancelled = link_points(
+                    &street,
+                    count,
+                    |i| {
+                        if i == count - 1 {
+                            cancel.cancel();
+                        }
+                        point(i)
+                    },
+                    Mode::Walk,
+                    workers,
+                    &cancel,
+                );
+                assert_eq!(cancelled, Err(crate::RouteError::Cancelled));
+            }
+        }
+    }
+}

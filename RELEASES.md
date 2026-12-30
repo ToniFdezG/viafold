@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+**Destination batches.** Grid and point linkage check cancellation
+while initializing the output. A failed reservation returns an
+error before any street projections are computed.
+
 **Simultaneous isochrones.** Requests using the same street layer,
 grid and street mode can [share preparation](ARCHITECTURE.md#walking-to-thousands-of-cells).
 Cancellation while waiting leaves other readers running. A

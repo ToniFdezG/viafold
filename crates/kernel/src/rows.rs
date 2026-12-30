@@ -26,7 +26,31 @@ impl<'a> Rows<'a> {
         empty: T,
         write: impl Fn(usize, &mut S, &mut [T]) -> Result<(), RouteError> + Sync,
     ) -> Result<Vec<T>, RouteError> {
-        self.collect(width, |out, n| out.resize(n, empty.clone()), write)
+        self.cancel.check()?;
+        let cells = self.count.checked_mul(width).ok_or_else(too_large)?;
+        self.collect(width, cells, |out, n| out.resize(n, empty.clone()), write)
+    }
+
+    /// Group individual points into work items without padding the last
+    /// batch. The callback receives the index of the first point.
+    pub(crate) fn batches<S: Default, T: Clone + Send>(
+        self,
+        width: std::num::NonZeroUsize,
+        empty: T,
+        write: impl Fn(usize, &mut S, &mut [T]) -> Result<(), RouteError> + Sync,
+    ) -> Result<Vec<T>, RouteError> {
+        let cells = self.count;
+        let width = width.get();
+        let batches = Self {
+            count: cells.div_ceil(width),
+            ..self
+        };
+        batches.collect(
+            width,
+            cells,
+            |out, n| out.resize(n, empty.clone()),
+            |index, scratch, batch| write(index * width, scratch, batch),
+        )
     }
 
     /// One slot per origin for results whose lengths depend on the search.
@@ -34,8 +58,10 @@ impl<'a> Rows<'a> {
         self,
         route: impl Fn(usize, &mut S) -> Result<T, RouteError> + Sync,
     ) -> Result<Vec<T>, RouteError> {
+        let cells = self.count;
         self.collect(
             1,
+            cells,
             |out, n| out.resize_with(n, T::default),
             |index, scratch, slot| {
                 slot[0] = route(index, scratch)?;
@@ -51,6 +77,7 @@ impl<'a> Rows<'a> {
     fn collect<S: Default, T: Send>(
         self,
         width: usize,
+        cells: usize,
         mut initialize: impl FnMut(&mut Vec<T>, usize),
         write: impl Fn(usize, &mut S, &mut [T]) -> Result<(), RouteError> + Sync,
     ) -> Result<Vec<T>, RouteError> {
@@ -60,8 +87,7 @@ impl<'a> Rows<'a> {
             cancel,
         } = self;
         cancel.check()?;
-        let too_large = || RouteError::Invalid("matrix result exceeds available memory".into());
-        let cells = count.checked_mul(width).ok_or_else(too_large)?;
+        debug_assert!(width == 0 || count == cells.div_ceil(width));
         let mut result = Vec::new();
         result.try_reserve_exact(cells).map_err(|_| too_large())?;
         // Reserve once. Touch at most 64 KiB of ordinary cells between
@@ -81,13 +107,14 @@ impl<'a> Rows<'a> {
             for index in 0..count {
                 cancel.check()?;
                 let start = index * width;
-                if let Err(error) = write(index, &mut scratch, &mut result[start..start + width]) {
+                let end = start.saturating_add(width).min(cells);
+                if let Err(error) = write(index, &mut scratch, &mut result[start..end]) {
                     cancel.check()?;
                     return Err(error);
                 }
             }
         } else {
-            let queue = Mutex::new(Some(result.chunks_exact_mut(width).enumerate()));
+            let queue = Mutex::new(Some(result.chunks_mut(width).enumerate()));
             let failures = crate::sys::scoped(0..workers, |_| {
                 let mut scratch = S::default();
                 while !cancel.is_cancelled() {
@@ -114,6 +141,10 @@ impl<'a> Rows<'a> {
     }
 }
 
+fn too_large() -> RouteError {
+    RouteError::Invalid("routing result exceeds available memory".into())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -125,6 +156,7 @@ mod tests {
         let mut initialized = 0;
         let width = 2 * 1024 * 1024;
         let result = Rows::new(1, 4, &cancel).collect::<(), i32>(
+            width,
             width,
             |values, next| {
                 values.resize(next, i32::MAX);

@@ -234,6 +234,5 @@ pub(crate) fn grid_links(
             cancel,
         )
         .map(Arc::new)
-        .ok_or(RouteError::Cancelled)
     })
 }

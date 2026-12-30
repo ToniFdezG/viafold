@@ -287,6 +287,8 @@ See [where to resume](#where-to-resume) for the first experiments.
   for matching requests. [Check waiting readers](crates/kernel/src/isochrone/linkage/tests.rs),
   hits after cancellation, eviction, oversize results, failed
   builders and independent street modes.
+- [x] [Schedule point linkage in bounded batches](crates/kernel/src/street/link.rs).
+  Verify allocation failure and [every split with 1, 2 and 8 workers](crates/kernel/src/street/link/tests.rs).
 - [ ] Measure cold grid preparation with simultaneous readers.
   Verify contour cancellation on both narrow and wide grids.
 - [x] [Cancel a walk inside a matrix origin](crates/kernel/src/transit/walk/frontier.rs).
