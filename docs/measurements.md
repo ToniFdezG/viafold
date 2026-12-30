@@ -2948,6 +2948,9 @@ for long loops and cancellation. The [fare round comparison](measurements/fare-r
 covers the first and repeated windows, peak memory and allocation
 requests with up to eight readers. Use the [shared policy example](measurements/fare-policies.md)
 to separate the cost of price rules from timetable construction.
+The [scheduled comparison](measurements/scheduled-fares.md) includes
+a public workload with overtaking, checks against individual calls
+and repeated batches with different process orders.
 
 On 29 December 2026 compare `eac1a16` with [one timetable per
 query](../crates/kernel/src/transit/matrix/timetable.rs). Use the

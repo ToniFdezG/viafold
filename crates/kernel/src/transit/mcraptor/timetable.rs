@@ -2,8 +2,10 @@
 //! Request-local tables for the fare search. All workers share the clocks.
 //! The temporary stop marks are dropped before the search starts.
 
+mod departures;
+
+use self::departures::Departures;
 use crate::transit::bitset::BitSet;
-use crate::transit::events::EventTimes;
 use crate::transit::layer::{Pattern, TransitLayer, TripSchedule};
 use crate::transit::links::Runs;
 use crate::transit::raptor::DrawPlan;
@@ -87,12 +89,16 @@ impl Template {
     }
 }
 
+/// Map one active rank to its original clocks in the graph.
+struct ScheduledTrip {
+    index: u32,
+    /// Position after the last decreasing arrival, or zero.
+    settled: u32,
+}
+
 pub(super) struct Timetable {
-    /// For stop position i and active trip k, read i * settled.len() + k.
-    pub(super) times: EventTimes,
-    /// Per active trip, the first position after the last decreasing
-    /// arrival clock. Zero when every arrival is in order.
-    pub(super) settled: Box<[u32]>,
+    trips: Box<[ScheduledTrip]>,
+    departures: Departures,
     visits: Box<[Visit]>,
 }
 
@@ -150,7 +156,6 @@ impl Timetable {
         // The general scan handles incomplete columns.
         let n = p.stops.len();
         let mut trips = Vec::new();
-        let mut settled = Vec::new();
         for (i, trip) in p.trips.iter().enumerate() {
             cancel.check_every(i, RECORDS_PER_CHECK)?;
             let arrivals = trip.arrivals();
@@ -158,21 +163,57 @@ impl Timetable {
                 return Ok(None);
             }
             if active[trip.service as usize] {
-                trips.push(i as u32);
-                settled.push(settled_from(arrivals, cancel)?);
+                trips.push(ScheduledTrip {
+                    index: i as u32,
+                    settled: settled_from(arrivals, cancel)?,
+                });
             }
         }
-        let times = EventTimes::by_stop(p, &trips, cancel)?;
+        let departures = Departures::new(
+            &trips,
+            n,
+            |t| p.trips[t.index as usize].departures(),
+            cancel,
+        )?;
         let visits = if trips.is_empty() {
             Box::default()
         } else {
             visits(&p.stops, seen, cancel)?
         };
         Ok(Some(Self {
-            times,
-            settled: settled.into_boxed_slice(),
+            trips: trips.into_boxed_slice(),
+            departures,
             visits,
         }))
+    }
+
+    /// Number of active trips in the original order.
+    pub(super) fn len(&self) -> usize {
+        self.trips.len()
+    }
+
+    /// Arrival at this position and whether all later arrivals are in order.
+    #[inline]
+    pub(super) fn arrival(&self, pattern: &Pattern, rank: usize, pos: usize) -> (i32, bool) {
+        let trip = &self.trips[rank];
+        (
+            pattern.trips[trip.index as usize].times.at(pos, false),
+            pos as u32 >= trip.settled,
+        )
+    }
+
+    #[inline]
+    pub(super) fn first_later(
+        &self,
+        pattern: &Pattern,
+        pos: usize,
+        earliest: i32,
+        hint: usize,
+    ) -> Option<(usize, i32)> {
+        self.departures
+            .first_later(&self.trips, pattern.stops.len(), pos, earliest, hint, |t| {
+                pattern.trips[t.index as usize].times.at(pos, true)
+            })
     }
 
     pub(super) fn visit(&self, pos: usize) -> Visit {

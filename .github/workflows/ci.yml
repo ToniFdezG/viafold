@@ -104,6 +104,19 @@ jobs:
           target/debug/viafold build "$RUNNER_TEMP/spaced" "$RUNNER_TEMP/spaced.viafold"
           python3 -IB scripts/compare_http.py "$RUNNER_TEMP/spaced.viafold" "$RUNNER_TEMP/spaced/mixed.ndjson" --baseline target/debug/viafold --binary target/debug/viafold --repeats 2 --by-operation --synchronize-clients
           python3 scripts/compare_journeys.py "$RUNNER_TEMP/demo.viafold" examples/deadlines.ndjson --binary target/debug/viafold --repeats 2
+      - name: Compare scheduled fares with independent calls
+        run: |
+          python3 -B scripts/make_schedules.py "$RUNNER_TEMP/scheduled" 1024 --overtake
+          network="$RUNNER_TEMP/scheduled.viafold"
+          target/debug/viafold build "$RUNNER_TEMP/scheduled" "$network"
+          cargo build --locked --example measure_schedules
+          reader=target/debug/examples/measure_schedules
+          "$reader" "$network" separate 1 1 28500 >"$RUNNER_TEMP/single"
+          "$reader" "$network" batch 8 1 28500 >"$RUNNER_TEMP/batch"
+          cmp "$RUNNER_TEMP/single" "$RUNNER_TEMP/batch"
+          test "$(wc -l <"$RUNNER_TEMP/batch")" -eq 324
+          test "$(grep -cx -- -1 "$RUNNER_TEMP/batch")" -eq 72
+          test "$(grep -cx 0 "$RUNNER_TEMP/batch")" -eq 54
 
   coverage:
     runs-on: ubuntu-latest

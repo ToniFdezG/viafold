@@ -2,6 +2,65 @@
 
 ## 2026-12-30
 
+### Compare scheduled fare batches under concurrent load
+
+Add a [repeatable crossing timetable](scripts/make_schedules.py),
+a [Rust reader](examples/measure_schedules.rs) and a CI check against
+individual calls. The [comparison](docs/measurements/scheduled-fares.md)
+verified 1,310,256 synthetic and 4,432,320 priced network cells across
+both revisions, including repeats. Also compare 23,328 unpriced cells,
+three native strategies, worker and chunk changes and 5,184 journeys.
+
+Eight readers running nine priced queries saved 12.1–16.6 MiB of
+peak RSS on the three networks. The one-reader median on C rose
+by 0.06 ms over longer batches. Rechecking p95 on A and rotating
+price caps on the synthetic grid changed the direction of some
+differences. Keep those checks open for a second host.
+
+Local checks passed with 721 Rust tests, 105 script tests, Python
+type and style checks, 38 installed tests, 25 reader tests, HTTP
+and CLI agreement, offline upgrade and rollback, coverage and
+the demo. LLVM reported eight profile mismatches as before.
+
+### Keep scheduled fare offers in worker-local rows
+
+A [trip index](crates/kernel/src/transit/mcraptor/scheduled/offers.rs)
+identifies a row only after a boarding at the last visit to
+the stop. Store the first fare in the row. Preserve all
+incomparable fares until the pattern ends. Release oversized
+lists and recheck both the rank and active prefix on reuse.
+
+Compare 20,480 [decisions](crates/kernel/src/transit/mcraptor/scheduled/offers/tests.rs)
+with the unpruned histories. Check cancellation while scanning
+offers and resetting slots, the kernel suite, Clippy and Rust
+documentation. The index and row storage remain private to a
+worker. Measure process memory separately from list capacity.
+
+### Read scheduled fare clocks directly from the graph
+
+Keep active trip ranks and one [running maximum](crates/kernel/src/transit/mcraptor/timetable/departures.rs)
+per position through each group of four before the last group.
+Check up to four departures in the candidate group. Verify a
+previous boarding against the current position. Stop during
+preparation and long repeated boardings. Check the first later
+arrival before discarding an already dominated rider.
+
+Compare 15,625 short orders, different tail lengths and the
+integer clock extremes with literal boarding. Verify the
+[chronology error](crates/kernel/src/transit/mcraptor/scheduled/tests.rs)
+before and after the change. Kernel tests, Clippy and Rust
+documentation passed. Measure concurrent queries separately.
+
+### Compare scheduled fare boarding with the original scan
+
+Check [2,016 draws](crates/kernel/src/transit/mcraptor/scheduled/tests.rs)
+before percentile reduction. Compare every stop with a fresh
+scan that boards the first qualifying active trip in pattern
+order. Reuse the optimized worker across seeds, caps and access
+points. Cover four schedules and a constructed timetable with
+ties, overtaking after boarding and a skipped pickup. The two
+paths share fare rules and departure sampling.
+
 ### Compare sparse and complete price tables under load
 
 Run the [new example](examples/measure_fares.rs) against both

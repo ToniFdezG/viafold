@@ -228,9 +228,24 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [x] [Compare repeated validation, matrices and journeys](docs/measurements/fare-policies.md)
   with one and eight readers. Include [a runnable workload](examples/measure_fares.rs)
   with sparse and complete price tables.
-- [ ] Reduce [schedule construction time](docs/measurements/fare-policies.md#separate-validation-from-schedule-construction)
-  for short queries. Check peak memory, boarding costs and long
-  repeated runs before changing the layout.
+- [x] [Compare every scheduled draw with literal boarding](crates/kernel/src/transit/mcraptor/scheduled/tests.rs).
+  Include inactive trips, tied departures, a change of order after
+  the first stop, loops and a skipped pickup.
+- [x] [Read scheduled fare clocks from the graph](crates/kernel/src/transit/mcraptor/timetable.rs).
+  [Check departure bounds](crates/kernel/src/transit/mcraptor/timetable/departures/tests.rs)
+  across groups, ties and changes of order. Preserve errors when
+  a fare would otherwise allow a rider to be skipped.
+- [x] [Keep fare offers only for trips that receive boardings](crates/kernel/src/transit/mcraptor/scheduled/offers.rs).
+  [Compare every decision with all preceding offers](crates/kernel/src/transit/mcraptor/scheduled/offers/tests.rs).
+  Exercise changes of active rank, incomparable prices, cancelled
+  scans and release of oversized lists.
+- [x] [Compare schedule construction and repeated use](docs/measurements/scheduled-fares.md).
+  Include one and eight readers, reversed departure order,
+  [90 matrices per reader](docs/measurements/scheduled-fares.md#keep-the-batch-for-90-matrices)
+  and an [independent-call check](examples/measure_schedules.rs).
+- [ ] Recheck [pooled p95 across process orders](docs/measurements/scheduled-fares.md#change-process-order-on-a-and-c)
+  on another host. Investigate the single-reader median on C
+  and midnight calls at high service density.
 - [ ] Recheck [single journey p95](docs/measurements/fare-policies.md#check-the-other-routing-paths)
   on another host, including the first reply and both run orders.
 - [x] [Use the same boarding calculation](crates/kernel/src/fares/boarding.rs)
