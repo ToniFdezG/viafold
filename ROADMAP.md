@@ -142,11 +142,12 @@ use format 8. Format 7 stays readable and retains its version on save.
   [replacement and rollback](scripts/check_wheel.py) and [command archive](scripts/check_cli.py)
   on the advertised platforms. Report sensitive issues via
   [private disclosure](SECURITY.md).
-- [ ] Review the [rendered Python project page](docs/installation.md#check-the-python-project-page)
-  with a first-time reader. Check public links, versioned diagrams,
-  narrow screens, both color schemes and the text without images.
-  Confirm the reader can reproduce the example, explain the missed
-  connection and [switch to local files](docs/installation.md#your-first-network).
+- [x] Check the [rendered Python project page](docs/installation.md#check-the-python-project-page)
+  locally with versioned diagrams, public links and a narrow viewport.
+  Test light and dark colors, with and without images.
+- [ ] Ask a first-time reader to reproduce the example, explain the
+  missed connection and [switch to local files](docs/installation.md#your-first-network).
+  Record where the reader gets stuck.
 - [ ] Keep preview upload guards until publication is approved.
   Verify package ownership before publishing. Install the approved
   release from the registry in a clean environment. Check the command
@@ -162,7 +163,9 @@ use format 8. Format 7 stays readable and retains its version on save.
   “How do I compute multimodal travel-time matrices in Python with
   OpenStreetMap and GTFS?” Keep the [documentation index](docs/README.md).
   In one local comparison, adding `llms.txt` gave no extra correct
-  answers. Public search visibility remains unverified.
+  answers. [Two public repository searches](docs/agents.md#measure-discovery-separately)
+  found the source. Check discovery in new assistant sessions and
+  after registry publication separately.
 - [x] Package a [Viafold skill](docs/agents.md) for wheel and CLI users.
   [Test the examples](scripts/check_wheel.py) outside the checkout.
   Cover graph building, point order, service dates, units, missing

@@ -2,6 +2,27 @@
 
 ## 2026-12-30
 
+### Take the Python example from an empty directory to a saved graph
+
+Pin the examples, diagrams and [assistant guide](docs/agents.md)
+in the [Python project description](python/PYPI.md) to `94975c9`.
+Check 40 public URLs, 21 pinned objects and 14 heading targets.
+In the local PyPA rendering a command option wrapped after the two
+hyphens. Put the three uv commands on separate lines. Check light
+and dark colors, with and without images, down to a width of 320 pixels.
+
+On macOS arm64, start with an empty project and only uv on the command
+path. Use an installed Python 3.13 offline with a supplied wheel.
+Verify the rows, last second of walking, closure totals and three
+linked stops. Repeat the two rows on the reopened graph. The wheel
+at `94975c9` also passed 65 installed tests on each of five CPython
+builds. [Two clean builds](docs/installation.md#prepare-a-local-candidate)
+at that commit differed in their executable UUID and signature.
+
+Twine's strict check and these trials do not establish registry
+availability. A first-time human review and trials with additional
+assistant clients remain open.
+
 ### Schedule Docker after the first release
 
 Prioritize the [official image and Compose example](ROADMAP.md#ship-an-official-docker-image)

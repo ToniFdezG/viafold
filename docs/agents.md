@@ -68,6 +68,21 @@ metadata and the [license](../LICENSE). Check the digest before extracting
 a supplied archive. Use an empty directory and review the files before
 copying them into the project. No executable or account is bundled.
 
+## Check another client
+
+The skill includes no executable scripts. Each client chooses its own
+activation rules. Copy one reviewed directory into an empty project
+and start a new session. Keep personal installations out of the test.
+
+| Client | Project path | Evidence |
+| --- | --- | --- |
+| Codex | `.agents/skills/viafold/SKILL.md` | Read and exercised with a local wheel |
+| Claude Code | `.claude/skills/viafold/SKILL.md` | [Documented location](https://code.claude.com/docs/en/skills), session pending |
+| Gemini CLI | `.agents/skills/viafold/SKILL.md` | [Documented workspace alias](https://geminicli.com/docs/cli/skills/), session pending |
+
+Keep the references next to `SKILL.md`. A client that can list a name
+but cannot read the instructions has not exercised the skill.
+
 ## Measure discovery separately
 
 Start with empty workspaces, no installed package, no checkout and
@@ -87,6 +102,12 @@ Record three outcomes independently.
 3. **Results.** Run the example outside the checkout. Compare each value
    above and inspect the generated geometries. Record errors separately
    from missed connections. A code suggestion alone is untested.
+
+Two unauthenticated GitHub repository searches on 30 December
+2026 returned Viafold second of two results for
+`multimodal travel-time matrices OpenStreetMap GTFS Python`.
+Both queries used the same index and terms. Rankings can change.
+Check separately which sources an assistant recommends.
 
 After publication, repeat in new workspaces without a supplied wheel.
 Check the published registry package and the release archive separately.

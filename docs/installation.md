@@ -44,8 +44,9 @@ uv run viafold --version
 ```
 
 ```sh
-# Run from the source checkout without changing its dependencies.
-uv run --no-project --python 3.13 --with ./dist/*.whl viafold --version
+# Use an existing Python 3.13 without changing a project.
+uv run --offline --no-index --no-build --no-project --python 3.13 \
+  --with ./dist/*.whl viafold --version
 ```
 
 ```sh
@@ -54,9 +55,13 @@ uv tool install ./dist/*.whl
 viafold --help
 ```
 
-If using `uv add`, run it in the consuming project, using the path to the
-wheel from that project. Do not add Viafold to its own dependencies.
-Follow the installer instructions for your executable search path.
+In a shell without wildcard expansion, substitute the wheel filename.
+Run `uv add` in your application, outside the Viafold source tree.
+For a first check without a project, use the offline command with
+an installed Python 3.13.
+[Try the matrix](python.md#try-a-matrix-offline) with the same wheel.
+An isolated tool installation puts the command on the tool path.
+Use a project environment to import the module in your application.
 
 ## Verify an offline installation
 
@@ -122,6 +127,14 @@ the calculation table, the example text, linked badges, alternative
 text and local targets. It checks revision pins and local headings
 without depending on an external host. Check the public URLs and
 rendering separately before a release.
+
+For an additional local check, run Twine in strict mode on the same
+wheel. This reads the metadata without uploading the file.
+
+```sh
+uv run --no-project --python 3.13 --no-build --with twine==7.0.0 \
+  --with 'readme-renderer[md]==46.0' python -IB -m twine check --strict dist/*.whl
+```
 
 Keep the documentation, assets and examples in a reviewed commit
 before updating the full revision in the page and the Examples URL
@@ -297,6 +310,15 @@ records the revision, version, Python interpreter, platform tag, system,
 architecture and both hashes. It is an unsigned local test record.
 Compare the hashes to an independently trusted source before running
 downloaded files.
+
+Rebuilding the same commit can produce different hashes. On macOS,
+two clean builds of `94975c9` in different directories differed in
+48 of 8,852,896 executable bytes. All differences were in the Mach-O
+UUID and the code signature slot for the first page. In the inventory,
+the creation time, serial number and format of the root package ID
+also varied. All 95 component identities and 194 dependency edges
+matched. An ad hoc signature on a local build does not authenticate
+its publisher.
 
 Maturin [checks the platform](https://www.maturin.rs/distribution.html)
 during packaging. A plain `linux_x86_64` wheel is unsuitable for
