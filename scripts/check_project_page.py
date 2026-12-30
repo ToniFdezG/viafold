@@ -155,8 +155,6 @@ def verify_rendered(source: str, html: str, revision: str) -> None:
         raise ValueError("The rendered code or output differs from the wheel")
     if any(len(line) > 33 for _, block in page.blocks for line in block.splitlines()):
         raise ValueError("Review long example lines at a 320 pixel viewport")
-    if page.blocks[0][1] != "uv add ./dist/*.whl\n":
-        raise ValueError("Expected the local wheel installation command")
     if page.blocks[1][1] != (ROOT / "examples/first_matrix.py").read_text(
         encoding="utf-8"
     ):

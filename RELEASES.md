@@ -10,6 +10,11 @@ New graphs use format 8. Format 7 stays readable and retains its
 version on save. Rebuild for finer station lengths and lift levels.
 Keep the old command and its graph together when upgrading.
 
+The [installation guide](docs/installation.md#platform-scope) lists
+the Linux x86_64, macOS arm64 and Windows x86_64 test hosts.
+These are local preview builds. Check the version and hashes before
+using a supplied file. No public install command is available yet.
+
 **Standalone example.** The command ZIP includes the synthetic map,
 schedule, [matrix and journey requests](examples/transfer.ndjson).
 [Run the example](docs/installation.md#try-the-bundled-cli-example)
@@ -36,7 +41,15 @@ including the exact versions and edges. Preview uploads remain disabled.
 inputs and interface guides. The [Viafold skill](docs/agents.md)
 includes the same matrix, an arrival deadline, a route closure,
 isochrones and a local graph build. Use a verified preview wheel
-or CLI archive, or build from source.
+or CLI archive, or build from source. The [Python project page](python/PYPI.md)
+now checks for an existing project before running `uv init` on
+macOS and Linux. It covers offline installation, a saved example
+script and [route filters for renamed feeds](docs/installation.md#your-first-network).
+
+**Routing comparisons.** The README and Python project page now show
+[matrix results against R5 and journey coverage against OpenTripPlanner](README.md#how-viafold-compares)
+on two networks. The [migration guide](docs/migration.md#compare-routing-workloads)
+explains how to compare costs and check for missed trips.
 
 - Plain cycling matrices, surface grids and opportunity scores now
   use [vertex labels](ARCHITECTURE.md#walking-from-each-origin).

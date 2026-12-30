@@ -2,6 +2,126 @@
 
 ## 2026-12-30
 
+### Qualify the 0.1.0 preview on three build hosts
+
+The [integrated jobs](https://github.com/ToniFdezG/viafold/actions/runs/52778910042) at
+`b55752d` built and tested the Python and CLI pair on Linux x86_64,
+macOS arm64 and Windows x86_64. Check the [host and tag table](docs/installation.md#platform-scope)
+and [publication steps](docs/installation.md#before-publishing).
+Each build verified offline installation, the example and rollback.
+The jobs retain checksums and discard the packages.
+
+Rebuild with the comparison text at `1044307`. Check the 42 distinct
+public URLs across the page and package metadata, including 16
+heading targets in the pinned source. Run the workspace checks and
+demo. Keep the preview upload guards.
+Confirm ownership and approval before rebuilding final artifacts.
+Registry and release download tests require a public release.
+
+### Show matrix and journey benchmarks alongside coverage
+
+The [README](README.md#how-viafold-compares) and [Python package page](python/PYPI.md#check-the-evidence)
+now summarize two historical networks. Checked 291,200 distinct
+matrix results against r5r, including 47,973 missing trips. Recomputed
+[startup, first call and warm ranges](docs/reference-checks.md#startup-and-first-matrix)
+from four archived runs per engine and network at `bb26fa3`.
+Compare Viafold `plan` with OTP 2.10.0 on A (`bb26fa3`) and B
+(`304ef32`, full headway wait). The two search windows differ.
+Private inputs and synthetic demand limit generalization.
+
+Verified the workspace, demo, diagrams and documentation links.
+Rendered the local macOS ARM64 wheel, checked it with Twine and
+ran the offline examples. Checked both pages at four widths with
+light and dark themes and images on and off. A public rerun on
+redistributable inputs and independent replication remain open.
+
+### Exercise project initialization in the offline consumer check
+
+Use `uv init --bare --offline` to create the [test project](docs/installation.md#verify-an-offline-installation).
+Install the wheel by its local path. Keep the same project during
+replacement and rollback. Test the order of the commands and the
+restrictions on downloads, indexes and source builds. Run the
+workspace checks, demo, Python checks and installed tests.
+
+A third local Codex session with the rendered page at `ffad3ff`
+kept its project, used the renamed feed and reproduced the matrix
+and closure without an initialization error. Its graph matched the
+independent build byte for byte. Repeat the [discovery comparison](docs/agents.md#measure-discovery-separately)
+after integrating the skill. Both pairs identified Viafold only
+with the skill. Neither comparison measured a public installation.
+
+### Check for an existing Python project before initialization
+
+In a second fresh session at `a831337`, the cache option and route
+filter worked immediately. The client still tried to initialize an
+existing project before completing the example. Put the file check
+inside the [shell example](python/PYPI.md) and give Windows users
+separate instructions. [Reject](scripts/test_project_page.py) a
+missing check or offline option.
+
+On macOS arm64, run the block twice with a local wheel and an empty
+cache. Verify the second run preserves the project file. Check both
+matrices and the closure again from the saved graph. Run workspace
+and package checks, the demo and the local rendering. Windows
+shell instructions still need a separate first-use check.
+
+### Test the rendered page in an existing project
+
+A fresh Codex session with the rendered [Python description](python/PYPI.md),
+a local wheel at `e0a4bd6` and two synthetic files ran both departures,
+checked the final second and reopened the saved graph. Closing R2
+reduced the reachable jobs from eight to three on both graphs.
+The session tried to initialize an existing project, could not write
+its default cache and had to infer the new feed name.
+
+Skip initialization for existing projects, explain the cache option
+and use [the ZIP stem](docs/installation.md#your-first-network) in
+the route filter. Reproduce the unknown feed error with the old ID.
+Reject a missing offline option in the [install block](scripts/test_project_page.py).
+Run the workspace checks, demo, Python checks, wheel and CLI tests.
+This exercise covers local installation. A human review and a public
+installation remain open.
+
+### Take the Python example from an empty directory to a saved graph
+
+Pin the examples, diagrams and [assistant guide](docs/agents.md)
+in the [Python project description](python/PYPI.md) to `94975c9`.
+Check 40 public URLs, 21 pinned objects and 14 heading targets.
+In the local PyPA rendering a command option wrapped after the two
+hyphens. Put the three uv commands on separate lines. Check light
+and dark colors, with and without images, down to a width of 320 pixels.
+
+On macOS arm64, start with an empty project and only uv on the command
+path. Use an installed Python 3.13 offline with a supplied wheel.
+Verify the rows, last second of walking, closure totals and three
+linked stops. Repeat the two rows on the reopened graph. The wheel
+at `94975c9` also passed 65 installed tests on each of five CPython
+builds. [Two clean builds](docs/installation.md#prepare-a-local-candidate)
+at that commit differed in their executable UUID and signature.
+
+Twine's strict check and these trials do not establish registry
+availability. A first-time human review and trials with additional
+assistant clients remain open.
+
+### Schedule Docker after the first release
+
+Prioritize the [official image and Compose example](ROADMAP.md#ship-an-official-docker-image)
+immediately after the first Python and CLI release. The candidate and
+its acceptance checks stay unchanged.
+
+On Docker Engine 29.8.2, a Linux ARM64 development binary at `94975c9`
+ran the [synthetic matrix and journeys](examples/transfer.ndjson) in a
+temporary container. All five records matched the macOS ARM64 demo at
+`eecec67` byte for byte. One process served [two independent clocks](docs/graphs.md#start-with-two-networks).
+Health, readiness and both clock queries passed from a second container
+sharing the server's network namespace. The server rejected
+`Host: viafold:8787` with HTTP 403. Publishing a port on the host
+loopback yielded no HTTP response.
+
+This trial used a mounted binary. An official image, Linux AMD64,
+authenticated access between isolated containers and performance
+on real inputs remain unverified.
+
 ### Check dependency graphs before offline installation
 
 The original wheel build verified the Cargo graph. A separate ZIP

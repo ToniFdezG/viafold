@@ -44,8 +44,9 @@ uv run viafold --version
 ```
 
 ```sh
-# Run from the source checkout without changing its dependencies.
-uv run --no-project --python 3.13 --with ./dist/*.whl viafold --version
+# Use an existing Python 3.13 without changing a project.
+uv run --offline --no-index --no-build --no-project --python 3.13 \
+  --with ./dist/*.whl viafold --version
 ```
 
 ```sh
@@ -54,9 +55,16 @@ uv tool install ./dist/*.whl
 viafold --help
 ```
 
-If using `uv add`, run it in the consuming project, using the path to the
-wheel from that project. Do not add Viafold to its own dependencies.
-Follow the installer instructions for your executable search path.
+In a shell without wildcard expansion, substitute the wheel filename.
+Run `uv add` in your application, outside the Viafold source tree.
+If you already have a `pyproject.toml`, skip `uv init`. For an offline
+install, run `uv add --offline ./dist/*.whl` with the other dependencies
+available locally. Use `--no-cache` if the cache is read-only.
+For a first check without a project, use the offline command with
+an installed Python 3.13.
+[Try the matrix](python.md#try-a-matrix-offline) with the same wheel.
+An isolated tool installation puts the command on the tool path.
+Use a project environment to import the module in your application.
 
 ## Verify an offline installation
 
@@ -75,11 +83,14 @@ The first command checks the wheel records and compares the candidate's
 Python modules, typing marker, example files and notice texts against
 the checkout. It checks the dependency graph against the
 [reviewed inventory](../THIRD_PARTY.md#binary-distribution-terms)
-without running Cargo. Run this check at the packaging revision. It then
-creates a temporary application outside the checkout. The consumer
-runs with an empty executable search path, an isolated interpreter
-and no package index, compilation, cache or downloads. It checks the
-installed paths, Python files, package data, version and binary digest.
+without running Cargo. Run this check at the packaging revision.
+The script creates a temporary project outside the checkout with
+`uv init --bare --offline` and adds the wheel by its local path.
+It passes the installed interpreter explicitly and skips initialization
+on subsequent installs. The consumer runs with an empty executable
+search path and an isolated interpreter. It uses no package index,
+compilation, persistent cache or downloads. It checks the installed
+paths, Python files, package data, version and binary digest.
 The candidate must match the checkout's
 [project page](#check-the-python-project-page). The script runs
 its first Python block from an empty directory and checks stdout
@@ -122,6 +133,14 @@ the calculation table, the example text, linked badges, alternative
 text and local targets. It checks revision pins and local headings
 without depending on an external host. Check the public URLs and
 rendering separately before a release.
+
+For an additional local check, run Twine in strict mode on the same
+wheel. This reads the metadata without uploading the file.
+
+```sh
+uv run --no-project --python 3.13 --no-build --with twine==7.0.0 \
+  --with 'readme-renderer[md]==46.0' python -IB -m twine check --strict dist/*.whl
+```
 
 Keep the documentation, assets and examples in a reviewed commit
 before updating the full revision in the page and the Examples URL
@@ -298,12 +317,21 @@ architecture and both hashes. It is an unsigned local test record.
 Compare the hashes to an independently trusted source before running
 downloaded files.
 
+Rebuilding the same commit can produce different hashes. On macOS,
+two clean builds of `94975c9` in different directories differed in
+48 of 8,852,896 executable bytes. All differences were in the Mach-O
+UUID and the code signature slot for the first page. In the inventory,
+the creation time, serial number and format of the root package ID
+also varied. All 95 component identities and 194 dependency edges
+matched. An ad hoc signature on a local build does not authenticate
+its publisher.
+
 Maturin [checks the platform](https://www.maturin.rs/distribution.html)
 during packaging. A plain `linux_x86_64` wheel is unsuitable for
 PyPI. Inspect the resulting [compatibility tag](https://packaging.python.org/en/latest/specifications/platform-compatibility-tags/)
 and test on the claimed systems. Do not relabel an unverified binary.
-Keep the preview guards in place until the publisher, package ownership
-and release are approved. Rebuild and recheck after any metadata change.
+Follow the [publication checklist](#before-publishing) before changing
+the preview guards.
 
 ## Your first network
 
@@ -323,6 +351,8 @@ viafold stream "$D/demo.viafold" < examples/transfer.ndjson
 
 For a new dataset create a separate directory with a single OSM PBF
 and optional GTFS ZIPs. Every feed needs an unambiguous file stem.
+For example, a route filter for `service.zip` uses `"feed": "service"`.
+If you rename the ZIP before importing it, update your filters too.
 Use trusted files, record their checksums and keep inputs outside
 version control. A street-only graph supports walk, bike and drive.
 For transit, verify the service calendar, agency time zone and
@@ -670,15 +700,56 @@ against the published kernel, including the registry checksum.
 
 ## Platform scope
 
-Regular CI builds and tests the host Linux wheel. The manual
-workflow also builds on a macOS runner. The [platform check](../.github/workflows/platforms.yml)
-builds two compatible revisions on Linux, macOS and Windows. It
-checks local wheels and standalone commands. The
-[integrated check](https://github.com/ToniFdezG/viafold/actions/runs/52597287347)
-at `b5646b3` passed on Ubuntu 24.04, macOS 15 and Windows 2025
-using `5201703` as the earlier build. Both builds have version 0.1.0.
-The test switches offline files and verifies the graph after restoring
-the earlier build. Platform tags describe each build. The check does
-not qualify every OS version, a universal Linux ABI, cross-compilation,
-signing or registry installs.
-Review [privacy and deployment](../SECURITY.md) before serving data.
+The target for 0.1.0 is a native command and a Python wheel for
+each of these three OS and CPU combinations. Both packages contain
+the same executable on each host. Check the [integrated build](https://github.com/ToniFdezG/viafold/actions/runs/52778910042)
+at `b55752d`. The table records the actual test hosts.
+The filename tags describe the builds. They do not prove compatibility
+with every release of an operating system.
+
+| Test host and job | CPU | CPython | Platform tag |
+| --- | --- | --- | --- |
+| [Ubuntu 24.04.5 LTS](https://github.com/ToniFdezG/viafold/actions/runs/52778910042/job/163372749314) | x86_64 | 3.13.16 | `manylinux_2_34_x86_64` |
+| [macOS 15.8.3](https://github.com/ToniFdezG/viafold/actions/runs/52778910042/job/163372745585) | arm64 | 3.13.17 | `macosx_11_0_arm64` |
+| [Windows Server 2025](https://github.com/ToniFdezG/viafold/actions/runs/52778910042/job/163372822177) | x86_64 | 3.13.17 | `win_amd64` |
+
+On each host the [platform check](../.github/workflows/platforms.yml)
+builds the previous pair at `b5646b3` and the candidate. It installs
+each candidate offline, checks the example, switches builds and
+restores the earlier one. Both have version 0.1.0. The graph must
+remain byte-identical across the switch.
+[Earlier checks](https://github.com/ToniFdezG/viafold/actions/runs/52597287347)
+at `b5646b3` used `5201703` for rollback.
+
+[Regular Linux CI](../.github/workflows/ci.yml) also runs the wheel
+with CPython 3.11 through 3.14 and free-threaded 3.14. On a separate
+macOS 26.6 arm64 host, the wheel at `1044307` passed the offline
+install check and 65 installed tests on each of CPython 3.11.17,
+3.12.15, 3.13.16, 3.14.8 and free-threaded 3.14.8. Test the specific
+wheel, interpreter and OS you plan to deploy. These checks
+use local packages. They do not cover registry installation, signing
+or cross-compilation. Review [privacy and deployment](../SECURITY.md)
+before serving data.
+
+## Before publishing
+
+1. Keep the candidate record from a clean commit. Retain the matching
+   [notices](../THIRD_PARTY.md#binary-distribution-terms), inventory and
+   hashes for each platform. Rebuild any discarded CI artifacts.
+   The workflow records checksums and test results without uploading
+   the packages.
+2. Check the [rendered project description](#check-the-python-project-page)
+   with a new reader. Have them try the packaged example and a local
+   dataset. Check the [skill](agents.md) and [release notes](../RELEASES.md).
+3. Confirm control of the PyPI project name, the intended publisher,
+   the release commit and explicit approval for each destination.
+   Keep the preview guards until then. A missing registry page does
+   not establish ownership. [A pending PyPI publisher](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/)
+   cannot reserve a name.
+4. After approval, update the install instructions and the Python
+   upload guard together with its tests. Rebuild, repeat the checks
+   and record the resulting hashes. Publishing a Python package does
+   not require enabling Cargo publication.
+5. After release, repeat the [first-use checks](agents.md#measure-discovery-separately)
+   from the registry and release downloads on clean systems before
+   recommending those install commands.

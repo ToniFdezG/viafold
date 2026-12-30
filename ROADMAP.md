@@ -6,15 +6,18 @@ returns defensible answers within its resource budget. Assess each
 workload separately. Never choose a search policy from a city, network
 name, operator, host or benchmark.
 
-[First release](#current-priorities) · [Agent discovery](#2-help-people-and-agents-find-and-use-viafold) · [Later work](#after-the-first-release) · [Evidence and next checks](#evidence-and-next-checks) · [Conditions for adoption](#conditions-for-adoption)
+[First release](#current-priorities) · [Agent discovery](#2-help-people-and-agents-find-and-use-viafold) · [Docker after release](#ship-an-official-docker-image) · [Later work](#after-the-first-release) · [Evidence and next checks](#evidence-and-next-checks) · [Conditions for adoption](#conditions-for-adoption)
 
 ## Project checkpoint
 
-**30 December 2026 · Development preview.** The next milestone is a
-Python package and a standalone command that users can install without
-compiling Rust. Prepare the [first matrix](docs/python.md#try-a-matrix-offline)
-for people and agents in parallel. Further routing optimizations follow
-the first release unless a reproducible defect blocks it.
+**30 December 2026 · 0.1.0 preview.** The [Python and CLI candidates](docs/installation.md#platform-scope)
+passed local installation, example and rollback checks on Linux,
+macOS and Windows. The [first matrix](docs/python.md#try-a-matrix-offline)
+uses bundled inputs. The [Viafold skill](docs/agents.md) is available
+from source. PyPI and GitHub Releases are pending review and approval.
+[Docker](#ship-an-official-docker-image) comes first after both packages
+ship. Defer routing optimizations unless a reproducible defect blocks
+the release.
 
 The [public repository](https://github.com/ToniFdezG/viafold) includes
 [local HTTP service](docs/http.md) for one or more
@@ -28,7 +31,7 @@ See the [engineering log](CHANGELOG.md#2026-12-30) for the latest
 checks and remaining limitations.
 
 Original work uses [MIT](LICENSE). Keep the [third-party notices](THIRD_PARTY.md).
-Build from source until a registry release is available. New graphs
+Use a verified preview file or build from source. New graphs
 use format 8. Format 7 stays readable and retains its version on save.
 [Rebuild](RELEASES.md) to include the new station attributes.
 
@@ -99,22 +102,27 @@ use format 8. Format 7 stays readable and retains its version on save.
    and policies on both sides of any [new comparison](docs/measurements.md#before-replacing-a-reference-engine).
    Synthetic fixtures are in Git. Operational feeds and point sets are
    external.
-2. **Prepare the candidate.** Record the revision, supported platforms
-   and known limits. Test the actual wheel and CLI archive. Record
-   any release blocker with its reproducer and the affected platform.
+2. **Review the candidate.** Use the [platform results](docs/installation.md#platform-scope)
+   and [release checklist](docs/installation.md#before-publishing).
+   Get an independent first reading, confirm the publisher and request
+   approval for PyPI and GitHub Releases separately. Retain the guards
+   until approval. Record the hashes of the final builds.
 3. **Test discovery and first use.** [Repeat the clean-session
-   checks](docs/agents.md#measure-discovery-separately) on the candidate
-   with the other clients. Keep the local installation and public
-   registry results separate.
+   checks](docs/agents.md#measure-discovery-separately) with the other
+   clients. After publication test the registry and release downloads
+   separately from local installation.
+4. **After release.** Start the [Docker image and Compose example](#ship-an-official-docker-image)
+   before optional routing work. Image publication needs separate approval.
 
 ## Current priorities
 
 ### 1. Prepare the first Python and CLI release
 
-- [ ] Build [Python wheels and standalone commands](docs/installation.md)
-  from one reviewed revision for PyPI and GitHub Releases. List each
-  tested OS, CPU and interpreter. Document API stability, readable graph
-  formats and rebuild requirements in the [release notes](RELEASES.md).
+- [x] Build [Python wheels and standalone commands](docs/installation.md#platform-scope)
+  from [one integrated revision](https://github.com/ToniFdezG/viafold/actions/runs/52778910042)
+  (`b55752d`). Record the tested OS, CPU and interpreter. Document API
+  stability, readable graph formats and rebuild requirements in the
+  [release notes](RELEASES.md).
 - [x] [Try the first matrix from the CLI archive](docs/installation.md#try-the-bundled-cli-example).
   Check both journeys, missing values and the matrix end record using
   the packaged example in a fresh directory.
@@ -136,20 +144,28 @@ use format 8. Format 7 stays readable and retains its version on save.
   without Cargo. Check every component name, version and directed edge
   against the [reviewed graph digest](THIRD_PARTY.md#binary-distribution-terms)
   before a candidate installation.
-- [ ] Verify the [dependency inventory and redistribution notices](THIRD_PARTY.md#changes-and-distribution)
-  against each binary. Verify checksums, [clean installation](scripts/check_install.py),
-  [replacement and rollback](scripts/check_wheel.py) and [command archive](scripts/check_cli.py)
-  on the advertised platforms. Report sensitive issues via
-  [private disclosure](SECURITY.md).
-- [ ] Review the [rendered Python project page](docs/installation.md#check-the-python-project-page)
-  with a first-time reader. Check public links, versioned diagrams,
-  narrow screens, both color schemes and the text without images.
-  Confirm the reader can reproduce the example, explain the missed
-  connection and [switch to local files](docs/installation.md#your-first-network).
-- [ ] Keep preview upload guards until publication is approved.
-  Verify package ownership before publishing. Install the approved
-  release from the registry in a clean environment. Check the command
-  and example again before advertising the install or a version badge.
+- [x] Verify the [dependency inventory and redistribution notices](THIRD_PARTY.md#changes-and-distribution)
+  during packaging. Check hashes, [offline installation and rollback](scripts/check_wheel.py),
+  and the [command archive](scripts/check_cli.py)
+  on all three hosts. CI records digests and discards the files. Repeat
+  on the final builds. Report sensitive issues via [private disclosure](SECURITY.md).
+- [x] Check the [rendered Python project page](docs/installation.md#check-the-python-project-page)
+  locally with versioned diagrams, public links and a narrow viewport.
+  Test light and dark colors, with and without images.
+- [x] Test the [rendered page](python/PYPI.md) in fresh Codex projects
+  with a supplied wheel. Compare the example and the saved graph.
+  [Check offline installation](scripts/test_project_page.py) in a new
+  folder and on a second run. [Initialize the project with uv](scripts/check_wheel.py)
+  before the first installation. Explain how the ZIP name affects a
+  [route filter](docs/installation.md#your-first-network).
+- [ ] Ask a first-time human reader to reproduce the example, explain
+  the missed connection and [switch to local files](docs/installation.md#your-first-network).
+  Record where the reader gets stuck.
+- [ ] Confirm package ownership and publisher setup. Keep preview
+  upload guards until approval. Rebuild and recheck the final files.
+- [ ] After publication, install from PyPI and GitHub Releases in clean
+  environments. Check the command and example again before advertising
+  either install or a version badge.
 
 ### 2. Help people and agents find and use Viafold
 
@@ -161,15 +177,18 @@ use format 8. Format 7 stays readable and retains its version on save.
   “How do I compute multimodal travel-time matrices in Python with
   OpenStreetMap and GTFS?” Keep the [documentation index](docs/README.md).
   In one local comparison, adding `llms.txt` gave no extra correct
-  answers. Public search visibility remains unverified.
+  answers. [Two public repository searches](docs/agents.md#measure-discovery-separately)
+  found the source. Check discovery in new assistant sessions and
+  after registry publication separately.
 - [x] Package a [Viafold skill](docs/agents.md) for wheel and CLI users.
   [Test the examples](scripts/check_wheel.py) outside the checkout.
   Cover graph building, point order, service dates, units, missing
   journeys, arrival deadlines, closures and [isochrones](docs/protocol.md#reach).
 - [x] [Compare fresh Codex sessions](docs/agents.md#measure-discovery-separately)
-  with and without the skill. Only the assisted answer identified
-  Viafold. Both separate sessions given a local wheel at `3876443`
-  ran the example and reproduced the results.
+  with and without the skill. In two pairs, both assisted answers
+  identified Viafold. Neither unassisted answer did. Both separate
+  sessions given a local wheel at `3876443` ran the example and
+  reproduced the results.
 - [ ] Repeat with Claude Code and Gemini CLI, then with all three
   clients against the public registry after release. Record discovery,
   installation and correct results separately.
@@ -183,6 +202,43 @@ use format 8. Format 7 stays readable and retains its version on save.
 
 Check accuracy with every optimization. Keep [adoption criteria](#conditions-for-adoption)
 separate from the decision to release a package.
+
+### Ship an official Docker image
+
+**High priority after the first Python and CLI release.** Start before
+discretionary routing optimizations. Keep image builds, registry access
+and container tests independent of the first release and its CI checks.
+
+The [Linux ARM64 trial](CHANGELOG.md#schedule-docker-after-the-first-release)
+at `94975c9` ran the CLI and served two independent graphs in one
+container. The [HTTP listener and host checks](src/bin/viafold/http.rs)
+currently accept local clients only. Publishing a port is insufficient.
+
+- [ ] Build a minimal, non-root image from a versioned Dockerfile for
+  `linux/amd64` and `linux/arm64`. Reuse the [standalone command](docs/installation.md#build-a-command-archive)
+  and [distribution notices](THIRD_PARTY.md#binary-distribution-terms).
+  Run the bundled matrix and journeys offline on each architecture and
+  compare every record with the native command.
+- [ ] Keep loopback as the default. Design an explicit private network
+  mode with authenticated access and allowed hosts. Decide where to
+  enforce authentication before enabling it. Check an authorized client
+  in a separate container, denied requests and the existing
+  [local safeguards](SECURITY.md#operating-boundary).
+- [ ] Provide a Docker Compose example for people and agents. Build
+  from read-only OSM and GTFS inputs, persist graphs in a volume and
+  serve them read-only after restart. Query the service by name from
+  a separate client on the private network. Show a single graph and
+  [several time zones in one process](docs/graphs.md#start-with-two-networks).
+  Select each graph by ID and verify its local clock.
+- [ ] Exercise [health and readiness](docs/http.md#check-readiness),
+  [graceful shutdown](docs/http.md#stop-a-server), graph reload and
+  eviction. Test connection and worker limits under CPU and memory
+  caps. Compare latency, CPU, peak RSS and answers with native runs on
+  [three networks](docs/measurements.md#concurrent-requests-across-networks).
+- [ ] Automate versioned publication to GitHub Container Registry (GHCR)
+  after separate approval. Verify the multi-platform manifest, pull by
+  digest on each platform and test rollback. Assess a Docker Hub mirror
+  separately.
 
 ### Resume routing comparisons
 
@@ -801,7 +857,7 @@ still apply to p95, CPU and peak memory.
 - [ ] Add linked badges as packages reach PyPI, crates.io, CRAN and npm.
   Check each displayed version against its registry. Link GitHub
   Releases and docs.rs when available. Publish R and Node.js minimums
-  once verified. Assess demand for a Docker Hub image separately.
+  once verified.
 - [x] [Verify offline replacement and rollback](docs/installation.md#verify-an-offline-installation)
   with two local preview builds on macOS ARM64. Test the installed
   command and Python library on the same saved graph with an empty
@@ -827,11 +883,16 @@ still apply to p95, CPU and peak memory.
 
 ### Extend integrations and independent comparisons
 
-- [ ] Extend the [migration guide](docs/migration.md) with reproducible
-  public comparisons. Compare matrices with R5 through r5r and detailed
-  journeys with OpenTripPlanner. Pin versions and inputs. Report policy
-  differences, coverage, [latency, CPU and peak memory](docs/measurements.md#before-replacing-a-reference-engine)
-  separately. Seek independent replication before making performance claims.
+- [x] Show the [two-network results](README.md#how-viafold-compares) in
+  the README and [Python project description](python/PYPI.md#check-the-evidence).
+  Report R5 matrix agreement separately from OpenTripPlanner journey
+  coverage. Distinguish [startup, first and repeated calls](docs/reference-checks.md#startup-and-first-matrix).
+- [ ] After the first release, [repeat the comparison](docs/migration.md#compare-routing-workloads)
+  with redistributable OSM and GTFS inputs. Publish versions, checksums,
+  request generators, scoring code and per-run results. Separate matched
+  search windows from production settings. Include coverage, latency,
+  CPU and peak memory. Seek independent replication before generalizing
+  the findings beyond the [measured workloads](docs/reference-checks.md).
 - [ ] Prototype a read-only Model Context Protocol (MCP) adapter over
   the [existing interface](docs/protocol.md). Start with `matrix` and
   `route` on a configured graph. Check results against direct calls,

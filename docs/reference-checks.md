@@ -8,8 +8,8 @@ describes the wider adoption target.
 ## Routing setup
 
 On 28 December 2026 we built `bb26fa3` from a clean Git archive with
-Rust 1.97.1 on macOS ARM64, 10 logical CPUs and 24 GiB RAM. Both panels
-use the same executable from
+Rust 1.97.1 on macOS ARM64, 10 logical CPUs and 24 GiB RAM. The matrix
+tests and network A journey tests use the same executable from
 `cargo build --locked --release --no-default-features --features http --bin viafold`.
 Use the same historical format 7 graphs as the previous comparison.
 These graphs predate the optional OSM stair classification. Each
@@ -21,8 +21,11 @@ Process CPU is user plus system time. Elapsed time spans launch to
 exit. Peak RSS is the high-water mark of the routing process, including
 the R runtime and JVM for r5r or the server JVM for OTP. The driver
 runs separately. Graph construction and the calling Python process
-are excluded. Report medians across fresh processes and the nearest
+are excluded from CPU and RSS. Latency includes the client's wait for
+the response. Report medians across fresh processes and the nearest
 rank p95 of pooled warm calls. Graph sizes are file sizes in MiB.
+These are historical application workloads. For a new comparison,
+[match the work and record the differences](migration.md#compare-routing-workloads).
 
 ## Sampled matrices with r5r
 
@@ -57,6 +60,34 @@ The four process pairs agreed on all 416,000 cells per pair including
 repeats. This result applies to this sample policy and precision.
 It says nothing about second-level transfers, other percentiles,
 different seeds or an arrival deadline.
+
+### Startup and first matrix
+
+The [overview](../README.md#how-viafold-compares) counts each departure
+once for correctness. Seven departures × (200² + 40²) give 291,200
+results, of which 47,973 were unreachable. The timings include repeated
+departures. For each network, compute the reduction as
+`100 × (1 − Viafold / r5r)` using the process medians above.
+CPU time fell by 92.0% on A and 94.5% on B. Peak RSS fell by 94.5%
+on A and 90.8% on B. These are separate measures.
+
+The same four runs per engine separate starting the process and opening
+the graph from the first matrix. The first two columns are medians.
+The last column shows the range of the four within-run medians for
+calls 2–10. The pooled warm median above uses all 36 calls directly.
+
+| Network and engine | Startup and load (ms) | First call (ms) | Warm median range (ms) |
+| --- | ---: | ---: | ---: |
+| A · Viafold | 24.6 | 89.8 | 51.7–53.3 |
+| A · r5r | 1,105.3 | 897.8 | 423.3–450.6 |
+| B · Viafold | 84.4 | 91.3 | 80.7–83.4 |
+| B · r5r | 2,021.8 | 1,703.2 | 1,118.8–1,178.9 |
+
+The driver timed each request through receipt of its output. The R
+process normalized the sparse result and wrote a binary file for the
+driver to read. Viafold streamed JSON rows through a pipe. The driver
+decoded those rows and checked both outputs after timing. This difference
+in transport and conversion matters when comparing library calls.
 
 ### Additional window and percentile checks
 

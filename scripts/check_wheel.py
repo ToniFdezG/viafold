@@ -21,6 +21,12 @@ WINDOWS = os.name == "nt"
 CLI = "viafold.exe" if WINDOWS else "viafold"
 PYTHON = Path("Scripts/python.exe" if WINDOWS else "bin/python")
 EXPECTED = ["[15, 35]", "[null, null]", "28738 30601 False"]
+PREVIEW_INSTALL = """\
+if [ ! -f pyproject.toml ]; then
+  uv init --bare --offline
+fi
+uv add --offline ./dist/*.whl
+"""
 
 
 def checksum(path: Path) -> str:
@@ -67,6 +73,8 @@ def demonstration(page: str) -> list[tuple[str, str]]:
         raise ValueError(
             "Expected install command, two examples with output and local build"
         )
+    if blocks[0][1] != PREVIEW_INSTALL:
+        raise ValueError("Expected guarded initialization and offline installation")
     return blocks
 
 
@@ -206,6 +214,41 @@ def consumer_env(folder: Path) -> dict[str, str]:
     return env
 
 
+def add_to_project(uv: str, folder: Path, env: dict[str, str], local: Path) -> None:
+    """Exercise the documented uv commands without a shell or parent workspace."""
+
+    def run(*args: str) -> None:
+        subprocess.run(
+            [
+                uv,
+                *args,
+                "--offline",
+                "--quiet",
+                "--no-cache",
+                "--no-config",
+                "--no-python-downloads",
+                "--python",
+                sys.executable,
+            ],
+            env=env,
+            cwd=folder,
+            check=True,
+            timeout=60,
+        )
+
+    if not (folder / "pyproject.toml").is_file():
+        run("init", "--bare", "--no-workspace")
+    run(
+        "add",
+        "./" + local.relative_to(folder).as_posix(),
+        "--no-index",
+        "--no-build",
+        "--no-install-project",
+        "--reinstall-package",
+        "viafold",
+    )
+
+
 def install(
     uv: str, folder: Path, env: dict[str, str], wheel: Path, *, page: str | None = None
 ) -> str:
@@ -221,28 +264,7 @@ def install(
     with zipfile.ZipFile(local) as package:
         (name,) = (n for n in package.namelist() if n.endswith(f".data/scripts/{CLI}"))
         expected = hashlib.sha256(package.read(name)).hexdigest()
-    subprocess.run(
-        [
-            uv,
-            "add",
-            "./" + local.relative_to(folder).as_posix(),
-            "--quiet",
-            "--offline",
-            "--no-cache",
-            "--no-index",
-            "--no-python-downloads",
-            "--no-build",
-            "--no-install-project",
-            "--reinstall-package",
-            "viafold",
-            "--python",
-            sys.executable,
-        ],
-        env=env,
-        cwd=folder,
-        check=True,
-        timeout=60,
-    )
+    add_to_project(uv, folder, env, local)
     subprocess.run(
         [
             folder / ".venv" / PYTHON,
@@ -275,18 +297,14 @@ def check(wheel: Path, previous: Path | None) -> None:
     if not uv:
         raise RuntimeError("uv is required to exercise the offline install")
     with tempfile.TemporaryDirectory(prefix="viafold consumer ") as tmp:
-        folder = Path(tmp).resolve()
+        folder = Path(tmp).resolve() / "trips"
+        folder.mkdir()
         source = folder / "input"
         source.mkdir()
         for fixture in ("grid.osm.pbf", "fixture.zip"):
             shutil.copyfile(ROOT / "tests/fixtures" / fixture, source / fixture)
         shutil.copyfile(ROOT / "examples/transfer.py", folder / "transfer.py")
         shutil.copyfile(__file__, folder / "check_wheel.py")
-        (folder / "pyproject.toml").write_text(
-            '[project]\nname = "viafold-consumer"\nversion = "0"\n'
-            'requires-python = ">=3.11"\ndependencies = []\n',
-            encoding="utf-8",
-        )
         env = consumer_env(folder)
         graph = folder / "saved.viafold"
         if previous is None:
