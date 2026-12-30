@@ -2,6 +2,14 @@
 
 ## 2026-12-30
 
+### Schedule a public performance history after 0.1.0
+
+Add [automated measurements and a dashboard](ROADMAP.md#track-performance-over-time)
+after Docker. Reuse the paired checks and track changes in journey
+coverage alongside resource use. Check the roadmap links and the
+existing measurement procedure. This is a plan only. The release
+workflows and publication settings are unchanged.
+
 ### Separate matrix performance, accessibility and journey coverage
 
 Replace the headline on the [README](README.md#how-viafold-compares)

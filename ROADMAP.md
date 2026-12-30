@@ -114,6 +114,7 @@ use format 8. Format 7 stays readable and retains its version on save.
    separately from local installation.
 4. **After release.** Start the [Docker image and Compose example](#ship-an-official-docker-image)
    before optional routing work. Image publication needs separate approval.
+   Then set up the [public performance history](#track-performance-over-time).
 
 ## Current priorities
 
@@ -254,6 +255,31 @@ currently accept local clients only. Publishing a port is insufficient.
   after separate approval. Verify the multi-platform manifest, pull by
   digest on each platform and test rollback. Assess a Docker Hub mirror
   separately.
+
+### Track performance over time
+
+**After 0.1.0, with Docker first.** Keep this work independent of release
+checks. Use [OpenTripPlanner's speed test](https://github.com/opentripplanner/OpenTripPlanner/tree/dev-2.x/test/performance)
+as a reference for linking historical results to individual changes.
+
+- [ ] Run the [paired checks](docs/measurements.md#detect-performance-regressions)
+  automatically after merges to `main` and mark releases on the timeline.
+  Compare the previous revision and the latest release on a controlled
+  host. Alternate run order, repeat fresh launches and measure normal
+  variation by comparing a build with itself before setting alerts.
+- [ ] Use versioned public or synthetic inputs for separate matrix,
+  departure and arrival workloads. Include scheduled and frequency
+  service. Record build, load and first request separately from warm
+  p50 and p95 latency, throughput, CPU time, peak RSS and graph size.
+  Show coverage, failures and changed answers alongside timings.
+  Investigate a loss of reachable trips before reporting a speedup.
+- [ ] Link a public dashboard from the README. Let readers select a
+  workload, compare commits or releases and download aggregate CSV or
+  JSON with the run link, versions, hardware, input hashes, seeds and
+  spread across runs. Start a new series when inputs or hardware change.
+  Keep [private requests and raw reports](SECURITY.md) out of public
+  artifacts. Test that a slowdown and a missing journey raise distinct
+  alerts and that earlier results survive CI artifact expiry.
 
 ### Resume routing comparisons
 
