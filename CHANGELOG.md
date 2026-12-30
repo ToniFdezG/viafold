@@ -2,6 +2,25 @@
 
 ## 2026-12-30
 
+### Schedule Docker after the first release
+
+Prioritize the [official image and Compose example](ROADMAP.md#ship-an-official-docker-image)
+immediately after the first Python and CLI release. The candidate and
+its acceptance checks stay unchanged.
+
+On Docker Engine 29.8.2, a Linux ARM64 development binary at `94975c9`
+ran the [synthetic matrix and journeys](examples/transfer.ndjson) in a
+temporary container. All five records matched the macOS ARM64 demo at
+`eecec67` byte for byte. One process served [two independent clocks](docs/graphs.md#start-with-two-networks).
+Health, readiness and both clock queries passed from a second container
+sharing the server's network namespace. The server rejected
+`Host: viafold:8787` with HTTP 403. Publishing a port on the host
+loopback yielded no HTTP response.
+
+This trial used a mounted binary. An official image, Linux AMD64,
+authenticated access between isolated containers and performance
+on real inputs remain unverified.
+
 ### Check dependency graphs before offline installation
 
 The original wheel build verified the Cargo graph. A separate ZIP

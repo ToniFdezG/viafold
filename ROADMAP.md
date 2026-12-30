@@ -6,15 +6,16 @@ returns defensible answers within its resource budget. Assess each
 workload separately. Never choose a search policy from a city, network
 name, operator, host or benchmark.
 
-[First release](#current-priorities) · [Agent discovery](#2-help-people-and-agents-find-and-use-viafold) · [Later work](#after-the-first-release) · [Evidence and next checks](#evidence-and-next-checks) · [Conditions for adoption](#conditions-for-adoption)
+[First release](#current-priorities) · [Agent discovery](#2-help-people-and-agents-find-and-use-viafold) · [Docker after release](#ship-an-official-docker-image) · [Later work](#after-the-first-release) · [Evidence and next checks](#evidence-and-next-checks) · [Conditions for adoption](#conditions-for-adoption)
 
 ## Project checkpoint
 
 **30 December 2026 · Development preview.** The next milestone is a
 Python package and a standalone command that users can install without
 compiling Rust. Prepare the [first matrix](docs/python.md#try-a-matrix-offline)
-for people and agents in parallel. Further routing optimizations follow
-the first release unless a reproducible defect blocks it.
+for people and agents in parallel. [Docker](#ship-an-official-docker-image)
+is the first deployment priority after both packages ship. Further routing
+optimizations follow the first release unless a reproducible defect blocks it.
 
 The [public repository](https://github.com/ToniFdezG/viafold) includes
 [local HTTP service](docs/http.md) for one or more
@@ -183,6 +184,43 @@ use format 8. Format 7 stays readable and retains its version on save.
 
 Check accuracy with every optimization. Keep [adoption criteria](#conditions-for-adoption)
 separate from the decision to release a package.
+
+### Ship an official Docker image
+
+**High priority after the first Python and CLI release.** Start before
+discretionary routing optimizations. Keep image builds, registry access
+and container tests independent of the first release and its CI checks.
+
+The [Linux ARM64 trial](CHANGELOG.md#schedule-docker-after-the-first-release)
+at `94975c9` ran the CLI and served two independent graphs in one
+container. The [HTTP listener and host checks](src/bin/viafold/http.rs)
+currently accept local clients only. Publishing a port is insufficient.
+
+- [ ] Build a minimal, non-root image from a versioned Dockerfile for
+  `linux/amd64` and `linux/arm64`. Reuse the [standalone command](docs/installation.md#build-a-command-archive)
+  and [distribution notices](THIRD_PARTY.md#binary-distribution-terms).
+  Run the bundled matrix and journeys offline on each architecture and
+  compare every record with the native command.
+- [ ] Keep loopback as the default. Design an explicit private network
+  mode with authenticated access and allowed hosts. Decide where to
+  enforce authentication before enabling it. Check an authorized client
+  in a separate container, denied requests and the existing
+  [local safeguards](SECURITY.md#operating-boundary).
+- [ ] Provide a Docker Compose example for people and agents. Build
+  from read-only OSM and GTFS inputs, persist graphs in a volume and
+  serve them read-only after restart. Query the service by name from
+  a separate client on the private network. Show a single graph and
+  [several time zones in one process](docs/graphs.md#start-with-two-networks).
+  Select each graph by ID and verify its local clock.
+- [ ] Exercise [health and readiness](docs/http.md#check-readiness),
+  [graceful shutdown](docs/http.md#stop-a-server), graph reload and
+  eviction. Test connection and worker limits under CPU and memory
+  caps. Compare latency, CPU, peak RSS and answers with native runs on
+  [three networks](docs/measurements.md#concurrent-requests-across-networks).
+- [ ] Automate versioned publication to GitHub Container Registry (GHCR)
+  after separate approval. Verify the multi-platform manifest, pull by
+  digest on each platform and test rollback. Assess a Docker Hub mirror
+  separately.
 
 ### Resume routing comparisons
 
@@ -801,7 +839,7 @@ still apply to p95, CPU and peak memory.
 - [ ] Add linked badges as packages reach PyPI, crates.io, CRAN and npm.
   Check each displayed version against its registry. Link GitHub
   Releases and docs.rs when available. Publish R and Node.js minimums
-  once verified. Assess demand for a Docker Hub image separately.
+  once verified.
 - [x] [Verify offline replacement and rollback](docs/installation.md#verify-an-offline-installation)
   with two local preview builds on macOS ARM64. Test the installed
   command and Python library on the same saved graph with an empty
