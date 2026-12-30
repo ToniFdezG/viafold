@@ -2,6 +2,23 @@
 
 ## 2026-12-30
 
+### Compare worker availability and normal operation
+
+[Four HTTP workers and 32 clients](docs/measurements/worker-availability.md)
+returned 31,344 matching responses on three graphs, including the
+reversed comparison and two simulated resource limits. Check a
+further 2,340 replies on a public example. Compare 8,256 journeys,
+1,152 streamed matrices and three native strategies. With all extra
+thread starts refused, the paired p95 increased by 44–69%. The
+normal path still needs investigation on B. In two comparisons
+both the p95 for individual journeys and the CPU cost of parallel
+time windows increased. The change in HTTP p95 on A did not repeat.
+
+Local checks passed with 724 Rust tests, 105 script tests, Python
+type and style checks, 38 installed tests, 25 reader tests, HTTP
+and CLI agreement, offline upgrade and rollback, coverage and
+the demo. The eight LLVM profile warnings remain.
+
 ### Finish independent jobs on a refused thread start
 
 Reproduced a panic on a refused auxiliary thread. Retain each state

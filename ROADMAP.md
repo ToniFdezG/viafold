@@ -320,6 +320,12 @@ See [where to resume](#where-to-resume) for the first experiments.
   [Check borrowed input and job order](crates/kernel/src/sys/tests.rs)
   with zero through four available extra threads. Preserve errors and
   avoid retrying jobs that already started.
+- [x] [Compare simultaneous calls under thread pressure](docs/measurements/worker-availability.md).
+  Exercise the shared budget with 32 clients. Check both immediate and
+  partial refusals separately from normal operation.
+- [ ] Profile the [repeated increases on B](docs/measurements/worker-availability.md#repeat-the-increases).
+  Separate one-origin journeys from four-worker matrices. Repeat
+  on a second host before changing dispatch.
 - [x] [Share auxiliary routing threads](docs/installation.md#share-capacity-across-networks)
   between independent Rust engines and their realtime revisions.
   [Check concurrent reservations](tests/support/parallelism.rs) and
