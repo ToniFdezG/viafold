@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Walking rows in street matrices, surface grids and opportunity
+  scores use [the same exact seconds](ARCHITECTURE.md#walking-from-each-origin)
+  as transit access. Retained street hierarchies no longer need
+  a fresh edge cost table. Saved graphs remain compatible.
+
 **Destination batches.** Grid and point linkage check cancellation
 while initializing the output. A failed reservation returns an
 error before any street projections are computed.

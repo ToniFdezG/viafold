@@ -23,7 +23,10 @@ cp tests/fixtures/grid.osm.pbf tests/fixtures/fixture.zip "$D/input"
 target/release/viafold build "$D/input" "$D/demo.viafold"
 PROBE=target/release/examples/measure_surfaces
 "$PROBE" "$D/demo.viafold" < examples/surfaces.json
-sed 's/"transit"/"walk"/' examples/surfaces.json | "$PROBE" "$D/demo.viafold"
+for mode in walk bicycle car
+do
+    sed "s/transit/$mode/" examples/surfaces.json | "$PROBE" "$D/demo.viafold"
+done
 ```
 
 The [request](../../examples/surfaces.json) contains eight points
@@ -36,11 +39,15 @@ digests with `threads` set to 1, 2, 4 and 8.
 | --- | ---: | ---: | ---: |
 | Transit | 5,150 | 35 | 1,250 |
 | Walk | 4,265 | 35 | 2,135 |
+| Bicycle | 5,600 | 80 | 800 |
+| Car | 5,600 | 265 | 800 |
 
 A pass asks for the 90th, 10th, 50th, 50th and 75th percentiles.
 The example checks sorted output and both occurrences of the median.
-It uses a walking speed of 4.5 km/h and a 20-minute walking limit.
-Transit adds a two-minute departure window with two draws per
+Use 4.5 km/h on foot and a 20-minute trip limit for each street
+mode. Cycling uses 12 km/h up to traffic stress level 2. Driving
+uses the speeds and turn costs from the graph.
+Transit uses a 20-minute walking limit and adds a two-minute departure window with two draws per
 minute on frequency service, seed 91, three rides and a two-hour
 trip limit. Set the date and clock for your own service.
 

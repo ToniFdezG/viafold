@@ -3,11 +3,11 @@
 //! retain the same per-worker buffers and propagate cancellation separately
 //! from an origin that could not be linked.
 
-use super::{walk, TransitLayer, TransitParams};
+use super::{TransitLayer, TransitParams};
 use crate::street::{
     link::{find_split, Split},
     router::{access_search_from, Mode, ModeGraph, Search},
-    StreetNetwork,
+    walk, StreetNetwork,
 };
 use crate::RouteError;
 

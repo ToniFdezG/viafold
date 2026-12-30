@@ -299,11 +299,12 @@ pub(super) struct Arc {
 /// The street graph as one mode's search reads it: every vertex's outgoing
 /// edges with their traversal times precomputed and laid out contiguously
 /// (`arcs[out_offsets[v]..out_offsets[v + 1]]`, in `out_edges` order), so
-/// the inner loop of the search reads one array. Built once per query.
+/// the inner loop of the search reads one array. Build it on first
+/// traversal. Walking access and a warm hierarchy need only the policy.
 pub(crate) struct ModeGraph {
     pub(super) mode: Mode,
     pub(super) sp: Speeds,
-    arcs: Vec<Arc>,
+    arcs: std::sync::OnceLock<Vec<Arc>>,
     /// The search must pop equal times in `java.util.PriorityQueue` order:
     /// car searches on a network with turn restrictions.
     pub(super) java_order: bool,
@@ -362,6 +363,17 @@ pub(crate) fn walk_edge_seconds(net: &StreetNetwork, edge: usize, speed: f32) ->
 
 impl ModeGraph {
     pub(super) fn new(net: &StreetNetwork, mode: Mode, sp: Speeds, max_lts: i32) -> Self {
+        Self {
+            mode,
+            sp,
+            max_lts,
+            arcs: std::sync::OnceLock::new(),
+            java_order: mode == Mode::Car && !net.restriction_starts.is_empty(),
+        }
+    }
+
+    fn price_edges(&self, net: &StreetNetwork) -> Vec<Arc> {
+        let (mode, sp, max_lts) = (self.mode, self.sp, self.max_lts);
         // slope costs on walking and cycling edges (R5 applies none to cars)
         let sloped = |f: usize, t: i32| -> i32 {
             match net.edge_slope.get(f) {
@@ -392,8 +404,7 @@ impl ModeGraph {
                 }
             }
         };
-        let arcs = net
-            .out_edges
+        net.out_edges
             .iter()
             .map(|&f| {
                 let fu = f as usize;
@@ -407,19 +418,13 @@ impl ModeGraph {
                     link: net.edge_flags[fu] & LINK != 0,
                 }
             })
-            .collect();
-        ModeGraph {
-            mode,
-            sp,
-            arcs,
-            java_order: mode == Mode::Car && !net.restriction_starts.is_empty(),
-            max_lts,
-        }
+            .collect()
     }
 
-    #[inline]
-    pub(super) fn arcs(&self, net: &StreetNetwork, v: usize) -> &[Arc] {
-        &self.arcs[net.out_offsets[v] as usize..net.out_offsets[v + 1] as usize]
+    /// Look up the contiguous cost table once before expanding vertices.
+    pub(super) fn outgoing<'a>(&'a self, net: &'a StreetNetwork) -> impl Fn(usize) -> &'a [Arc] {
+        let arcs = self.arcs.get_or_init(|| self.price_edges(net));
+        move |v| &arcs[net.out_offsets[v] as usize..net.out_offsets[v + 1] as usize]
     }
 }
 
@@ -728,6 +733,7 @@ fn route_impl<const JAVA: bool>(
     limit: i32,
     s: &mut Search,
 ) {
+    let outgoing = g.outgoing(net);
     s.reset();
     let mode = g.mode;
     for (e, t) in start_states(net, g, origin) {
@@ -756,7 +762,7 @@ fn route_impl<const JAVA: bool>(
         }
         let e_link = net.edge_flags[e] & LINK != 0;
         let out_deg = if car { net.out_angle(e) } else { 0 };
-        for a in g.arcs(net, net.edge_to(e)) {
+        for a in outgoing(net.edge_to(e)) {
             if a.step < 0 {
                 continue; // the mode cannot use this edge
             }
@@ -835,6 +841,7 @@ pub(crate) fn continue_on_foot(
         continue_on_foot_plain(net, foot, limit, s);
         return;
     }
+    let outgoing = foot.outgoing(net);
     s.heap.clear();
     for i in 0..s.touched_edges.len() {
         let e = s.touched_edges[i];
@@ -873,7 +880,7 @@ pub(crate) fn continue_on_foot(
             }
         };
         let e_link = net.edge_flags[e] & LINK != 0;
-        for a in foot.arcs(net, net.edge_to(e)) {
+        for a in outgoing(net.edge_to(e)) {
             if a.step < 0 || (a.link && e_link) {
                 continue;
             }
@@ -914,6 +921,7 @@ pub(crate) fn continue_on_foot(
 /// a bicycle search, or a car search on a network without restrictions):
 /// every state is plain and the mode of the state left changes nothing.
 fn continue_on_foot_plain(net: &StreetNetwork, foot: &ModeGraph, limit: i32, s: &mut Search) {
+    let outgoing = foot.outgoing(net);
     s.radix.clear();
     for i in 0..s.touched_edges.len() {
         let e = s.touched_edges[i];
@@ -928,7 +936,7 @@ fn continue_on_foot_plain(net: &StreetNetwork, foot: &ModeGraph, limit: i32, s: 
             continue;
         }
         let e_link = net.edge_flags[e] & LINK != 0;
-        for a in foot.arcs(net, net.edge_to(e)) {
+        for a in outgoing(net.edge_to(e)) {
             if a.step < 0 || (a.link && e_link) {
                 continue;
             }
@@ -1177,7 +1185,7 @@ impl ModeGraph {
 }
 
 /// The access search of R5's `TravelTimeComputer` for public transport:
-/// [`route`] by `g`, carried on on foot by `foot` when given (a
+/// [`route`] by `g`, continued on foot by `foot` when given (a
 /// bicycle or car access, see [`continue_on_foot`]) before the direct
 /// times to `destinations` are read, as R5 reads them after
 /// `keepRoutingOnFoot`.

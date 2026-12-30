@@ -670,7 +670,7 @@ measures how often this avoids a new street search.
 
 Cold computations share a single workspace. A waiting reader
 checks its own cancellation token. Reads of completed rows bypass the
-workspace lock. [Walking labels](crates/kernel/src/transit/walk/labels.rs)
+workspace lock. [Walking labels](crates/kernel/src/street/walk/labels.rs)
 allocate a block of 64 vertices on first write. The workspace survives
 only while a reader holds it. Changing stop geometry or pattern
 membership creates new transfer data. Dated copies and predictions of
@@ -682,8 +682,9 @@ connections. See [the worked example](docs/stations.md).
 
 ## Walking from each origin
 
-[Access on foot](crates/kernel/src/transit/walk/frontier.rs) reads the street
-adjacency directly for transit queries. Two arrival states per vertex
+[Access on foot](crates/kernel/src/street/walk/frontier.rs) reads the street
+adjacency directly for transit access and for plain walking rows.
+Two arrival states per vertex
 distinguish a street from a connector. Two consecutive connectors are
 forbidden. A cheaper street arrival can take every continuation of
 a connector arrival. Full edges retain second rounding, directional
@@ -691,7 +692,21 @@ slope and the exclusive time limit. Initial and partial edges keep
 their own rounding. Bicycle and car access still use per-edge state,
 turn restrictions and a switch to walking.
 
-[Point labels](crates/kernel/src/transit/walk/labels.rs) store both
+A [street matrix](crates/kernel/src/street/router/rows.rs),
+opportunity score or grid reuses one set of these labels per
+worker. Read endpoints directly and keep the total in 64 bits
+through the partial edges. A matrix rounds to whole minutes
+before checking its time limit. Surfaces and opportunity scores
+use a 32-bit clock with the largest value reserved for no path.
+
+The [cost table](crates/kernel/src/street/router.rs) for a mode
+holds one priced arc per directed edge. Build it on the first
+traversal that needs it. A plain walk reads prices from the
+network. A query using a retained contraction hierarchy needs
+only the speed and access policy. When a table is necessary,
+workers in that call share one immutable array.
+
+[Point labels](crates/kernel/src/street/walk/labels.rs) store both
 states in blocks of 64 vertices. An untouched block reads as unreachable.
 Each access worker and each reverse destination search owns its labels.
 The first write allocates a block. Between origins, reset only the
@@ -706,7 +721,7 @@ seconds and the exclusive limit is at most 65,535 seconds. The limit
 alone is insufficient because both ends of a split remain valid
 beyond it. Compute all costs in 32 bits. Store the exact seconds
 and reserve 65,535 for an unreached state. A
-[queue of stacks](crates/kernel/src/transit/walk/pending.rs) keeps
+[queue of stacks](crates/kernel/src/street/walk/pending.rs) keeps
 one index per possible second and recycles entries as they leave.
 Process both seeds before the first pop. Nonnegative costs let the
 queue advance without revisiting earlier seconds. Ties leave in

@@ -2,10 +2,7 @@
 //! Walking transfer radii and destination linkage. Only the stop-to-stop
 //! transfers survive graph compilation. See last_mile.rs for point egress.
 
-mod frontier;
 mod grid;
-mod labels;
-mod pending;
 mod transfers;
 
 use super::TransitLayer;
@@ -13,12 +10,10 @@ use crate::street::flags::{ALLOWS_PEDESTRIAN, LINK};
 use crate::street::geom::FIXED_FACTOR;
 use crate::street::link::Split;
 use crate::street::router::RadixHeap;
+pub(super) use crate::street::walk::Pages;
+use crate::street::walk::{Frontier, Labels};
 use crate::street::StreetNetwork;
-use frontier::Frontier;
-pub(super) use frontier::{AccessLimits, PointAccess, CHECK_INTERVAL};
 pub(super) use grid::WalkGrid;
-use labels::Labels;
-pub(super) use labels::Pages;
 pub(super) use transfers::TransferBuilder;
 
 /// Transfer search limit (R5 `TRANSFER_DISTANCE_LIMIT_METERS`), inclusive.
@@ -648,6 +643,3 @@ mod tests {
         assert_eq!(run(17), Err(crate::RouteError::Cancelled));
     }
 }
-
-#[cfg(test)]
-mod access_tests;

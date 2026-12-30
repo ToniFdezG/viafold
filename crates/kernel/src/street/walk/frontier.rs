@@ -16,29 +16,29 @@ use crate::street::{
 };
 
 /// Match the polling cadence of the point-to-point street search.
-pub(in crate::transit) const CHECK_INTERVAL: usize = 1024;
+pub(crate) const CHECK_INTERVAL: usize = 1024;
 
 /// Street time policy and cancellation for the current matrix.
-pub(in crate::transit) struct AccessLimits {
-    pub(in crate::transit) speed_mps: f32,
-    pub(in crate::transit) seconds: i32,
-    pub(in crate::transit) cancel: crate::CancelToken,
+pub(crate) struct AccessLimits {
+    pub(crate) speed_mps: f32,
+    pub(crate) seconds: i32,
+    pub(crate) cancel: crate::CancelToken,
 }
 
-pub(super) struct Frontier<D, Q = RadixHeap> {
-    pub(super) best: D,
+pub(crate) struct Frontier<D, Q = RadixHeap> {
+    pub(crate) best: D,
     heap: Q,
 }
 
 impl<D: Labels, Q: Pending> Frontier<D, Q> {
-    pub(super) fn new(net: &StreetNetwork) -> Self {
+    pub(crate) fn new(net: &StreetNetwork) -> Self {
         Self {
             best: D::new(net.n_vertices()),
             heap: Q::default(),
         }
     }
 
-    pub(super) fn distance(&self, vertex: u32) -> i32 {
+    pub(crate) fn distance(&self, vertex: u32) -> i32 {
         let [a, b] = self.best[vertex as usize];
         let cost = a.min(b);
         if cost == D::Value::UNREACHED {
@@ -48,7 +48,7 @@ impl<D: Labels, Q: Pending> Frontier<D, Q> {
         }
     }
 
-    pub(super) fn relax<const REVERSE: bool>(
+    pub(crate) fn relax<const REVERSE: bool>(
         &mut self,
         net: &StreetNetwork,
         mut pending: impl Iterator<Item = (usize, i32, bool)>,
@@ -126,7 +126,7 @@ impl<D: Labels, Q: Pending> Frontier<D, Q> {
 /// The directory tracks the blocks to reset, so the search never needs a
 /// list of visited vertices or a station queue.
 #[derive(Default)]
-pub(in crate::transit) struct PointAccess {
+pub(crate) struct PointAccess {
     storage: Option<Storage>,
 }
 
@@ -141,7 +141,7 @@ impl PointAccess {
         matches!(self.storage, Some(Storage::Compact(_)))
     }
 
-    pub(in crate::transit) fn distance(&self, v: u32) -> i32 {
+    pub(crate) fn distance(&self, v: u32) -> i32 {
         match &self.storage {
             Some(Storage::Compact(walk)) => walk.distance(v),
             Some(Storage::Full(walk)) => walk.distance(v),
@@ -151,13 +151,11 @@ impl PointAccess {
 
     /// The horizon is exclusive. Both initial edge arrivals, including
     /// their connector state, remain valid even outside that horizon.
-    pub(in crate::transit) fn access(
+    pub(crate) fn start(
         &mut self,
         net: &StreetNetwork,
         origin: &Split,
-        destinations: &[Option<Split>],
         limits: &AccessLimits,
-        direct: &mut Vec<i32>,
     ) -> Result<(), crate::RouteError> {
         limits.cancel.check()?;
         let speed = limits.speed_mps;
@@ -178,15 +176,32 @@ impl PointAccess {
             Storage::Full(walk) => walk.search(net, starts, limits),
         }
 
-        // The token stays cancelled. Do not read partially settled labels.
-        limits.cancel.check()?;
+        // A cancelled walk may have only partly settled the queue.
+        limits.cancel.check()
+    }
+
+    /// Keep 64-bit totals until the caller chooses how to round them.
+    pub(crate) fn time(&self, origin: &Split, dest: &Split, walk_mms: i32) -> Option<i64> {
+        walk_to_point(origin, dest, walk_mms, |v| self.distance(v))
+    }
+
+    pub(crate) fn access(
+        &mut self,
+        net: &StreetNetwork,
+        origin: &Split,
+        destinations: &[Option<Split>],
+        limits: &AccessLimits,
+        direct: &mut Vec<i32>,
+    ) -> Result<(), crate::RouteError> {
+        self.start(net, origin, limits)?;
+        let mms = (limits.speed_mps * 1000.0f32) as i32;
         direct.clear();
         direct.reserve(destinations.len());
         for group in destinations.chunks(CHECK_INTERVAL) {
             limits.cancel.check()?;
             direct.extend(group.iter().map(|d| {
                 d.as_ref()
-                    .and_then(|dest| walk_to_point(origin, dest, mms, |v| self.distance(v)))
+                    .and_then(|dest| self.time(origin, dest, mms))
                     .map_or(i32::MAX, |t| t.min(i64::from(i32::MAX - 1)) as i32)
             }));
         }

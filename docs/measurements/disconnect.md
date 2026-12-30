@@ -2,7 +2,7 @@
 
 A caller that leaves before the first row can still occupy a worker.
 The worker releases its place when the calculation stops. The
-[walking search](../../crates/kernel/src/transit/walk/frontier.rs)
+[walking search](../../crates/kernel/src/street/walk/frontier.rs)
 checks for cancellation during a single origin. The [batch test](../../crates/kernel/src/transit/matrix/batch.rs)
 also checks linked and unlinked origins, with and without cached
 results. A worker that notices cancellation skips the memo.

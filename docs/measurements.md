@@ -1592,7 +1592,7 @@ The first two inputs act as controls without timed station transfers.
 
 All 221,892 cells matched. The first prototype held a second full
 street label array while routing. In three pairs the largest graph's
-median peak rose from 336.6 to 348.0 MiB. Using [sparse blocks](../crates/kernel/src/transit/walk/labels.rs)
+median peak rose from 336.6 to 348.0 MiB. Using [sparse blocks](../crates/kernel/src/street/walk/labels.rs)
 during a transfer search removed that increase. Small differences on
 the controls are inconclusive.
 

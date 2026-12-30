@@ -355,7 +355,7 @@ records. It gives no upper bound in milliseconds.
 During walking access for a transit matrix, workers check the same
 cancellation token while examining street edges, pricing the final
 walk to destination points and collecting stop times. The
-[walking search](../crates/kernel/src/transit/walk/frontier.rs)
+[walking search](../crates/kernel/src/street/walk/frontier.rs)
 checks at intervals of 1,024 edges. An interrupted search cannot
 populate a [reusable access row](../crates/kernel/src/transit/matrix/batch.rs).
 This also applies to a server deadline. It does not impose a time
