@@ -182,6 +182,10 @@ use format 8. Format 7 stays readable and retains its version on save.
 - [x] Separate [artifact retention and publishing](docs/releasing.md)
   from routine tests. Check a complete set against one run and reject
   a different [provenance digest](scripts/test_collect_release.py).
+- [x] [Compare package inputs](scripts/test_package.py) across Git
+  checkout modes. Reject the [first retained set](https://github.com/ToniFdezG/viafold/actions/runs/52815034605)
+  at `b6d38bf`. The Windows typing marker differed by one byte.
+  Keep the exact source check and rebuild all three platforms.
 - [ ] Retain the approved files and verify them against all three
   jobs. Check the public command before handing off the Python files.
   Confirm project creation on the first successful upload.

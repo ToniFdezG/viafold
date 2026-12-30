@@ -2,6 +2,17 @@
 
 ## 2026-12-30
 
+### Preserve the Python typing marker across checkouts
+
+Reject [the first retained build](https://github.com/ToniFdezG/viafold/actions/runs/52815034605)
+before tagging. Its Windows wheel passed on Windows and failed on
+macOS. Git converted the single line feed in `py.typed` to CRLF.
+Reproduce the difference in a [checkout test](scripts/test_package.py)
+covering 50 inputs. Pin the marker to LF and keep byte comparisons
+unchanged. Run the workspace, Python, packaging and documentation
+checks and the demo. The [release procedure](docs/releasing.md)
+requires a new set of files from the reviewed revision.
+
 ### Plan first use and maintenance after 0.1.0
 
 Group the [roadmap](ROADMAP.md) by release stage. Add checks for

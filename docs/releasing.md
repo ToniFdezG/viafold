@@ -33,6 +33,13 @@ the synthetic example, switches from the earlier pair and restores
 it. Twine checks the distribution metadata. The host checks both
 packages against the source before printing the candidate record.
 
+The [checkout test](../scripts/test_package.py) exports the Python
+files, typing marker, notices and example inputs with Git line ending
+conversion both enabled and disabled. A wheel must match the same
+source bytes on every review host. If the copies differ, correct the
+[checkout rules](../.gitattributes) and start a new build from the
+reviewed fix. Never edit a retained archive to make it pass.
+
 Pull requests, pushes and manual runs with an empty `retain_revision`
 discard the packages. The [script tests](../scripts/test_collect_release.py)
 also exercise missing, damaged and mixed inputs without uploading.
