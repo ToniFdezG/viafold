@@ -357,13 +357,15 @@ Keep tracking admission separately on new workloads.
 
 ## Check recovery for two hours
 
-On 29–30 December 2026 run three checks on the [same host and
+On 29–30 December 2026 run four checks on the [same host and
 three networks](#match-the-requests-and-resources). Each check uses
-one process for 120 cycles. Test `92b1998`, `16cdc15` and `980f483`.
-The second revision
-includes [atomic worker assignment](#return-a-waiting-place-during-assignment)
+one process for 120 cycles. Test `92b1998`, `16cdc15`, `980f483` and
+the [standalone command](http-rate.md#check-the-packaged-command)
+at `3876443`. The second revision includes
+[atomic worker assignment](#return-a-waiting-place-during-assignment)
 and other changes. The third handles failure to start an HTTP worker.
-This run uses normal worker startup. Reuse the same graph files. Disable refresh.
+All four runs use normal worker startup. Reuse the same graph files.
+Disable refresh.
 Keep the six workers, six routing threads and 192 connections.
 Allow 136 waiting requests and an eight-second queue deadline. Set
 two workers and 128 waiting requests per ID.
@@ -386,7 +388,7 @@ two workers and 128 waiting requests per ID.
    minute after the burst started. After the last idle reading,
    terminate cleanly and check that the server logged no messages.
 
-All three checks returned 16,320 matching burst responses each, 5,760 matching
+Each run returned 16,320 matching burst responses, 5,760 matching
 mixed responses and 720 successful probes. Each refused the expected
 1,080 excess requests. All 7,680 replacement places were available.
 Every idle sample showed one thread and the listening socket.
@@ -396,13 +398,158 @@ Every idle sample showed one thread and the listening socket.
 | `92b1998` | 9,912,608 | 11,482.80 | 4,260 | 137.58 | 549.16 | 326.18 | 325.39 | 323.95 |
 | `16cdc15` | 9,947,168 | 8,236.55 | 1,022 | 139.88 | 548.44 | 327.06 | 314.85 | 317.55 |
 | `980f483` | 10,008,400 | 11,566.49 | 4,340 | 153.42 | 550.95 | 321.90 | 315.05 | 325.78 |
+| `3876443` | 8,852,896 | 10,104.51 | 2,892 | 110.81 | 550.30 | 323.99 | 311.62 | 313.62 |
 
 The first and last 20 columns give median post-burst RSS. Peak
 and CPU cover the server's lifetime, including loading. Elapsed
 uses a monotonic clock after warmup and includes pauses between
 cycles while profiling other work. Each run covered just over two
 hours outside those pauses. The host also slept and ran other builds.
+In the ZIP trial idle RSS fell as low as 5.22 MiB and rose again
+after more work. A low idle reading alone cannot show how much
+memory the server released.
 Use these results to check recovery. They cannot establish a memory
 bound, uninterrupted throughput or the effect of a single change.
 The [public fixture](#exercise-a-full-queue) exercises queue reuse
 without the external networks.
+
+### Repeat on the packaged example
+
+On the same macOS arm64 host, extract the [standalone ZIP](../installation.md#try-the-bundled-cli-example)
+at `fc9205c` into an empty folder. Build `demo.viafold` there
+using its `README.txt`. Set `D` to that folder's absolute path.
+From the matching source checkout use CPython 3.13 and the
+[queue check](#exercise-a-full-queue) above.
+
+```sh
+uv run --offline --no-project --python 3.13 python -IB scripts/check_graphs.py \
+    "$D/viafold" --queued 512 --bursts 24
+uv run --offline --no-project --python 3.13 python -B scripts/check_shutdown.py \
+    "$D/viafold" "$D/demo.viafold" --rounds 128
+```
+
+All 6,144 replacement places were available over 24 bursts. Replacing one
+graph changed its service clock. A broken real-time update left the
+scheduled journey available. A later cancellation took effect.
+During [128 shutdowns](concurrent-routing.md#verify-shutdown-with-pending-uploads),
+all 2,048 admitted or waiting matrices matched the serial answers
+through the final record. The saved graph stayed byte-identical.
+These checks exercise recovery under local load. They do not measure
+throughput across a network or simulate an abrupt process failure.
+
+## Share the installed wheel between readers
+
+On 30 December 2026 use the macOS arm64 wheel at `fc9205c` on
+the [three rebuilt graphs](independent-graphs.md#match-the-inputs)
+above. These format 8 files total 455,491,304 bytes. They differ from
+the earlier files used in the [fixed-rate checks](http-rate.md#check-the-packaged-command).
+Run CPython 3.13 and free-threaded 3.14. Confirm the latter keeps
+the GIL disabled. For each interpreter, first check all 1,536 varied
+queries against the earlier single-threaded stream results. Use the
+complete JSON records in order, sorting object keys before comparison.
+
+1. Start a fresh [shared service](../python.md#select-independent-graphs)
+   for each row below. Use six workers, six routing threads, 48
+   connections and 24 waiting places. Allow ten seconds to wait and
+   60 seconds to route. Keep the 30-connection Python pool. Start
+   cold and check readiness before the first graph load.
+2. Concatenate the 512 requests per graph in A, B, C order. Request
+   eight threads per search. Shuffle with Python `Random(82605)` and
+   repeat the shuffled list twice. Release 24 readers together.
+   Reader `i` starts at position `i` and takes every 24th request.
+3. At local positions 0, 8, 16 and so on, for a matrix with more
+   than one origin, open an extra stream and close it after one row.
+   Then issue the assigned request in full. Compare every record.
+   Check the graph inventories and close the pool. Check all views,
+   retained sockets and active requests after close.
+
+Each row covers 3,072 complete replies and 246 intentional partial
+reads. All complete replies matched. The pool had no active requests
+or retained connections after close. A client closing a stream does
+not prove that a running search stopped immediately.
+
+| CPython | Upload | Listen ms | CPU s | Peak MiB | Wall s | p95 ms | p99 ms |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 3.13.16 | After HTTP 100 | 6.40 | 68.10 | 545.78 | 12.30 | 143.88 | 191.30 |
+| 3.13.16 | Direct | 4.86 | 70.70 | 611.31 | 12.72 | 153.68 | 203.51 |
+| 3.14.8t | Direct | 11.95 | 68.26 | 571.84 | 12.09 | 150.22 | 201.40 |
+| 3.14.8t | After HTTP 100 | 8.69 | 71.99 | 579.41 | 12.84 | 158.79 | 217.44 |
+
+Listen time ends when the server reports its port. CPU and peak RSS
+cover its lifetime. Wall time includes the reader work, early closes
+and cold loads. Percentiles use nearest rank from each complete call
+through verification. They exclude the extra partial reads. These
+are single runs in the order shown. Use them to check resource
+cleanup and correctness. They cannot establish a speed advantage
+for either interpreter or upload strategy.
+
+### Connect independent Python processes
+
+Use the wheel and command ZIP at `fc9205c` on the same host.
+Extract the executable into an empty directory and start it with the
+same three graph files and server settings as above. Run a second round
+with a new server and the same executable. Check all three IDs are cold
+before each round. Start eight independent CPython 3.13.16 processes.
+Each creates one [HttpGraphs pool](../python.md#select-independent-graphs)
+with three connections, three reader threads and a 90-second socket
+timeout. Open each pool inside its process. The readers start no
+routing processes.
+
+Number processes from zero. Give process `p` readers `3p`, `3p+1` and
+`3p+2` from the same shuffled list above. The even processes upload
+directly in the first round and wait for permission in the second.
+The odd processes run the opposite order. Release all eight processes
+after they have prepared their calls. Verify each complete response
+without retries and check each pool after closing it.
+
+| Round | Listen ms | Server CPU s | Server peak MiB | Client CPU s | Client peaks MiB | Wall s | p95 ms | p99 ms |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 532.05 | 68.48 | 564.45 | 2.49 | 37.61–38.11 | 12.49 | 146.70 | 204.96 |
+| 2 | 3.23 | 68.77 | 619.64 | 2.38 | 38.36–39.22 | 12.29 | 148.73 | 196.04 |
+
+Each round matched 1,024 complete responses per graph, with 246
+additional partial reads across the three graphs. Each process
+reached all three IDs and retained no requests or connections after
+close. The server still answered all three inventory queries after
+the readers exited. All saved graph files kept their original hashes.
+
+Server CPU and peak RSS cover one server process through shutdown.
+Client CPU is the sum for the eight Python processes including
+startup and input parsing. The range gives the lowest and highest
+individual client peaks. These peaks can occur at different times.
+Wall time runs from releasing the processes through their exit.
+The percentiles cover complete calls through response verification.
+This checks shared access from several local programs on one machine.
+It does not establish a throughput target for other deployments.
+
+## Verify the integrated preview
+
+Repeat the [24-reader run](#share-the-installed-wheel-between-readers)
+and the [eight-process run](#connect-independent-python-processes)
+with the wheel and ZIP built locally at [`9e12058`](https://github.com/ToniFdezG/viafold/commit/9e120588bd24f2b0c35c7d197e985af79426f10c).
+Use the same macOS arm64 host, graph files, order and limits on
+30 December 2026. Both packages contain the same executable as
+the local pair at `fc9205c`. Keep the builds separate when checking
+archive hashes. Each build has its own dependency inventory timestamp.
+
+| CPython | Upload | Listen ms | CPU s | Peak MiB | Wall s | p95 ms | p99 ms |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 3.13.16 | After HTTP 100 | 5.94 | 68.59 | 611.06 | 12.43 | 152.50 | 215.44 |
+| 3.13.16 | Direct | 4.45 | 68.97 | 580.72 | 12.25 | 148.98 | 189.34 |
+| 3.14.8t | Direct | 7.90 | 67.14 | 611.16 | 11.90 | 139.37 | 189.44 |
+| 3.14.8t | After HTTP 100 | 6.43 | 68.94 | 618.31 | 12.21 | 145.61 | 187.07 |
+
+| Round | Listen ms | Server CPU s | Server peak MiB | Client CPU s | Client peaks MiB | Wall s | p95 ms | p99 ms |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 183.55 | 69.76 | 533.64 | 2.47 | 37.53–37.95 | 12.51 | 146.36 | 192.36 |
+| 2 | 3.26 | 70.08 | 624.05 | 2.40 | 38.34–39.09 | 12.41 | 146.42 | 195.03 |
+
+All 18,432 complete responses agreed with the serial references.
+The clients closed another 1,476 partial streams. No client pool
+retained active requests or idle sockets after close. The three
+saved graphs kept their original hashes. The CLI also passed
+the [queue and shutdown checks](#repeat-on-the-packaged-example).
+
+In the eight-process runs, p95 differed by less than 0.1 ms between
+rounds while the server's peak RSS differed by over 90 MiB. Measure
+memory separately from latency when setting deployment limits.

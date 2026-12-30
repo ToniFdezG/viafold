@@ -153,3 +153,157 @@ finished below it. A drop in thread count does not imply a return
 to startup memory. These single observations cannot separate live
 cache entries from allocator retention or establish a long-term
 memory bound. Use an extended soak before sizing the service.
+
+## Vary the requests to the packaged command
+
+On 30 December 2026 run the [ZIP executable](http-rate.md#check-the-packaged-command)
+at `3876443` on the same host and graph files. Use the same
+[512 varied requests per graph](#vary-the-points-and-request-sizes)
+and [schedule](#offer-256-calls-per-second). Check the workload and
+reference hashes against the earlier trial. Keep the 100 ms queue
+limit and the 250 ms budget from scheduled arrival through verification.
+Include late responses in p95. Count every scheduled call.
+
+First run one process per graph. All 44,781 completed responses
+matched. Of the 49,152 arrivals, 44,769 met the deadline. The 12
+late responses were matrices on B. The service refused 4,371 calls.
+The 3,072 serial checks passed.
+
+| Graph | Build | On time | Late | Refused | No client | Expired | p95 ms |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | ZIP | 16,359 | 0 | 25 | 0 | 0 | 12.89 |
+| B | ZIP | 12,026 | 12 | 4,346 | 0 | 0 | 166.52 |
+| C | ZIP | 16,384 | 0 | 0 | 0 | 0 | 18.94 |
+
+| Graph | Build | Listen ms | Initial s | CPU s | Peak MiB | Wall s | Final s |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | ZIP | 42.10 | 4.24 | 105.45 | 80.12 | 64.01 | 2.96 |
+| B | ZIP | 92.04 | 13.11 | 527.48 | 278.72 | 64.13 | 12.24 |
+| C | ZIP | 127.69 | 5.50 | 134.47 | 275.72 | 64.01 | 3.33 |
+
+Then alternate the earlier command (`0ebc8a1`, 9,720,544 bytes)
+and the ZIP executable (8,852,896 bytes) under the same driver.
+Run the earlier build first on each graph and reverse the order
+in the second round. Each row covers 32,768 arrivals across two
+processes. Add the counts. Report the median of the two runs for
+the other columns. CPU and peak RSS include loading and the two
+serial passes. The scheduled wall time includes draining replies.
+
+| Graph | Build | On time | Late | Refused | No client | Expired | p95 ms |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | Earlier | 32,768 | 0 | 0 | 0 | 0 | 14.57 |
+| A | ZIP | 32,746 | 0 | 22 | 0 | 0 | 21.08 |
+| B | Earlier | 16,726 | 655 | 15,384 | 3 | 0 | 241.56 |
+| B | ZIP | 21,243 | 121 | 11,404 | 0 | 0 | 191.10 |
+| C | Earlier | 32,764 | 0 | 4 | 0 | 0 | 22.39 |
+| C | ZIP | 32,759 | 0 | 9 | 0 | 0 | 19.55 |
+
+| Graph | Build | Listen ms | Initial s | CPU s | Peak MiB | Wall s | Final s |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | Earlier | 53.99 | 5.56 | 116.36 | 83.03 | 64.01 | 3.14 |
+| A | ZIP | 30.04 | 4.80 | 152.31 | 82.95 | 64.01 | 3.36 |
+| B | Earlier | 129.66 | 13.24 | 492.40 | 314.09 | 64.19 | 15.03 |
+| B | ZIP | 102.13 | 12.53 | 526.48 | 310.88 | 64.16 | 12.75 |
+| C | Earlier | 133.65 | 5.71 | 160.73 | 274.22 | 64.02 | 4.62 |
+| C | ZIP | 141.70 | 5.53 | 138.46 | 274.15 | 64.02 | 3.46 |
+
+Of 196,608 arrivals, 169,782 matched, including 776 late
+responses. The server refused 26,823 requests. Three could not
+start for lack of a client. None expired before dispatch. All
+12,288 serial checks passed.
+
+On B, the ZIP delivered 318 more timely replies in the first
+pair and 4,199 more in the second. On A it missed 22 in the first
+pair and tied in the second. On C the change was zero and −5.
+The ZIP's median server CPU time was 36 seconds higher on A and
+34 seconds higher on B. The trials completed different amounts of
+work. Other builds and tests ran on the host, including during
+the second A trial with the ZIP.
+
+For B, read each pair of numbers as earlier build / ZIP. Durations
+are `journey_durations`, grouped by clock direction. The final column
+is the longest sequence of missed deadlines in scheduled order
+**within that operation** in either run. A late, refused or unsent
+call counts as one miss.
+
+| Operation on B | Arrivals | On time | Late | Refused | No client | p95 ms | Consecutive misses |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Durations, arrival | 4,096 | 2,148 / 2,703 | 0 / 0 | 1,947 / 1,393 | 1 / 0 | 130.8 / 103.0 | 14 / 8 |
+| Durations, departure | 4,096 | 2,173 / 2,711 | 4 / 2 | 1,919 / 1,383 | 0 / 0 | 152.1 / 116.6 | 12 / 9 |
+| Matrix | 16,384 | 8,040 / 10,533 | 651 / 119 | 7,691 / 5,732 | 2 / 0 | 264.2 / 207.6 | 33 / 48 |
+| Route, arrival | 4,096 | 2,200 / 2,634 | 0 / 0 | 1,896 / 1,462 | 0 / 0 | 108.7 / 86.0 | 19 / 9 |
+| Route, departure | 4,096 | 2,165 / 2,662 | 0 / 0 | 1,931 / 1,434 | 0 / 0 | 106.5 / 84.6 | 13 / 9 |
+
+The ZIP delivered more timely answers for each operation on B. Even
+so, 48 successive matrix requests missed their deadline in one trial,
+up from a maximum of 33 with the earlier build. A lower p95 among
+completed requests can hide longer periods without a timely matrix.
+
+### Check the clocks and the host load
+
+Repeat the two alternating pairs without competing project builds.
+Sample the host about every five seconds. None of the 181 samples
+found Cargo, rustc, rustdoc, Clippy or Maturin. There were 172,719
+matching replies including 498 late, 23,834 refusals and 55 calls
+without a client. No call expired before sending. All 12,288 serial
+checks matched.
+
+On B, timely replies rose from 19,808 to 21,725. The longest matrix
+misses went from 68 in the earlier build to 23 in the ZIP, reversing
+the first comparison. File timestamps revealed gaps of up to
+504 seconds beyond the elapsed times and planned pauses. The
+monotonic timer can exclude host sleep. Retain the answer checks
+and report these trials separately from the timing comparison.
+
+### Repeat while recording both clocks
+
+Use the same order, calls and limits. Compare the elapsed wall
+clock with the monotonic timer at server startup, during the run
+and at exit. When either process differs by more than the 250 ms
+caller budget, set aside the **whole pair** for timing and repeat
+in the same order. Keep the results for correctness.
+
+In the second round B and C both had interruptions. One further
+pair on C had to be repeated. The three excluded pairs cover
+98,304 calls. There were 86,517 verified replies, including 530
+late ones, 11,576 refusals, 151 calls without a client and 60 that
+expired before dispatch. All 6,144 serial checks passed.
+
+In the retained 12 processes the largest observed clock difference
+was below 5 ms. None of the 180 samples found a build in progress.
+The server used at most nine sampled threads. All 196,608 calls
+were sent. Of these, 175,700 matched, including 126 late replies.
+There were 20,908 refusals. All 12,288 serial checks passed.
+
+| Graph | Build | On time | Late | Refused | No client | Expired | p95 ms |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | Earlier | 32,768 | 0 | 0 | 0 | 0 | 15.74 |
+| A | ZIP | 32,768 | 0 | 0 | 0 | 0 | 15.07 |
+| B | Earlier | 22,563 | 24 | 10,181 | 0 | 0 | 179.32 |
+| B | ZIP | 21,945 | 102 | 10,721 | 0 | 0 | 187.95 |
+| C | Earlier | 32,765 | 0 | 3 | 0 | 0 | 19.62 |
+| C | ZIP | 32,765 | 0 | 3 | 0 | 0 | 20.68 |
+
+| Graph | Build | Listen ms | Initial s | CPU s | Peak MiB | Wall s | Final s |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | Earlier | 41.62 | 4.83 | 124.63 | 86.00 | 64.01 | 3.33 |
+| A | ZIP | 32.13 | 4.42 | 119.79 | 82.30 | 64.01 | 3.69 |
+| B | Earlier | 119.32 | 13.28 | 523.09 | 272.20 | 64.12 | 13.06 |
+| B | ZIP | 108.80 | 12.89 | 524.15 | 278.75 | 64.16 | 12.57 |
+| C | Earlier | 124.05 | 5.81 | 144.19 | 274.32 | 64.02 | 3.79 |
+| C | ZIP | 145.51 | 5.94 | 146.29 | 274.11 | 64.02 | 3.55 |
+
+On B the ZIP returned 1,847 fewer timely answers when it ran
+second and 1,229 more when it ran first. Across the two runs it
+delivered 618 fewer on time. Its peak RSS was higher by 6.55 MiB
+and its server CPU time was higher by 1.06 s, comparing medians.
+There were 102 late matrices in the ZIP runs. In the earlier runs
+22 matrices and two departure duration requests were late.
+The longest sequence of missed matrices was 11 for the ZIP and 34
+for the earlier build. A and C tied in timely answers overall.
+
+The measurements compare complete commands with different features
+and source revisions. Background activity varied. The change in
+timely answers on B reversed with run order and across trials.
+Use your own mix and deadline to choose the
+[queue and caller limits](../http.md#absorb-a-short-burst).

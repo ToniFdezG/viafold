@@ -306,6 +306,8 @@ between independent graphs.
   the final count. Close an abandoned iterator to release its place.
   This discards just that connection. A client closed with live
   iterators lets them finish, but exiting `serve` stops the server.
+  [Check a full pool](measurements/python-readers.md#close-a-full-pool)
+  with both upload modes.
   Open a new handle after a fork. Both clients reject attempts to
   resume an inherited iterator in a child process.
 - `BusyError.source` is `"client"` for a full pool or `"server"` for

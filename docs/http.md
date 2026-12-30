@@ -279,6 +279,10 @@ against the fraction of demand that meets the caller deadline.
 Count refused and unsent calls as missed demand. The
 [fixed-rate test](measurements/http-rate.md#vary-both-waiting-time-and-queue-capacity)
 shows how a longer queue can reduce the number of timely replies.
+With the [packaged command](measurements/http-rate.md#short-runs),
+the 24-place example above helped one workload and hurt another.
+Check [consecutive misses per operation](measurements/http-recovery.md#vary-the-requests-to-the-packaged-command)
+as well as the latency of completed calls.
 
 The same limit covers `GET /v1/info` and `POST /v1/query` together.
 A free worker goes to the oldest waiting caller that can start.

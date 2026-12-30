@@ -186,3 +186,128 @@ worker count bounds parallel work. It does not cap total memory or
 guarantee delivery. Keep waiting disabled by default. Choose a queue
 only after comparing the on-time fraction at the intended rate,
 with client and server resources measured separately.
+
+## Check the packaged command
+
+On 30 December 2026 run the command from the [standalone ZIP](../installation.md#install-the-standalone-command)
+at `3876443`. The wheel has the same 8,852,896-byte executable. Use
+macOS 26.6 arm64, ten logical CPUs, 24 GiB, Rust 1.97.1 and CPython
+3.13.16. Exclude compilation and graph building. The graph files for
+A, B and C have 52,443,256, 176,487,280 and 226,522,544 bytes.
+The 18 stream replies matched the earlier serial references.
+
+Use the [same schedule](#reproduce-the-schedule) and the driver at
+`3876443`. A waiting place allows up to one second. The caller
+budget stays at 250 ms, with 32 clients, eight workers, eight routing
+threads and no retries. Count every scheduled call. The p95 includes
+late answers. In each table, add counts across processes and take
+medians for the other columns. CPU and peak RSS include server startup
+and the serial checks. Wall time covers the schedule and drain.
+An independent [three-graph service](graph-admission.md#check-recovery-for-two-hours)
+remained loaded on the host. Run between bursts on that service.
+
+### Short runs
+
+Repeat the four alternating pairs at all four rates on each graph.
+Of 36,864 calls, 29,603 matched, including 1,864 late responses.
+The server refused 4,057 requests and 3,204 had no available client.
+All 1,152 serial checks passed. These three rates illustrate why the
+choice of queue depends on the work. Each row covers 1,536 arrivals.
+
+| Graph | Calls/s | Places | On time | Late | Refused | No client | p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 512 | 0 | 1,431 | 0 | 105 | 0 | 38.2 |
+| A | 512 | 24 | 1,536 | 0 | 0 | 0 | 45.2 |
+| B | 128 | 0 | 1,115 | 0 | 421 | 0 | 131.8 |
+| B | 128 | 24 | 408 | 903 | 0 | 225 | 365.7 |
+| C | 256 | 0 | 1,016 | 0 | 520 | 0 | 129.8 |
+| C | 256 | 24 | 1,246 | 48 | 0 | 242 | 242.5 |
+
+| Graph | Calls/s | Places | Listen ms | First six ms | CPU s | Peak MiB | Wall s | Last six ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 512 | 0 | 27.5 | 106.5 | 4.7 | 89.1 | 0.8 | 70.8 |
+| A | 512 | 24 | 29.2 | 112.1 | 5.6 | 93.4 | 0.8 | 71.3 |
+| B | 128 | 0 | 83.9 | 314.1 | 21.9 | 308.4 | 3.1 | 302.4 |
+| B | 128 | 24 | 85.1 | 309.4 | 26.3 | 315.2 | 3.3 | 302.0 |
+| C | 256 | 0 | 103.0 | 831.2 | 12.1 | 288.3 | 1.6 | 170.7 |
+| C | 256 | 24 | 103.2 | 851.4 | 13.9 | 288.9 | 1.7 | 174.6 |
+
+On B, allowing 24 places avoided every refusal at 128 calls/s.
+Only 408 of 1,536 scheduled replies arrived on time, down from 1,115.
+On C the same policy at 256 calls/s added 230 timely responses.
+
+### One minute per queue setting
+
+Use the [one-minute schedule](#sustain-the-load-for-one-minute) at
+512 calls/s, one process per graph and setting. Of 184,320 arrivals,
+75,084 matched, including 2,834 late responses. There were 108,971
+refusals and 265 missed dispatches for lack of a client. All 72 serial
+checks passed. Each row covers 30,720 arrivals.
+
+| Graph | Places | On time | Late | Refused | No client | p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 0 | 26,764 | 0 | 3,956 | 0 | 46.3 |
+| A | 8 | 26,249 | 0 | 4,471 | 0 | 71.5 |
+| B | 0 | 3,839 | 33 | 26,827 | 21 | 214.2 |
+| B | 8 | 1,640 | 1,904 | 27,028 | 148 | 399.0 |
+| C | 0 | 7,203 | 39 | 23,438 | 40 | 201.2 |
+| C | 8 | 6,555 | 858 | 23,251 | 56 | 278.9 |
+
+| Graph | Places | Listen ms | First six ms | CPU s | Peak MiB | Wall s | Last six ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 0 | 28.4 | 100.8 | 395.0 | 92.9 | 60.0 | 82.7 |
+| A | 8 | 31.7 | 123.8 | 464.4 | 94.1 | 60.1 | 107.1 |
+| B | 0 | 153.2 | 402.7 | 457.4 | 290.1 | 60.1 | 465.6 |
+| B | 8 | 102.9 | 347.1 | 438.9 | 327.9 | 60.3 | 430.5 |
+| C | 0 | 145.4 | 884.4 | 458.3 | 287.4 | 60.1 | 257.9 |
+| C | 8 | 134.8 | 963.0 | 463.0 | 292.2 | 60.2 | 325.4 |
+
+Compared with the earlier one-minute check above, with eight waiting
+places on B, timely replies fell from 5,746 to 1,640. On C they fell
+from 10,639 to 6,555. Check both versions again under the same load
+before attributing this to the packaged command.
+
+### Alternate the two executables
+
+Keep the same driver, host, graph files and eight waiting places at
+512 calls/s. Run the earlier HTTP build (`2e74c9b`, 9,696,768 bytes)
+and the packaged command for one minute each on each graph. Reverse
+the order in round two. Each row covers 61,440 calls.
+
+| Graph | Build | On time | Late | Refused | No client | p95 ms |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| A | Earlier | 45,678 | 0 | 15,689 | 73 | 82.9 |
+| A | ZIP | 45,990 | 4 | 15,325 | 121 | 83.7 |
+| B | Earlier | 6,446 | 2,101 | 52,805 | 88 | 322.5 |
+| B | ZIP | 6,316 | 2,162 | 52,885 | 77 | 322.8 |
+| C | Earlier | 18,321 | 270 | 42,824 | 25 | 222.1 |
+| C | ZIP | 17,999 | 365 | 43,075 | 1 | 227.5 |
+
+| Graph | Build | Listen ms | First six ms | CPU s | Peak MiB | Wall s | Last six ms |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | Earlier | 54.1 | 110.5 | 464.4 | 94.0 | 60.1 | 120.5 |
+| A | ZIP | 28.0 | 101.6 | 463.9 | 93.9 | 60.1 | 111.1 |
+| B | Earlier | 138.5 | 341.6 | 463.5 | 315.7 | 60.2 | 405.1 |
+| B | ZIP | 132.3 | 328.1 | 465.8 | 322.8 | 60.2 | 414.8 |
+| C | Earlier | 135.1 | 807.4 | 471.8 | 291.7 | 60.2 | 235.6 |
+| C | ZIP | 148.4 | 807.6 | 465.5 | 288.7 | 60.2 | 253.2 |
+
+Of 368,640 arrivals across the two builds, 145,652 matched,
+including 4,902 late responses. There were 222,603 refusals and
+385 missed dispatches for lack of a client. The 144 serial checks
+passed. Each of the 216 samples taken about five seconds apart
+during these and the six preceding one-minute runs showed nine
+server threads, including the transport thread.
+
+The change in timely replies per minute for the ZIP was −1,037
+then +1,349 on A, +395 then −525 on B and −226 then −96 on C.
+Only C fell in both pairs. Peak RSS was about 7 MiB higher on B
+and 3 MiB lower on C. The earlier build also served far fewer
+timely replies on B than in the previous day's one-minute check.
+
+The two builds differ in enabled features and source revision.
+Host load also varied. No call expired before sending in any of
+these checks. Treat the results as tests of overload and answer
+integrity on this host. [Limit the work in flight](../measurements.md#limit-the-work-in-flight-at-the-caller)
+and recheck the fraction of all arrivals that meet your deadline
+with your own requests.
