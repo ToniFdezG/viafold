@@ -30,8 +30,10 @@ own work retains its MIT license. Preview uploads remain disabled.
 
 **Getting started.** The [project overview](README.md) links to the
 [offline Python example](docs/python.md#try-a-matrix-offline), supported
-inputs and interface guides. The preview still requires a local build
-or a matching wheel.
+inputs and interface guides. The [Viafold skill](docs/agents.md)
+includes the same matrix, an arrival deadline, a route closure,
+isochrones and a local graph build. Use a verified preview wheel
+or CLI archive, or build from source.
 
 - Plain cycling matrices, surface grids and opportunity scores now
   use [vertex labels](ARCHITECTURE.md#walking-from-each-origin).

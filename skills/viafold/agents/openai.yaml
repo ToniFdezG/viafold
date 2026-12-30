@@ -1,0 +1,4 @@
+interface:
+  display_name: "Viafold"
+  short_description: "Compute transit matrices and isochrones with OSM and GTFS"
+  default_prompt: "Use $viafold to compute a multimodal travel-time matrix in Python from OpenStreetMap and GTFS, then verify the result."

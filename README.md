@@ -24,8 +24,9 @@ Use the same graph from Python, Rust, the command line or a local HTTP client.
 
 [Try it](#try-it) · [How it works](docs/computations.md) · [Documentation](docs/README.md) · [Install](docs/installation.md) · [Python](docs/python.md) · [CLI](docs/protocol.md) · [HTTP](docs/http.md) · [Rust](examples/transfer.rs) · [Export](docs/export.md)
 
-**Development preview.** [Build from source](docs/installation.md)
-for Rust, Python or the command line. The API and graph format can
+**Development preview.** There is no public package yet.
+[Build from source](docs/installation.md#build-from-source) or use a
+verified preview wheel or CLI archive. The API and graph format can
 change. See the [release notes](RELEASES.md) before upgrading.
 Viafold uses the [MIT License](#license).
 
@@ -108,13 +109,43 @@ are within reach at Bravo. [Reproduce the maps and counts](docs/computations.md#
 
 ## Try it
 
-With a [preview wheel](docs/installation.md#install-from-a-wheel),
-[compute a travel-time matrix in Python](docs/python.md#try-a-matrix-offline)
-using the included synthetic OSM streets and GTFS timetable.
-The [example](examples/first_matrix.py) uses one graph for two departures
-and a detailed journey. It runs offline.
+### Compute a multimodal travel-time matrix in Python
 
-With Git, [Rust](https://rustup.rs/) and a system linker, run
+[Install a preview wheel](docs/installation.md#install-from-a-wheel)
+and run this example offline. It includes a synthetic OpenStreetMap
+grid and GTFS timetable. Each row gives the departure in service seconds
+and the minutes to Transfer and Bravo, in that order.
+
+```python
+import viafold as vf
+
+day = 20260715
+origin = (-77.05, 38.900)
+places = [(-77.04, 38.905), (-77.03, 38.910)]
+limits = {"walk_minutes": 5, "trip_minutes": 60, "rides": 2}
+
+with vf.example_network() as net:
+    for row in net.matrix(
+        date=day, departures_s=[28500, 28800],
+        origins=[origin], destinations=places, limits=limits,
+    ):
+        print(row["departure_s"], row["minutes"])
+```
+
+```text
+28500 [15, 35]
+28800 [None, None]
+```
+
+[Check the exact arrival](examples/first_matrix.py),
+[switch to local data](docs/installation.md#your-first-network)
+or [use the Viafold skill](docs/agents.md) with a coding assistant.
+
+### Run the same trip from the command line
+
+With the [standalone ZIP](docs/installation.md#try-the-bundled-cli-example),
+use the two commands in the archive's `README.txt`. To run from source
+with Git, [Rust](https://rustup.rs/) and a system linker, use
 
 ```sh
 git clone https://github.com/ToniFdezG/viafold.git
@@ -166,7 +197,7 @@ the 90th percentile is `null`.
 | --- | --- |
 | Use Python without a Rust installation | Install a [platform wheel](docs/installation.md#install-from-a-wheel) and open one `viafold.Network` per graph |
 | Share one graph across Python threads | Use [viafold.serve](docs/python.md#share-one-graph-across-threads) or connect to a running service with `viafold.HttpNetwork` |
-| Run a local batch | `cargo install --locked --path .` and send one JSON object per line to `viafold stream` |
+| Run a local batch | [Install the CLI](docs/installation.md#install-the-standalone-command) and send one JSON object per line to `viafold stream` |
 | Write millions of travel times | [Export Parquet](docs/export.md) directly from Rust, the CLI or Python |
 | Share one graph between local processes | [Serve HTTP](docs/http.md#limit-connections) on loopback with limits on connections, workers and threads |
 | Embed search in Rust | [Load an Engine](docs/installation.md#embed-rust) and reuse it across calls |

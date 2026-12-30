@@ -34,10 +34,16 @@ def check_page(path: Path) -> int:
     count = 0
     for hit in LINK.finditer(text):
         value = hit[1] or hit[2]
+        # Portable skill files link to the public manual when copied out of the repo.
+        base = path.parent
+        manual = "https://github.com/ToniFdezG/viafold/blob/main/"
+        if path.is_relative_to(ROOT / "skills") and value.startswith(manual):
+            base = ROOT
+            value = value.removeprefix(manual)
         uri = urlsplit(value)
         if uri.scheme in ("https", "http", "mailto"):
             continue
-        target = (path.parent / unquote(uri.path)).resolve() if uri.path else path
+        target = (base / unquote(uri.path)).resolve() if uri.path else path
         if (
             uri.scheme
             or uri.netloc
@@ -119,6 +125,7 @@ def main() -> None:
         check_timetable(narrow)
     pages = sorted([*ROOT.glob("*.md"), *(ROOT / "docs").rglob("*.md")])
     pages.extend((ROOT / "tests").rglob("*.md"))
+    pages.extend((ROOT / "skills").rglob("*.md"))
     count = sum(check_page(page) for page in pages)
     diagrams = sorted((ROOT / "docs").rglob("*.svg"))
     for path in diagrams:

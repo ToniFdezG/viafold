@@ -2,6 +2,28 @@
 
 ## 2026-12-30
 
+### Test the first matrix with a coding assistant
+
+[Run the Viafold skill](docs/agents.md) with a local package. Match
+the README example to the tested skill, compare the CLI steps with
+the ZIP and check the skill's links to the manual. The offline wheel
+probe runs four Python blocks including a build and reopen. Keep
+the [discovery question](docs/agents.md#measure-discovery-separately)
+separate from the installation task.
+
+One fresh Codex CLI 0.172.0 session per condition found Viafold only
+with the skill installed and readable. In two separate clean projects,
+with and without the skill, the wheel from `3876443` worked with uv
+and CPython 3.13 on macOS arm64. Both reproduced the rows, last walk,
+deadline, job counts and two GeoJSON geometries. Adding a local
+`llms.txt` to a separate documentation comparison did not improve
+answer coverage. These are individual trials.
+
+Updated the GitHub description and topics. Verified 125 script tests,
+strict typing, 65 installed tests, CLI and loopback agreement and
+the local rollback. Public installation, discovery on other clients
+and an independent first-time reader remain open.
+
 ### Identify a verified pair of local distributions
 
 [The previous Linux build](https://github.com/ToniFdezG/viafold/actions/runs/52734278419/job/163211307168)

@@ -80,9 +80,12 @@ binary digest. The candidate must match the checkout's
 its first Python block from an empty directory and checks stdout
 exactly. Then it repeats the block and the line closure together
 and builds a new network from the two synthetic inputs using the
-local-data instructions. A Python audit hook rejects socket use
-inside these blocks. The native CLI runs locally. This check does
-not provide OS-level network isolation.
+local-data instructions. The same check runs all four Python examples
+in the [Viafold skill](agents.md). Its local-data steps rebuild and
+reopen a graph using only the two inputs in the wheel.
+A Python audit hook rejects socket use inside these blocks. The
+native CLI runs locally. This check does not provide OS-level
+network isolation.
 It also builds the [transfer graph](first-journey.md)
 and verifies [two matrix rows and the deadline](../examples/transfer.py)
 and the 10- and 40-minute isochrones.
