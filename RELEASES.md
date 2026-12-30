@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+**Large fare policies.** [Discount preparation](docs/advanced.md#compare-time-and-fare)
+can now store just the defined prices and row offsets for sparse
+policies. Full tables keep a direct lookup. Both preserve zero
+prices, direction and the last rule for a repeated pair.
+
 **Fare rules across feeds.** The Rust [fare builder](docs/advanced.md#set-fares-across-feeds)
 sets `FarePerRoute::feed_id` when agency and route IDs repeat across
 feeds. Previously the generated rows failed validation. Older

@@ -19,6 +19,7 @@
 //! (Copyright (c) 2020 r5r contributors, MIT licence); see
 //! `LICENSE-THIRD-PARTY`.
 
+mod discounts;
 pub(crate) mod incremental;
 mod routes;
 #[cfg(test)]
@@ -27,6 +28,7 @@ pub(crate) mod zipio;
 
 pub use zipio::{read_fare_structure, write_fare_structure};
 
+use self::discounts::Discounts;
 use self::routes::RouteRules;
 use crate::jcompat::{string_hash, JavaHashMap};
 use crate::transit::raptor::route_type_mode;
@@ -511,14 +513,6 @@ struct TypeRule {
     same_route: bool,
 }
 
-/// A discounted transfer, in cents, with the full fares of both types.
-#[derive(Debug, Clone, Copy)]
-struct TransferRule {
-    fare: i32,
-    first_full: i32,
-    second_full: i32,
-}
-
 /// The `RuleBasedInRoutingFareCalculator` set up for a network: per
 /// pattern its route's fare type, fare in cents and fare row.
 #[derive(Debug, Clone)]
@@ -528,8 +522,9 @@ pub(crate) struct FareCalculator {
     cap_positive: bool,
     cap: i32,
     types: Vec<TypeRule>,
-    /// `[first][second]`.
-    transfers: Vec<Vec<Option<TransferRule>>>,
+    transfers: Discounts,
+    /// Largest possible change used by the comparison overflow check.
+    comparison_scale: i64,
     /// Per pattern: (type index, cents, index of its `FarePerRoute`).
     patterns: Vec<(u32, i32, u32)>,
     /// Per fare type: the largest `first_full + second_full - fare` of the
@@ -602,13 +597,12 @@ impl FareCalculator {
         } else {
             s.fare_cap
         });
-        // indexTransportType: HashMap put, a later type with the same name
-        // wins (validation rules repeats out)
-        let mut type_index = std::collections::HashMap::new();
+        let mut type_index = std::collections::HashMap::with_capacity(s.fares_per_type.len());
         let mut types = Vec::with_capacity(s.fares_per_type.len());
         let mut type_cents = Vec::with_capacity(s.fares_per_type.len());
         for (i, t) in s.fares_per_type.iter().enumerate() {
-            type_index.insert(t.fare_type.clone(), i as u32);
+            let id = u32::try_from(i).map_err(|_| inv("too many fare types".into()))?;
+            type_index.insert(t.fare_type.as_deref(), id);
             types.push(TypeRule {
                 unlimited: t.unlimited_transfers,
                 same_route: t.allow_same_route_transfer,
@@ -616,7 +610,7 @@ impl FareCalculator {
             type_cents.push(cents(as_float(t.fare)));
         }
         let lookup = |t: &Option<String>| -> Result<u32, RouteError> {
-            type_index.get(t).copied().ok_or_else(|| {
+            type_index.get(&t.as_deref()).copied().ok_or_else(|| {
                 RouteError::Invalid(format!(
                     "fare type {:?} is not in fares_per_type",
                     t.as_deref().unwrap_or("NA")
@@ -625,6 +619,7 @@ impl FareCalculator {
         };
         let mut route_rule: Vec<Option<(u32, i32)>> = vec![None; s.fares_per_route.len()];
         let mut patterns = Vec::with_capacity(layer.patterns.len());
+        let mut full = 0i64;
         for pi in 0..layer.patterns.len() {
             let k = by_route.row(layer, pi)?;
             let rule = match route_rule[k as usize] {
@@ -642,35 +637,34 @@ impl FareCalculator {
                     (ti, c)
                 }
             };
+            full = full.max(i64::from(rule.1).abs());
             patterns.push((rule.0, rule.1, k));
         }
-        let n = types.len();
-        let mut transfers = vec![vec![None; n]; n];
-        for t in &s.fares_per_transfer {
-            let (a, b) = (lookup(&t.first_leg)?, lookup(&t.second_leg)?);
-            transfers[a as usize][b as usize] = Some(TransferRule {
-                fare: cents(as_float(t.fare)),
-                first_full: type_cents[a as usize],
-                second_full: type_cents[b as usize],
-            });
+        let transfers = Discounts::build(
+            types.len(),
+            s.fares_per_transfer.iter().map(|t| {
+                Ok((
+                    lookup(&t.first_leg)?,
+                    lookup(&t.second_leg)?,
+                    cents(as_float(t.fare)),
+                ))
+            }),
+        )?;
+        // Compute both bounds from the resolved rules. Overwritten prices
+        // and unused types must not change the overflow decision.
+        let mut max_allowance = vec![0; types.len()];
+        let mut transfer = 0i64;
+        for (i, max) in max_allowance.iter_mut().enumerate() {
+            for (j, price) in transfers.outgoing(i) {
+                let (a, b) = (type_cents[i], type_cents[j]);
+                *max = (*max).max(a.wrapping_add(b).wrapping_sub(price));
+                full = full.max(i64::from(a).abs()).max(i64::from(b).abs());
+                transfer = transfer.max(i64::from(price).abs());
+            }
         }
-        // the loop of `fare` over the transfers from the last ride's type
-        let max_allowance = transfers
-            .iter()
-            .map(|from: &Vec<Option<TransferRule>>| {
-                let mut max_allowance = 0;
-                for t in from.iter().flatten() {
-                    let allowance = t
-                        .first_full
-                        .wrapping_add(t.second_full)
-                        .wrapping_sub(t.fare);
-                    max_allowance = max_allowance.max(allowance);
-                }
-                max_allowance
-            })
-            .collect();
         Ok(FareCalculator {
             max_allowance,
+            comparison_scale: 2 * full + transfer,
             max_discounted,
             allowance_s: allowance_min.wrapping_mul(60),
             cap_positive: cap_f > 0.0,
@@ -710,19 +704,7 @@ impl FareCalculator {
     /// and the value of an allowance is at most two full fares, all at most
     /// `big` here; so `|paid| + |value| <= (rides + 2) * big`.
     pub(crate) fn exact_within(&self, rides: usize) -> bool {
-        let mut full = 0i64;
-        for &(_, cents, _) in &self.patterns {
-            full = full.max(i64::from(cents).abs());
-        }
-        let mut transfer = 0i64;
-        for t in self.transfers.iter().flatten().flatten() {
-            transfer = transfer.max(i64::from(t.fare).abs());
-            full = full
-                .max(i64::from(t.first_full).abs())
-                .max(i64::from(t.second_full).abs());
-        }
-        let big = 2 * full + transfer;
-        (rides as i64 + 2).saturating_mul(big) < 1 << 30
+        (rides as i64 + 2).saturating_mul(self.comparison_scale) < 1 << 30
     }
 
     /// One more ride, `pattern` boarded at `board`, after the rides behind
@@ -756,9 +738,11 @@ impl FareCalculator {
             n.paid = s.paid.wrapping_add(self.full(pattern));
         } else {
             let gap = board.wrapping_sub(s.prev_board);
-            match self.transfers[ta as usize][tb as usize] {
-                Some(t) if self.transfer_allowed(s.last, pattern) && gap <= self.allowance_s => {
-                    n.paid = s.paid.wrapping_add(t.fare.wrapping_sub(self.full(s.last)));
+            match self.transfers.price(ta, tb) {
+                Some(price)
+                    if self.transfer_allowed(s.last, pattern) && gap <= self.allowance_s =>
+                {
+                    n.paid = s.paid.wrapping_add(price.wrapping_sub(self.full(s.last)));
                     n.discounts = s.discounts + 1;
                 }
                 _ => n.paid = s.paid.wrapping_add(self.full(pattern)),
@@ -817,11 +801,9 @@ impl FareCalculator {
         let mut prev = first;
         let mut discounts = 0i32;
         let mut prev_board = first_board;
-        let mut current = first;
         let mut current_board = -1;
         let mut last_type = self.type_of(first);
-        for &(pattern, board) in &rides[1..] {
-            current = pattern;
+        for &(current, board) in &rides[1..] {
             current_board = board;
             let (ta, tb) = (self.type_of(prev), self.type_of(current));
             last_type = tb;
@@ -834,9 +816,11 @@ impl FareCalculator {
             } else {
                 // getIntegrationFare
                 let gap = current_board.wrapping_sub(prev_board);
-                match self.transfers[ta as usize][tb as usize] {
-                    Some(t) if self.transfer_allowed(prev, current) && gap <= self.allowance_s => {
-                        paid = paid.wrapping_add(t.fare.wrapping_sub(self.full(prev)));
+                match self.transfers.price(ta, tb) {
+                    Some(price)
+                        if self.transfer_allowed(prev, current) && gap <= self.allowance_s =>
+                    {
+                        paid = paid.wrapping_add(price.wrapping_sub(self.full(prev)));
                         discounts += 1;
                     }
                     _ => paid = paid.wrapping_add(self.full(current)),
@@ -852,18 +836,7 @@ impl FareCalculator {
         if remaining <= 0 {
             return empty(paid);
         }
-        let full = self.full(current);
-        let mut max_allowance = 0;
-        for t in self.transfers[last_type as usize].iter().flatten() {
-            let allowance = t
-                .first_full
-                .wrapping_add(t.second_full)
-                .wrapping_sub(t.fare);
-            max_allowance = max_allowance.max(allowance);
-        }
-        if self.cap_positive && paid > self.cap {
-            max_allowance = max_allowance.max(full);
-        }
+        let max_allowance = self.max_allowance[last_type as usize];
         FareBounds {
             paid,
             value: max_allowance,

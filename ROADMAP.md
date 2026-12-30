@@ -222,8 +222,13 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [x] [Resolve repeated fare keys by feed](docs/advanced.md#set-fares-across-feeds).
   Check [shared prices, distinct charges, reload and concurrent readers](tests/native/fare_feeds.rs)
   and [the identity used for transfer discounts](crates/kernel/src/fares/tests.rs).
-- [ ] Check transfer type names with punctuation and the cost
-  of preparing sparse discount policies with many fare types.
+- [x] [Store discounts by the number of rules](crates/kernel/src/fares/discounts.rs).
+  Preserve zero prices, repeated pairs, directed transfers and
+  [the overflow bound](crates/kernel/src/fares/tests.rs).
+- [ ] Check the cost of validation, matrix calls and individual
+  journeys with mixed policies and concurrent readers.
+- [ ] Reuse one boarding calculation across fare searches and
+  cumulative journey prices. Test transfer names with punctuation.
 - [ ] Interrupt [destination delivery](crates/kernel/src/transit/expanded.rs)
   within a row. Check memory while collecting surfaces and compare
   each cell across worker counts.

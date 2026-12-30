@@ -76,3 +76,56 @@ fn only_collisions_add_a_feed_column() {
         )));
     }
 }
+
+#[test]
+fn few_discount_rules_do_not_require_a_square_of_empty_cells() {
+    let net = paired();
+    let layer = net.transit().unwrap();
+    let mut policy = setup_fare_structure(layer, 2.50, "GENERIC").unwrap();
+    let n = 256;
+    for i in 1..n {
+        let mut extra = policy.fares_per_type[0].clone();
+        extra.fare_type = Some(format!("type{i}"));
+        policy.fares_per_type.push(extra);
+    }
+    let calc = FareCalculator::new(&policy, layer).unwrap();
+    let table_bytes = calc.transfers.bytes();
+    let linear = (n + 1) * size_of::<usize>() + size_of::<(u32, i32)>();
+    assert!(
+        table_bytes <= linear,
+        "{table_bytes} bytes for {n} types and one discount"
+    );
+    assert_eq!(calc.fare(&[(0, 100), (1, 200)]).paid, 250);
+}
+
+#[test]
+fn bound_uses_final_prices_and_active_type_fares() {
+    let net = paired();
+    let layer = net.transit().unwrap();
+    let mut fares = setup_fare_structure(layer, 2.50, "GENERIC").unwrap();
+    let mut old = fares.fares_per_transfer[0].clone();
+    old.fare = 30_000_000.;
+    fares.fares_per_transfer.insert(0, old);
+    let mut unused = fares.fares_per_type[0].clone();
+    unused.fare_type = Some("other".into());
+    unused.fare = 30_000_000.;
+    for count in [0, 1, 2, 48] {
+        for i in 0..count {
+            let mut item = unused.clone();
+            item.fare_type = Some(format!("other{i}"));
+            fares.fares_per_type.push(item);
+        }
+        let calc = FareCalculator::new(&fares, layer).unwrap();
+        // Full fares and the last joint price are 250 cents each.
+        let limit = ((1 << 30) - 1) / 750 - 2;
+        assert!(calc.exact_within(limit));
+        assert!(!calc.exact_within(limit + 1));
+        assert_eq!(calc.fare(&[(0, 123)]).value, 250);
+        fares.fares_per_transfer.reverse();
+        let costly = FareCalculator::new(&fares, layer).unwrap();
+        assert!(!costly.exact_within(1));
+        assert_eq!(costly.fare(&[(0, 123)]).value, 0);
+        fares.fares_per_transfer.reverse();
+        fares.fares_per_type.truncate(1);
+    }
+}

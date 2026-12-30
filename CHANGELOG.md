@@ -2,6 +2,17 @@
 
 ## 2026-12-30
 
+### Size the transfer table from the supplied fare rules
+
+A regression with 256 types and one discount used 1,048,576
+bytes for cells alone. The prepared sparse [table](crates/kernel/src/fares/discounts.rs)
+uses 2,064 bytes on a 64-bit target. Compute the overflow bound
+once per calculator. Check both layouts against literal assignments
+and 66,001 types with just two directed pairs. The kernel suite,
+[cent boundaries](tests/native/fare_feeds.rs) and independent
+matrix tests passed. These sizes exclude temporary allocations
+and the starting policy, which still lists every pair by default.
+
 ### Resolve identical route keys in more than one GTFS feed
 
 Two regression fixtures reproduced a generated price table that

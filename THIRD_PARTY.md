@@ -368,6 +368,14 @@ validation. [Matrix and journey tests](tests/native/fare_feeds.rs)
 check the same local IDs across feeds. [Transfer tests](crates/kernel/src/fares/tests.rs)
 check the two discount calculations and original archive columns.
 
+The [discount table](crates/kernel/src/fares/discounts.rs) replaces
+the square of optional transfer records in `fares/mod.rs` at
+`a20884e`. Viafold chooses a flat price array or a row index by
+input size. The [journey comparison](crates/kernel/src/fares/incremental.rs)
+from `fares/incremental.rs` scans only defined discounts in a
+sparse policy. Tests compare all directed pairs with literal updates
+and [check the cached arithmetic bound](crates/kernel/src/fares/tests.rs).
+
 The [matrix access step](crates/kernel/src/transit/matrix/access.rs)
 extracts origin linkage, vehicle selection and stop collection from
 `transit/matrix.rs` at `a20884e`. Both matrix views reuse per-worker

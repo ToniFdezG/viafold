@@ -95,16 +95,14 @@ impl<'a> FareModel<'a> {
             hi[t] = hi[t].max(i64::from(cents));
         }
         let mut gain = 0i64;
+        let mut max_from = vec![0i64; n_types];
         let mut loss = 0i64;
         let mut min_step = 0i64;
         let mut rule_from = vec![false; n_types];
         let mut same_route_matters = vec![false; n_types];
         let mut any_rule = false;
         for a in 0..n_types {
-            for b in 0..n_types {
-                let Some(r) = calc.transfers[a][b] else {
-                    continue;
-                };
+            for (b, price) in calc.transfers.outgoing(a) {
                 rule_from[a] = true;
                 any_rule = true;
                 if a == b && !calc.types[a].same_route {
@@ -114,36 +112,23 @@ impl<'a> FareModel<'a> {
                     continue; // no pattern of one of the types
                 }
                 // the second ride costs fare - full(prev) instead of full(cur)
-                let f = i64::from(r.fare);
-                gain = gain.max(hi[b] + hi[a] - f);
+                let f = i64::from(price);
+                let saving = hi[b] + hi[a] - f;
+                gain = gain.max(saving);
+                max_from[a] = max_from[a].max(saving);
                 loss = loss.max(f - lo[a] - lo[b]);
                 min_step = min_step.min(f - hi[a]);
             }
         }
         let never = !any_rule || calc.max_discounted <= 0 || calc.allowance_s < 0;
-        // the largest saving of a discounted transfer from each type
-        let saving = |_a: usize, b: usize, f: i32, hi_a: i64| hi[b] + hi_a - i64::from(f);
-        let mut max_from = vec![0i64; n_types];
-        for a in 0..n_types {
-            for b in 0..n_types {
-                if let (Some(r), true) =
-                    (calc.transfers[a][b], lo[a] != i64::MAX && lo[b] != i64::MAX)
-                {
-                    max_from[a] = max_from[a].max(saving(a, b, r.fare, hi[a]));
-                }
-            }
-        }
         let mut later_extra = vec![[0i64; 3]; n_types];
         for t in 0..n_types {
-            for x in 0..n_types {
-                let Some(r) = calc.transfers[t][x] else {
-                    continue;
-                };
+            for (x, price) in calc.transfers.outgoing(t) {
                 if lo[t] == i64::MAX || lo[x] == i64::MAX {
                     continue;
                 }
                 // the least saving of a discount from t to x
-                let s1 = lo[x] + lo[t] - i64::from(r.fare);
+                let s1 = lo[x] + lo[t] - i64::from(price);
                 for (k, later) in [0, max_from[x], gain].into_iter().enumerate() {
                     later_extra[t][k] = later_extra[t][k].max((later - s1).max(0));
                 }
@@ -200,9 +185,9 @@ impl<'a> FareModel<'a> {
             n.paid = n.paid.wrapping_add(c.full(pattern));
         } else {
             let gap = board.wrapping_sub(s.prev_board);
-            match c.transfers[ta as usize][tb as usize] {
-                Some(t) if c.transfer_allowed(s.last, pattern) && gap <= c.allowance_s => {
-                    n.paid = n.paid.wrapping_add(t.fare.wrapping_sub(c.full(s.last)));
+            match c.transfers.price(ta, tb) {
+                Some(price) if c.transfer_allowed(s.last, pattern) && gap <= c.allowance_s => {
+                    n.paid = n.paid.wrapping_add(price.wrapping_sub(c.full(s.last)));
                     n.discounts += 1;
                 }
                 _ => n.paid = n.paid.wrapping_add(c.full(pattern)),

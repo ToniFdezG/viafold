@@ -326,6 +326,19 @@ the same draws across worker counts and repeated windows. The
 percentiles are sorted with duplicates preserved. A missing result
 stays missing even if a different fare cap reaches the destination.
 
+A row of `fares_per_transfer` gives the combined price for
+an ordered pair of types. A price of zero is a rule. An
+absent rule charges the next full fare unless an unlimited
+transfer applies. If a pair occurs more than once, the last
+row wins. A policy with only a few rules can contain many
+types without allocating a square of empty cells. The
+[discount table](../crates/kernel/src/fares/discounts.rs)
+uses a flat array when four bytes per possible pair fit
+within eight bytes per supplied rule. Otherwise it stores
+one row offset per type, a final offset and eight bytes per
+distinct rule. These counts describe the prepared table.
+They exclude input strings and temporary storage.
+
 ### Set fares across feeds
 
 Start with `setup_fare_structure(&net, 2.50, "GENERIC")`. When the same
