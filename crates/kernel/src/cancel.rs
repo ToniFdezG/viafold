@@ -12,9 +12,10 @@ use std::time::Instant;
 /// [`cancel`](CancelToken::cancel) from any thread. The workers notice
 /// between origins (between batches of eight in a street matrix computed
 /// by contraction hierarchy, and between the rounds of the contraction)
-/// and, from a transit origin, at every departure minute and Monte Carlo
-/// draw and between destinations; the call then returns
-/// [`RouteError::Cancelled`] instead of a partial result. The check is one
+/// and during walking access to transit after each group of 1,024 street
+/// edges, stops or destination splits. Transit searches also check at
+/// each departure minute and Monte Carlo draw and between destinations.
+/// The call then returns [`RouteError::Cancelled`]. The check is one
 /// relaxed atomic load unless the caller also sets a monotonic deadline.
 ///
 /// Clones share the flag. Once cancelled, a token stays cancelled: every

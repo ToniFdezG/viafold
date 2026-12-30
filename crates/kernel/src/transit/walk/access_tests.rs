@@ -2,6 +2,14 @@ use super::*;
 use crate::street::link::find_split;
 use crate::street::router::{access_search_from, Mode, ModeGraph, Search};
 
+fn limits(speed_mps: f32, seconds: i32) -> AccessLimits {
+    AccessLimits {
+        speed_mps,
+        seconds,
+        cancel: crate::CancelToken::new(),
+    }
+}
+
 fn grid() -> (crate::Network, Split) {
     let graph = crate::build_from_bytes(
         include_bytes!("../../../../../tests/fixtures/grid.osm.pbf"),
@@ -59,7 +67,8 @@ fn short_and_wide_walks_preserve_the_origin_beyond_the_horizon() {
                 &mut reference,
                 &mut expected,
             );
-            walk.access(street, source, &points, 1., limit, &mut actual);
+            walk.access(street, source, &points, &limits(1., limit), &mut actual)
+                .unwrap();
             // After widening, a later short origin reuses the full buffer.
             assert_eq!(walk.compact(), off < marker && horizon <= marker);
             assert_eq!(actual, expected);
@@ -91,15 +100,18 @@ fn either_endpoint_can_widen_reused_labels() {
         };
         let mut walk = PointAccess::default();
         let mut direct = Vec::new();
-        walk.access(street, &split, &[], 1., 1200, &mut direct);
+        walk.access(street, &split, &[], &limits(1., 1200), &mut direct)
+            .unwrap();
         assert!(walk.compact());
         // The exclusive one-second limit cannot add an arrival from
         // another edge. Both endpoints still carry their input costs.
-        walk.access(street, &distant, &[], 1., 1, &mut direct);
+        walk.access(street, &distant, &[], &limits(1., 1), &mut direct)
+            .unwrap();
         assert!(!walk.compact());
         assert_eq!(walk.distance(distant.vertex0), first);
         assert_eq!(walk.distance(distant.vertex1), last);
-        walk.access(street, &landing(split, 0), &[], 1., 1, &mut direct);
+        walk.access(street, &landing(split, 0), &[], &limits(1., 1), &mut direct)
+            .unwrap();
         assert_eq!(walk.distance(split.vertex0), 0);
         assert_eq!(walk.distance(split.vertex1), i32::MAX);
     }
@@ -120,7 +132,8 @@ fn the_last_reachable_second_is_distinct_from_an_empty_label() {
         street.pair_length_mm[edge / 2] = duration * 1000;
         let mut walk = PointAccess::default();
         for limit in [duration - 1, duration, duration + 1, duration] {
-            walk.access(&street, &origin, &[], 1., limit, &mut Vec::new());
+            walk.access(&street, &origin, &[], &limits(1., limit), &mut Vec::new())
+                .unwrap();
             assert_eq!(
                 walk.distance(split.vertex1),
                 if limit > duration { duration } else { i32::MAX },
@@ -194,14 +207,15 @@ fn walking_seconds_match_edge_state_search_including_slopes_and_links() {
                         &mut reference,
                         &mut expected,
                     );
-                    compact.access(
-                        &street,
-                        start,
-                        &points,
-                        (speed * 5. / 18.) as f32,
-                        limit,
-                        &mut actual,
-                    );
+                    compact
+                        .access(
+                            &street,
+                            start,
+                            &points,
+                            &limits((speed * 5. / 18.) as f32, limit),
+                            &mut actual,
+                        )
+                        .unwrap();
                     for (v, &t) in reference.vertex_time().iter().enumerate() {
                         assert_eq!(
                             compact.distance(v as u32),
@@ -214,4 +228,61 @@ fn walking_seconds_match_edge_state_search_including_slopes_and_links() {
             }
         }
     }
+}
+
+#[test]
+fn cancel_during_edge_expansion_and_reuse_the_queue() {
+    fn check<D: Labels, Q: pending::Pending>(
+        frontier: &mut Frontier<D, Q>,
+        street: &StreetNetwork,
+        v: usize,
+    ) {
+        let cancel = crate::CancelToken::new();
+        let mut priced = 0;
+        let mut checks = 0;
+        // Repeat the same root so the test always reaches a checkpoint
+        // before any edge is popped. Cancelling leaves pending entries.
+        frontier.relax::<false>(
+            street,
+            std::iter::repeat_n((v, 0, false), 2 * CHECK_INTERVAL),
+            600,
+            |_| {
+                priced += 1;
+                cancel.cancel();
+                1
+            },
+            |_| {},
+            || {
+                checks += 1;
+                cancel.is_cancelled()
+            },
+        );
+        assert_eq!(checks, 1);
+        assert!((1..CHECK_INTERVAL).contains(&priced));
+
+        // Reuse a shorter horizon than any pending item. A stale
+        // chain would refer to a bucket outside that horizon.
+        frontier.best.reset(&[]);
+        frontier.relax::<false>(
+            street,
+            std::iter::once((v, 0, false)),
+            0,
+            |_| 1,
+            |_| panic!("unexpected visit"),
+            || false,
+        );
+        for u in 0..street.n_vertices() {
+            assert_eq!(frontier.distance(u as u32), i32::MAX);
+        }
+    }
+
+    let (graph, split) = grid();
+    let street = graph.street();
+    let v = split.vertex0 as usize;
+    check(
+        &mut Frontier::<Pages<u16>, pending::Seconds>::new(street),
+        street,
+        v,
+    );
+    check(&mut Frontier::<Pages>::new(street), street, v);
 }

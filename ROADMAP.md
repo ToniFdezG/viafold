@@ -173,6 +173,11 @@ See [where to resume](#where-to-resume) for the first experiments.
   Check [the last reachable second](crates/kernel/src/transit/walk/access_tests.rs)
   against the exclusive limit. Keep the two origin costs even for
   endpoints beyond that limit.
+- [x] [Cancel a walk inside a matrix origin](crates/kernel/src/transit/walk/frontier.rs).
+  Clear the pending queue before reuse. [Reject an interrupted
+  access row](crates/kernel/src/transit/matrix/batch.rs) without
+  spending the batch memory allowance. Check the same path for
+  ordinary, priced and expanded matrices.
 - [x] [Keep exact walking seconds in smaller blocks](ARCHITECTURE.md#walking-from-each-origin).
   Use a [stack per second](crates/kernel/src/transit/walk/pending.rs)
   with one pool for pending edges. Reuse blocks across origins and

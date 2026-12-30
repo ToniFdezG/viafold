@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+**Cancellation during matrix access.** An interrupted transit
+matrix can stop while walking from a single origin. Workers skip
+incomplete access rows and check for cancellation while collecting
+stops and direct walking times. See [query timeouts](docs/http.md#bound-output-and-query-time).
+
 **Walking access in transit matrices.** Workers reuse smaller
 [blocks of exact seconds](ARCHITECTURE.md#walking-from-each-origin)
 and keep pending street edges in time order. Longer limits and large

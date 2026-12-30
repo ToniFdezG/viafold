@@ -14,7 +14,7 @@ use crate::street::link::Split;
 use crate::street::router::RadixHeap;
 use crate::street::StreetNetwork;
 use frontier::Frontier;
-pub(super) use frontier::PointAccess;
+pub(super) use frontier::{AccessLimits, PointAccess, CHECK_INTERVAL};
 use labels::Labels;
 pub(super) use labels::Pages;
 pub(super) use transfers::TransferBuilder;
@@ -242,8 +242,14 @@ impl<D: Labels<Value = i32>> WalkSearch<D> {
         radius: i32,
         cost: impl FnMut(usize) -> i32,
     ) {
-        self.frontier
-            .relax::<REVERSE>(net, pending, radius, cost, |v| self.touched.push(v));
+        self.frontier.relax::<REVERSE>(
+            net,
+            pending,
+            radius,
+            cost,
+            |v| self.touched.push(v),
+            || false,
+        );
     }
 
     pub(super) fn distance(&self, vertex: u32) -> i32 {

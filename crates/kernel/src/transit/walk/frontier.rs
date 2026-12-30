@@ -15,6 +15,16 @@ use crate::street::{
     StreetNetwork,
 };
 
+/// Match the polling cadence of the point-to-point street search.
+pub(in crate::transit) const CHECK_INTERVAL: usize = 1024;
+
+/// Street time policy and cancellation for the current matrix.
+pub(in crate::transit) struct AccessLimits {
+    pub(in crate::transit) speed_mps: f32,
+    pub(in crate::transit) seconds: i32,
+    pub(in crate::transit) cancel: crate::CancelToken,
+}
+
 pub(super) struct Frontier<D, Q = RadixHeap> {
     pub(super) best: D,
     heap: Q,
@@ -45,11 +55,19 @@ impl<D: Labels, Q: Pending> Frontier<D, Q> {
         radius: i32,
         mut cost: impl FnMut(usize) -> i32,
         mut reached: impl FnMut(u32),
+        mut cancelled: impl FnMut() -> bool,
     ) {
         self.heap.begin(radius);
+        let mut examined = 0_usize;
         let mut state = pending.next();
-        while let Some((v, d, link)) = state.take() {
+        'search: while let Some((v, d, link)) = state.take() {
             for edge in net.edges(v, REVERSE) {
+                // Check even rejected edges. The constant callback in
+                // distance searches lets the compiler omit the counter.
+                examined = examined.wrapping_add(1);
+                if examined.is_multiple_of(CHECK_INTERVAL) && cancelled() {
+                    break 'search;
+                }
                 let e = edge as usize;
                 let flags = net.edge_flags[e];
                 let is_link = flags & LINK != 0;
@@ -138,10 +156,12 @@ impl PointAccess {
         net: &StreetNetwork,
         origin: &Split,
         destinations: &[Option<Split>],
-        speed: f32,
-        limit: i32,
+        limits: &AccessLimits,
         direct: &mut Vec<i32>,
-    ) {
+    ) -> Result<(), crate::RouteError> {
+        limits.cancel.check()?;
+        let speed = limits.speed_mps;
+        let limit = limits.seconds;
         let mms = (speed * 1000.0f32) as i32;
         let starts = split_starts(net, origin, mms, |_| speed);
         let marker = i32::from(u16::MAX);
@@ -154,21 +174,28 @@ impl PointAccess {
             .storage
             .get_or_insert_with(|| Storage::Compact(Frontier::new(net)));
         match storage {
-            Storage::Compact(walk) => walk.search(net, starts, speed, limit),
-            Storage::Full(walk) => walk.search(net, starts, speed, limit),
+            Storage::Compact(walk) => walk.search(net, starts, limits),
+            Storage::Full(walk) => walk.search(net, starts, limits),
         }
 
+        // The token stays cancelled. Do not read partially settled labels.
+        limits.cancel.check()?;
         direct.clear();
-        direct.extend(destinations.iter().map(|d| {
-            d.as_ref()
-                .and_then(|dest| walk_to_point(origin, dest, mms, |v| self.distance(v)))
-                .map_or(i32::MAX, |t| t.min(i64::from(i32::MAX - 1)) as i32)
-        }));
+        direct.reserve(destinations.len());
+        for group in destinations.chunks(CHECK_INTERVAL) {
+            limits.cancel.check()?;
+            direct.extend(group.iter().map(|d| {
+                d.as_ref()
+                    .and_then(|dest| walk_to_point(origin, dest, mms, |v| self.distance(v)))
+                    .map_or(i32::MAX, |t| t.min(i64::from(i32::MAX - 1)) as i32)
+            }));
+        }
+        limits.cancel.check()
     }
 }
 
 impl<W: Label, Q: Pending> Frontier<Pages<W>, Q> {
-    fn search(&mut self, net: &StreetNetwork, starts: [(usize, i32); 2], speed: f32, limit: i32) {
+    fn search(&mut self, net: &StreetNetwork, starts: [(usize, i32); 2], limits: &AccessLimits) {
         self.best.reset(&[]);
         let starts = starts.map(|(e, t)| {
             let u = net.edge_to(e);
@@ -180,9 +207,10 @@ impl<W: Label, Q: Pending> Frontier<Pages<W>, Q> {
         self.relax::<false>(
             net,
             starts.into_iter(),
-            limit - 1,
-            |e| walk_edge_seconds(net, e, speed).max(1),
+            limits.seconds - 1,
+            |e| walk_edge_seconds(net, e, limits.speed_mps).max(1),
             |_| {},
+            || limits.cancel.is_cancelled(),
         );
     }
 }

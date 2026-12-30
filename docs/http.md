@@ -318,6 +318,15 @@ This is separate from the passenger's travel time budget.
 A cancelled query returns an error record if the connection still
 accepts data. Discard all rows from that query.
 
+During walking access for a transit matrix, workers check the same
+cancellation token while examining street edges, pricing the final
+walk to destination points and collecting stop times. The
+[walking search](../crates/kernel/src/transit/walk/frontier.rs)
+checks at intervals of 1,024 edges. An interrupted search cannot
+populate a [reusable access row](../crates/kernel/src/transit/matrix/batch.rs).
+This also applies to a server deadline. It does not impose a time
+limit on a single edge, a graph load or a socket read.
+
 On a network with timed station paths, a new walking speed can require
 a [transfer table](../ARCHITECTURE.md#stations-with-fixed-traversal-times).
 A client can cancel while waiting for that table or between stop searches.
