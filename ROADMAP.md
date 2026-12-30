@@ -235,6 +235,10 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [x] [Size the waiting queue independently](docs/http.md#absorb-a-short-burst)
   of workers and routing threads. Check cancellation, overload,
   queue order and the [Python pool](docs/python.md#share-one-graph-across-threads).
+- [x] [Disconnect after receiving every response header](docs/measurements.md#reclaim-every-worker-after-a-disconnect).
+  Verify all replacement slots at once. Check [timeouts, refusals and
+  changed replies](scripts/test_http_recovery.py). Keep interrupted
+  calls separate from verified responses.
 - [x] [Measure admission separately](docs/measurements.md#measure-time-to-admission)
   from end-to-end latency, including any refusal and retry delays.
   Check the [handshake and failure cases](scripts/test_http_admission.py).

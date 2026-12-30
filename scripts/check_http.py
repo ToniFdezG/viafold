@@ -34,15 +34,19 @@ def upload_headers(
 def admitted(client: socket.socket) -> None:
     # Only an admitted upload can receive permission to send a body.
     with client.makefile("rb") as stream:
-        assert stream.readline(1024).startswith(b"HTTP/1.1 100 ")
-        assert stream.readline(1024) == b"\r\n"
+        if (
+            not stream.readline(1024).startswith(b"HTTP/1.1 100 ")
+            or stream.readline(1024) != b"\r\n"
+        ):
+            raise RuntimeError("Expected HTTP 100 admission")
 
 
 def finish(client: socket.socket, inventory: bytes, *, sent: int = 0) -> None:
     client.sendall(INVENTORY[sent:])
     with http.client.HTTPResponse(client) as response:
         response.begin()
-        assert response.status == 200 and response.read() == inventory
+        if response.status != 200 or response.read() != inventory:
+            raise RuntimeError("Replacement returned a different inventory")
 
 
 def abandon_uploads(

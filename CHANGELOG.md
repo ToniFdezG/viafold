@@ -2,6 +2,16 @@
 
 ## 2026-12-30
 
+### Measure the return of all HTTP workers
+
+Add a [disconnect test](docs/measurements.md#reclaim-every-worker-after-a-disconnect)
+to the existing HTTP driver. Withhold all replacement bodies until the
+last HTTP 100. Verify each inventory reply and replay the initial serial
+workload. Bound request bytes, socket counts and delay. Check refusal,
+timeout, changed results, unsupported options and the installed service.
+The synthetic workload checks capacity and response integrity. It can
+finish before the client closes a socket.
+
 ### Interrupt a walk after a worker claims an origin
 
 A [batch test](crates/kernel/src/transit/matrix/batch.rs) reproduced

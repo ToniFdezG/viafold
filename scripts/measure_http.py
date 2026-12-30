@@ -29,6 +29,7 @@ if sys.flags.isolated:
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "python"))
 import http_limits
 import http_rate
+import http_recovery
 import http_work
 from http_rate import percentiles
 from viafold._admission import BUSY_RESPONSE as BUSY_RESPONSE, admitted, refused, upload
@@ -229,6 +230,16 @@ def serial_pass(
     return replies, round((time.perf_counter() - start) * 1000, 3)
 
 
+def verify_recovery(
+    connection: Connection, workload: Workload, expected: list[bytes]
+) -> dict[str, int | float]:
+    """Repeat the serial workload after releasing every worker."""
+    recovered, elapsed = serial_pass(connection, workload)
+    if recovered != expected:
+        raise RuntimeError("Response changed during recovery")
+    return {"recovery_requests_verified": len(recovered), "recovery_ms": elapsed}
+
+
 def fixed_arrivals(
     rate: http_rate.Schedule,
     connection: Connection,
@@ -257,15 +268,11 @@ def fixed_arrivals(
     finally:
         for conn in connections:
             conn.close()
-    recovered, elapsed = serial_pass(connection, workload)
-    if recovered != expected:
-        raise RuntimeError("Response changed during recovery")
     return {
         "rate_hz": rate.per_second,
         "budget_ms": rate.budget_ms,
         "arrival_counts": counts,
-        "recovery_requests_verified": len(recovered),
-        "recovery_ms": elapsed,
+        **verify_recovery(connection, workload, expected),
     }
 
 
@@ -281,6 +288,7 @@ def measure(
     *,
     by_operation: bool = False,
     measure_admission: bool = False,
+    disconnect_after_ms: int | None = None,
     rate: http_rate.Schedule | None = None,
     work: http_rate.WorkBudget | None = None,
 ) -> dict[str, Any]:
@@ -289,6 +297,24 @@ def measure(
             return AdmissionConnection("127.0.0.1", port, timeout=timeout)
         return http.client.HTTPConnection("127.0.0.1", port, timeout=timeout)
 
+    if disconnect_after_ms is not None:
+        http_recovery.validate(
+            clients,
+            passes,
+            disconnect_after_ms,
+            timeout,
+            conflicting_mode=bool(
+                rate
+                or work
+                or retries
+                or synchronize_clients
+                or measure_admission
+                or by_operation
+            ),
+        )
+        http_recovery.check_size(
+            len(workload), passes, sum(len(data) for data, _ in workload)
+        )
     if rate is not None and (retries or synchronize_clients or measure_admission):
         raise ValueError(
             "Fixed arrivals require independent clients without retries or handshakes"
@@ -314,6 +340,15 @@ def measure(
         "reference_sha256": response_id,
         "workload_sha256": request_id,
     }
+    if disconnect_after_ms is not None:
+        recovery = http_recovery.run(
+            port, workload, clients, passes, disconnect_after_ms, timeout
+        )
+        return {
+            **identity,
+            **recovery,
+            **verify_recovery(connection, workload, expected),
+        }
     if rate is not None:
         return {
             **identity,
@@ -424,8 +459,15 @@ def read_workload(
         parser.error("Work limits require --rate-hz and --budget-ms")
     charges: list[int] = []
     workload = []
+    size = 0
     with args.workload.open("rb") as source:
         for i, line in enumerate(iter(lambda: source.readline((1 << 20) + 2), b""), 1):
+            if args.disconnect_after_ms is not None:
+                size += len(line)
+                try:
+                    http_recovery.check_size(i, args.passes, size)
+                except ValueError as error:
+                    parser.error(str(error))
             if rate is not None and i * args.passes > http_rate.MAX_SAMPLES:
                 parser.error(f"Schedule at most {http_rate.MAX_SAMPLES} calls")
             data = line.rstrip(b"\r\n")
@@ -494,6 +536,11 @@ def main() -> None:
         type=int,
         help="Skip a scheduled call when it would exceed this outstanding work limit",
     )
+    parser.add_argument(
+        "--disconnect-after-ms",
+        type=int,
+        help="Disconnect after all headers, then time the return of every worker",
+    )
     http_limits.add_limits(parser)
     parser.add_argument("--passes", type=int, default=8)
     parser.add_argument("--timeout-s", type=int, default=120)
@@ -512,6 +559,32 @@ def main() -> None:
     flags = http_limits.server_flags(
         parser, args, [args.clients], fixed_rate=rate is not None
     )
+    if args.disconnect_after_ms is not None:
+        if (
+            args.clients != args.workers
+            or args.queue_timeout_ms is None
+            or (args.max_queued or args.workers) < args.clients
+        ):
+            parser.error(
+                "Use one client and at least one waiting place per worker for disconnects"
+            )
+        try:
+            http_recovery.validate(
+                args.clients,
+                args.passes,
+                args.disconnect_after_ms,
+                args.timeout_s,
+                conflicting_mode=bool(
+                    rate
+                    or args.retry_busy
+                    or args.synchronize_clients
+                    or args.by_operation
+                    or args.measure_admission
+                ),
+            )
+        except ValueError as error:
+            parser.error(str(error))
+        flags.extend(["--query-timeout-s", str(args.timeout_s)])
     workload, work = read_workload(parser, args, rate)
     start = time.perf_counter()
     with subprocess.Popen(
@@ -541,6 +614,7 @@ def main() -> None:
                 args.synchronize_clients,
                 by_operation=args.by_operation,
                 measure_admission=args.measure_admission,
+                disconnect_after_ms=args.disconnect_after_ms,
                 rate=rate,
                 work=work,
             )
