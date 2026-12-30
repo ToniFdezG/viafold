@@ -521,3 +521,35 @@ Wall time runs from releasing the processes through their exit.
 The percentiles cover complete calls through response verification.
 This checks shared access from several local programs on one machine.
 It does not establish a throughput target for other deployments.
+
+## Verify the integrated preview
+
+Repeat the [24-reader run](#share-the-installed-wheel-between-readers)
+and the [eight-process run](#connect-independent-python-processes)
+with the wheel and ZIP built locally at [`9e12058`](https://github.com/ToniFdezG/viafold/commit/9e120588bd24f2b0c35c7d197e985af79426f10c).
+Use the same macOS arm64 host, graph files, order and limits on
+30 December 2026. Both packages contain the same executable as
+the local pair at `fc9205c`. Keep the builds separate when checking
+archive hashes. Each build has its own dependency inventory timestamp.
+
+| CPython | Upload | Listen ms | CPU s | Peak MiB | Wall s | p95 ms | p99 ms |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 3.13.16 | After HTTP 100 | 5.94 | 68.59 | 611.06 | 12.43 | 152.50 | 215.44 |
+| 3.13.16 | Direct | 4.45 | 68.97 | 580.72 | 12.25 | 148.98 | 189.34 |
+| 3.14.8t | Direct | 7.90 | 67.14 | 611.16 | 11.90 | 139.37 | 189.44 |
+| 3.14.8t | After HTTP 100 | 6.43 | 68.94 | 618.31 | 12.21 | 145.61 | 187.07 |
+
+| Round | Listen ms | Server CPU s | Server peak MiB | Client CPU s | Client peaks MiB | Wall s | p95 ms | p99 ms |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 183.55 | 69.76 | 533.64 | 2.47 | 37.53–37.95 | 12.51 | 146.36 | 192.36 |
+| 2 | 3.26 | 70.08 | 624.05 | 2.40 | 38.34–39.09 | 12.41 | 146.42 | 195.03 |
+
+All 18,432 complete responses agreed with the serial references.
+The clients closed another 1,476 partial streams. No client pool
+retained active requests or idle sockets after close. The three
+saved graphs kept their original hashes. The CLI also passed
+the [queue and shutdown checks](#repeat-on-the-packaged-example).
+
+In the eight-process runs, p95 differed by less than 0.1 ms between
+rounds while the server's peak RSS differed by over 90 MiB. Measure
+memory separately from latency when setting deployment limits.

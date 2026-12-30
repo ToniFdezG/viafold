@@ -119,8 +119,8 @@ use format 8. Format 7 stays readable and retains its version on save.
 ### 1. Prepare the first Python and CLI release
 
 - [x] Build [Python wheels and standalone commands](docs/installation.md#platform-scope)
-  from [one integrated revision](https://github.com/ToniFdezG/viafold/actions/runs/52778910042)
-  (`b55752d`). Record the tested OS, CPU and interpreter. Document API
+  from [one integrated revision](https://github.com/ToniFdezG/viafold/actions/runs/52791652513)
+  (`9e12058`). Record the tested OS, CPU and interpreter. Document API
   stability, readable graph formats and rebuild requirements in the
   [release notes](RELEASES.md).
 - [x] [Try the first matrix from the CLI archive](docs/installation.md#try-the-bundled-cli-example).

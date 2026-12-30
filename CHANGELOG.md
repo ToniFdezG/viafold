@@ -2,6 +2,22 @@
 
 ## 2026-12-30
 
+### Record the integrated 0.1.0 preview checks
+
+The [platform jobs](https://github.com/ToniFdezG/viafold/actions/runs/52791652513)
+at `9e12058` built the wheel and standalone ZIP on Linux x86_64,
+macOS arm64 and Windows x86_64. All three verified the example,
+replacement and rollback. Link each tested build in the
+[installation guide](docs/installation.md#platform-scope). The
+local macOS arm64 packages from the same commit passed the offline
+walkthrough, dependency and notice checks, the 65 installed tests
+on five CPython builds and the [concurrent reader checks](docs/measurements/graph-admission.md#verify-the-integrated-preview).
+The additional [full pool test](docs/measurements/python-readers.md#close-a-full-pool)
+was introduced separately at `3e22926`. A clean build reproduced
+the results and notices. Its binary differed in the build UUID
+and local signature. Recheck the documentation and demo.
+Public installation still requires an approved release.
+
 ### Exercise the packaged command and Python readers under load
 
 Run the [fixed schedule](docs/measurements/http-rate.md#check-the-packaged-command)

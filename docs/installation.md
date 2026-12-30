@@ -702,16 +702,16 @@ against the published kernel, including the registry checksum.
 
 The target for 0.1.0 is a native command and a Python wheel for
 each of these three OS and CPU combinations. Both packages contain
-the same executable on each host. Check the [integrated build](https://github.com/ToniFdezG/viafold/actions/runs/52778910042)
-at `b55752d`. The table records the actual test hosts.
+the same executable on each host. Check the [integrated build](https://github.com/ToniFdezG/viafold/actions/runs/52791652513)
+at `9e12058`. The table records the actual test hosts.
 The filename tags describe the builds. They do not prove compatibility
 with every release of an operating system.
 
 | Test host and job | CPU | CPython | Platform tag |
 | --- | --- | --- | --- |
-| [Ubuntu 24.04.5 LTS](https://github.com/ToniFdezG/viafold/actions/runs/52778910042/job/163372749314) | x86_64 | 3.13.16 | `manylinux_2_34_x86_64` |
-| [macOS 15.8.3](https://github.com/ToniFdezG/viafold/actions/runs/52778910042/job/163372745585) | arm64 | 3.13.17 | `macosx_11_0_arm64` |
-| [Windows Server 2025](https://github.com/ToniFdezG/viafold/actions/runs/52778910042/job/163372822177) | x86_64 | 3.13.17 | `win_amd64` |
+| [Ubuntu 24.04.5 LTS](https://github.com/ToniFdezG/viafold/actions/runs/52791652513/job/163406167849) | x86_64 | 3.13.16 | `manylinux_2_34_x86_64` |
+| [macOS 15.8.3](https://github.com/ToniFdezG/viafold/actions/runs/52791652513/job/163406168310) | arm64 | 3.13.17 | `macosx_11_0_arm64` |
+| [Windows Server 2025](https://github.com/ToniFdezG/viafold/actions/runs/52791652513/job/163406168407) | x86_64 | 3.13.17 | `win_amd64` |
 
 On each host the [platform check](../.github/workflows/platforms.yml)
 builds the previous pair at `b5646b3` and the candidate. It installs
@@ -723,13 +723,20 @@ at `b5646b3` used `5201703` for rollback.
 
 [Regular Linux CI](../.github/workflows/ci.yml) also runs the wheel
 with CPython 3.11 through 3.14 and free-threaded 3.14. On a separate
-macOS 26.6 arm64 host, the wheel at `1044307` passed the offline
+macOS 26.6 arm64 host, the wheel at `9e12058` passed the offline
 install check and 65 installed tests on each of CPython 3.11.17,
 3.12.15, 3.13.16, 3.14.8 and free-threaded 3.14.8. Test the specific
 wheel, interpreter and OS you plan to deploy. These checks
 use local packages. They do not cover registry installation, signing
-or cross-compilation. Review [privacy and deployment](../SECURITY.md)
+by a publisher or cross-compilation. Review [privacy and deployment](../SECURITY.md)
 before serving data.
+
+The [concurrent reader checks](measurements/graph-admission.md#verify-the-integrated-preview)
+used the local macOS pair. A second build from a clean checkout
+reproduced the examples, notices and dependency graph. Its executable
+differed in 48 bytes in the Mach-O build UUID and ad hoc signature.
+The inventory also records its own identifier and timestamp.
+Verify each archive against the hash for that specific build.
 
 ## Before publishing
 
