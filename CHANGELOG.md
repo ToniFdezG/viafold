@@ -2,6 +2,21 @@
 
 ## 2026-12-30
 
+### Check simultaneous isochrones against a serial reader
+
+Each of 100 [installed client runs](scripts/check_readers.py) checked
+112 responses with eight readers, different clocks and speeds, all
+four modes and twelve grid keys. All 11,200 records matched. The
+[separate release comparison](docs/measurements/surface-rows.md#link-a-cold-grid-for-simultaneous-http-readers)
+matched 1,296 responses on two networks. The third graph exceeds
+the HTTP cell limit even at zoom 9.
+
+All 761 Rust tests, 106 script tests, 38 installed Python tests and
+26 reader tests passed. Checked 46,872 other matrix positions with
+one, four and eight workers. Formatting, Clippy, strict Python checks,
+demo, offline reinstall and rollback, loopback and coverage gates
+passed. LLVM reported eight function profile mismatches.
+
 ### Use one row scheduler for street projections
 
 The previous [point linker](crates/kernel/src/street/link.rs) panicked

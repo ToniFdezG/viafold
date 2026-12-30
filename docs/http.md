@@ -375,7 +375,8 @@ and street mode. Each reader keeps its own deadline. A waiter
 can cancel without interrupting the builder. If the builder
 stops, another reader can take over. When sizing the service,
 [allow for active arrays](../ARCHITECTURE.md#walking-to-thousands-of-cells)
-in addition to the cached bytes.
+in addition to the cached bytes. [Compare one and eight readers](measurements/surface-rows.md#link-a-cold-grid-for-simultaneous-http-readers)
+for the first grid and subsequent requests.
 
 On a network with timed station paths, a new walking speed can require
 a [transfer table](../ARCHITECTURE.md#stations-with-fixed-traversal-times).

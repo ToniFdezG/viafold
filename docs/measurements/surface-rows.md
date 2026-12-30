@@ -175,3 +175,77 @@ These figures cover minute grids. They exclude polygon extraction,
 request admission and response transfer. The service uses one origin
 per request and limits the grid to 1,048,576 cells. C exceeds that
 limit at the lowest supported zoom.
+
+## Link a cold grid for simultaneous HTTP readers
+
+On 30 December 2026 compare `fcde555` with `3c244cd` using
+[the same host, graphs and compiler](concurrent-routing.md#workload).
+The release HTTP executables occupy 9,917,472 and 9,941,168 bytes.
+Start a fresh process for each run. Alternate order within consecutive
+pairs. Use one worker and routing thread per client. Have each
+[reach request](../protocol.md#reach) ask for one thread. Use one
+persistent loopback connection per reader. Connect before releasing
+the first request and synchronize the readers before each wave.
+
+Use [the departure cases](paired-itineraries.md#reconstruct-the-same-pairs)
+in input order, including each origin, service date and clock. Take
+two cases for one client and eight for eight clients. Assign one
+origin per client and advance cyclically by one after each wave.
+Set the walk limit to 20 minutes, walking speed to 4.5 km/h, trip
+limit to two hours, ride limit to three, seed to 91 and cutoffs
+to 10 and 20 minutes.
+
+| Graph | Zoom | Cells per grid |
+| --- | ---: | ---: |
+| A | 10 | 214,263 |
+| B | 9 | 360,472 |
+
+For walking, run six pairs with three more waves after the first.
+For transit, run four pairs with two more waves, two draws per
+minute in a two-minute window and percentiles 90, 10 and 50 in
+that order. Check the [HTTP response](../../scripts/measure_http.py)
+against the complete serial `stream` response from the earlier
+binary, including the geometry.
+
+CPU, elapsed time and peak resident memory cover the entire server
+process, including one health check and shutdown. Start measures
+from launch until the listener is ready, including graph loading.
+First is the slowest client in the first wave. Warm is the median
+of those maxima for the remaining waves. Both include upload,
+routing, contour extraction and reading the response. The table
+shows medians per revision. Percentages below use the median of
+the changes within pairs.
+
+| Graph | Mode | Clients | CPU s | Wall s | Peak MiB | Start ms | First ms | Warm ms |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | walk | 1 | 1.547 → 1.651 | 1.551 → 1.655 | 95.3 → 95.3 | 26.3 → 29.5 | 1498.5 → 1600.4 | 7.6 → 7.2 |
+| A | walk | 8 | 31.439 → 2.478 | 4.225 → 2.127 | 314.0 → 254.0 | 45.4 → 49.0 | 4091.7 → 2020.1 | 24.2 → 16.4 |
+| B | walk | 1 | 1.886 → 1.826 | 1.890 → 1.830 | 294.8 → 294.8 | 89.3 → 89.3 | 1757.0 → 1697.0 | 10.4 → 10.7 |
+| B | walk | 8 | 34.126 → 2.518 | 4.574 → 1.991 | 680.0 → 539.5 | 117.6 → 134.7 | 4337.5 → 1763.1 | 31.7 → 21.1 |
+| A | transit | 1 | 5.569 → 5.325 | 5.579 → 5.331 | 78.0 → 78.0 | 28.9 → 27.5 | 3094.3 → 2841.0 | 1292.9 → 1230.2 |
+| A | transit | 8 | 88.288 → 58.009 | 12.472 → 10.124 | 195.6 → 138.7 | 54.9 → 52.8 | 6664.6 → 4410.1 | 2849.2 → 2823.6 |
+| B | transit | 1 | 8.059 → 7.669 | 8.069 → 7.676 | 280.6 → 280.9 | 85.9 → 83.7 | 3722.3 → 3655.3 | 2127.5 → 1965.3 |
+| B | transit | 8 | 139.931 → 106.747 | 19.172 → 16.692 | 541.8 → 445.7 | 158.4 → 151.5 | 9169.2 → 6715.2 | 4859.5 → 4916.0 |
+
+The 1,296 measured HTTP responses matched the reference. For eight
+walking clients, server CPU fell by 92.1% and 92.8%. Peak RSS fell
+by 18.5% and 21.2%. All twelve pairs used less CPU and less memory.
+With one walking client, CPU rose by 2.1% on A and fell by 0.9% on B.
+The one-client case has no overlapping requests to share a new grid.
+
+For eight transit clients the first wave completed 34.4% sooner
+on A and 27.2% sooner on B. Server CPU fell by 34.3% and 23.8%,
+and peak RSS by 28.5% and 17.7%. All eight pairs used less CPU
+and less memory. Later waves still perform independent searches.
+On B every warm transit comparison with eight clients took longer,
+a median increase of 0.6%. With one client, the transit peak grew
+by less than 0.3 MiB in the medians on both graphs.
+
+The [installed reader test](../../scripts/check_readers.py) also
+checks variations in departure clock, speed, cutoff and thread
+limit across 14 waves of eight clients. Cycle through twelve grid
+keys, then request the first one again. Compare every response with
+a serial request. All 11,200 replies matched in 100 local runs.
+Only the [street projections](../../crates/kernel/src/isochrone/linkage.rs)
+are shared. Active readers can keep a displaced grid alive. Include
+those arrays and the cost of each search when sizing a service.
