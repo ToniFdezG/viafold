@@ -313,6 +313,14 @@ in the draw plan and when matching [through services](crates/kernel/src/transit/
 check invalid headways even on excluded routes and compare concurrent
 readers with independent batches on the same saved graph.
 
+The [fare timetable](crates/kernel/src/transit/mcraptor/timetable.rs)
+extracts trip selection from `transit/mcraptor.rs` at `a20884e`.
+Viafold reuses [stop marks](crates/kernel/src/transit/bitset.rs)
+across patterns and checks for cancellation while copying active
+clocks. [Tests](crates/kernel/src/transit/mcraptor/timetable/tests.rs)
+compare each position with a full search of the preceding and
+following stops and verify every clock against its source trip.
+
 The [matrix access step](crates/kernel/src/transit/matrix/access.rs)
 extracts origin linkage, vehicle selection and stop collection from
 `transit/matrix.rs` at `a20884e`. Both matrix views reuse per-worker

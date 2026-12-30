@@ -25,13 +25,14 @@
 #[cfg(test)]
 mod tests;
 mod through;
-use super::events::EventTimes;
+mod timetable;
 use super::layer::TransitLayer;
-use super::raptor::{DrawPlan, Offsets, UNREACHED};
+use super::raptor::{Offsets, UNREACHED};
 use crate::fares::{FareBounds, FareCalculator, FareProgress};
 use crate::jcompat::{double_hash, objects_hash, MersenneTwister};
-use crate::transit::PATTERNS_PER_CHECK;
 use crate::CancelToken;
+pub(crate) use timetable::Schedules;
+use timetable::Timetable;
 
 /// `McRaptorSuboptimalPathProfileRouter.BOARD_SLACK`.
 const BOARD_SLACK: i32 = 60;
@@ -329,105 +330,6 @@ pub(crate) struct McRaptor<'a> {
     /// Per pattern scratch: the latest (trip, board position) of a
     /// scheduled trip put for a state, by fare progress index.
     slot: Vec<Slot>,
-}
-
-/// The times of a pattern's trips, laid out for the search.
-struct Timetable {
-    /// `departures[pos * settled.len() + k]` is the departure of the kth running trip.
-    times: EventTimes,
-    /// Per running trip: the first position from which its arrivals never
-    /// decrease to the end of the pattern (0 for a trip whose times are in
-    /// order).
-    settled: Vec<u32>,
-    /// Per position: the pattern does not come back to this stop later.
-    last_visit: Vec<bool>,
-    /// Per position: the pattern has been at this stop before.
-    revisit: Vec<bool>,
-}
-
-/// The timetables of the patterns a search may ride that run by schedule
-/// only: the same numbers as `pattern.trips[..].departures` and
-/// `.arrivals`, copied stop by stop so that the trips at one stop are side
-/// by side (R5, and the search without a timetable, follow a pointer per
-/// trip). Made once per request and shared by its searches.
-pub(crate) struct Schedules {
-    /// Every worker draws its own offsets in this shared order.
-    draw_plan: std::sync::Arc<DrawPlan>,
-    tables: Vec<Option<Timetable>>,
-    links: super::links::Runs,
-}
-
-impl Schedules {
-    /// `allowed` and `active` as [`McRaptor::new`] takes them.
-    pub(crate) fn new(
-        layer: &TransitLayer,
-        allowed: &[bool],
-        active: &[bool],
-        cancel: &CancelToken,
-    ) -> Result<Self, crate::RouteError> {
-        let draw_plan = std::sync::Arc::new(DrawPlan::new(layer, cancel)?);
-        let links = super::links::Runs::new(layer, allowed, active, cancel)?;
-        let mut tables = Vec::with_capacity(layer.patterns.len());
-        for (pi, p) in layer.patterns.iter().enumerate() {
-            cancel.check_every(pi, PATTERNS_PER_CHECK)?;
-            tables.push(if allowed[pi] {
-                Timetable::for_pattern(p, active)
-            } else {
-                None
-            });
-        }
-        cancel.check()?;
-        Ok(Self {
-            draw_plan,
-            links,
-            tables,
-        })
-    }
-}
-
-impl Timetable {
-    fn for_pattern(p: &crate::transit::layer::Pattern, active: &[bool]) -> Option<Self> {
-        let n = p.stops.len();
-        // only where the search reads a time of every trip at
-        // every stop: a pattern it may ride, by schedule alone
-        // (so that no trip is a frequency trip), each trip with
-        // a time per stop
-        if !p.has_schedules
-            || p.has_frequencies
-            || p.trips
-                .iter()
-                .any(|t| t.is_frequency() || t.departures().len() != n || t.arrivals().len() != n)
-        {
-            return None;
-        }
-        let trips: Vec<u32> = (0..p.trips.len() as u32)
-            .filter(|&t| active[p.trips[t as usize].service as usize])
-            .collect();
-        let times = EventTimes::by_stop(p, &trips);
-        let settled = trips
-            .iter()
-            .map(|&t| {
-                let a = p.trips[t as usize].arrivals();
-                let mut from = n.saturating_sub(1);
-                while from > 0 && a[from - 1] <= a[from] {
-                    from -= 1;
-                }
-                from as u32
-            })
-            .collect();
-        let last_visit = (0..n)
-            .map(|pos| !p.stops[pos + 1..].contains(&p.stops[pos]))
-            .collect();
-        let revisit = (0..n)
-            .map(|pos| p.stops[..pos].contains(&p.stops[pos]))
-            .collect();
-        Some(Timetable {
-            times,
-            settled,
-            last_visit,
-            revisit,
-        })
-    }
 }
 
 impl<'a> McRaptor<'a> {
@@ -997,19 +899,20 @@ impl<'a> McRaptor<'a> {
                 continue;
             }
             let (from, to) = self.before_range[stop as usize];
+            let visit = table.visit(pos);
             for &(s, s_time) in &before[from as usize..to as usize] {
                 let earliest = s_time.wrapping_add(BOARD_SLACK);
                 if let Some(k) = departures[at..at + n].iter().position(|&d| d > earliest) {
                     // `trip.departures[board_pos]` of the generic loop
                     let board_time = departures[at + k];
-                    if table.revisit[pos] {
+                    if visit.earlier {
                         for earlier in states.iter_mut().filter(|r| r.s == s) {
                             earlier.k = k as u32;
                             earlier.board_time = board_time;
                             earlier.memo = None;
                         }
                     }
-                    let at_last_visit = table.last_visit[pos];
+                    let at_last_visit = !visit.later;
                     let mut memo = None;
                     let mut shadowed = false;
                     if let Some(calc) = shadowing {

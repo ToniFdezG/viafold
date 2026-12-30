@@ -181,6 +181,13 @@ chooses one timetable for every origin and fare cap.
   active scheduled trips side by side at a stop. Its stop table uses
   both columns if even one active trip has separate clocks. Mixed
   patterns still read directly from the graph.
+  A [loop](crates/kernel/src/transit/mcraptor/timetable.rs) can
+  offer the same boarding stop several times. Scan the positions
+  forwards to find each repeat. Scan backwards, clearing the first
+  mark seen for each stop, to identify earlier visits with a later
+  boarding opportunity. Only patterns with repeats and active trips
+  keep these flags. One bit per graph stop suffices during preparation.
+  The batch drops these marks before sharing the table with workers.
 
 During [selection](crates/kernel/src/transit/raptor/selection.rs),
 both searches validate every frequency pattern, including those

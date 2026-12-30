@@ -189,10 +189,10 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [x] [Compare interruptions and completed walks](docs/measurements/disconnect.md#stop-while-selecting-the-timetable).
   Recheck [mixed requests on the same build](docs/measurements/disconnect.md#repeat-a-larger-p95-with-the-same-build).
   Keep a second host in the acceptance checks.
-- [ ] Replace repeated prefix and suffix scans in
-  [fare preparation](crates/kernel/src/transit/mcraptor.rs).
-  Preserve the first, intermediate and last visits of each stop.
-  Check cancellation during large stop tables.
+- [x] Check [earlier and later visits](crates/kernel/src/transit/mcraptor/timetable.rs)
+  in two passes over the stop positions. [Test loop positions](crates/kernel/src/transit/mcraptor/timetable/tests.rs),
+  service masks and clock order across blocks. Check cancellation
+  while transposing [the two clock columns](crates/kernel/src/transit/events.rs).
 - [ ] Interrupt [destination delivery](crates/kernel/src/transit/expanded.rs)
   within a row. Check memory while collecting surfaces and compare
   each cell across worker counts.

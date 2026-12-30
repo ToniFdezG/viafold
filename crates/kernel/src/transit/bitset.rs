@@ -17,6 +17,13 @@ impl BitSet {
     pub(crate) fn get(&self, i: usize) -> bool {
         self.0[i / 64] >> (i % 64) & 1 == 1
     }
+    /// Clear one bit and return its previous value.
+    #[inline]
+    pub(super) fn take(&mut self, i: usize) -> bool {
+        let present = self.get(i);
+        self.0[i / 64] &= !(1 << (i % 64));
+        present
+    }
     pub(crate) fn clear(&mut self) {
         self.0.iter_mut().for_each(|w| *w = 0);
     }

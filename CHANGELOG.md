@@ -2,6 +2,16 @@
 
 ## 2026-12-30
 
+### Find repeated stops in two passes
+
+Move [fare table preparation](crates/kernel/src/transit/mcraptor/timetable.rs)
+out of the boarding loop module. Share immutable clocks across
+origins and release the temporary marks before routing. Check
+[5,461 short sequences](crates/kernel/src/transit/mcraptor/timetable/tests.rs),
+a longer loop, four service masks and arrivals that decrease across
+a block boundary. Cancellation remains cooperative. A single
+allocation or a search within a round can still delay it.
+
 ### Check latency before and after the first matrix row
 
 [Compare interruption during preparation](docs/measurements/disconnect.md#stop-while-selecting-the-timetable)

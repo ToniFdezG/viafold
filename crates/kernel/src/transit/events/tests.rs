@@ -118,7 +118,13 @@ fn a_stop_table_keeps_selection_and_dwell() {
     let a = p.trips[1].arrivals()[1];
     p.trips[1].times.set(1, a, a + 1);
     for selection in [&[][..], &[2, 0], &[1], &[2, 0, 1]] {
-        let by_stop = EventTimes::by_stop(&p, selection);
+        let stopped = crate::CancelToken::new();
+        stopped.cancel();
+        assert_eq!(
+            EventTimes::by_stop(&p, selection, &stopped),
+            Err(crate::RouteError::Cancelled)
+        );
+        let by_stop = EventTimes::by_stop(&p, selection, &crate::CancelToken::new()).unwrap();
         assert_eq!(by_stop.shared(), !selection.contains(&1));
         assert_eq!(by_stop.arrivals().len(), selection.len() * p.stops.len());
         assert_eq!(by_stop.departures().len(), by_stop.arrivals().len());
