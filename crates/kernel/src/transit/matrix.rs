@@ -605,17 +605,14 @@ impl<'a> Query<'a> {
         let walk_speed = (p.walk_speed * 5.0 / 18.0) as f32;
         let link = |mode| -> Result<Links, RouteError> {
             Ok(match destinations {
-                Dests::Points(points) => Arc::new(
-                    link_points(
-                        net,
-                        points.len(),
-                        |j| points[j],
-                        mode,
-                        p.n_threads,
-                        &p.cancel,
-                    )
-                    .ok_or(RouteError::Cancelled)?,
-                ),
+                Dests::Points(points) => Arc::new(link_points(
+                    net,
+                    points.len(),
+                    |j| points[j],
+                    mode,
+                    p.n_threads,
+                    &p.cancel,
+                )?),
                 Dests::Grid(g, _) => grid_links(net, g, mode, p.n_threads, &p.cancel)?,
             })
         };

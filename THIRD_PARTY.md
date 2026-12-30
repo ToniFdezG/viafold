@@ -274,12 +274,25 @@ matrix and the previous 32-bit bound for surface and opportunity
 reductions. [Street tests](tests/streets/rows.rs) compare independent
 point matrices, weighted sums and grid cells after reload.
 
+The [point linker](crates/kernel/src/street/link.rs) at `a20884e`
+now uses the same row scheduler. The final batch may be shorter
+than the others. [Tests](crates/kernel/src/street/link/tests.rs)
+compare every split with an individual street projection and
+exercise cancellation at the end of a partial batch.
+
 Viafold's [surface layers](crates/kernel/src/isochrone/layers.rs)
 index the minute buffer and polygons from `isochrone/mod.rs` at
 `a20884e` by distinct sample rank. `transit/matrix.rs` supplies
 the validated draw count for both allocation and rank selection.
 [Tests](crates/kernel/src/isochrone/surface_tests.rs) compare
 individual calls, repeated ranks, headways, fares and contour order.
+
+Viafold coordinates [grid linkage](crates/kernel/src/isochrone/linkage.rs)
+from `isochrone/linkage.rs` at `a20884e` with the same
+[completion signal](crates/kernel/src/completion.rs) used by
+the service index and destination bounds. The kernel checks a
+reader's token on hits and during preparation. [Tests](crates/kernel/src/isochrone/linkage/tests.rs)
+cover failure recovery and results larger than the retention budget.
 
 [Timetable selection](crates/kernel/src/transit/matrix/timetable.rs)
 extracts preparation and transit calls from `transit/matrix.rs`.

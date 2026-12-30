@@ -59,7 +59,6 @@ impl<'a> StreetRows<'a> {
             self.params.n_threads,
             &self.params.cancel,
         )
-        .ok_or(RouteError::Cancelled)
     }
 
     pub(super) fn minutes(

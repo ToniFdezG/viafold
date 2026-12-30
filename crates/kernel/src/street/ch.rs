@@ -837,8 +837,7 @@ fn matrix(
         mode,
         params.n_threads,
         cancel,
-    )
-    .ok_or(RouteError::Cancelled)?;
+    )?;
     let vertices = dest_splits
         .iter()
         .flatten()

@@ -8,6 +8,7 @@
 pub const GRAPH_FORMAT: u32 = saved::FORMAT;
 
 mod cancel;
+mod completion;
 mod elevation;
 mod error;
 mod fares;

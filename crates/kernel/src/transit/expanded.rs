@@ -401,7 +401,6 @@ impl<'a> Context<'a> {
                 p.n_threads,
                 &p.cancel,
             )
-            .ok_or(RouteError::Cancelled)
         };
         // the destinations by the egress mode (walking) and, for the
         // direct times, by the access mode

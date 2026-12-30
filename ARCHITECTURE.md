@@ -770,9 +770,20 @@ search and return the unused space afterwards. A short horizon,
 partial block or refused reservation uses the ordinary search.
 One origin needs no table. All rows expire with the query.
 
-Cell links depend on mode and grid, with at most nine cached entries
-and 64 MiB of retained linkage payload per graph. Geometry, grid
-values, worker arrays and live references count separately.
+The [grid cache](crates/kernel/src/isochrone/linkage.rs) belongs
+to one street layer. Its key is the full grid extent, zoom and
+street mode. A street change drops the directory. A clone shares
+completed, immutable arrays. Readers can use a previous array
+through eviction. Keep at most nine completed entries in order of
+last access and 64 MiB of linkage payload per graph.
+
+The first reader of a missing key links the cells outside the
+directory lock. Up to nine distinct keys can be in preparation.
+Other readers of the same key wait for [completion](crates/kernel/src/completion.rs)
+with their own tokens. If the builder stops, a waiter can retry.
+An oversized array goes to current waiters and leaves the directory.
+Geometry, grid values, outstanding work and live references count
+separately from retained bytes.
 
 The compiler and surface reducer share a forward version of the
 two-label walk search used for point egress. Tests compare both
@@ -1457,7 +1468,7 @@ the vehicle selection is unchanged.
   scratch are private to each active request.
 
   A reader joining a reservation releases the directory lock. Its
-  [wait](crates/kernel/src/options/completion.rs) checks its own
+  [wait](crates/kernel/src/completion.rs) checks its own
   cancellation flag and deadline at intervals of up to 5 ms, subject
   to scheduling. A producer can finish a reverse search and publish
   a complete result before observing its own cancellation. If it

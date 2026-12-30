@@ -2,6 +2,49 @@
 
 ## 2026-12-30
 
+### Check simultaneous isochrones against a serial reader
+
+Each of 100 [installed client runs](scripts/check_readers.py) checked
+112 responses with eight readers, different clocks and speeds, all
+four modes and twelve grid keys. All 11,200 records matched. The
+[separate release comparison](docs/measurements/surface-rows.md#link-a-cold-grid-for-simultaneous-http-readers)
+matched 1,296 responses on two networks. The third graph exceeds
+the HTTP cell limit even at zoom 9.
+
+All 761 Rust tests, 106 script tests, 38 installed Python tests and
+26 reader tests passed. Checked 46,872 other matrix positions with
+one, four and eight workers. Formatting, Clippy, strict Python checks,
+demo, offline reinstall and rollback, loopback and coverage gates
+passed. LLVM reported eight function profile mismatches.
+
+### Use one row scheduler for street projections
+
+The previous [point linker](crates/kernel/src/street/link.rs) panicked
+on an impossible capacity. The [row scheduler](crates/kernel/src/rows.rs)
+checks the reservation first, initializes in 64 KiB blocks and
+hands out the exact final batch. A projection worker still checks
+cancellation between batches of 512 points.
+
+Reproduced the capacity overflow and checked every split at six
+sizes with one, two and eight workers. Cancellation at the last
+point discards all output. All 311 kernel tests, 64 focused
+integration tests and kernel Clippy passed. One batch can finish
+before a cancellation takes effect.
+
+### Prepare a missing grid once for overlapping readers
+
+A cancelled token could take a cached array. [Check it](crates/kernel/src/isochrone/linkage.rs)
+on every lookup. Keep the existing nine-entry and 64 MiB
+retention bounds. Wait for a matching builder without holding
+the directory lock or assuming its deadline. A failed builder
+releases its place.
+
+Reproduced both the stale-token read and a lock held during
+diagnostic formatting. The [eight tests](crates/kernel/src/isochrone/linkage/tests.rs)
+passed 100 times with concurrent readers. All 309 kernel tests,
+64 focused integration tests and kernel Clippy passed. An active
+reader may hold an evicted array past the retention limit.
+
 ### Separate grid memory from repeated work
 
 Compare [the release surface example](docs/measurements/surface-rows.md#measure-the-effect-of-worker-and-result-storage)
@@ -1161,7 +1204,7 @@ journeys. Keep the access and exit clocks separate from the transfer.
 [Holding the first search open](crates/kernel/src/options/bounds/destinations/tests.rs)
 showed two computations for the same key. Allow another caller to
 use the finished entry or stop on its own deadline. Share the
-[completion signal](crates/kernel/src/options/completion.rs) with
+[completion signal](crates/kernel/src/completion.rs) with
 the service index. Keep eight pending keys per index. Bypass the
 directory when the smallest entry would exceed the payload limit.
 

@@ -458,6 +458,56 @@ class Loopback(unittest.TestCase):
         with self.assertRaises(viafold.ViafoldError):
             client.info()
 
+    def test_grid_readers_keep_their_own_speed_clock_and_cutoffs(self) -> None:
+        def request(mode: viafold.Mode, zoom: int, reader: int) -> viafold.ReachQuery:
+            query: viafold.ReachQuery = {
+                "origin": ROUTE["origin"],
+                "date": ROUTE["date"],
+                "at_s": ROUTE["at_s"] + (reader % 2) * 300,
+                "mode": mode,
+                "zoom": zoom,
+                "cutoffs": [4 + reader, 20],
+                "limits": {
+                    "walk_kmh": 3.6 + (reader // 2) * 0.6,
+                    "walk_minutes": 20,
+                    "threads": 1 + reader % 4,
+                    "seed": 91,
+                },
+            }
+            if mode == "transit":
+                query["sampling"] = {"window_minutes": 2, "percentiles": [90, 10, 50]}
+            return query
+
+        # Transit and walking link to the same streets. Cycling and
+        # driving use separate entries. Fill more than nine keys and
+        # revisit the first after the intervening requests.
+        first: list[viafold.Mode] = ["transit", "walk"] * 4
+        modes: list[viafold.Mode] = ["walk", "bike", "drive"]
+        waves = [[request(mode, 12, i) for i, mode in enumerate(first)]]
+        for zoom in (12, 11, 10, 9):
+            for mode in modes:
+                waves.append([request(mode, zoom, i) for i in range(8)])
+        waves.append(waves[0])
+        with viafold.Network(self.graph) as pipe:
+            expected = [[pipe.reach(**q) for q in wave] for wave in waves]
+        self.assertEqual(expected[0], expected[-1])
+
+        with (
+            viafold.serve(
+                self.graph, workers=8, routing_threads=8, queue_timeout_ms=5000
+            ) as client,
+            ThreadPoolExecutor(max_workers=8) as pool,
+        ):
+            gate = Barrier(8, timeout=10)
+
+            def read(query: viafold.ReachQuery) -> viafold.Record:
+                gate.wait()
+                return client.reach(**query)
+
+            for wave, reference in zip(waves, expected, strict=True):
+                self.assertEqual(list(pool.map(read, wave)), reference)
+            self.assertTrue(client.ready())
+
     def test_queue_capacity_is_independent_of_workers_and_bounded_by_sockets(
         self,
     ) -> None:

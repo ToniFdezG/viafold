@@ -9,7 +9,6 @@
 //! (`fares::incremental`).
 
 pub(crate) mod bounds;
-mod completion;
 pub(crate) mod deadline;
 
 pub(crate) mod search;

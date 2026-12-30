@@ -283,9 +283,17 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [ ] Reduce the [single-origin transit cost](docs/measurements/surface-rows.md#one-origin).
   Check both sparse and dense egress walks. Recheck partial tiles
   and memory per worker in walking, cycling and driving searches.
-- [ ] Measure cold grid preparation with simultaneous readers.
-  Verify cancellation while waiting, after a cache hit and during
-  contour tracing. Check eviction, failure and retry.
+- [x] [Share grid linkage](crates/kernel/src/isochrone/linkage.rs)
+  for matching requests. [Check waiting readers](crates/kernel/src/isochrone/linkage/tests.rs),
+  hits after cancellation, eviction, oversize results, failed
+  builders and independent street modes.
+- [x] [Schedule point linkage in bounded batches](crates/kernel/src/street/link.rs).
+  Verify allocation failure and [every split with 1, 2 and 8 workers](crates/kernel/src/street/link/tests.rs).
+- [x] [Compare simultaneous cold and warm HTTP grids](docs/measurements/surface-rows.md#link-a-cold-grid-for-simultaneous-http-readers).
+  [Vary clocks, speeds, cutoffs and modes](scripts/check_readers.py)
+  before and after eviction. Keep single-client timings separate.
+- [ ] Verify contour cancellation on both narrow and wide grids.
+  Check disconnected islands, nested rings and the order of holes.
 - [x] [Cancel a walk inside a matrix origin](crates/kernel/src/transit/walk/frontier.rs).
   Clear the pending queue before reuse. [Reject an interrupted
   access row](crates/kernel/src/transit/matrix/batch.rs) without

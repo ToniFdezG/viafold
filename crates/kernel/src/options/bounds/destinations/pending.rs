@@ -4,7 +4,7 @@ use super::{
     Bounds, Destinations, Entry, Key, Limits, Row, StopLeg, StopRows, Storage, Store, TimeBounds,
     MAX_ENTRY,
 };
-use crate::options::completion::Completion;
+use crate::completion::Completion;
 use crate::{CancelToken, RouteError};
 use std::mem::{size_of, size_of_val};
 use std::sync::{Arc, MutexGuard};
