@@ -2,6 +2,15 @@
 
 ## 2026-12-30
 
+### Compare the first and repeated fare windows
+
+[Repeat the same panel](docs/measurements/fare-rounds.md) on
+`16cdc15` and `9926523`. All 139,968 positions matched. With
+eight readers the priced p95 and peak resident memory fell on
+all three networks. The median rose slightly on one. On B
+setup alone required another 0.5 MiB. Check the effect on
+short-lived searches on a second host before generalizing.
+
 ### Stop a fare search at the last allowed boarding
 
 [Two regressions](crates/kernel/src/transit/mcraptor/tests.rs)

@@ -214,8 +214,11 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [x] Skip [transfers after the final ride](crates/kernel/src/transit/mcraptor.rs)
   when walking cannot wrap the clock. [Test the largest ride limit](crates/kernel/src/transit/mcraptor/tests.rs)
   and [station rows after one or two rides](crates/kernel/src/transit/speed/tests.rs).
-- [ ] Compare allocation requests separately from peak resident
-  memory with eight readers on the same fare matrices.
+- [x] [Compare repeated fare windows](docs/measurements/fare-rounds.md)
+  with one and eight readers. [Measure allocator requests](docs/measurements/fare-rounds.md#separate-allocation-requests-from-peak-memory)
+  separately from peak resident memory.
+- [ ] Recheck [preparation for short-lived fare queries](docs/measurements/fare-rounds.md#check-setup-and-unpriced-queries)
+  on another host. Keep early and repeated calls separate.
 - [ ] Test generated fare rules across feeds with identical
   agency and route IDs. Preserve explicit policy validation.
 - [ ] Interrupt [destination delivery](crates/kernel/src/transit/expanded.rs)
