@@ -2,6 +2,17 @@
 
 ## 2026-12-30
 
+### Link the CLI badge to its published version
+
+The GitHub image proxy returned `release: invalid` while the source
+badge and the latest GitHub Release both reported `v0.1.0`. Pin the
+[README](README.md) badge to that download and [test its version and
+link](scripts/test_release_metadata.py) against the release metadata.
+Group the badges by distribution, interfaces, data, analysis and guides.
+Check the images, links and layout at six widths from 320 to 856 pixels.
+Keep the [Docker build](docs/docker.md) distinct from registry downloads.
+The published CLI and wheels are unchanged.
+
 ### Serve saved graphs on a private Compose network
 
 Keep the [builder](docker/compose.yaml) offline and the graph volume

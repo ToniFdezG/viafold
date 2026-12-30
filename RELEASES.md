@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+The [README](README.md) links the CLI version directly to its GitHub
+Release. Use the badges to find supported platforms, the offline demo,
+Docker setup, the agent skill and comparisons with R5 and OpenTripPlanner.
+
 On reused local HTTP connections, try
 [`--tcp-nodelay on`](docs/http.md#send-small-responses-on-reused-connections)
 when short responses stall. The default socket behavior is unchanged.

@@ -1001,8 +1001,10 @@ still apply to p95, CPU and peak memory.
 
 ### Make installation and upgrades reliable
 
-- [x] Link the [README](README.md) to PyPI and GitHub Releases. Verify
-  both badges against the published 0.1.0 files.
+- [x] Link the [README](README.md) to PyPI and the standalone CLI.
+  Verify both badges against the published 0.1.0 files. [Check the CLI
+  badge and its download tag](scripts/test_release_metadata.py) against
+  the release version without querying an external service in CI.
 - [ ] Add linked badges for crates.io, docs.rs, CRAN and npm when available.
   Check each displayed version against its registry. Publish R and Node.js
   minimums once verified.
