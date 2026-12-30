@@ -2,6 +2,16 @@
 
 ## 2026-12-30
 
+### Plan first use and maintenance after 0.1.0
+
+Group the [roadmap](ROADMAP.md) by release stage. Add checks for
+[first use](ROADMAP.md#make-the-first-trip-easy-to-reproduce), passenger
+transfer rules, [upgrades and recovery](ROADMAP.md#make-installation-and-upgrades-reliable),
+dependency alerts, [contributions and citations](ROADMAP.md#support-contributors-and-researchers).
+Keep Docker first after publication. Check local links and diagrams,
+run the workspace checks and replay the bundled example. The new
+items are planned work. Package contents and routing behavior are unchanged.
+
 ### Show when a physical connection violates a GTFS transfer rule
 
 Verify the [five-minute transfer](docs/accuracy.md#a-transfer-takes-exactly-five-minutes)

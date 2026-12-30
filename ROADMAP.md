@@ -6,7 +6,13 @@ returns defensible answers within its resource budget. Assess each
 workload separately. Never choose a search policy from a city, network
 name, operator, host or benchmark.
 
-[First release](#current-priorities) · [Agent discovery](#2-help-people-and-agents-find-and-use-viafold) · [Docker after release](#ship-an-official-docker-image) · [Later work](#after-the-first-release) · [Evidence and next checks](#evidence-and-next-checks) · [Conditions for adoption](#conditions-for-adoption)
+| When | Priorities |
+| --- | --- |
+| Now | [Release Python and the CLI](#current-priorities) and test [discovery by people and agents](#2-help-people-and-agents-find-and-use-viafold). |
+| After 0.1.0 | Start with [Docker](#ship-an-official-docker-image), then [performance history](#track-performance-over-time). Focus the first maintenance work on [accuracy](#resume-routing-comparisons), [first use](#make-the-first-trip-easy-to-reproduce) and [safe upgrades](#make-installation-and-upgrades-reliable). |
+| Before wider adoption | [Support contributors and researchers](#support-contributors-and-researchers) and check [integration requirements](#conditions-for-adoption) before expanding the [client interfaces](#extend-integrations-and-independent-comparisons). |
+
+[Evidence and next checks](#evidence-and-next-checks) · [Engineering history](CHANGELOG.md)
 
 ## Project checkpoint
 
@@ -238,6 +244,8 @@ currently accept local clients only. Publishing a port is insufficient.
 - [ ] Build a minimal, non-root image from a versioned Dockerfile for
   `linux/amd64` and `linux/arm64`. Reuse the [standalone command](docs/installation.md#build-a-command-archive)
   and [distribution notices](THIRD_PARTY.md#binary-distribution-terms).
+  Verify a native Linux ARM64 build and its dependency inventory
+  alongside the [initial package targets](docs/installation.md#platform-scope).
   Run the bundled matrix and journeys offline on each architecture and
   compare every record with the native command.
 - [ ] Keep loopback as the default. Design an explicit private network
@@ -286,6 +294,36 @@ as a reference for linking historical results to individual changes.
   artifacts. Test that a slowdown and a missing journey raise distinct
   alerts and that earlier results survive CI artifact expiry.
 
+### Make the first trip easy to reproduce
+
+- [ ] Make `viafold COMMAND --help` and `-h` work for every
+  [subcommand](src/bin/viafold/main.rs). Exit successfully before
+  opening files or sockets. Test from an empty directory with the
+  extracted ZIP. Link to the bundled example and versioned manual.
+- [ ] Give [Python](python/viafold/_client.py), CLI and HTTP callers
+  distinct error codes and a recovery step for a missing graph, a
+  GTFS ZIP opened as a graph, an incompatible version, an invalid
+  query and an interrupted engine. Test each against a valid but
+  unreachable trip. Keep paths and passenger locations out of errors.
+- [ ] Test the [published downloads](docs/releasing.md#test-the-public-downloads)
+  with native extraction and the documented shell on each target,
+  including Windows Command Prompt. Run the example on the minimum
+  supported Python and a current version without a compiler or checkout.
+  Document wheel installation with pip in an existing virtual environment
+  alongside the uv instructions. Verify the active Jupyter kernel.
+- [ ] Publish a runnable notebook with a small redistributable OSM
+  extract and GTFS feed. Record licenses, hashes and a service date.
+  Run it from a clean kernel, map the result and explain a missed
+  transfer, a zero duration and an unreachable destination. Have a
+  new user and a [fresh agent](docs/agents.md#measure-discovery-separately)
+  repeat it. Assess discovery, installation, execution and interpretation separately.
+- [ ] Give the [skill](skills/viafold/SKILL.md) and first-use guides
+  the same decision table for a time window (`matrix`), a departure
+  or deadline (`journey_matrix`) and individual legs (`route`).
+  Check all three on the [same timetable](docs/first-journey.md).
+  Explain why a 35-minute result at 07:55 can miss an 08:30 deadline
+  when the final walk takes one extra second.
+
 ### Resume routing comparisons
 
 **First accuracy checks after 0.1.0.** Keep these cases separate
@@ -307,6 +345,12 @@ from the [rail approach investigation](docs/reference-checks.md#differences-that
   at and above the minimum, including rules on parent stations.
   Measure the impact on reachability and document how to reproduce
   earlier studies that used physical connections.
+- [ ] Evaluate passenger transfer rules in accessibility and isochrones.
+  Flag relevant restrictions when using physical connections. Compare
+  fixed-time counts and surface cells with [journey durations](docs/protocol.md#duration-only)
+  before rounding or drawing contours. Separate estimates and missing
+  trips. Measure the effect of all three cases on contrasting networks
+  before changing defaults.
 
 1. **Trace street linkage and preferences.** The [entrance controls](docs/reference-checks.md#check-the-order-of-entrance-linking)
    account for five large gaps on C. The sixth depends on
@@ -957,9 +1001,38 @@ still apply to p95, CPU and peak memory.
   consumer installation without a local dependency override.
 - [ ] Publish searchable documentation with tested end-to-end
   integration examples and a compatibility table across versions.
+- [ ] Define patch and minor release guarantees, deprecation periods
+  and migration steps for Python, CLI, HTTP and the stream. Track
+  saved graph compatibility separately in the [release notes](RELEASES.md).
+  Test a previous client and graph with the new engine and verify
+  rollback or an explicit rebuild instruction.
+- [ ] Before adding more clients, publish machine-readable request,
+  response and error schemas for [matrices and journeys](docs/protocol.md).
+  Replay shared examples across versions. Check units, nulls, estimates,
+  error codes and incomplete streams as well as successful results.
+- [ ] Rehearse a [partial upload](docs/releasing.md#publish-and-verify-python)
+  and withdrawal of a faulty version without publishing. Check version
+  guards together, recover missing files from the original verified
+  bytes and show how to select a safe version. Preserve published
+  files and tags.
+- [ ] Automate advisory checks for direct and transitive dependencies
+  and CI actions. Assign responsibility for triage and fixes, state
+  which versions receive updates and rehearse a simulated alert through
+  [private reporting](SECURITY.md) and a tested maintenance release.
 - [x] [Check regressions in latency, CPU and peak memory](docs/measurements.md#detect-performance-regressions)
   on reproducible workloads. Require identical answers across binaries
   and clients. Apply a performance budget on a controlled host.
+
+### Support contributors and researchers
+
+- [ ] Add a code of conduct, support and triage guidance, and issue
+  and pull request templates linked from [Contributing](CONTRIBUTING.md).
+  Try a report with a synthetic timetable, version, expected result and
+  reproduction steps. Route vulnerabilities to [private reporting](SECURITY.md)
+  and exclude private feeds, traces and passenger coordinates.
+- [ ] Add a validated `CITATION.cff` with release-specific metadata.
+  Check that a reader can identify the exact software version, cite
+  inputs separately and reproduce a [published comparison](docs/reference-checks.md).
 
 ### Extend integrations and independent comparisons
 
@@ -1045,6 +1118,10 @@ material change. See the [full procedure](docs/measurements.md#before-replacing-
 | Street and transit modes | [Station access](docs/stations.md), [street profiles](tests/streets.rs) and [scenarios](docs/advanced.md#test-a-service-change) | Verify shared vehicles and parking transfers against independent data alongside the [journey planning work](#expand-journey-planning). |
 
 ## Keeping this page current
+
+- [ ] Move completed investigations into the [engineering log](CHANGELOG.md)
+  or their evidence guides. Keep the summary short, preserve links
+  and verify that each open item still has a decision and a check.
 
 Update the relevant task and evidence when a priority or limit changes.
 Link the test or measured comparison and name the next decision.
