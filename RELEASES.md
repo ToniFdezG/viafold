@@ -11,7 +11,8 @@ before migrating an OpenTripPlanner workload.
 **Distribution checks.** The [release procedure](docs/releasing.md)
 links each command archive to its Python wheel, source revision and
 platform job. Use the reviewed digest of `PROVENANCE.json` to check a
-download. The record itself is unsigned.
+download. The record itself is unsigned. The [installation check](docs/releasing.md#test-the-public-downloads)
+compares both public channels on Linux, macOS and Windows.
 
 **Python installation.** A [distribution wheel](docs/installation.md#test-distribution-metadata)
 links to the guides at its source revision and specifies its exact

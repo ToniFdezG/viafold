@@ -179,9 +179,11 @@ use format 8. Format 7 stays readable and retains its version on save.
 - [ ] Retain the approved files and verify them against all three
   jobs. Check the public command before handing off the Python files.
   Confirm project creation on the first successful upload.
-- [ ] After publication, install from PyPI and GitHub Releases in clean
-  environments. Check the command and example again before advertising
-  either install or a version badge.
+- [x] Add a [read-only check of the public downloads](docs/releasing.md#test-the-public-downloads).
+  Check all archive hashes and the Python resolution before installation.
+- [ ] After publication, [run the check](.github/workflows/check-release.yml)
+  on three hosts. Record the public results separately from the local
+  rehearsal before advertising either install or a version badge.
 
 ### 2. Help people and agents find and use Viafold
 

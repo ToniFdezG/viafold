@@ -2,6 +2,17 @@
 
 ## 2026-12-30
 
+### Check downloads on a clean host after publication
+
+Use the [reviewed provenance digest](docs/releasing.md#test-the-public-downloads)
+to verify GitHub downloads and the three PyPI wheel hashes. Compare
+the installed native command with the standalone ZIP and run the
+examples with no compiler on the consumer path. Exercise altered
+archives, dependencies, sources and lockfiles in the script tests.
+Rehearse with the macOS arm64 pair from `d875275` and a temporary
+file index. Run actionlint, the workspace checks and the demo.
+Public installation on all three platforms still needs a live release.
+
 ### Schedule a public performance history after 0.1.0
 
 Add [automated measurements and a dashboard](ROADMAP.md#track-performance-over-time)

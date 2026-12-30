@@ -9,6 +9,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+import check_published as published
 import collect_release as collect
 import package_cli
 import prepare_candidate as candidate
@@ -160,3 +161,62 @@ class ReleaseSet(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "changed"):
                 self.stage()
         self.assertFalse(self.output.exists())
+
+    def test_compare_every_public_file_with_the_reviewed_build(self) -> None:
+        digest = self.stage()
+        folder = self.output / "cli"
+        wheels = published.release_files(folder, digest, self.release)
+        expected = {
+            name: hashlib.sha256(data).hexdigest()
+            for name, data in self.files.items()
+            if name.endswith(".whl")
+        }
+        self.assertEqual(wheels, expected)
+        for path in folder.iterdir():
+            contents = path.read_bytes()
+            path.write_bytes(contents + b"x")
+            with self.subTest(path=path.name), self.assertRaises(ValueError):
+                published.release_files(folder, digest, self.release)
+            path.write_bytes(contents)
+        with self.assertRaises(ValueError):
+            published.release_files(folder, digest, Release("ef" * 20))
+        with self.assertRaises(ValueError):
+            published.release_files(folder, "a" * 64, self.release)
+        (folder / "extra.zip").touch()
+        with self.assertRaises(ValueError):
+            published.release_files(folder, digest, self.release)
+
+    def test_check_pypi_resolution_before_installing(self) -> None:
+        digest = self.stage()
+        wheels = published.release_files(self.output / "cli", digest, self.release)
+        paths = [
+            f'{{url="https://files.pythonhosted.org/packages/ab/{name}", hash="sha256:{sha}"}}'
+            for name, sha in wheels.items()
+        ]
+        lock = self.root / "uv.lock"
+        text = f"""[[package]]
+name = "trips"
+source = {{virtual = "."}}
+
+[[package]]
+name = "viafold"
+version = "{self.release.version}"
+source = {{registry = "https://pypi.org/simple"}}
+wheels = [{", ".join(paths)}]
+"""
+        lock.write_text(text, encoding="utf-8")
+        published.check_lock(lock, wheels, self.release)
+        for case in (
+            text.replace("pypi.org", "example.org"),
+            text.replace("files.pythonhosted.org", "example.org"),
+            text.replace("sha256:", "sha256:f", 1),
+            text.replace("win_amd64", "win32"),
+            text.replace(paths[0], paths[1]),
+            text.replace(paths[1] + ", ", ""),
+            text.replace(self.release.version, "0.2.0", 1),
+            text + "sdist = {}\n",
+            text + '[[package]]\nname = "another"\n',
+        ):
+            lock.write_text(case, encoding="utf-8")
+            with self.subTest(case=case), self.assertRaises(ValueError):
+                published.check_lock(lock, wheels, self.release)
