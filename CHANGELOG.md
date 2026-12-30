@@ -2,6 +2,15 @@
 
 ## 2026-12-30
 
+### Prioritize the first installable release and agent discovery
+
+Link the [offline Python example](docs/python.md#try-a-matrix-offline)
+and supported interfaces from the [README](README.md). Separate
+[release checks and discovery trials](ROADMAP.md#current-priorities)
+from later routing experiments, including connection scans and journey
+windows. Check documentation links, diagrams, the workspace and the
+two-bus demo. Public installation and agent discovery remain unverified.
+
 ### Check memory for walking and cycling with one and four workers
 
 Compared [street surfaces](docs/measurements/surface-rows.md#project-street-destinations-from-shared-walking-labels)
