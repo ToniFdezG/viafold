@@ -780,6 +780,9 @@ synchronization and operation reports in separate runs.
 [Compare dropped and completed requests](measurements/disconnect.md)
 with one and eight workers and two delays.
 
+[Repeat during timetable selection](measurements/disconnect.md#stop-while-selecting-the-timetable)
+with no deliberate delay before closing the original sockets.
+
 ### Measure time to admission
 
 To separate the wait for a worker from end-to-end response time,

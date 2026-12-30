@@ -10,24 +10,22 @@ name, operator, host or benchmark.
 
 ## Project checkpoint
 
-**29 December 2026 · Development preview.** The
-[direct search](ARCHITECTURE.md#direct-walks-and-bicycle-rides)
-now checks fast station passages and transfer distances.
-[Street tests](docs/measurements.md#check-direct-street-searches)
-found a lower warm p95 on foot and by bike in all nine groups.
-The first request can take longer. The
-[street storage](docs/measurements.md#compact-street-geometry) and
-[transfer](docs/measurements.md#skip-impossible-transfers) changes
-keep the existing search policy. The
-[station access change](docs/stations.md#start-at-a-known-entrance)
-is opt-in. The [engineering log](CHANGELOG.md#2026-12-29) records
-the baseline and checks.
-The [source](https://github.com/ToniFdezG/viafold) is public. Original
-work uses [MIT](LICENSE). Keep the [third-party notices](THIRD_PARTY.md).
+**30 December 2026 · Development preview.** The
+[public repository](https://github.com/ToniFdezG/viafold) includes
+[local HTTP service](docs/http.md) for one or more
+[independent graphs](docs/graphs.md). Set limits for connections,
+active and waiting requests, routing threads and graph memory.
+These limits cover different resources. Measure [timely replies](docs/measurements/http-rate.md)
+and [recovery after disconnects](docs/measurements/disconnect.md)
+on the intended host. [Wide walks and mixed workloads](docs/measurements/point-access.md)
+have different memory and latency costs.
+See the [engineering log](CHANGELOG.md#2026-12-30) for the latest
+checks and remaining limitations.
+
+Original work uses [MIT](LICENSE). Keep the [third-party notices](THIRD_PARTY.md).
 Build from source until a registry release is available. New graphs
-use format 8. Format 7 stays readable and retains
-its version on save. [Rebuild](RELEASES.md) to include the new station
-attributes.
+use format 8. Format 7 stays readable and retains its version on save.
+[Rebuild](RELEASES.md) to include the new station attributes.
 
 ### What works today
 
@@ -52,6 +50,14 @@ attributes.
   the median fell to zero and six gaps exceeded five minutes. Every
   input point on C is a published entrance. Keep the street approach
   for ordinary addresses.
+- [Direct street searches](ARCHITECTURE.md#direct-walks-and-bicycle-rides)
+  consider fast station passages and transfer distances.
+  [Street tests](docs/measurements.md#check-direct-street-searches)
+  found a lower warm p95 on foot and by bike in all nine groups.
+  The first request can take longer. The
+  [station access change](docs/stations.md#start-at-a-known-entrance)
+  is opt-in. The [engineering log](CHANGELOG.md#2026-12-29) records
+  the baseline and checks.
 - Optimizations cover [frequency deadlines](docs/measurements.md#predict-deadlines-on-frequency-service),
   [through services](docs/measurements.md#follow-through-services-backwards),
   [path replay](docs/measurements.md#reuse-the-last-verified-journey) and
@@ -180,8 +186,16 @@ See [where to resume](#where-to-resume) for the first experiments.
   before a walk begins. Check [calendar isolation](crates/kernel/src/transit/raptor/preparation.rs)
   after a reload and [matching through services](crates/kernel/src/transit/links.rs)
   for passenger and vehicle queries.
-- [ ] Recheck the cost of cancellation on
-  [completed wide walks](docs/measurements/disconnect.md#keep-completed-work-separate).
+- [x] [Compare interruptions and completed walks](docs/measurements/disconnect.md#stop-while-selecting-the-timetable).
+  Recheck [mixed requests on the same build](docs/measurements/disconnect.md#repeat-a-larger-p95-with-the-same-build).
+  Keep a second host in the acceptance checks.
+- [ ] Replace repeated prefix and suffix scans in
+  [fare preparation](crates/kernel/src/transit/mcraptor.rs).
+  Preserve the first, intermediate and last visits of each stop.
+  Check cancellation during large stop tables.
+- [ ] Interrupt [destination delivery](crates/kernel/src/transit/expanded.rs)
+  within a row. Check memory while collecting surfaces and compare
+  each cell across worker counts.
 - [x] [Cancel a walk inside a matrix origin](crates/kernel/src/transit/walk/frontier.rs).
   Clear the pending queue before reuse. [Reject an interrupted
   access row](crates/kernel/src/transit/matrix/batch.rs) without
