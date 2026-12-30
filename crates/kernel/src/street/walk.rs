@@ -1,5 +1,5 @@
-//! Exact walking labels, queues and edge expansion shared by street
-//! rows, transit access, transfers and egress.
+//! Vertex labels and queues for walking and cycling. Street rows,
+//! transit access, transfers and egress share the expansion rules.
 
 #[cfg(test)]
 mod access_tests;

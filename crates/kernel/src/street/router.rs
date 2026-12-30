@@ -372,15 +372,23 @@ impl ModeGraph {
         }
     }
 
-    fn price_edges(&self, net: &StreetNetwork) -> Vec<Arc> {
-        let (mode, sp, max_lts) = (self.mode, self.sp, self.max_lts);
-        // slope costs on walking and cycling edges (R5 applies none to cars)
-        let sloped = |f: usize, t: i32| -> i32 {
-            match net.edge_slope.get(f) {
-                Some(&k) => crate::elevation::sloped_seconds(t, k),
-                None => t,
+    /// One policy for traversals with and without a materialized table.
+    pub(super) fn bicycle_seconds(&self, net: &StreetNetwork, edge: usize) -> Option<i32> {
+        match bicycle_mode_on(net.edge_flags[edge], self.max_lts)? {
+            Mode::Bicycle => {
+                let base = traversal_seconds(net.pair_length_mm[edge / 2], self.sp.bike);
+                Some(
+                    net.edge_slope
+                        .get(edge)
+                        .map_or(base, |&k| crate::elevation::sloped_seconds(base, k)),
+                )
             }
-        };
+            _ => Some(walk_edge_seconds(net, edge, self.sp.walk)),
+        }
+    }
+
+    fn price_edges(&self, net: &StreetNetwork) -> Vec<Arc> {
+        let (mode, sp) = (self.mode, self.sp);
         let step_of = |f: usize| -> i32 {
             let flags = net.edge_flags[f];
             let len = net.pair_length_mm[f / 2];
@@ -391,11 +399,7 @@ impl ModeGraph {
                     }
                     walk_edge_seconds(net, f, sp.walk)
                 }
-                Mode::Bicycle => match bicycle_mode_on(flags, max_lts) {
-                    Some(Mode::Bicycle) => sloped(f, traversal_seconds(len, sp.bike)),
-                    Some(_) => walk_edge_seconds(net, f, sp.walk),
-                    None => -1,
-                },
+                Mode::Bicycle => self.bicycle_seconds(net, f).unwrap_or(-1),
                 Mode::Car => {
                     if flags & ALLOWS_CAR == 0 {
                         return -1;
@@ -969,7 +973,7 @@ pub(super) fn time_to_point(
     let sp = &g.sp;
     let off = sp.walk_mms;
     if g.mode == Mode::Bicycle {
-        return bicycle_time_to_point(net, g, origin, dest, s);
+        return bicycle_time_to_point(net, g, origin, dest, |v| s.vertex_time[v as usize]);
     }
     if g.mode == Mode::Car {
         if dest.edge == origin.edge {
@@ -1044,7 +1048,7 @@ fn bicycle_time_to_point(
     g: &ModeGraph,
     origin: &Split,
     dest: &Split,
-    s: &Search,
+    arrival: impl Fn(u32) -> i32,
 ) -> Option<i64> {
     let sp = &g.sp;
     let off = sp.walk_mms;
@@ -1070,7 +1074,7 @@ fn bicycle_time_to_point(
         (dest.edge as usize, dest.vertex0, dest.distance0_mm),
         (dest.edge as usize + 1, dest.vertex1, dest.distance1_mm),
     ] {
-        let t = s.vertex_time[v as usize];
+        let t = arrival(v);
         if t != i32::MAX {
             best = best.min(i64::from(t) + i64::from(d / mms(e)) + off_t);
         }

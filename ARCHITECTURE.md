@@ -683,14 +683,20 @@ connections. See [the worked example](docs/stations.md).
 ## Walking from each origin
 
 [Access on foot](crates/kernel/src/street/walk/frontier.rs) reads the street
-adjacency directly for transit access and for plain walking rows.
-Two arrival states per vertex
-distinguish a street from a connector. Two consecutive connectors are
+adjacency directly for transit access. Plain walking and cycling
+rows use the same search. Two arrival states per vertex distinguish
+a street from a connector. Two consecutive connectors are
 forbidden. A cheaper street arrival can take every continuation of
 a connector arrival. Full edges retain second rounding, directional
 slope and the exclusive time limit. Initial and partial edges keep
-their own rounding. Bicycle and car access still use per-edge state,
-turn restrictions and a switch to walking.
+their own rounding.
+
+A cycling row evaluates the direction, traffic stress and permissions
+of each edge before charging for riding or pushing the bicycle.
+Whether the cyclist arrived riding or walking cannot change the cost
+of the next edge. The two connector states suffice. A car needs
+its incoming edge to price a turn. Bicycle and car **access to
+transit** still use per-edge state for the switch to walking.
 
 A [street matrix](crates/kernel/src/street/router/rows.rs),
 opportunity score or grid reuses one set of these labels per
@@ -701,8 +707,8 @@ use a 32-bit clock with the largest value reserved for no path.
 
 The [cost table](crates/kernel/src/street/router.rs) for a mode
 holds one priced arc per directed edge. Build it on the first
-traversal that needs it. A plain walk reads prices from the
-network. A query using a retained contraction hierarchy needs
+traversal that needs it. Plain walking and cycling rows read edge
+attributes directly. A query using a retained contraction hierarchy needs
 only the speed and access policy. When a table is necessary,
 workers in that call share one immutable array.
 

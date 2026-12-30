@@ -1,5 +1,5 @@
 // Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
-//! Walk a street network with separate costs for arrival over a connector
+//! Search a street network with separate costs for arrival over a connector
 //! and a regular street. Point access reads individual labels. Searches
 //! that enumerate results also record first visits in discovery order.
 
@@ -11,7 +11,7 @@ use super::{
 use crate::street::{
     flags::{ALLOWS_PEDESTRIAN, LINK},
     link::Split,
-    router::{split_starts, walk_edge_seconds, walk_to_point, RadixHeap},
+    router::{split_starts, start_states, walk_edge_seconds, walk_to_point, ModeGraph, RadixHeap},
     StreetNetwork,
 };
 
@@ -51,9 +51,30 @@ impl<D: Labels, Q: Pending> Frontier<D, Q> {
     pub(crate) fn relax<const REVERSE: bool>(
         &mut self,
         net: &StreetNetwork,
-        mut pending: impl Iterator<Item = (usize, i32, bool)>,
+        pending: impl Iterator<Item = (usize, i32, bool)>,
         radius: i32,
         mut cost: impl FnMut(usize) -> i32,
+        reached: impl FnMut(u32),
+        cancelled: impl FnMut() -> bool,
+    ) {
+        self.expand::<REVERSE>(
+            net,
+            pending,
+            radius,
+            |e| pedestrian(net, e).then(|| cost(e)),
+            reached,
+            cancelled,
+        );
+    }
+
+    /// Only a connector state changes which outgoing edges are legal.
+    /// The caller assigns a price or rejects a directed edge.
+    fn expand<const REVERSE: bool>(
+        &mut self,
+        net: &StreetNetwork,
+        mut pending: impl Iterator<Item = (usize, i32, bool)>,
+        radius: i32,
+        mut cost: impl FnMut(usize) -> Option<i32>,
         mut reached: impl FnMut(u32),
         mut cancelled: impl FnMut() -> bool,
     ) {
@@ -71,12 +92,12 @@ impl<D: Labels, Q: Pending> Frontier<D, Q> {
                 let e = edge as usize;
                 let flags = net.edge_flags[e];
                 let is_link = flags & LINK != 0;
-                if flags & ALLOWS_PEDESTRIAN == 0 || (link && is_link) {
+                if link && is_link {
                     continue;
                 }
                 // Zero is a valid lower bound on an unpriced station
                 // edge. Real distance and access calls charge at least one.
-                let expense = cost(e);
+                let Some(expense) = cost(e) else { continue };
                 debug_assert!(expense >= 0);
                 let dist = d.saturating_add(expense);
                 if dist > radius {
@@ -122,6 +143,11 @@ impl<D: Labels, Q: Pending> Frontier<D, Q> {
     }
 }
 
+#[inline]
+fn pedestrian(net: &StreetNetwork, edge: usize) -> bool {
+    net.edge_flags[edge] & ALLOWS_PEDESTRIAN != 0
+}
+
 /// Access needs only selected stop vertices and destination endpoints.
 /// The directory tracks the blocks to reset, so the search never needs a
 /// list of visited vertices or a station queue.
@@ -159,9 +185,35 @@ impl PointAccess {
     ) -> Result<(), crate::RouteError> {
         limits.cancel.check()?;
         let speed = limits.speed_mps;
-        let limit = limits.seconds;
         let mms = (speed * 1000.0f32) as i32;
         let starts = split_starts(net, origin, mms, |_| speed);
+        self.settle(net, starts, limits, |e| {
+            pedestrian(net, e).then(|| walk_edge_seconds(net, e, speed))
+        })
+    }
+
+    /// Cycling can ride or push on each directed edge. Its partial
+    /// start edges need the same directional choice as the full search.
+    pub(in crate::street) fn cycle(
+        &mut self,
+        net: &StreetNetwork,
+        graph: &ModeGraph,
+        origin: &Split,
+        limits: &AccessLimits,
+    ) -> Result<(), crate::RouteError> {
+        limits.cancel.check()?;
+        let starts = start_states(net, graph, origin);
+        self.settle(net, starts, limits, |e| graph.bicycle_seconds(net, e))
+    }
+
+    fn settle(
+        &mut self,
+        net: &StreetNetwork,
+        starts: [(usize, i32); 2],
+        limits: &AccessLimits,
+        cost: impl Fn(usize) -> Option<i32>,
+    ) -> Result<(), crate::RouteError> {
+        let limit = limits.seconds;
         let marker = i32::from(u16::MAX);
         let compact = limit <= marker && starts.iter().all(|&(_, t)| (0..marker).contains(&t));
         // Widen once if needed. Subsequent origins reuse that allocation.
@@ -172,8 +224,8 @@ impl PointAccess {
             .storage
             .get_or_insert_with(|| Storage::Compact(Frontier::new(net)));
         match storage {
-            Storage::Compact(walk) => walk.search(net, starts, limits),
-            Storage::Full(walk) => walk.search(net, starts, limits),
+            Storage::Compact(walk) => walk.search(net, starts, limits, cost),
+            Storage::Full(walk) => walk.search(net, starts, limits, cost),
         }
 
         // A cancelled walk may have only partly settled the queue.
@@ -210,7 +262,13 @@ impl PointAccess {
 }
 
 impl<W: Label, Q: Pending> Frontier<Pages<W>, Q> {
-    fn search(&mut self, net: &StreetNetwork, starts: [(usize, i32); 2], limits: &AccessLimits) {
+    fn search(
+        &mut self,
+        net: &StreetNetwork,
+        starts: [(usize, i32); 2],
+        limits: &AccessLimits,
+        cost: impl Fn(usize) -> Option<i32>,
+    ) {
         self.best.reset(&[]);
         let starts = starts.map(|(e, t)| {
             let u = net.edge_to(e);
@@ -219,11 +277,11 @@ impl<W: Label, Q: Pending> Frontier<Pages<W>, Q> {
             *best = (*best).min(W::encode(t));
             (u, t, link)
         });
-        self.relax::<false>(
+        self.expand::<false>(
             net,
             starts.into_iter(),
             limits.seconds - 1,
-            |e| walk_edge_seconds(net, e, limits.speed_mps).max(1),
+            |e| cost(e).map(|t| t.max(1)),
             |_| {},
             || limits.cancel.is_cancelled(),
         );

@@ -21,7 +21,7 @@ pub(crate) struct StreetRows<'a> {
 struct Scratch {
     split: Vec<u32>,
     search: Option<Search>,
-    walk: PointAccess,
+    point: PointAccess,
 }
 
 impl<'a> StreetRows<'a> {
@@ -121,23 +121,39 @@ impl<'a> StreetRows<'a> {
                 return Ok(());
             };
             let emit = |j, time| record(row, j, time);
-            if self.graph.mode() == Mode::Walk {
-                scratch.walk.start(net, &origin, &limits)?;
-                visit(
-                    links,
-                    &p.cancel,
-                    |dest| scratch.walk.time(&origin, dest, self.graph.sp.walk_mms),
-                    emit,
-                )
-            } else {
-                let search = scratch.search.get_or_insert_with(|| Search::new(net));
-                route(net, &self.graph, &origin, limits.seconds, search);
-                visit(
-                    links,
-                    &p.cancel,
-                    |dest| time_to_point(net, &self.graph, &origin, dest, search),
-                    emit,
-                )
+            match self.graph.mode() {
+                Mode::Walk => {
+                    scratch.point.start(net, &origin, &limits)?;
+                    visit(
+                        links,
+                        &p.cancel,
+                        |dest| scratch.point.time(&origin, dest, self.graph.sp.walk_mms),
+                        emit,
+                    )
+                }
+                Mode::Bicycle => {
+                    scratch.point.cycle(net, &self.graph, &origin, &limits)?;
+                    visit(
+                        links,
+                        &p.cancel,
+                        |dest| {
+                            super::bicycle_time_to_point(net, &self.graph, &origin, dest, |v| {
+                                scratch.point.distance(v)
+                            })
+                        },
+                        emit,
+                    )
+                }
+                Mode::Car => {
+                    let search = scratch.search.get_or_insert_with(|| Search::new(net));
+                    route(net, &self.graph, &origin, limits.seconds, search);
+                    visit(
+                        links,
+                        &p.cancel,
+                        |dest| time_to_point(net, &self.graph, &origin, dest, search),
+                        emit,
+                    )
+                }
             }
         })
     }
@@ -175,97 +191,4 @@ fn visit(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::street::router::StreetEngine;
-
-    const ORIGINS: &[(f64, f64)] = &[(38.90, -77.05), (38.905, -77.04), (0., 0.), (38.91, -77.03)];
-
-    #[test]
-    fn plain_walks_do_not_materialize_a_mode_table() {
-        let net = crate::test_support::transfer_network();
-        let p = RouteParams {
-            n_threads: 3,
-            engine: StreetEngine::Search,
-            ..Default::default()
-        };
-        let rows = StreetRows::new(net.street(), Mode::Walk, &p).unwrap();
-        let times = rows.minutes(ORIGINS, ORIGINS).unwrap();
-        assert_eq!(times[0], Some(0));
-        assert!(times[8..12].iter().all(Option::is_none));
-        assert!(rows.graph.arcs.get().is_none());
-    }
-
-    #[test]
-    fn retained_hierarchies_need_no_repricing() {
-        let net = crate::test_support::transfer_network();
-        let p = RouteParams {
-            n_threads: 2,
-            engine: StreetEngine::Hierarchy,
-            ..Default::default()
-        };
-        for mode in [Mode::Walk, Mode::Bicycle, Mode::Car] {
-            let first = StreetRows::new(net.street(), mode, &p).unwrap();
-            let expected = first.minutes(ORIGINS, ORIGINS).unwrap();
-            assert!(expected.iter().any(Option::is_some));
-            let hit = StreetRows::new(net.street(), mode, &p).unwrap();
-            assert_eq!(hit.minutes(ORIGINS, ORIGINS).unwrap(), expected);
-            assert!(hit.graph.arcs.get().is_none(), "{mode:?}");
-        }
-    }
-
-    #[test]
-    fn cancellation_discards_the_last_destination_and_also_checks_empty_splits() {
-        let net = crate::test_support::transfer_network();
-        let p = RouteParams::default();
-        let rows = StreetRows::new(net.street(), Mode::Walk, &p).unwrap();
-        let links = rows.link(&ORIGINS[..1]).unwrap();
-        let cancel = &p.cancel;
-        let result = visit(&links, cancel, |_| Some(0), |_, _| cancel.cancel());
-        assert_eq!(result, Err(crate::RouteError::Cancelled));
-        let result = visit(
-            &[None],
-            cancel,
-            |_| panic!("missing split"),
-            |_, _| panic!("cancelled"),
-        );
-        assert_eq!(result, Err(crate::RouteError::Cancelled));
-    }
-
-    #[test]
-    fn reducers_preserve_walking_seconds_and_distant_unreachable_points() {
-        let net = crate::test_support::transfer_network();
-        let street = net.street();
-        for (speed, minutes) in [(0.01, 1), (3.6, 20), (4.52, 1092), (4.52, 1093)] {
-            let p = RouteParams {
-                walk_speed: speed,
-                max_trip_duration: minutes,
-                n_threads: 2,
-                ..Default::default()
-            };
-            let rows = StreetRows::new(street, Mode::Walk, &p).unwrap();
-            let links = rows.link(ORIGINS).unwrap();
-            let actual = rows
-                .seconds(ORIGINS, &links, ORIGINS.len(), None, |row, j, t| {
-                    row[j] = Some(t)
-                })
-                .unwrap();
-            let graph = ModeGraph::new(street, Mode::Walk, Speeds::new(&p, Mode::Walk), p.max_lts);
-            let mut search = Search::new(street);
-            let mut expected = Vec::new();
-            for origin in &links {
-                if let Some(origin) = origin {
-                    route(street, &graph, origin, minutes * 60, &mut search);
-                    expected.extend(links.iter().map(|dest| {
-                        dest.as_ref()
-                            .and_then(|d| time_to_point(street, &graph, origin, d, &search))
-                            .map(|t| t.min(i64::from(i32::MAX - 1)) as i32)
-                    }));
-                } else {
-                    expected.resize(expected.len() + links.len(), None);
-                }
-            }
-            assert_eq!(actual, expected);
-        }
-    }
-}
+mod tests;

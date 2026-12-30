@@ -279,8 +279,15 @@ now serves plain street queries as well as transit access. Adapt
 the cost table in [the street router](crates/kernel/src/street/router.rs)
 and its use by [hierarchy construction](crates/kernel/src/street/ch.rs)
 from `a20884e` to price edges only on demand. Check
-[seconds against edge arrivals](crates/kernel/src/street/router/rows.rs)
+[seconds against edge arrivals](crates/kernel/src/street/router/rows/tests.rs)
 and [whole minutes across modes and speeds](tests/streets.rs).
+
+The plain cycling reducer applies the partial-edge calculation
+and directional costs from `street/router.rs` at `a20884e`
+to a [vertex search](crates/kernel/src/street/walk/frontier.rs).
+The cost function can reject an edge, charge a ride or charge
+a walk. [Tests](crates/kernel/src/street/router/rows/tests.rs)
+cover bicycle-only edges, slopes and connector state.
 
 The [point linker](crates/kernel/src/street/link.rs) at `a20884e`
 now uses the same row scheduler. The final batch may be shorter

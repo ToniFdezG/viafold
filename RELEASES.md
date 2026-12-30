@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Plain cycling matrices, surface grids and opportunity scores now
+  use [vertex labels](ARCHITECTURE.md#walking-from-each-origin).
+  Riding and pushing still follow the permissions, direction,
+  traffic stress and slope of each edge.
+
 - Walking rows in street matrices, surface grids and opportunity
   scores use [the same exact seconds](ARCHITECTURE.md#walking-from-each-origin)
   as transit access. Retained street hierarchies no longer need

@@ -2,6 +2,22 @@
 
 ## 2026-12-30
 
+### Use vertex arrivals for street cycling
+
+Reuse the [same two states per vertex](crates/kernel/src/street/walk/frontier.rs)
+for cycling and walking. The [edge cost](crates/kernel/src/street/router.rs)
+selects riding or pushing independently in each direction. Charge
+the partial start and end edges using those same permissions.
+Driving and bicycle access to transit still need per-edge state.
+
+Reproduced the cost table allocation for plain cycling and compared
+[seconds](crates/kernel/src/street/router/rows/tests.rs) on 2,704
+pairs at four stress levels, with directed permissions, connector
+states, slopes and both label widths. All 317 kernel and 72 focused
+integration tests passed. Checked four surface modes against the
+previous release build at 1, 2, 4 and 8 workers. Rejected 15 invalid
+inputs. Kernel and example Clippy passed.
+
 ### Use the walking search directly in street rows
 
 Share the [walking queue and labels](crates/kernel/src/street/walk.rs)

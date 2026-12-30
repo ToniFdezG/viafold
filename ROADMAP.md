@@ -275,8 +275,12 @@ See [where to resume](#where-to-resume) for the first experiments.
   without holding an intermediate second for each destination.
 - [x] [Use the same walking labels](crates/kernel/src/street/walk.rs)
   for point access, plain street matrices and grids. Verify partial
-  edges against a separate [per-edge search](crates/kernel/src/street/router/rows.rs).
+  edges against a separate [per-edge search](crates/kernel/src/street/router/rows/tests.rs).
   Skip repricing on a retained hierarchy.
+- [x] [Use vertex labels for cycling](crates/kernel/src/street/walk/frontier.rs).
+  [Compare every second](crates/kernel/src/street/router/rows/tests.rs)
+  against the directed-edge search at every traffic stress level.
+  Keep bicycle access to transit separate.
 - [x] [Store each selected rank once](crates/kernel/src/isochrone/layers.rs).
   Compare each label, grid and polygon with [separate calls](crates/kernel/src/isochrone/surface_tests.rs).
 - [x] [Reuse complete egress walks](crates/kernel/src/transit/walk/grid.rs)
