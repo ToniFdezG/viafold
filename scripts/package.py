@@ -19,6 +19,7 @@ from pathlib import Path
 if sys.flags.isolated:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_notices
+from release_metadata import Release, classifiers
 
 ROOT = Path(__file__).resolve().parents[1]
 CARGO = Path(os.environ.get("CARGO_HOME", Path.home() / ".cargo")).resolve()
@@ -174,6 +175,11 @@ def digest(data: bytes) -> str:
     )
 
 
+def command_name(platform: str) -> str:
+    """Choose the command from the wheel tag even during off-host inspection."""
+    return "viafold.exe" if platform.startswith("win") else "viafold"
+
+
 def check_cli(source: zipfile.ZipFile, *, windows: bool) -> None:
     """Check the native command name and executable marker for this platform."""
     scripts = [
@@ -193,9 +199,11 @@ def check_cli(source: zipfile.ZipFile, *, windows: bool) -> None:
         raise ValueError("Missing executable permission")
 
 
-def reviewed_members(source: zipfile.ZipFile, filename: str) -> tuple[str, str]:
+def reviewed_members(
+    source: zipfile.ZipFile, filename: str, *, release: Release | None = None
+) -> tuple[str, str]:
     """Check the wheel against source before normalization or a local test install."""
-    version, _ = distribution(source, filename)
+    version, platform = distribution(source, filename)
     names = source.namelist()
     if len(set(names)) != len(names):
         raise ValueError("Duplicate wheel entries")
@@ -204,6 +212,11 @@ def reviewed_members(source: zipfile.ZipFile, filename: str) -> tuple[str, str]:
     sbom = prefix + "sboms/viafold.cyclonedx.json"
     metadata = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     headers = BytesHeaderParser().parsebytes(source.read(prefix + "METADATA"))
+    expected_classifiers = classifiers(metadata["project"]["classifiers"], release)
+    if sorted(headers.get_all("Classifier", [])) != sorted(expected_classifiers):
+        raise ValueError("Unexpected classifiers or preview guard")
+    if release is not None and version != release.version:
+        raise ValueError("Wheel differs from the release version")
     notices = metadata["project"]["license-files"]
     if headers.get_all("License-Expression") != [metadata["project"]["license"]]:
         raise ValueError("Wheel terms differ from the reviewed distribution manifest")
@@ -212,7 +225,7 @@ def reviewed_members(source: zipfile.ZipFile, filename: str) -> tuple[str, str]:
     expected = binding_entries(source)
     expected.update(example_entries(source).values())
     expected.update(notice_entries(source, notices, prefix + "licenses/").values())
-    command = "viafold.exe" if os.name == "nt" else "viafold"
+    command = command_name(platform)
     expected.update(
         {
             f"viafold-{version}.data/scripts/{command}",
@@ -224,12 +237,12 @@ def reviewed_members(source: zipfile.ZipFile, filename: str) -> tuple[str, str]:
     )
     if expected != set(names):
         raise ValueError("Unexpected or missing wheel files")
-    check_cli(source, windows=os.name == "nt")
+    check_cli(source, windows=command == "viafold.exe")
     check_notices.verify_reviewed_inventory(source.read(sbom))
     return record, sbom
 
 
-def package(wheel: Path, folder: Path) -> Path:
+def package(wheel: Path, folder: Path, *, release: Release | None = None) -> Path:
     """Keep the original notice files, SBOM graph and executable permissions."""
     target = folder / wheel.name
     with zipfile.ZipFile(wheel) as source, zipfile.ZipFile(target, "x") as archive:
@@ -241,6 +254,8 @@ def package(wheel: Path, folder: Path) -> Path:
             if name == record:
                 continue
             data = source.read(name)
+            if release is not None and name.endswith(".dist-info/METADATA"):
+                data = release.convert(data)
             if name == sbom:
                 # The same replacement applies to both bom-ref and dependsOn.
                 data = data.replace(ROOT.as_uri().encode(), b"file:./viafold")

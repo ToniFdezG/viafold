@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+**Routing comparisons.** [Compare the bundled r5r examples](docs/reference-checks.md#reproduce-the-r5r-examples)
+with the standalone command. In the Porto Alegre sample, the
+`9e12058` preview reaches fewer destinations within 45 minutes from
+17 origins at 08:10. See [journey coverage and waiting assumptions](docs/reference-checks.md#replay-the-preview-against-otp)
+before migrating an OpenTripPlanner workload.
+
+**Distribution checks.** The [release procedure](docs/releasing.md)
+links each command archive to its Python wheel, source revision and
+platform job. Use the reviewed digest of `PROVENANCE.json` to check a
+download. The record itself is unsigned.
+
+**Python installation.** A [distribution wheel](docs/installation.md#test-distribution-metadata)
+links to the guides at its source revision and specifies its exact
+version. Ordinary source builds retain the preview upload guard.
+Use the candidate record and checksums to distinguish files with
+the same name.
+
 **0.1.0 preview scope.** The first candidate pairs a Python wheel
 with a standalone command. Both run the same native executable.
 [Record both hashes and the commit](docs/installation.md#prepare-a-local-candidate).

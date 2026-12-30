@@ -1,0 +1,128 @@
+# Release the Python package and command
+
+Use one reviewed commit, one [platform run](../.github/workflows/platforms.yml)
+and one set of files. A second build can change the bytes even at the
+[same revision](installation.md#prepare-a-local-candidate). Keep the
+original downloads, job links and checksums outside Git.
+
+## Check the release scope
+
+- Review the [notes](../RELEASES.md), API stability, readable graph
+  formats, rollback revision and [distribution terms](../THIRD_PARTY.md#binary-distribution-terms).
+  Repeat the [offline install](installation.md#verify-an-offline-installation)
+  and [project page checks](installation.md#check-the-python-project-page).
+- Check that the release version in Cargo, the [target list](../scripts/collect_release.py),
+  the [publishing workflow](../.github/workflows/publish.yml) and the
+  protected environment agree. For 0.1.0 use the tag `v0.1.0`.
+- Get approval for each public destination. Check existing versions
+  before starting. Configure [Trusted Publishing](https://docs.pypi.org/trusted-publishers/using-a-publisher/)
+  for `ToniFdezG/viafold`, workflow file `publish.yml` and environment
+  `pypi`. Restrict that environment to the exact release **tag**.
+  A [pending publisher](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/)
+  does not reserve a project name. Never add a registry token to the repo.
+- Verify the pull request and the integrated revision in Actions.
+  Check out that commit on a clean local `main`. Confirm that the
+  remote still points to it.
+
+## Rehearse without uploading
+
+Regular platform jobs build the guarded preview and a separate
+[distribution wheel](installation.md#test-distribution-metadata).
+Each host installs the wheel and standalone command offline, runs
+the synthetic example, switches from the earlier pair and restores
+it. Twine checks the distribution metadata. The host checks both
+packages against the source before printing the candidate record.
+
+Pull requests, pushes and manual runs with an empty `retain_revision`
+discard the packages. The [script tests](../scripts/test_collect_release.py)
+also exercise missing, damaged and mixed inputs without uploading.
+A local check cannot establish control of a PyPI project.
+
+## Retain one approved build
+
+[Workflow artifacts](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts)
+in this public repository are accessible to signed-in readers.
+After approval, dispatch the platform workflow on `main` with its
+**full commit**. If the branch moves, stop and review the new commit.
+
+```sh
+revision=$(git rev-parse HEAD)
+gh workflow run platforms.yml --ref main -f retain_revision="$revision"
+```
+
+Record the returned run ID as `run`. Check the repository, workflow,
+event, branch and SHA. Wait for all three native jobs. Each retains
+one artifact for seven days, subject to repository limits. A failed
+job or an incomplete set cannot be used. Start with new directories.
+
+```sh
+gh run watch "$run" --exit-status
+gh run download "$run" --dir dist/incoming
+./scripts/with_release_tools scripts/collect_release.py dist/incoming --run-id "$run" \
+  --out-dir dist/verified
+(cd dist/verified/cli && shasum -a 256 -c SHA256SUMS)
+```
+
+Compare the three printed `CANDIDATE.json` digests and both file
+digests per host with the successful jobs. The
+[collector](../scripts/collect_release.py) checks the source revision,
+run ID, filename, version, OS, CPU, wheel records, notices, rendered
+page, examples and command contents. It inspects foreign binaries
+without running them. The destination appears only after every check
+passes. The manifest is an unsigned record. A digest by itself cannot
+identify a publisher.
+
+| Directory | Contents | Destination |
+| --- | --- | --- |
+| `python/` | Three versioned wheels | PyPI |
+| `cli/` | Three ZIPs, three sidecars, `SHA256SUMS` and `PROVENANCE.json` | GitHub Releases |
+
+The provenance record binds all six package hashes to the source
+and workflow. Save its reviewed SHA-256 as `approved`. Keep both
+the record and the original files after the workflow artifacts expire.
+
+## Publish and verify the command
+
+Create the annotated tag at the reviewed commit. Verify the remote
+tag target. Create a draft with the exact contents of `cli/` and
+the reviewed notes. Check every asset name, size and digest against
+the local copy before publishing. Download the public files into
+another empty folder, verify the checksums and compare the bytes.
+Run the [bundled example](installation.md#try-the-bundled-cli-example)
+on each target host. Keep the previous command and its graph available.
+
+## Verify the handoff to PyPI
+
+Run the following check from the release tag after the public command
+is available. Leave `publish` at its default value of `false`.
+
+```sh
+gh workflow run publish.yml --ref v0.1.0 \
+  -f build_run="$run" -f provenance_sha256="$approved"
+```
+
+The verification job checks the successful source run against the tag
+and the public provenance digest against the reviewed value. It downloads
+the original build, recomputes the record and compares every CLI asset
+with GitHub. It stages just the verified wheels for one day. Inspect
+the job results and confirm that the publishing job was skipped.
+
+## Publish and verify Python
+
+After approval, repeat the same dispatch with `-f publish=true` and
+the same two inputs. The protected job has only two steps. It downloads
+the checked wheels and uses the [PyPA action](https://github.com/pypa/gh-action-pypi-publish)
+with short-lived credentials and attestations. It does not check out
+the repository, run its code or rebuild anything.
+
+Check the three filenames and SHA-256 values on PyPI. Test installation
+from the public index without a checkout, previous cache or compilation.
+Run the [matrix](python.md#try-a-matrix-offline) and the
+[agent checks](agents.md#measure-discovery-separately) in new projects.
+Record the hosts and results separately from the local rehearsal.
+
+If an upload stops partway through, first inventory the public files
+and compare their hashes. Stop on any difference. Keep the exact
+builds for recovery. Never move a published tag, replace a published
+file, silently skip an existing file or retry a build under the same
+version to change its contents.

@@ -1,4 +1,4 @@
-"""Check the project description shipped by a local preview wheel."""
+"""Check preview or distribution metadata against the reviewed source."""
 
 import argparse
 import re
@@ -15,8 +15,8 @@ if sys.flags.isolated:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 from check_docs import headings
 from check_wheel import ROOT, demonstration, project_page
+from release_metadata import REPO, Release, classifiers
 
-REPO = "https://github.com/ToniFdezG/viafold"
 RAW = "https://raw.githubusercontent.com/ToniFdezG/viafold"
 CI = REPO + "/actions/workflows/ci.yml"
 BADGES = {
@@ -117,7 +117,9 @@ class Page(HTMLParser):
             self._in_cell = False
 
 
-def verify_rendered(source: str, html: str, revision: str) -> None:
+def verify_rendered(
+    source: str, html: str, revision: str, *, release: Release | None = None
+) -> None:
     page = Page()
     page.feed(html)
     page.close()
@@ -151,7 +153,7 @@ def verify_rendered(source: str, html: str, revision: str) -> None:
         href.startswith(examples) and href.endswith(".py") for href in page.method_links
     ):
         raise ValueError("Link every calculation to a Python example")
-    if page.blocks != demonstration(source):
+    if page.blocks != demonstration(source, release=release):
         raise ValueError("The rendered code or output differs from the wheel")
     if any(len(line) > 33 for _, block in page.blocks for line in block.splitlines()):
         raise ValueError("Review long example lines at a 320 pixel viewport")
@@ -178,8 +180,8 @@ def verify_rendered(source: str, html: str, revision: str) -> None:
             raise ValueError("A link was lost during rendering")
 
 
-def check(wheel: Path) -> None:
-    source = project_page(wheel)
+def check(wheel: Path, *, release: Release | None = None) -> None:
+    source = project_page(wheel, release=release)
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))[
         "project"
     ]
@@ -187,6 +189,10 @@ def check(wheel: Path) -> None:
         (name,) = (n for n in package.namelist() if n.endswith(".dist-info/METADATA"))
         headers = BytesHeaderParser().parsebytes(package.read(name))
     urls = project["urls"]
+    if release:
+        urls = {key: release.pin(url) for key, url in urls.items()}
+        if headers.get_all("Version") != [release.version]:
+            raise ValueError("Check the distribution version")
     match = re.fullmatch(
         re.escape(REPO) + r"/tree/([a-f0-9]{40})/examples", urls["Examples"]
     )
@@ -201,13 +207,15 @@ def check(wheel: Path) -> None:
             url.replace(f"{REPO}/blob/main/", f"{REPO}/blob/{match[1]}/"), match[1]
         )
     if (
-        headers.get("Summary") != project["description"]
-        or headers.get("Requires-Python") != ">=3.11"
+        headers.get_all("Name") != [project["name"]]
+        or headers.get_all("Summary") != [project["description"]]
+        or headers.get_all("Requires-Python") != [project["requires-python"]]
+        or headers.get_all("Requires-Dist", []) != project["dependencies"]
         or headers.get_all("License-Expression") != [project["license"]]
         or not headers.get("Description-Content-Type", "").startswith("text/markdown")
         or headers.get("Keywords") != ",".join(project["keywords"])
-        or sorted(headers.get_all("Classifier", [])) != sorted(project["classifiers"])
-        or "Private :: Do Not Upload" not in headers.get_all("Classifier", [])
+        or sorted(headers.get_all("Classifier", []))
+        != sorted(classifiers(project["classifiers"], release))
         or sorted(headers.get_all("Project-URL", []))
         != sorted(f"{k}, {v}" for k, v in urls.items())
     ):
@@ -215,13 +223,15 @@ def check(wheel: Path) -> None:
     html = import_module("readme_renderer.markdown").render(source)
     if not html:
         raise ValueError("PyPI Markdown did not render")
-    verify_rendered(source, html, match[1])
+    verify_rendered(source, html, match[1], release=release)
     print(
         "Verified the rendered wheel description and links against local documentation."
     )
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("wheel", type=Path)
-    check(parser.parse_args().wheel)
+    parser.add_argument("--distribution-revision", type=Release, metavar="COMMIT")
+    args = parser.parse_args()
+    check(args.wheel, release=args.distribution_revision)

@@ -2,6 +2,62 @@
 
 ## 2026-12-30
 
+### Isolate the Windows Markdown build from consumer installation
+
+The [Windows check](https://github.com/ToniFdezG/viafold/actions/runs/52803169968/job/163445622901)
+failed before building the candidate. The renderer depends on a
+native extension without a CPython 3.13 wheel for Windows. Allow only
+`comrak` 0.0.16 to build from source in the [review environment](scripts/with_release_tools).
+Test the arguments for all three hosts and run a clean source build
+of the extension on macOS. Check the rendered page, Twine, workspace
+and demo. Native Windows verification remains a separate CI check.
+
+### Separate matrix performance, accessibility and journey coverage
+
+Replace the headline on the [README](README.md#how-viafold-compares)
+and [Python page](python/PYPI.md#check-the-evidence). Compare the
+`9e12058` command with [both r5r examples](docs/reference-checks.md#reproduce-the-r5r-examples)
+and archived OTP responses on three graphs. The public matrix check
+reproduced a difference on one rail approach. The cause remains open.
+Check the 45-minute counts, both walking controls and 109 deadlines.
+Reanalyse the historical timings separately from the preview replay.
+Run the documentation, demo, wheel and Markdown rendering checks.
+
+### Verify both release channels against one platform run
+
+Keep ordinary CI disposable. Require the exact main commit to
+[retain tested files](docs/releasing.md#retain-one-approved-build).
+Compare each host record, wheel and ZIP before creating a common
+provenance record. Require the public command assets to match before
+passing the wheels to the [protected publishing job](.github/workflows/publish.yml).
+Exercise altered checksums, mixed runs, changed files during copying
+and incomplete input sets in the [collector tests](scripts/test_collect_release.py).
+Check both workflows with actionlint and simulated API responses.
+Run the workspace checks, script tests and demo. Live retention,
+registry publication and public installation need separate checks.
+
+### Test a separate Python distribution without changing the preview
+
+Require the clean commit for [distribution metadata](docs/installation.md#test-distribution-metadata).
+Keep the preview classifier in the source. Pin project links to the
+build revision and test the public install requirement against a local
+directory. Both macOS arm64 builds passed the page, example, rollback
+and strict Twine checks. The page and consumer checks each rejected
+the other build mode. Run static checks, the script tests, workspace
+suite and demo. Registry installation needs a published version.
+
+### Compare the standalone archive with its exact wheel
+
+Recheck names, modes and contents when [recording a candidate](scripts/prepare_candidate.py).
+The command is selected from its wheel tag during inspection.
+Keep packaged text identical across checkout platforms.
+A new [regression test](scripts/test_cli.py) changes the executable
+and regenerates the ZIP checksum. The independent ZIP check accepts
+the sidecar. Pair verification rejects the mismatch. Check all three
+layouts with synthetic archives, run the script suite and repeat the
+offline switch and rollback with the macOS arm64 pair at `9e12058`.
+Foreign binary inspection still requires native installation tests.
+
 ### Record the integrated 0.1.0 preview checks
 
 The [platform jobs](https://github.com/ToniFdezG/viafold/actions/runs/52791652513)

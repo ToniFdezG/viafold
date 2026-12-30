@@ -4,7 +4,6 @@ import argparse
 import hashlib
 import json
 import shutil
-import stat
 import subprocess
 import sys
 import tempfile
@@ -16,7 +15,7 @@ if sys.flags.isolated:
 import check_notices
 from check_wheel import checksum, consumer_env
 from package import EXAMPLE, example_entries, notice_entries
-from package_cli import COMMAND, INVENTORY, notice_paths
+from package_cli import COMMAND, INVENTORY, check_entries, notice_paths
 
 
 # Only the explicit rollback probe may accept the reviewed file list
@@ -49,13 +48,7 @@ def install(path: Path, folder: Path, *, rollback: bool = False) -> Path:
         actual = sorted(archive.namelist())
         if rollback and actual != sorted(names):
             names = {COMMAND, INVENTORY, *previous_notices()}
-        if actual != sorted(names):
-            raise ValueError("Unexpected or duplicate archive entries")
-        for entry in archive.infolist():
-            mode = entry.external_attr >> 16
-            expected_mode = 0o755 if entry.filename == COMMAND else 0o644
-            if mode != (stat.S_IFREG | expected_mode) or entry.file_size == 0:
-                raise ValueError("Invalid command, notice or example entry")
+        check_entries(archive, names, COMMAND)
         # A previous build has its own notice texts and example revision.
         if not rollback:
             notice_entries(archive, notices)

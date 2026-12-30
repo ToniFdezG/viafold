@@ -38,9 +38,10 @@ class PlatformArchive(unittest.TestCase):
         tag: str | None = None,
         broken: str = "",
         extra: bool = False,
+        command: str = package_cli.COMMAND,
     ) -> None:
         prefix = "viafold-1.2.3.dist-info/"
-        binary = f"viafold-1.2.3.data/scripts/{package_cli.COMMAND}"
+        binary = f"viafold-1.2.3.data/scripts/{command}"
         notices = package_cli.notice_paths()
         payload = {
             prefix + "WHEEL": f"Tag: py3-none-{tag or self.tag}\n".encode(),
@@ -132,6 +133,47 @@ class PlatformArchive(unittest.TestCase):
         self.assertEqual(exe.read_bytes(), b"MZtest")
         self.assertTrue(os.access(exe, os.X_OK))
 
+    def test_require_the_exact_command_from_the_wheel_even_after_rehashing(
+        self,
+    ) -> None:
+        self.source()
+        result = package_cli.build(self.wheel)
+        other = self.folder / "other"
+        other.mkdir()
+        archive = other / result.name
+        with (
+            zipfile.ZipFile(result) as origin,
+            zipfile.ZipFile(archive, "x") as changed,
+        ):
+            for entry in origin.infolist():
+                data = origin.read(entry)
+                if entry.filename == package_cli.COMMAND:
+                    data += b"other build"
+                changed.writestr(entry, data)
+        package_cli.write_checksum(archive)
+        # A fresh sidecar and a valid member list cannot link two separate builds.
+        check_cli.install(archive, self.folder / "unpacked")
+        with self.assertRaisesRegex(ValueError, "Changed file"):
+            package_cli.verify_pair(self.wheel, archive)
+
+    def test_check_foreign_commands_without_extracting_or_running_them(self) -> None:
+        for command, tag in [
+            ("viafold.exe", "win_amd64"),
+            ("viafold", "macosx_11_0_arm64"),
+            ("viafold", "manylinux_2_34_x86_64"),
+        ]:
+            self.tag = tag
+            self.wheel = self.folder / f"viafold-1.2.3-py3-none-{tag}.whl"
+            self.source(command=command)
+            result = package_cli.build(self.wheel)
+            package_cli.verify_pair(self.wheel, result)
+            with zipfile.ZipFile(result) as archive:
+                self.assertEqual(archive.read(command), b"MZtest")
+            with zipfile.ZipFile(result, "a") as archive:
+                archive.writestr("unexpected", b"no")
+            with self.assertRaisesRegex(ValueError, "entries"):
+                package_cli.verify_pair(self.wheel, result)
+
     def test_refuse_a_broken_or_unreviewed_demo_even_with_matching_records(
         self,
     ) -> None:
@@ -167,7 +209,10 @@ class PlatformArchive(unittest.TestCase):
         self.source(tag="manylinux_2_17_x86_64")
         with self.assertRaisesRegex(ValueError, "platform"):
             package_cli.build(self.wheel)
-        self.source(tag="manylinux_2_17_x86_64\nTag: py3-none-manylinux2014_x86_64")
+        self.source(
+            tag="manylinux_2_17_x86_64\nTag: py3-none-manylinux2014_x86_64",
+            command="viafold",
+        )
         self.assertTrue(package_cli.build(self.wheel).is_file())
 
     def test_missing_notice_or_wrong_platform_stops_packaging(self) -> None:

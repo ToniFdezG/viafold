@@ -1,9 +1,142 @@
 # Reference workload checks
 
-These runs compare identified Viafold builds with reference engines
-and source data. The [migration guide](migration.md) defines the units to
-compare. The [measurement procedure](measurements.md#before-replacing-a-reference-engine)
-describes the wider adoption target.
+Start with the [r5r example networks](#reproduce-the-r5r-examples)
+for a check you can run locally. The [journey comparison](#replay-the-preview-against-otp)
+uses archived OpenTripPlanner responses. The [timing study](#routing-setup)
+below used older builds and separate, private inputs.
+
+## Reproduce the r5r examples
+
+How many destinations can you reach in 45 minutes? We checked the
+macOS arm64 command from the Viafold 0.1.0 preview `9e12058` against
+R5 7.6 via r5r 2.5.0 on 30 December 2026. Each engine built a new
+graph from the same streets and schedules. This checks answers only.
+
+With the [r5r prerequisites](https://ipea.github.io/r5r/), Java 21,
+r5r 2.5.0, data.table and jsonlite available in R, run the
+[comparison script](../scripts/compare_r5r.R) from the repository root.
+Pass the path to your Viafold command. We used R 4.6.1 and a cached
+R5 jar. Allow r5r to fetch its engine on first use if needed.
+
+```sh
+Rscript --vanilla scripts/compare_r5r.R /path/to/viafold
+```
+
+The script uses temporary copies of the OSM and GTFS files in
+`extdata/poa` (Porto Alegre, two feeds) and `extdata/spo` (São Paulo,
+frequency service). Keep each `*_hexgrid.csv` in its original order.
+Every point serves as both an origin and a destination. We kept the
+supplied files unchanged, including the duplicate ID warnings from
+R5 on the São Paulo input. These historical extracts represent only
+part of each city.
+
+- **Single departure.** Wednesday 15 May 2019, 08:10 local time in
+  `America/Sao_Paulo`, one minute, one draw, p50. Repeat with walking
+  alone as a control.
+- **Window.** Same day, 14:00, three minutes, three draws per minute
+  requested, seed 1729. Compare p10, p50 and p90 separately.
+- **Limits.** Walk at 3.6 km/h for up to 20 minutes per leg. Allow
+  three boardings and 120 minutes in total. Use two routing threads.
+  Match each origin, destination and percentile. Preserve unreachable
+  pairs separately from zero minutes.
+
+### Differences that affect a trip
+
+At 08:10 both engines returned a time for 31,658 pairs in Porto Alegre.
+R5 returned a time for 460 more. Of the shared pairs, 44 took longer
+in Viafold. Neither engine found a trip for the remaining 1,473,411
+pairs. A single percentage across the entire matrix would obscure
+the differences among pairs that at least one engine could reach.
+
+| Sample and time | Both reachable | R5 only | Viafold only | Different times among shared pairs | Largest gap |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Porto Alegre · 08:10 p50 | 31,658 | 460 | 0 | 44 | 22 min |
+| Porto Alegre · 14:00 p10 | 1,325,396 | 24 | 0 | 1,079 | 23 min |
+| Porto Alegre · 14:00 p50 | 1,324,893 | 25 | 0 | 1,107 | 20 min |
+| Porto Alegre · 14:00 p90 | 1,324,313 | 24 | 0 | 1,116 | 20 min |
+| São Paulo · 08:10 p50 | 80,930 | 0 | 0 | 0 | 0 min |
+| São Paulo · 14:00 p10 | 80,250 | 0 | 0 | 0 | 0 min |
+| São Paulo · 14:00 p50 | 80,234 | 0 | 0 | 0 | 0 min |
+| São Paulo · 14:00 p90 | 80,119 | 0 | 0 | 0 | 0 min |
+
+Every unequal shared time was longer in Viafold. Both walking controls
+agreed, including unreachable pairs. The São Paulo grid has 323 points.
+At 08:10, 6,749 pairs there had a walking time and 80,930 had a time
+when transit was available.
+
+**A small case to investigate.** Select data rows 11 and 23 of the
+Porto Alegre grid, counting from one after the header. At 08:10, R5
+returned 43 minutes from 11 to 23 and Viafold returned no trip. Both
+returned 43 minutes in reverse. The difference persisted with only
+the Trensurb feed. With only EPTC, neither engine found a trip in that
+direction. Across all origins, 502 of the 504 differences at 08:10
+persisted with Trensurb alone. A [directional walk check](protocol.md#walk-to-or-from-stops)
+from the station to point 11 took 973 seconds in Viafold. The reverse
+walk found no station within the 20-minute limit. Verifying the
+permitted approach on the map is still open.
+
+### Differences that affect accessibility
+
+For each origin and percentile, count the grid points with a reported
+time of **45 minutes or less**, including the origin if reachable.
+Each point has weight one. Apply the cutoff after taking the percentile.
+Averaging counts over departure times answers a different question.
+See [Conway, Byrd and van Eggermond (2018)](https://doi.org/10.5198/jtlu.2018.1074)
+on variation in accessibility and [Higgins et al. (2022)](https://doi.org/10.5198/jtlu.2022.2012)
+on how the choice of routing software affects accessibility estimates.
+
+| Porto Alegre | Origins with fewer destinations in Viafold | Largest reduction at one origin |
+| --- | ---: | ---: |
+| 08:10 p50 | 17 of 1,227 | 36 destinations |
+| 14:00 p10 | 24 of 1,227 | 15 destinations |
+| 14:00 p50 | 25 of 1,227 | 4 destinations |
+| 14:00 p90 | 22 of 1,227 | 9 destinations |
+
+No origin gained destinations. The counts agreed across São Paulo.
+Equal counts can hide different destinations, so the script checks
+individual pairs as well. These comparisons measure agreement between
+two implementations. Establishing accuracy in service would require
+independent evidence such as observed trips.
+
+## Replay the preview against OTP
+
+On 30 December 2026 we ran the same `9e12058` command on three
+format 7 graphs and compared the results with archived OTP 2.10.0
+responses. We also replayed the two [private matrix panels](#sampled-matrices-with-r5r)
+against the stored r5r digests, including [longer windows](#additional-window-and-percentile-checks)
+and the single-thread repeat. All ordered matrix digests matched.
+These private replays provide no new performance measurements.
+
+For journeys, keep 20 minutes per walk, 3.6 km/h, three boardings,
+a two-hour horizon and estimates enabled. Use the earliest arrival
+for a departure request and the latest start for an arrival deadline.
+One [station request](#journeys-through-mapped-stations) exceeded
+the horizon in OTP and stays outside its coverage. Compare times
+only where both planners returned a feasible result under these filters.
+
+The default column uses no Viafold policy overrides. The adjusted
+column uses [the explicit walking, transfer and interpolation settings](accuracy.md#matched-requests-and-coverage)
+and a full headway on B. Coverage stayed the same across these settings.
+The gaps are median absolute differences at the requested endpoint.
+The last column counts gaps over five minutes with the adjusted settings.
+
+| Network | Both | Only Viafold | Only OTP | Neither | Default gap | Adjusted gap | Over 5 min |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A · scheduled | 61 | 1 | 4 | 6 | 316 s | 32 s | 8/61 |
+| B · frequencies | 64 | 4 | 4 | 0 | 710 s | 69 s | 15/64 |
+| C · stations | 86 | 3 | 0 | 7 | 97.5 s | 30 s | 12/86 |
+
+On B the adjusted policy with the default half-headway wait gave a
+341-second gap. Changing only that wait to a full headway brought it
+to 69 seconds. This is a sensitivity check on the same requests used
+to study the policy. A smaller gap measures closer agreement with OTP.
+
+**Check the deadline directly.** With the adjusted settings, we took
+each of the 109 latest starts returned by Viafold and searched forward
+from that time, then again one second later. All 109 first searches
+met the deadline and none of the later ones did. This checks consistency
+within Viafold. We used `route` on all three networks and verified that
+`plan` chose the same endpoints on A and B.
 
 ## Routing setup
 
@@ -28,6 +161,9 @@ These are historical application workloads. For a new comparison,
 [match the work and record the differences](migration.md#compare-routing-workloads).
 
 ## Sampled matrices with r5r
+
+For an executable comparison on other inputs, use the
+[r5r examples](#reproduce-the-r5r-examples) above.
 
 Compare `r5r` 2.5.0 on R 4.6.1 and R5 7.6, with a 3 GiB Java heap
 limit, to `viafold stream`. Run four alternating process pairs per
@@ -63,8 +199,8 @@ different seeds or an arrival deadline.
 
 ### Startup and first matrix
 
-The [overview](../README.md#how-viafold-compares) counts each departure
-once for correctness. Seven departures × (200² + 40²) give 291,200
+For the historical matrix study, count each departure once.
+Seven departures × (200² + 40²) give 291,200
 results, of which 47,973 were unreachable. The timings include repeated
 departures. For each network, compute the reduction as
 `100 × (1 − Viafold / r5r)` using the process medians above.
@@ -88,6 +224,23 @@ process normalized the sparse result and wrote a binary file for the
 driver to read. Viafold streamed JSON rows through a pipe. The driver
 decoded those rows and checked both outputs after timing. This difference
 in transport and conversion matters when comparing library calls.
+
+**Sensitivity to repeated times.** On 30 December we reanalysed the
+archived calls. Discard the first call per process, then keep the first
+warm occurrence of each departure second. Take the median of those
+seven calls in each of four processes. The table shows the range of
+these four medians. CPU here covers the request only, measured as the
+change in routing process CPU time across the call.
+
+| Network and engine | Wall time per matrix (ms) | CPU per matrix (ms) |
+| --- | ---: | ---: |
+| A · Viafold | 51.7–52.5 | 97.4–98.6 |
+| A · r5r | 425.3–451.0 | 883.8–936.3 |
+| B · Viafold | 80.7–84.3 | 153.0–159.5 |
+| B · r5r | 1,118.8–1,166.2 | 2,224.4–2,304.6 |
+
+These are observed ranges. Four launches on one host do not establish
+how much performance will vary across machines or other inputs.
 
 ### Additional window and percentile checks
 
@@ -236,6 +389,28 @@ The new default consumed 4.5% more warm CPU in this run.
 | Original | 0.965 | 12.2 / 32.0 | 270.1 | 5.05 / 5.21 |
 | New default | 1.008 | 12.5 / 34.3 | 271.4 | 5.22 / 5.37 |
 | Full headway | 1.029 | 12.7 / 33.0 | 270.3 | 5.24 / 5.39 |
+
+### Timing only requests solved by both planners
+
+A fast empty response can lower the median. We joined the historical
+request IDs before filtering for a journey in both engines. For each
+engine, keep the last three passes in each of three processes, including
+the cost of retries. Use the same nearest-rank p95 as above.
+The first column of times includes all 648 warm observations per engine
+on each network. The last column uses 549 on A and 576 on B.
+
+| Network and method | All requests, p50 / p95 (ms) | Shared successes, p50 / p95 (ms) |
+| --- | ---: | ---: |
+| A · Viafold plan | 5.77 / 22.08 | 8.27 / 21.61 |
+| A · OTP | 35.90 / 73.98 | 36.05 / 62.40 |
+| B · Viafold plan, half headway | 30.38 / 64.20 | 30.99 / 66.14 |
+| B · Viafold plan, full headway | 31.57 / 66.65 | 31.84 / 66.36 |
+| B · OTP | 81.93 / 166.08 | 83.01 / 157.39 |
+
+The full-headway replay on B ran separately from OTP. Filtering removes
+the effect of answering different sets of requests, but the window,
+candidate count and selected itinerary may still differ. The coverage
+tables above retain every request, including those neither planner solved.
 
 ## Journeys through mapped stations
 

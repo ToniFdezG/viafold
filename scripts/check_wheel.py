@@ -4,6 +4,8 @@ Run from a checkout. Only a wheel, two synthetic input files, this
 probe and the public example cross into the consumer directory.
 """
 
+from __future__ import annotations
+
 import argparse
 import hashlib
 import os
@@ -15,6 +17,10 @@ import tempfile
 import zipfile
 from importlib.metadata import version
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from release_metadata import Release
 
 ROOT = Path(__file__).resolve().parents[1]
 WINDOWS = os.name == "nt"
@@ -51,13 +57,16 @@ def check_bindings(package: Path, wheel: Path) -> None:
         raise RuntimeError("Installed modules or data files differ from the wheel")
 
 
-def project_page(wheel: Path) -> str:
+def project_page(wheel: Path, *, release: Release | None = None) -> str:
     """Only run examples whose full Markdown matches this reviewed checkout."""
     with zipfile.ZipFile(wheel) as package:
         (name,) = (n for n in package.namelist() if n.endswith(".dist-info/METADATA"))
         metadata = package.read(name).decode("utf-8").replace("\r\n", "\n")
     page = metadata.partition("\n\n")[2].rstrip("\n") + "\n"
-    if page != (ROOT / "python/PYPI.md").read_text(encoding="utf-8"):
+    expected = (ROOT / "python/PYPI.md").read_text(encoding="utf-8")
+    if release:
+        expected = release.page(expected)
+    if page != expected:
         raise ValueError("The wheel description differs from python/PYPI.md")
     return page
 
@@ -66,14 +75,18 @@ def code_blocks(page: str) -> list[tuple[str, str]]:
     return re.findall(r"^```(\w+)\n(.*?)^```$", page, re.MULTILINE | re.DOTALL)
 
 
-def demonstration(page: str) -> list[tuple[str, str]]:
+def demonstration(
+    page: str, *, release: Release | None = None
+) -> list[tuple[str, str]]:
     blocks = code_blocks(page)
     languages = [lang for lang, _ in blocks]
     if languages != ["sh", "python", "text", "python", "text", "python"]:
         raise ValueError(
             "Expected install command, two examples with output and local build"
         )
-    if blocks[0][1] != PREVIEW_INSTALL:
+    if release and blocks[0][1] != release.install:
+        raise ValueError("Expected the pinned distribution install command")
+    if not release and blocks[0][1] != PREVIEW_INSTALL:
         raise ValueError("Expected guarded initialization and offline installation")
     return blocks
 
@@ -139,9 +152,11 @@ def check_skill_examples(wheel: Path, python: Path, env: dict[str, str]) -> None
                 run_block(code, expected, folder, python=python, env=env)
 
 
-def check_examples(page: str, python: Path, env: dict[str, str]) -> None:
+def check_examples(
+    page: str, python: Path, env: dict[str, str], *, release: Release | None = None
+) -> None:
     """Exercise the standalone example, the same session and the local-data path."""
-    _, first, result, closure, counts, local = demonstration(page)
+    _, first, result, closure, counts, local = demonstration(page, release=release)
     with tempfile.TemporaryDirectory() as work:
         folder = Path(work)
         run_block(first[1], result[1], folder, python=python, env=env)
@@ -214,7 +229,14 @@ def consumer_env(folder: Path) -> dict[str, str]:
     return env
 
 
-def add_to_project(uv: str, folder: Path, env: dict[str, str], local: Path) -> None:
+def add_to_project(
+    uv: str,
+    folder: Path,
+    env: dict[str, str],
+    local: Path,
+    *,
+    release: Release | None = None,
+) -> None:
     """Exercise the documented uv commands without a shell or parent workspace."""
 
     def run(*args: str) -> None:
@@ -238,9 +260,12 @@ def add_to_project(uv: str, folder: Path, env: dict[str, str], local: Path) -> N
 
     if not (folder / "pyproject.toml").is_file():
         run("init", "--bare", "--no-workspace")
+    package = ["./" + local.relative_to(folder).as_posix()]
+    if release:
+        package = [f"viafold=={release.version}", "--find-links", "./dist"]
     run(
         "add",
-        "./" + local.relative_to(folder).as_posix(),
+        *package,
         "--no-index",
         "--no-build",
         "--no-install-project",
@@ -250,7 +275,13 @@ def add_to_project(uv: str, folder: Path, env: dict[str, str], local: Path) -> N
 
 
 def install(
-    uv: str, folder: Path, env: dict[str, str], wheel: Path, *, page: str | None = None
+    uv: str,
+    folder: Path,
+    env: dict[str, str],
+    wheel: Path,
+    *,
+    page: str | None = None,
+    release: Release | None = None,
 ) -> str:
     # Preview builds may share their version and filename. Keep each
     # wheel at a distinct source URL so uv can check its locked hash.
@@ -264,7 +295,10 @@ def install(
     with zipfile.ZipFile(local) as package:
         (name,) = (n for n in package.namelist() if n.endswith(f".data/scripts/{CLI}"))
         expected = hashlib.sha256(package.read(name)).hexdigest()
-    add_to_project(uv, folder, env, local)
+    # A rollback may switch two local builds that share their version.
+    # Exercise name-based resolution on the clean install only.
+    clean = not (folder / "pyproject.toml").exists()
+    add_to_project(uv, folder, env, local, release=release if clean else None)
     subprocess.run(
         [
             folder / ".venv" / PYTHON,
@@ -280,19 +314,21 @@ def install(
         timeout=60,
     )
     if page is not None:
-        check_examples(page, folder / ".venv" / PYTHON, env)
+        check_examples(page, folder / ".venv" / PYTHON, env, release=release)
         check_skill_examples(local, folder / ".venv" / PYTHON, env)
     return expected
 
 
-def check(wheel: Path, previous: Path | None) -> None:
+def check(
+    wheel: Path, previous: Path | None, *, release: Release | None = None
+) -> None:
     # The isolated --probe copy runs without any checkout modules.
     from package import reviewed_members, verify
 
     verify(wheel)
     with zipfile.ZipFile(wheel) as archive:
-        reviewed_members(archive, wheel.name)
-    page = project_page(wheel)
+        reviewed_members(archive, wheel.name, release=release)
+    page = project_page(wheel, release=release)
     uv = shutil.which("uv")
     if not uv:
         raise RuntimeError("uv is required to exercise the offline install")
@@ -308,13 +344,13 @@ def check(wheel: Path, previous: Path | None) -> None:
         env = consumer_env(folder)
         graph = folder / "saved.viafold"
         if previous is None:
-            install(uv, folder, env, wheel, page=page)
+            install(uv, folder, env, wheel, page=page, release=release)
             print("Offline consumer install and synthetic results verified.")
             return
 
         original = install(uv, folder, env, previous)
         before = checksum(graph)
-        if install(uv, folder, env, wheel, page=page) == original:
+        if install(uv, folder, env, wheel, page=page, release=release) == original:
             raise RuntimeError("Use two wheels with different executables")
         if checksum(graph) != before:
             raise RuntimeError("The upgrade modified the saved graph")
@@ -327,15 +363,18 @@ def main() -> None:
     if len(sys.argv) == 4 and sys.argv[1] == "--probe":
         probe(sys.argv[2], Path(sys.argv[3]))
         return
-    parser = argparse.ArgumentParser(description=__doc__)
+    if sys.flags.isolated:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from release_metadata import Release
+
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("wheel", type=Path)
+    parser.add_argument("--distribution-revision", type=Release, metavar="COMMIT")
     parser.add_argument(
         "--previous", type=Path, help="Compatible earlier platform wheel"
     )
     args = parser.parse_args()
-    if sys.flags.isolated:
-        sys.path.insert(0, str(Path(__file__).resolve().parent))
-    check(args.wheel, args.previous)
+    check(args.wheel, args.previous, release=args.distribution_revision)
 
 
 if __name__ == "__main__":

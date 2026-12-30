@@ -83,8 +83,10 @@ checks the proposed merge on Linux. A push to `main` checks the integrated
 commit. Topic branches use local checks until a pull request opens.
 Run the manual Verify Viafold workflow for a standalone branch check.
 Manual runs also build for macOS. Use synthetic data for all jobs.
-Actions logs are public. CI verifies the wheels on the runner and
-does not upload them. Use `./scripts/package` for a local copy.
+Actions logs are public. Routine runs discard the wheels. Use
+`./scripts/package` for a local copy. The [release procedure](docs/releasing.md)
+requires a separate manual run on the reviewed main commit to keep
+the exact files. Get approval before retaining a public artifact.
 
 ## Verification
 

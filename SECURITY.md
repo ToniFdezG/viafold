@@ -44,5 +44,9 @@ logs. Keep sensitive details out of issues and pull requests.
   Use synthetic tests. Review all staged paths before pushing.
 - Before publishing a release, review the source history, dependency
   and data licenses, third-party notices, automation permissions and
-  release scope. CI has read-only access and does not upload packages.
+  release scope. Routine CI uses read-only repository permissions and
+  discards packages. Treat [retained artifacts](docs/releasing.md#retain-one-approved-build)
+  as public. Restrict the PyPI environment to the reviewed tag.
+  Only the separate publishing job can request an identity token.
+  Keep the publishing job free of repository code and long-lived keys.
   See the [license terms](LICENSE) and [source record](THIRD_PARTY.md).

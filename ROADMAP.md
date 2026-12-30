@@ -14,7 +14,8 @@ name, operator, host or benchmark.
 passed local installation, example and rollback checks on Linux,
 macOS and Windows. The [first matrix](docs/python.md#try-a-matrix-offline)
 uses bundled inputs. The [Viafold skill](docs/agents.md) is available
-from source. PyPI and GitHub Releases are pending review and approval.
+from source. Next, retain and verify the exact files for PyPI and
+GitHub Releases. Recheck public installation after each publication.
 [Docker](#ship-an-official-docker-image) comes first after both packages
 ship. Defer routing optimizations unless a reproducible defect blocks
 the release.
@@ -104,9 +105,9 @@ use format 8. Format 7 stays readable and retains its version on save.
    external.
 2. **Review the candidate.** Use the [platform results](docs/installation.md#platform-scope)
    and [release checklist](docs/installation.md#before-publishing).
-   Get an independent first reading, confirm the publisher and request
-   approval for PyPI and GitHub Releases separately. Retain the guards
-   until approval. Record the hashes of the final builds.
+   [Retain one reviewed build](docs/releasing.md#retain-one-approved-build).
+   Compare the files with the job records and use the same hashes
+   for both destinations. Run the independent first reading in parallel.
 3. **Test discovery and first use.** [Repeat the clean-session
    checks](docs/agents.md#measure-discovery-separately) with the other
    clients. After publication test the registry and release downloads
@@ -136,10 +137,17 @@ use format 8. Format 7 stays readable and retains its version on save.
 - [x] [Prepare a candidate locally](docs/installation.md#prepare-a-local-candidate).
   Record the source revision, interpreter, platform and SHA-256 digests.
   Reject plain Linux platform tags and test each installed archive.
+- [x] [Test distribution metadata](docs/installation.md#test-distribution-metadata)
+  separately from guarded previews. Resolve the pinned version locally
+  and check the rendered installation example before any upload.
 - [x] [Compare distributed files to the checkout](scripts/test_package.py).
   Check the Python modules, typing marker, notices and example inputs
   before candidate installation. [Reject changed notices and ZIPs](scripts/test_cli.py)
   even when a fresh checksum describes the changed bytes.
+- [x] Compare every [command ZIP member with its wheel](scripts/package_cli.py)
+  before recording a candidate. [Test a changed executable](scripts/test_cli.py)
+  with a matching ZIP checksum and inspect all three platform layouts
+  without running foreign commands.
 - [x] [Verify the packaged dependency graph](scripts/test_notices.py)
   without Cargo. Check every component name, version and directed edge
   against the [reviewed graph digest](THIRD_PARTY.md#binary-distribution-terms)
@@ -147,7 +155,7 @@ use format 8. Format 7 stays readable and retains its version on save.
 - [x] Verify the [dependency inventory and redistribution notices](THIRD_PARTY.md#changes-and-distribution)
   during packaging. Check hashes, [offline installation and rollback](scripts/check_wheel.py),
   and the [command archive](scripts/check_cli.py)
-  on all three hosts. CI records digests and discards the files. Repeat
+  on all three hosts. Routine CI records digests and discards the files. Repeat
   on the final builds. Report sensitive issues via [private disclosure](SECURITY.md).
 - [x] Check the [rendered Python project page](docs/installation.md#check-the-python-project-page)
   locally with versioned diagrams, public links and a narrow viewport.
@@ -161,8 +169,15 @@ use format 8. Format 7 stays readable and retains its version on save.
 - [ ] Ask a first-time human reader to reproduce the example, explain
   the missed connection and [switch to local files](docs/installation.md#your-first-network).
   Record where the reader gets stuck.
-- [ ] Confirm package ownership and publisher setup. Keep preview
-  upload guards until approval. Rebuild and recheck the final files.
+- [x] Configure a pending [Trusted Publisher](docs/releasing.md#check-the-release-scope)
+  and restrict the environment to the release tag. The pending entry
+  does not reserve the project name.
+- [x] Separate [artifact retention and publishing](docs/releasing.md)
+  from routine tests. Check a complete set against one run and reject
+  a different [provenance digest](scripts/test_collect_release.py).
+- [ ] Retain the approved files and verify them against all three
+  jobs. Check the public command before handing off the Python files.
+  Confirm project creation on the first successful upload.
 - [ ] After publication, install from PyPI and GitHub Releases in clean
   environments. Check the command and example again before advertising
   either install or a version badge.
@@ -897,13 +912,21 @@ still apply to p95, CPU and peak memory.
 
 ### Extend integrations and independent comparisons
 
-- [x] Show the [two-network results](README.md#how-viafold-compares) in
-  the README and [Python project description](python/PYPI.md#check-the-evidence).
-  Report R5 matrix agreement separately from OpenTripPlanner journey
-  coverage. Distinguish [startup, first and repeated calls](docs/reference-checks.md#startup-and-first-matrix).
+- [x] Separate [matrix costs and journey coverage](README.md#how-viafold-compares)
+  in the README and [Python project description](python/PYPI.md#check-the-evidence).
+  Check [two public r5r samples](docs/reference-checks.md#reproduce-the-r5r-examples)
+  against the `9e12058` preview, including 45-minute destination counts.
+  [Replay the three OTP panels](docs/reference-checks.md#replay-the-preview-against-otp)
+  with default and adjusted policies.
+- [ ] Trace the [one-way difference on the Porto Alegre sample](docs/reference-checks.md#differences-that-affect-a-trip)
+  from grid row 11 to 23. Verify the walk to the platform against source
+  direction and access rules, replay in reverse, then decide whether a
+  change is warranted. Keep the two-feed case and the walking controls.
 - [ ] After the first release, [repeat the comparison](docs/migration.md#compare-routing-workloads)
   with redistributable OSM and GTFS inputs. Publish versions, checksums,
-  request generators, scoring code and per-run results. Separate matched
+  request generators, scoring code and per-run results. Report spread
+  across independent launches and [shared successes](docs/reference-checks.md#timing-only-requests-solved-by-both-planners)
+  alongside all requests. Separate matched
   search windows from production settings. Include coverage, latency,
   CPU and peak memory. Seek independent replication before generalizing
   the findings beyond the [measured workloads](docs/reference-checks.md).
