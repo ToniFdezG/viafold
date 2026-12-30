@@ -321,35 +321,53 @@ as a reference for linking historical results to individual changes.
   transfer, a zero duration and an unreachable destination. Have a
   new user and a [fresh agent](docs/agents.md#measure-discovery-separately)
   repeat it. Assess discovery, installation, execution and interpretation separately.
-- [ ] Give the [skill](skills/viafold/SKILL.md) and first-use guides
-  the same decision table for a time window (`matrix`), a departure
-  or deadline (`journey_matrix`) and individual legs (`route`).
-  Check all three on the [same timetable](docs/first-journey.md).
-  Explain why a 35-minute result at 07:55 can miss an 08:30 deadline
-  when the final walk takes one extra second.
+- [ ] Put a decision table and runnable examples in the [skill](skills/viafold/SKILL.md)
+  and first-use guides. Give a fresh agent only the skill folder and an
+  installed wheel. Ask it to compute a 30-minute median with `matrix`
+  using [built-in sampling](docs/protocol.md#departure-windows), get arrival
+  times and boardings with `journey_matrix`, get just the elapsed seconds
+  with `journey_durations` and inspect the legs with `route`. Check that it
+  can explain which calls enforce [GTFS transfer restrictions](docs/protocol.md#calendars-and-transfer-rules)
+  at a fixed departure. Have it show why the 35-minute result at 07:55
+  misses the 08:30 deadline by [one second of walking](docs/first-journey.md#compare-a-departure-with-a-deadline).
 
 ### Resume routing comparisons
 
-**First accuracy checks after 0.1.0.** Keep these cases separate
-from the [rail approach investigation](docs/reference-checks.md#differences-that-affect-a-trip).
+**First matrix fixes after 0.1.0.** Test the two [prototypes](CHANGELOG.md#plan-two-matrix-fixes-after-010)
+separately, then together. Repeat the [native comparison](docs/measurements.md#compare-native-routers)
+on three contrasting networks with identical inputs. Compare every
+`matrix` result, including missing trips, and `accessibility` counts
+at cutoff boundaries. Keep the current default if warm p50 or p95,
+CPU time or peak RSS regresses reproducibly. Keep the [rail approach
+investigation](docs/reference-checks.md#differences-that-affect-a-trip) separate.
 
-- [ ] Turn the [two overtaking trips](docs/accuracy.md#a-later-vehicle-arrives-first)
-  into a permanent matrix regression. Compare all downstream arrivals
-  and scored opportunities with an exhaustive schedule. Check the last
-  feasible boarding second and its neighbors, tied departures,
-  changed input order, a prediction, a cancelled trip and graph reload.
-  Keep the faster later trip available without losing the faster
-  arrival at an intermediate stop.
-- [ ] Compare [exact frequency periods](docs/accuracy.md#an-exact-frequency-is-still-sampled)
-  with expanded departures in sampled matrices. Test exclusive ends,
-  mixed exact and estimated periods, repeated seeds, percentiles and
-  chunk invariance. Document any change to the sampling model.
+- [ ] **Keep the earliest arrival at each stop when vehicles overtake.**
+  Turn the [two scheduled trips](docs/accuracy.md#a-later-vehicle-arrives-first)
+  into a permanent regression test before changing the scan.
+  Expect 15 minutes to X and 25 to B from 07:55, with B inside the
+  28-minute cutoff. Group active trips only if they keep the same order
+  at every arrival and departure. Compare each downstream arrival with an
+  exhaustive timetable. Check the last boarding second and its neighbors,
+  ties, reordered input, predictions, cancellations and graph reload.
+  Investigate the seven remaining differences on the targeted panel.
+- [ ] **Use published departures for exact frequency periods.**
+  For `exact_times=1`, group identical stop offsets and compute the next
+  scheduled departure before the exclusive end. Turn the [two departures](docs/accuracy.md#an-exact-frequency-is-still-sampled)
+  into a regression test expecting 15 minutes for every seed.
+  Compare with expanded trips and preserve
+  seeded draws for inexact periods in mixed feeds. Check percentiles,
+  chunk and thread invariance and a real feed with exact periods.
+  Document how to reproduce results under the earlier sampling model.
+
+**Transfer restrictions.** Keep the current physical transfer model in
+`matrix` while the separate prototype has a repeatable slowdown.
+
 - [ ] Check [transfer minima and prohibitions](docs/accuracy.md#a-transfer-takes-exactly-five-minutes)
   against the detailed search. Test the interval one second below,
   at and above the minimum, including rules on parent stations.
   Measure the impact on reachability and document how to reproduce
   earlier studies that used physical connections.
-- [ ] Evaluate passenger transfer rules in accessibility and isochrones.
+- [ ] Evaluate GTFS transfer restrictions in accessibility and isochrones.
   Flag relevant restrictions when using physical connections. Compare
   fixed-time counts and surface cells with [journey durations](docs/protocol.md#duration-only)
   before rounding or drawing contours. Separate estimates and missing
