@@ -10,6 +10,7 @@ def add_limits(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--retry-busy", type=int, default=0)
     parser.add_argument("--queue-timeout-ms", type=int)
     parser.add_argument("--max-queued", type=int)
+    parser.add_argument("--tcp-nodelay", choices=("on", "off"))
 
 
 def workers_for(clients: int, workers: int | None) -> int:
@@ -53,7 +54,13 @@ def server_flags(
             )
 
     flags = []
-    for option in ("workers", "routing_threads", "queue_timeout_ms", "max_queued"):
+    for option in (
+        "workers",
+        "routing_threads",
+        "queue_timeout_ms",
+        "max_queued",
+        "tcp_nodelay",
+    ):
         value = getattr(args, option)
         if value is not None:
             flags.extend(["--" + option.replace("_", "-"), str(value)])

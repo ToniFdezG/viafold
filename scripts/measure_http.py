@@ -633,6 +633,7 @@ def main() -> None:
         retry_busy=args.retry_busy,
         queue_timeout_ms=args.queue_timeout_ms,
         max_queued=args.max_queued,
+        tcp_nodelay=args.tcp_nodelay or "server_default",
         routing_threads=args.routing_threads
         if args.routing_threads is not None
         else "server_default",

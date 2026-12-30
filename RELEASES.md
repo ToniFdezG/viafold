@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+On reused local HTTP connections, try
+[`--tcp-nodelay on`](docs/http.md#send-small-responses-on-reused-connections)
+when short responses stall. The default socket behavior is unchanged.
+Check [latency and CPU together](docs/measurements/container-http.md).
+
 Build a [local Linux image](docs/docker.md) for AMD64 or ARM64.
 Run the CLI without root, build a saved graph in a fresh volume and
 open it read-only from other containers. No image has been published.

@@ -28,6 +28,7 @@ def observations(value: float = 10) -> bench.Record:
         "retry_busy": 0,
         "queue_timeout_ms": None,
         "max_queued": None,
+        "tcp_nodelay": "server_default",
         "measure_admission": False,
         "synchronize_clients": False,
         "warm_attempts": 40,
@@ -53,12 +54,16 @@ class ServerLimits(unittest.TestCase):
         self.assertEqual(self.flags(options, 1, 16, 32), options.split())
         self.assertEqual(self.flags(options + " --retry-busy 1", 33), options.split())
         self.assertEqual(self.flags("", 1, 4, 8), [])
+        for value in ("on", "off"):
+            option = f"--tcp-nodelay {value}"
+            self.assertEqual(self.flags(option, 2), option.split())
         self.assertEqual(http_limits.workers_for(2, None), 2)
         self.assertEqual(http_limits.workers_for(64, None), 8)
         self.assertEqual(http_limits.workers_for(2, 4), 4)
 
     def test_reject_insufficient_capacity_and_invalid_queue_limits(self) -> None:
         for options in (
+            "--tcp-nodelay invalid",
             "--max-queued 8",
             "--queue-timeout-ms 10000 --max-queued 65536",
             "--queue-timeout-ms 10 --max-queued 0",
@@ -276,6 +281,7 @@ class ComparisonTests(unittest.TestCase):
             {"retry_busy": 3},
             {"queue_timeout_ms": 1000},
             {"max_queued": 12},
+            {"tcp_nodelay": "on"},
             {"measure_admission": True},
             {"synchronize_clients": True},
             {"warm_busy_responses": -1, "warm_attempts": 39},

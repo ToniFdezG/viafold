@@ -577,10 +577,13 @@ for an answer before sending its next request. To study overload,
 report refusals alongside p95 and p99. A low latency observed only
 on the admitted attempts would hide the time a caller spends waiting.
 
+For [small HTTP writes](measurements/container-http.md), compare two
+runs of `measure_http.py` with and without `--tcp-nodelay on`. An
+omitted flag records `server_default` and works with older commands.
 The paired driver below accepts the same options. Choose settings
 supported by both binaries. Omit `--routing-threads` to compare their
-server defaults. The driver checks the same worker, queue, retry and
-thread settings within each client group and adds the counts over all process
+server defaults. The driver checks the same worker, queue, retry,
+TCP and thread settings within each client group and adds the counts over all process
 pairs in `warm_totals`. The tail and admission counts are diagnostic.
 The optional regression budget still tests CPU, peak RSS, p50 and p95.
 

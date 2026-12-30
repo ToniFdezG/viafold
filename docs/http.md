@@ -247,6 +247,27 @@ sets a time limit on computation. Budget for [body upload](#handle-failures),
 The limits bound simultaneous activity. They do not guarantee a
 maximum request duration or a process memory ceiling.
 
+### Send small responses on reused connections
+
+A client that reads many small streamed results can spend most of
+its time waiting for the last bytes. With a build after 0.1.0, try
+
+```sh
+viafold serve demo.viafold --workers 2 --tcp-nodelay on
+```
+
+This asks the OS to send short writes promptly on each accepted
+socket. It applies to both single graphs and manifests. If the
+socket rejects the hint, the server continues with its normal TCP
+settings. Omit the option or use `--tcp-nodelay off` to retain the
+system default. Other values and repeated options fail at startup.
+
+Keep the same graph, clients and request order when comparing the
+settings. Check CPU use, peak memory, p95 and complete response
+bodies. The [Linux container measurements](measurements/container-http.md)
+show why a lower median on one network can coexist with higher
+costs elsewhere.
+
 ### Absorb a short burst
 
 By default a request arriving with all slots occupied receives 503.

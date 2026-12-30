@@ -266,8 +266,11 @@ currently accept local clients only. Publishing a port is insufficient.
 - [ ] Exercise [health and readiness](docs/http.md#check-readiness),
   [graceful shutdown](docs/http.md#stop-a-server), graph reload and
   eviction. Test connection and worker limits under CPU and memory
-  caps. Compare latency, CPU, peak RSS and answers with native runs on
-  [three networks](docs/measurements.md#concurrent-requests-across-networks).
+  caps.
+- [x] [Compare container and native HTTP](docs/measurements/container-http.md)
+  on three networks. Verify latency, CPU, peak process RSS and every
+  reply. Keep [immediate TCP writes](docs/http.md#send-small-responses-on-reused-connections)
+  optional. Measure the gateway separately for an actual deployment.
 - [ ] Automate versioned publication to GitHub Container Registry (GHCR)
   after separate approval. Verify the multi-platform manifest, pull by
   digest on each platform and test rollback. Assess a Docker Hub mirror

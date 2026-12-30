@@ -2,6 +2,18 @@
 
 ## 2026-12-30
 
+### Isolate a wait on reused HTTP connections in Docker
+
+Reproduce the wait after the headers with the bundled matrix on
+Linux ARM64. Add a [socket test](src/bin/viafold/http/transport/tests.rs)
+and a `--tcp-nodelay on|off` server option. Record it in the HTTP
+driver and reject mismatched comparison settings. Check the
+[three networks](docs/measurements/container-http.md), CLI and
+installed wheel, loopback limits, graph replacement, workspace and
+Python tests. Short replies benefit in some workloads. Keep the
+default because CPU and tail latency can rise. Routing, matrix
+sampling, graph files and the published 0.1.0 packages are unchanged.
+
 ### Build and check the Linux command image
 
 [Build the CLI](Dockerfile) on ARM64 and emulated AMD64 with a
