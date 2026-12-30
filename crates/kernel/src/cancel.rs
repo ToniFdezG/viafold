@@ -14,7 +14,10 @@ use std::time::Instant;
 /// by contraction hierarchy, and between the rounds of the contraction)
 /// and during walking access to transit after each group of 1,024 street
 /// edges, stops or destination splits. Transit searches also check at
-/// each departure minute and Monte Carlo draw and between destinations.
+/// each departure minute and Monte Carlo draw. Transit matrices check
+/// between destinations and after the last one, including direct paths.
+/// Transit surfaces also check between cells during output. A single
+/// destination or a walk from one stop can finish before the next check.
 /// Before boarding, the matrix also checks during timetable selection,
 /// including frequency draw planning and through service matching.
 /// Matrix and passenger searches check during fare validation, rule

@@ -525,6 +525,7 @@ impl<'a> Context<'a> {
             // (`extractPathResults` offs 528-604; totalTime is `(double)
             // minutes`).
             for (j, &d) in direct.iter().enumerate() {
+                p.cancel.check()?;
                 if !wanted(j) {
                     continue;
                 }
@@ -541,6 +542,7 @@ impl<'a> Context<'a> {
                 };
                 on_destination(j, &mut rec).map_err(RouteError::Invalid)?;
             }
+            p.cancel.check()?;
             return Ok(true);
         }
         let req = RaptorRequest {
@@ -574,10 +576,7 @@ impl<'a> Context<'a> {
             &mut sc.times,
             &mut sc.arena,
         );
-        if p.cancel.is_cancelled() {
-            // the search stopped early; the caller discards the origin
-            return Ok(true);
-        }
+        p.cancel.check()?;
         let (times, paths) = (&sc.times, &sc.arena);
         let n_stops = self.layer.stop_ids.len();
         // Per stop, the least duration over the iterations: a lower bound
@@ -609,9 +608,7 @@ impl<'a> Context<'a> {
         let mut best_path: Vec<u32> = vec![NO_PATH; n_iter];
         let mut best_egress = vec![0; n_iter];
         for (j, &d) in direct.iter().enumerate() {
-            if p.cancel.is_cancelled() {
-                return Ok(true);
-            }
+            p.cancel.check()?;
             if !wanted(j) {
                 continue;
             }
@@ -655,6 +652,7 @@ impl<'a> Context<'a> {
             };
             on_destination(j, &mut rec).map_err(RouteError::Invalid)?;
         }
+        p.cancel.check()?;
         Ok(true)
     }
 }
@@ -1018,16 +1016,47 @@ mod tests {
     use super::*;
 
     #[test]
+    fn cancelled_destination_stops_the_current_origin() {
+        let graph = crate::test_support::transfer_network();
+        let (original, data) = graph.transit_parts().unwrap();
+        let point = (38.9, -77.05);
+        for linked_stops in [false, true] {
+            let mut layer = original.clone();
+            if !linked_stops {
+                layer.stop_vertex.fill(-1);
+            }
+            for len in [5, 1] {
+                let p = TransitParams {
+                    date: 20260715,
+                    departure_time: 28_500,
+                    time_window: 1,
+                    ..Default::default()
+                };
+                let ctx =
+                    Context::new(graph.street(), &layer, data, &vec![point; len], &p).unwrap();
+                let mut scratch = OriginScratch::default();
+                let mut destinations = Vec::new();
+                let result = ctx.origin_paths(
+                    point.0,
+                    point.1,
+                    &mut scratch,
+                    |_| true,
+                    |j, _| {
+                        destinations.push(j);
+                        p.cancel.cancel();
+                        Ok(())
+                    },
+                );
+                assert_eq!(!scratch.access.stops.is_empty(), linked_stops);
+                assert_eq!(destinations, [0]);
+                assert_eq!(result, Err(RouteError::Cancelled));
+            }
+        }
+    }
+
+    #[test]
     fn cancelled_origin_is_distinct_from_an_unlinked_origin_or_an_invalid_record() {
-        let graph = crate::build_from_bytes(
-            include_bytes!("../../../../tests/fixtures/grid.osm.pbf"),
-            &[(
-                "fixture.zip",
-                include_bytes!("../../../../tests/fixtures/fixture.zip"),
-            )],
-            &crate::BuildOptions::default(),
-        )
-        .unwrap();
+        let graph = crate::test_support::transfer_network();
         let p = TransitParams {
             date: 20260715,
             departure_time: 28_500,

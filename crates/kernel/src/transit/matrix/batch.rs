@@ -214,16 +214,31 @@ mod tests {
     use super::*;
 
     #[test]
+    fn cancelled_destination_invalidates_single_and_multi_cell_rows() {
+        let graph = crate::test_support::transfer_network();
+        let (layer, data) = graph.transit_parts().unwrap();
+        let point = (38.9, -77.05);
+        for len in [1, 5] {
+            let p = TransitParams {
+                date: 20260715,
+                departure_time: 28_500,
+                time_window: 1,
+                ..Default::default()
+            };
+            let query = Query::new(graph.street(), layer, data, &vec![point; len], &p).unwrap();
+            let mut delivered = Vec::new();
+            let result = query.route_origin(point, &mut Scratch::default(), |j, _| {
+                delivered.push(j);
+                p.cancel.cancel();
+            });
+            assert_eq!(delivered, [0]);
+            assert_eq!(result, Err(RouteError::Cancelled));
+        }
+    }
+
+    #[test]
     fn cancelled_origin_does_not_claim_a_batch_row() {
-        let graph = crate::build_from_bytes(
-            include_bytes!("../../../../../tests/fixtures/grid.osm.pbf"),
-            &[(
-                "fixture.zip",
-                include_bytes!("../../../../../tests/fixtures/fixture.zip"),
-            )],
-            &crate::BuildOptions::default(),
-        )
-        .unwrap();
+        let graph = crate::test_support::transfer_network();
         let points = [(38.9, -77.05), (0., 0.)];
         for priced in [false, true] {
             for cached in [false, true] {

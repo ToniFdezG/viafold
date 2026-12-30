@@ -37,6 +37,8 @@ pub use supply::{
     SupplyParams, SupplyRow, VehicleRun, VehiclesParams,
 };
 mod sys;
+#[cfg(test)]
+mod test_support;
 mod transit;
 mod transit_scenario;
 

@@ -712,7 +712,7 @@ impl<'a> Query<'a> {
 
     /// [`Query::route_origin`] with `request.maxFare` set to `max_fare`
     /// cents (`pareto_frontier()` routes once per fare cutoff).
-    /// Errors are McRAPTOR's exceptions.
+    /// Cancellation also discards a partially delivered row.
     pub(crate) fn route_origin_fare(
         &self,
         origin: (f64, f64),
@@ -775,15 +775,12 @@ impl<'a> Query<'a> {
                 max_trip_s: self.max_t,
                 cancel: &p.cancel,
             }
-            .run(direct, per_destination);
+            .run(direct, per_destination)?;
             return Ok(true);
         }
         let max_t = self.max_t;
         for (j, &d) in direct.iter().enumerate() {
-            if p.cancel.is_cancelled() {
-                // the caller discards the origin
-                return Ok(true);
-            }
+            p.cancel.check()?;
             // PerTargetPropagater.propagate: start from the non-transit time,
             // improve it by vehicle arrival + egress walk. Only the least
             // candidate per iteration matters, so the order of the stops
@@ -817,6 +814,7 @@ impl<'a> Query<'a> {
             }
             per_destination(j, tt);
         }
+        p.cancel.check()?;
         Ok(true)
     }
 }

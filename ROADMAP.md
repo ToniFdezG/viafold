@@ -262,9 +262,12 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [x] [Convert policy prices without formatting each common value](crates/kernel/src/fares/numbers.rs).
   Compare the exact float and paid cents with the previous decimal
   representation at, below and above each tie.
-- [ ] Interrupt [destination delivery](crates/kernel/src/transit/expanded.rs)
-  within a row. Check memory while collecting surfaces and compare
-  each cell across worker counts.
+- [x] Interrupt [destination delivery](crates/kernel/src/transit/expanded.rs)
+  within a row. [Stop a surface tile](crates/kernel/src/transit/walk.rs)
+  after one cell. [Reject cancellation at the last destination](crates/kernel/src/transit/matrix/batch.rs).
+- [ ] Check memory while collecting surfaces and compare each cell
+  across worker counts. Share the allocation and row assignment
+  mechanism between street and transit searches.
 - [x] [Cancel a walk inside a matrix origin](crates/kernel/src/transit/walk/frontier.rs).
   Clear the pending queue before reuse. [Reject an interrupted
   access row](crates/kernel/src/transit/matrix/batch.rs) without

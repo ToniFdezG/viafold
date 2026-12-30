@@ -2,6 +2,21 @@
 
 ## 2026-12-30
 
+### Stop a cancelled destination row inside the kernel
+
+Cancelled each row from its first callback. An [ordinary matrix](crates/kernel/src/transit/matrix/batch.rs)
+still reported internal success for a single destination. The
+[direct path](crates/kernel/src/transit/expanded.rs) delivered
+all five records and a [surface tile](crates/kernel/src/transit/walk.rs)
+delivered all 160 cells. Each now delivers one and returns
+`RouteError::Cancelled`. The enclosing calls already discarded the
+incomplete result.
+
+Use one [synthetic network builder](crates/kernel/src/test_support.rs)
+for the tests. All 288 kernel tests, 60 integration tests and
+kernel Clippy passed. One destination calculation or one walk
+from a stop can still finish before cancellation takes effect.
+
 ### Check worker recovery and the cost of HTTP dispatch
 
 [Compare the service](docs/measurements/http-workers.md) at

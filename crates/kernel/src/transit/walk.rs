@@ -506,14 +506,24 @@ pub(super) struct GridPropagation<'a> {
 impl GridPropagation<'_> {
     /// Hold at most 32 MiB of sample durations per worker, or one
     /// cell for unusually large sample counts in native queries.
-    pub fn run(&self, direct: &[i32], mut emit: impl FnMut(usize, &mut [i32])) {
+    pub fn run(
+        &self,
+        direct: &[i32],
+        mut emit: impl FnMut(usize, &mut [i32]),
+    ) -> Result<(), crate::RouteError> {
         self.run_blocks(direct, 8_388_608, &mut emit)
     }
 
-    fn run_blocks(&self, direct: &[i32], budget: usize, emit: &mut impl FnMut(usize, &mut [i32])) {
+    fn run_blocks(
+        &self,
+        direct: &[i32],
+        budget: usize,
+        emit: &mut impl FnMut(usize, &mut [i32]),
+    ) -> Result<(), crate::RouteError> {
         let n = self.times.n_iterations();
-        if self.cancel.is_cancelled() || n == 0 {
-            return;
+        self.cancel.check()?;
+        if n == 0 {
+            return Ok(());
         }
         let width = self.grid.width() as usize;
         let block = (budget / n).max(1);
@@ -523,13 +533,12 @@ impl GridPropagation<'_> {
             let start = i * block;
             let end = start + cells.len();
             values.clear();
-            for &d in cells {
+            for (index, &d) in cells.iter().enumerate() {
+                self.cancel.check_every(index, 1024)?;
                 values.resize(values.len() + n, d);
             }
             for (s, &v) in self.layer.stop_vertex.iter().enumerate() {
-                if self.cancel.is_cancelled() {
-                    return;
-                }
+                self.cancel.check()?;
                 let first = self.times.min(s);
                 if v < 0 || first >= self.max_trip_s {
                     continue;
@@ -556,6 +565,7 @@ impl GridPropagation<'_> {
                 );
                 let times = self.times.get(s);
                 for y in y0.max(start / width)..=y1.min((end - 1) / width) {
+                    self.cancel.check()?;
                     let left = (y * width + x0).max(start);
                     let right = (y * width + x1 + 1).min(end);
                     for j in left..right {
@@ -584,9 +594,11 @@ impl GridPropagation<'_> {
                 }
             }
             for (j, tt) in values.chunks_exact_mut(n).enumerate() {
+                self.cancel.check()?;
                 emit(start + j, tt);
             }
         }
+        self.cancel.check()
     }
 }
 
@@ -651,7 +663,7 @@ mod tests {
     use super::GridPropagation;
     use crate::isochrone::linkage::grid_links;
     use crate::transit::raptor::{StopTimes, UNREACHED};
-    use crate::{build_from_bytes, BuildOptions, CancelToken, Mode, WebMercatorGrid};
+    use crate::{CancelToken, Mode, WebMercatorGrid};
 
     #[test]
     fn fixed_seconds_and_distance_prune_different_station_labels() {
@@ -704,15 +716,7 @@ mod tests {
 
     #[test]
     fn surface_tiles_do_not_change_order_horizons_or_unreachable_iterations() {
-        let network = build_from_bytes(
-            include_bytes!("../../../../tests/fixtures/grid.osm.pbf"),
-            &[(
-                "fixture.zip",
-                include_bytes!("../../../../tests/fixtures/fixture.zip"),
-            )],
-            &BuildOptions::default(),
-        )
-        .unwrap();
+        let network = crate::test_support::transfer_network();
         let cancel = CancelToken::default();
         let layer = network.transit().unwrap();
         let grid = WebMercatorGrid::for_network(&network, 10).unwrap();
@@ -738,18 +742,25 @@ mod tests {
             propagation.run_blocks(&direct, budget, &mut |i, tt| {
                 assert_eq!(i, rows.len());
                 rows.push(tt.to_vec());
-            });
-            rows
+            })?;
+            Ok::<_, crate::RouteError>(rows)
         };
-        let whole = run(usize::MAX);
+        let whole = run(usize::MAX).unwrap();
         assert!(whole.iter().any(|r| r[0] < UNREACHED));
         assert!(whole.iter().all(|r| (r[0] < 389 || r[0] == UNREACHED)
             && r[1] == UNREACHED
             && (r[2] == 599 || r[2] == UNREACHED)));
-        assert_eq!(run(29), whole);
-        assert_eq!(run(2), whole);
-        cancel.cancel();
-        assert!(run(17).is_empty());
+        assert_eq!(run(29).unwrap(), whole);
+        assert_eq!(run(2).unwrap(), whole);
+        assert!(whole.len() > 1);
+        let mut delivered = 0;
+        let interrupted = propagation.run_blocks(&direct, usize::MAX, &mut |_, _| {
+            delivered += 1;
+            cancel.cancel();
+        });
+        assert_eq!(delivered, 1);
+        assert_eq!(interrupted, Err(crate::RouteError::Cancelled));
+        assert_eq!(run(17), Err(crate::RouteError::Cancelled));
     }
 }
 

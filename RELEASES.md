@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+**Transit cancellation.** A cancelled [matrix or surface](docs/http.md#bound-output-and-query-time)
+stops delivering destinations to the reducer within the current
+row, including direct walks and the final cell. Clients should
+still discard all rows from an interrupted request.
+
 **Python error handling.** The [HTTP client](docs/python.md#share-one-graph-across-threads)
 raises `WorkerUnavailableError` when the service cannot start a
 worker for an admitted request. Existing `ViafoldError` handlers
