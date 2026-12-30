@@ -2,6 +2,16 @@
 
 ## 2026-12-30
 
+### Compare scheduled fare boarding with the original scan
+
+Check [2,016 draws](crates/kernel/src/transit/mcraptor/scheduled/tests.rs)
+before percentile reduction. Compare every stop with a fresh
+scan that boards the first qualifying active trip in pattern
+order. Reuse the optimized worker across seeds, caps and access
+points. Cover four schedules and a constructed timetable with
+ties, overtaking after boarding and a skipped pickup. The two
+paths share fare rules and departure sampling.
+
 ### Compare sparse and complete price tables under load
 
 Run the [new example](examples/measure_fares.rs) against both

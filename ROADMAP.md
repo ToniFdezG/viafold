@@ -228,6 +228,9 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [x] [Compare repeated validation, matrices and journeys](docs/measurements/fare-policies.md)
   with one and eight readers. Include [a runnable workload](examples/measure_fares.rs)
   with sparse and complete price tables.
+- [x] [Compare every scheduled draw with literal boarding](crates/kernel/src/transit/mcraptor/scheduled/tests.rs).
+  Include inactive trips, tied departures, a change of order after
+  the first stop, loops and a skipped pickup.
 - [ ] Reduce [schedule construction time](docs/measurements/fare-policies.md#separate-validation-from-schedule-construction)
   for short queries. Check peak memory, boarding costs and long
   repeated runs before changing the layout.

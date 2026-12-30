@@ -294,3 +294,6 @@ fn the_first_later_trip_keeps_pattern_order_across_blocks() {
         row[i] = 71;
     }
 }
+
+#[cfg(test)]
+mod tests;
