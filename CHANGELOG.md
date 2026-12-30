@@ -2,6 +2,23 @@
 
 ## 2026-12-30
 
+### Distinguish a worker start failure in Python
+
+The [HTTP client](docs/python.md#share-one-graph-across-threads)
+reports `WorkerUnavailableError` on a complete worker refusal. A
+503 for a full queue still has its own error. The new
+[regression test](scripts/test_python_upload.py) failed before the
+exception existed. All 11 upload tests passed after the change,
+including partial messages and a 500 with the same body.
+
+In a local service that refused its first three worker starts,
+a one-connection pool saw three worker errors, five matching
+inventories and eight successful readiness probes. Both upload
+modes passed independently. With 32 simultaneous clients across
+64 launches, 192 failures were reported, 3,904 replies matched
+and all 128 readiness probes succeeded. No requests were retried.
+The simulation covers refused starts on an otherwise healthy server.
+
 ### Return a service error when an HTTP worker cannot start
 
 Injected three temporary start failures in a disposable build.

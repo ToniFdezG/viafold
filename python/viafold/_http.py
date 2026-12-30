@@ -31,6 +31,10 @@ class BusyError(ViafoldError):
         super().__init__(f"Viafold {source} capacity exhausted")
 
 
+class WorkerUnavailableError(ViafoldError):
+    """The service could not start a worker after admitting this request."""
+
+
 class SnapshotUnavailableError(ViafoldError):
     """The selected graph or its updates were unavailable or expired."""
 
@@ -80,6 +84,8 @@ def _check(response: http.client.HTTPResponse, *, confirmed: bool) -> None:
             and response.length == 0
         ):
             raise BusyError("server")
+        if body == b'{"error":"request worker unavailable"}' and response.length == 0:
+            raise WorkerUnavailableError("Viafold could not start a request worker")
         if body == b'{"error":"snapshot unavailable"}':
             raise SnapshotUnavailableError("Viafold graph or snapshot unavailable")
         if body == b'{"error":"graph capacity unavailable"}' and response.length == 0:

@@ -51,6 +51,7 @@ from ._http import (
     HttpGraphs,
     HttpNetwork,
     SnapshotUnavailableError,
+    WorkerUnavailableError,
 )
 from ._server import ServerOptions, serve, serve_graphs
 from ._wire import QueryError, ViafoldError
@@ -200,6 +201,7 @@ __all__ = [
     "UnknownGraphError",
     "Network",
     "SnapshotUnavailableError",
+    "WorkerUnavailableError",
     "Point",
     "Policy",
     "Projection",

@@ -155,7 +155,9 @@ the search found no journey under the supplied limits.
   start, the server releases the permit and returns 503 with
   `{"error":"request worker unavailable"}`. This can happen after
   HTTP 100. Check the host's available resources before submitting
-  more work. A worker that fails after starting but before sending a
+  more work. The [Python client](python.md#share-one-graph-across-threads)
+  raises `WorkerUnavailableError` for that complete 503 reply.
+  A worker that fails after starting but before sending a
   status returns 500 with the same body.
 - After decoding, the response can already have started. The HTTP status
   is 200 even if validation or routing produces an error record. Inspect

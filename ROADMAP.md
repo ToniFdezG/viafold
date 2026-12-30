@@ -330,6 +330,9 @@ See [where to resume](#where-to-resume) for the first experiments.
   [Test the handoff](src/bin/viafold/http/workers/tests.rs) during
   refresh, timeout, failure and shutdown. Keep a refused thread
   distinct from queue exhaustion and an unreachable journey.
+- [x] [Distinguish unavailable workers in Python](docs/python.md#share-one-graph-across-threads).
+  Check direct and confirmed uploads with [partial replies](scripts/test_python_upload.py)
+  and a one-connection pool. Never retry a failed request automatically.
 - [x] [Share auxiliary routing threads](docs/installation.md#share-capacity-across-networks)
   between independent Rust engines and their realtime revisions.
   [Check concurrent reservations](tests/support/parallelism.rs) and
