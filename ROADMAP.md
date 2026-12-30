@@ -231,6 +231,10 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [x] [Compare every scheduled draw with literal boarding](crates/kernel/src/transit/mcraptor/scheduled/tests.rs).
   Include inactive trips, tied departures, a change of order after
   the first stop, loops and a skipped pickup.
+- [x] [Read scheduled fare clocks from the graph](crates/kernel/src/transit/mcraptor/timetable.rs).
+  [Check departure bounds](crates/kernel/src/transit/mcraptor/timetable/departures/tests.rs)
+  across groups, ties and changes of order. Preserve errors when
+  a fare would otherwise allow a rider to be skipped.
 - [ ] Reduce [schedule construction time](docs/measurements/fare-policies.md#separate-validation-from-schedule-construction)
   for short queries. Check peak memory, boarding costs and long
   repeated runs before changing the layout.

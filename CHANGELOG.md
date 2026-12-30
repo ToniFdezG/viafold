@@ -2,6 +2,21 @@
 
 ## 2026-12-30
 
+### Read scheduled fare clocks directly from the graph
+
+Keep active trip ranks and one [running maximum](crates/kernel/src/transit/mcraptor/timetable/departures.rs)
+per position through each group of four before the last group.
+Check up to four departures in the candidate group. Verify a
+previous boarding against the current position. Stop during
+preparation and long repeated boardings. Check the first later
+arrival before discarding an already dominated rider.
+
+Compare 15,625 short orders, different tail lengths and the
+integer clock extremes with literal boarding. Verify the
+[chronology error](crates/kernel/src/transit/mcraptor/scheduled/tests.rs)
+before and after the change. Kernel tests, Clippy and Rust
+documentation passed. Measure concurrent queries separately.
+
 ### Compare scheduled fare boarding with the original scan
 
 Check [2,016 draws](crates/kernel/src/transit/mcraptor/scheduled/tests.rs)

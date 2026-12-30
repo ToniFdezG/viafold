@@ -105,3 +105,105 @@ fn late_overtaking_and_skipped_calls_keep_original_trip_order() {
         layer.patterns[id].pickups = base.patterns[id].pickups.clone();
     }
 }
+
+/// A second rider would offer the same fare on the same vehicle, but
+/// the first rider's earlier clock makes only the first offer valid.
+#[test]
+fn a_dominated_rider_still_reports_an_invalid_arrival() {
+    let net = graph(include_bytes!(
+        "../../../../../../tests/fixtures/evidence.zip"
+    ));
+    let (base, data) = net.transit_parts().unwrap();
+    let id = base
+        .patterns
+        .iter()
+        .position(|p| p.stops.len() == 3 && p.pickups[0] && p.pickups[1] && p.dropoffs[2])
+        .unwrap();
+    for later_decrease in [false, true] {
+        let mut layer = base.clone();
+        let p = &mut layer.patterns[id];
+        let access = [(p.stops[0], 0), (p.stops[1], 500)];
+        let mut times = vec![28_700, 29_500, 28_800];
+        if later_decrease {
+            p.stops = vec![p.stops[0], p.stops[1], p.stops[2], p.stops[2]].into();
+            times.insert(2, 30_000);
+        }
+        let mut pickups = vec![false; times.len()];
+        pickups[..2].fill(true);
+        p.dropoffs = pickups.iter().map(|b| !b).collect();
+        p.pickups = pickups.into();
+        let mut trip = p.trips[0].clone();
+        trip.times = EventTimes::new(times.clone(), times);
+        p.trips.clear();
+        p.trips.push(trip);
+
+        let cancel = CancelToken::new();
+        let mut allowed = vec![false; layer.patterns.len()];
+        allowed[id] = true;
+        let mut schedules =
+            Schedules::new(&layer, allowed, vec![true; layer.services.len()], &cancel).unwrap();
+        assert!(matches!(schedules.tables[id], Service::Scheduled(_)));
+        let calc = calculator(&layer, 2.50, false);
+        let mut req = request(1, 250);
+        req.max_rides = 1;
+        let run = |tables: &Schedules, stops: &[(u32, i32)]| {
+            let mut bags = Bags::default();
+            let mut search = McRaptor::new(&layer, &data.transfers, tables, &req, &calc, &mut bags);
+            search.route(stops, &cancel, |_, _| {})
+        };
+        assert_eq!(run(&schedules, &access[..1]), Ok(()));
+        let fast = run(&schedules, &access);
+        schedules.tables[id] = Service::Direct;
+        let reference = run(&schedules, &access);
+        assert!(
+            matches!(&reference, Err(crate::RouteError::Invalid(message)) if message.contains("earlier"))
+        );
+        assert_eq!(fast, reference);
+    }
+}
+
+#[test]
+fn reboarding_replaces_only_the_same_state_and_can_stop() {
+    use super::{Rider, RECORDS_PER_CHECK};
+    use crate::fares::FareBounds;
+
+    let first = Rider {
+        state: 5,
+        prior_time: 41,
+        rank: 1,
+        board_time: 110,
+        at_last_visit: false,
+        shadowed: false,
+        memo: Some((
+            FareBounds {
+                paid: 250,
+                value: 0,
+                number: 0,
+                expiration: 0,
+            },
+            Default::default(),
+        )),
+    };
+    let mut riders = vec![first; RECORDS_PER_CHECK * 2 + 1];
+    riders[1].state = 7;
+    let token = CancelToken::new();
+    Rider::reboard(&mut riders, 5, 2, 220, &token).unwrap();
+    for rider in &riders {
+        let expected = if rider.state == 5 {
+            (2, 220, true)
+        } else {
+            (1, 110, false)
+        };
+        assert_eq!(
+            (rider.rank, rider.board_time, rider.memo.is_none()),
+            expected
+        );
+        assert_eq!(rider.prior_time, 41);
+    }
+    token.cancel();
+    assert_eq!(
+        Rider::reboard(&mut riders, 5, 3, 330, &token),
+        Err(crate::RouteError::Cancelled)
+    );
+    assert_eq!(riders.last().unwrap().rank, 2);
+}

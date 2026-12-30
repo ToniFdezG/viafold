@@ -1,4 +1,5 @@
 use super::*;
+use crate::transit::events::EventTimes;
 
 #[test]
 fn last_decrease_keeps_both_clocks_across_block_boundaries() {
@@ -18,7 +19,7 @@ fn last_decrease_keeps_both_clocks_across_block_boundaries() {
 }
 
 #[test]
-fn stop_major_tables_keep_service_order_and_repeated_visits_across_blocks() {
+fn active_trips_keep_service_order_and_repeated_visits_across_blocks() {
     let graph = crate::build_from_bytes(
         include_bytes!("../../../../../../tests/fixtures/grid.osm.pbf"),
         &[(
@@ -62,21 +63,36 @@ fn stop_major_tables_keep_service_order_and_repeated_visits_across_blocks() {
             .iter()
             .filter(|t| active[t.service as usize])
             .collect::<Vec<_>>();
-        assert_eq!(table.settled.len(), selected.len());
-        assert_eq!(table.times.arrivals().len(), stops * selected.len());
+        assert_eq!(table.len(), selected.len());
         for (ti, t) in selected.iter().enumerate() {
             let from = t
                 .arrivals()
                 .windows(2)
                 .rposition(|pair| pair[0] > pair[1])
                 .map_or(0, |p| p + 1);
-            assert_eq!(table.settled[ti] as usize, from);
+            assert_eq!(table.trips[ti].settled as usize, from);
             for i in 0..stops {
-                let slot = i * selected.len() + ti;
-                assert_eq!(table.times.arrivals()[slot], t.arrivals()[i]);
-                assert_eq!(table.times.departures()[slot], t.departures()[i]);
+                assert_eq!(table.arrival(&pattern, ti, i), (t.arrivals()[i], i >= from));
+                let at = t.departures()[i];
+                // At each position departures are strictly increasing in
+                // this fixture. A call with dwell must use its departure.
+                assert_eq!(table.first_later(&pattern, i, at - 1, 0), Some((ti, at)));
+                let next = selected
+                    .get(ti + 1)
+                    .map(|next| (ti + 1, next.departures()[i]));
+                assert_eq!(table.first_later(&pattern, i, at, ti), next);
+                assert_eq!(
+                    table.first_later(&pattern, i, at + 1, selected.len() - 1),
+                    next
+                );
             }
         }
+        let stopped = CancelToken::new();
+        stopped.cancel();
+        assert!(matches!(
+            Timetable::for_pattern(&pattern, &active, &mut seen, &stopped),
+            Err(RouteError::Cancelled)
+        ));
         if selected.is_empty() {
             assert!(table.visits.is_empty());
         } else {

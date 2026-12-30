@@ -177,10 +177,18 @@ chooses one timetable for every origin and fare cap.
   trips in that order can improve the choice. If two trips can overtake,
   look up the departure at the boarding stop and use the original
   rank to break ties and identify the vehicle at subsequent stops.
-- With fares, [McRAPTOR](crates/kernel/src/transit/mcraptor.rs) reads
-  active scheduled trips side by side at a stop. Its stop table uses
-  both columns if even one active trip has separate clocks. Mixed
-  patterns still read directly from the graph.
+- With fares, [McRAPTOR](crates/kernel/src/transit/mcraptor.rs)
+  boards the first eligible active trip in the original order.
+  At each stop position the [departure index](crates/kernel/src/transit/mcraptor/timetable/departures.rs)
+  records the latest departure through each group of four trips.
+  The final group needs no bound. These maxima never decrease,
+  even when a later trip overtakes an earlier one. Find the first
+  group whose maximum exceeds the arrival time plus boarding slack.
+  If none qualifies, check the last group. Read at most four exact
+  departures in order, then use the selected trip's original arrivals.
+  A worker can try the previous group's location first, but it
+  rechecks the bounds at the current position. Mixed patterns
+  keep the general scan.
   A [loop](crates/kernel/src/transit/mcraptor/timetable.rs) can
   offer the same boarding stop several times. Scan the positions
   forwards to find each repeat. Scan backwards, clearing the first
@@ -1533,7 +1541,15 @@ creating a chain of itinerary legs. The final fare cap applies to
 the amount paid, including any unspent transfer credit.
 
 Workers share the [selected timetable](crates/kernel/src/transit/mcraptor/timetable.rs)
-and the service masks for one query. A frequency template keeps
+and the service masks for one query. For `n` active scheduled
+trips at `s` positions, store eight bytes per active trip for
+its source index and first position with nondecreasing remaining
+arrivals. For `n > 0` add `4 × s × floor((n − 1) / 4)` bytes of
+departure bounds. These counts exclude table headers and flags
+for repeated stops. A pattern with no active trips needs neither
+trip records nor bounds.
+
+A frequency template keeps
 its original trip index and a lower bound for its first possible
 alighting, eight bytes in total. A decreasing suffix or a clock
 that could wrap disables the bound. Boarding still checks the

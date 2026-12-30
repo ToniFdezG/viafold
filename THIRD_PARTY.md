@@ -271,7 +271,7 @@ of selected frequency templates before indexing them.
 Viafold extracts the [scheduled round](crates/kernel/src/transit/raptor/scheduled.rs)
 from `transit/raptor.rs`. The selection reads each trip's original
 clock columns. The adapted [fare search](crates/kernel/src/transit/mcraptor.rs)
-keeps the stop table. [Boarding tests](crates/kernel/src/transit/raptor/scheduled/tests.rs)
+also reads the clocks in the graph. [Boarding tests](crates/kernel/src/transit/raptor/scheduled/tests.rs)
 check the strict time limit, overtaking, selection order and reboarding
 with a shorter walk. Viafold's [departure index](crates/kernel/src/transit/raptor/order.rs)
 replaces repeated scans of crossing runs with a lookup by time and
@@ -316,8 +316,13 @@ readers with independent batches on the same saved graph.
 The [fare timetable](crates/kernel/src/transit/mcraptor/timetable.rs)
 extracts trip selection from `transit/mcraptor.rs` at `a20884e`.
 Viafold reuses [stop marks](crates/kernel/src/transit/bitset.rs)
-across patterns and checks for cancellation while copying active
-clocks. [Tests](crates/kernel/src/transit/mcraptor/timetable/tests.rs)
+across patterns. Starting from the implementation at `9d8829b`,
+Viafold removes the stop table from `transit/events.rs`. Its
+[departure bounds](crates/kernel/src/transit/mcraptor/timetable/departures.rs)
+skip only groups proved too early. The [scheduled scan](crates/kernel/src/transit/mcraptor/scheduled.rs)
+checks the next arrival before discarding a dominated boarding.
+[Draw comparisons](crates/kernel/src/transit/mcraptor/scheduled/tests.rs)
+cover the original enumeration and chronology errors. [Tests](crates/kernel/src/transit/mcraptor/timetable/tests.rs)
 compare each position with a full search of the preceding and
 following stops and verify every clock against its source trip.
 

@@ -8,23 +8,42 @@ use crate::fares::FareBounds;
 use crate::transit::RECORDS_PER_CHECK;
 use crate::{CancelToken, RouteError};
 
-/// A state on board along a pattern with a [`Timetable`]: what the scratch
-/// maps hold for it, beside it.
+/// A previous-round state currently on a scheduled vehicle.
 #[derive(Debug, Clone, Copy)]
 struct Rider {
-    /// The state, and its time.
-    s: u32,
-    s_time: i32,
-    /// Trip among the running trips and its boarding time.
-    k: u32,
+    state: u32,
+    prior_time: i32,
+    /// Rank in the active selection, stable until a repeated boarding.
+    rank: u32,
     board_time: i32,
-    /// It boarded at the pattern's last visit to its stop.
+    /// Only a later visit to the same stop can replace this boarding.
     at_last_visit: bool,
-    /// A state that boarded the same trip before it, at the last visit to
-    /// its own stop, offers states no worse than this one's at every stop
-    /// (see [`McRaptor::ride_timetable`]).
+    /// An earlier rider on this trip offers a fare at least as good at
+    /// every later position. See [`McRaptor::ride_timetable`].
     shadowed: bool,
     memo: Memo,
+}
+
+impl Rider {
+    /// Reboarding a state updates all its copies before a new one joins.
+    fn reboard(
+        riders: &mut [Self],
+        state: u32,
+        rank: u32,
+        board_time: i32,
+        cancel: &CancelToken,
+    ) -> Result<(), RouteError> {
+        for (i, rider) in riders.iter_mut().enumerate() {
+            cancel.check_every(i + 1, RECORDS_PER_CHECK)?;
+            if rider.state == state {
+                debug_assert!(!rider.at_last_visit && !rider.shadowed);
+                rider.rank = rank;
+                rider.board_time = board_time;
+                rider.memo = None;
+            }
+        }
+        Ok(())
+    }
 }
 
 #[derive(Default)]
@@ -36,39 +55,12 @@ pub(super) struct ScheduledScan {
     shadow_trips: Vec<u32>,
 }
 
-/// The trip order is significant even if another vehicle overtakes it.
-/// Short rows need only the check in the outer loop.
-#[inline]
-fn first_later(
-    departures: &[i32],
-    earliest: i32,
-    cancel: &CancelToken,
-) -> Result<Option<usize>, RouteError> {
-    for (block, clocks) in departures.chunks(RECORDS_PER_CHECK).enumerate() {
-        if block > 0 {
-            cancel.check()?;
-        }
-        if let Some(i) = clocks.iter().position(|&d| d > earliest) {
-            return Ok(Some(block * RECORDS_PER_CHECK + i));
-        }
-    }
-    Ok(None)
-}
-
 impl McRaptor<'_> {
-    /// One pattern of [`McRaptor::ride_patterns`] from its timetable: what
-    /// the loop there does for a pattern that runs by schedule only (the
-    /// frequency branches and the mixed-pattern error cannot be reached
-    /// for it), reading the same times from the timetable.
-    ///
-    /// - Getting off: every trip is scheduled, so the state arrives at
-    ///   `trip.arrivals[pos]` having boarded at
-    ///   `trip.departures[board_pos]`; these are `arrivals[pos * n + k]`
-    ///   and `departures[board_pos * n + k]` for the `k`-th running trip.
-    /// - Getting on: R5 takes the first trip of the pattern, in its order,
-    ///   that runs on the date and leaves the stop after the state's time
-    ///   plus the slack. The timetable has the running trips in that
-    ///   order: the first `k` with `departures[pos * n + k]` after it.
+    /// Board the first active trip in pattern order whose departure
+    /// strictly exceeds the state's clock plus slack. The timetable
+    /// skips only groups proved too early at this position. Read each
+    /// boarding and arrival from the same immutable trip as the
+    /// literal scan in [`McRaptor::ride_patterns`].
     ///
     /// R5 keeps the trip and the board position of the states on board in
     /// maps keyed by the state, where a later boarding of the same state
@@ -91,10 +83,10 @@ impl McRaptor<'_> {
     ///    position. (A state that boarded at an earlier visit of a stop
     ///    the pattern comes back to stays on board whatever its time: a
     ///    second boarding there would change its trip.)
-    /// 2. `pos >= settled[k]`: the arrivals of trip `k` do not decrease
+    /// 2. the arrivals of trip `k` do not decrease
     ///    from `pos` to the end of the pattern, so the state offered at
     ///    `pos` and at every later position `q` has a time
-    ///    `arrivals[q * n + k] >= arrivals[pos * n + k]`.
+    ///    `trip.arrivals[q] >= trip.arrivals[pos]`.
     /// 3. one of:
     ///    - (a) its arrival at `pos` is later than `limit` (the end of the
     ///      window plus the longest trip, the same for the whole search):
@@ -159,9 +151,10 @@ impl McRaptor<'_> {
         cancel: &CancelToken,
     ) -> Result<(), RouteError> {
         let layer = self.layer;
-        let n = table.settled.len();
-        let arrivals = table.times.arrivals();
-        let departures = table.times.departures();
+        let n = table.len();
+        if n == 0 {
+            return Ok(());
+        }
         // `add_state`'s first test
         let limit = self.req.to_time.wrapping_add(self.req.max_trip_s);
         let max_clock = self.departure.wrapping_add(self.req.max_trip_s);
@@ -178,26 +171,27 @@ impl McRaptor<'_> {
         for k in shadow_trips.drain(..) {
             shadow[k as usize].clear();
         }
-        if shadow.len() < n {
+        if shadowing.is_some() && shadow.len() < n {
             shadow.resize(n, Vec::new());
         }
         states.clear();
         let pattern = &layer.patterns[pat];
+        // This hint is local to the pattern and never excludes a trip.
+        let mut hint = 0;
         for (pos, &stop) in pattern.stops.iter().enumerate() {
             cancel.check_every(pos + 1, RECORDS_PER_CHECK)?;
-            let at = pos * n;
             // Pass through closed calls without losing riders already on board.
             if pattern.dropoffs[pos] {
                 let mut kept = 0;
                 for r in 0..states.len() {
                     cancel.check_every(r + 1, RECORDS_PER_CHECK)?;
                     let mut rider = states[r];
-                    let k = rider.k as usize;
-                    let arrival = arrivals[at + k];
+                    let k = rider.rank as usize;
+                    let (arrival, settled) = table.arrival(pattern, k, pos);
                     if rider.at_last_visit
-                        && pos as u32 >= table.settled[k]
+                        && settled
                         && (arrival > limit
-                            || (arrival >= rider.s_time
+                            || (arrival >= rider.prior_time
                                 && (arrival > max_clock || over(&rider.memo) || rider.shadowed)))
                     {
                         continue;
@@ -206,7 +200,7 @@ impl McRaptor<'_> {
                         stop,
                         arrival,
                         FareFrom::Ride {
-                            prior: (rider.s, rider.s_time),
+                            prior: (rider.state, rider.prior_time),
                             pattern: pat as i32,
                             board_time: rider.board_time,
                             memo: &mut rider.memo,
@@ -220,78 +214,69 @@ impl McRaptor<'_> {
                 }
                 states.truncate(kept);
             }
-            if !pattern.pickups[pos] {
+            // A new boarding at the terminus cannot reach another stop.
+            if pos + 1 == pattern.stops.len() || !pattern.pickups[pos] {
                 continue;
             }
             let (from, to) = self.before_range[stop as usize];
             let visit = table.visit(pos);
-            for &(s, s_time) in &before[from as usize..to as usize] {
+            let candidates = &before[from as usize..to as usize];
+            for (i, &(s, s_time)) in candidates.iter().enumerate() {
+                cancel.check_every(i + 1, RECORDS_PER_CHECK)?;
                 let earliest = s_time.wrapping_add(BOARD_SLACK);
-                if let Some(k) = first_later(&departures[at..at + n], earliest, cancel)? {
-                    // `trip.departures[board_pos]` of the generic loop
-                    let board_time = departures[at + k];
-                    if visit.earlier {
-                        for earlier in states.iter_mut().filter(|r| r.s == s) {
-                            earlier.k = k as u32;
-                            earlier.board_time = board_time;
-                            earlier.memo = None;
-                        }
-                    }
-                    let at_last_visit = !visit.later;
-                    let mut memo = None;
-                    let mut shadowed = false;
-                    if let Some(calc) = shadowing {
-                        // The fare for the current boarding, reused at the
-                        // first stop that needs it
-                        let p = calc.ride(&self.progress[s as usize], pat as i32, board_time);
-                        let f = calc.bounds(&p);
-                        memo = Some((f, p));
-                        if at_last_visit {
-                            let seen = &mut shadow[k];
-                            if seen.iter().any(|a| fare_no_worse(a, &f)) {
-                                shadowed = true;
-                            } else {
-                                // this one shadows whatever those it is
-                                // no worse than would (transitivity)
-                                if seen.is_empty() {
-                                    shadow_trips.push(k as u32);
-                                }
-                                seen.retain(|o| !fare_no_worse(&f, o));
-                                seen.push(f);
-                            }
-                        }
-                    }
-                    states.push(Rider {
-                        s,
-                        s_time,
-                        k: k as u32,
-                        board_time,
-                        at_last_visit,
-                        shadowed,
-                        memo,
-                    });
+                let Some((k, board_time)) = table.first_later(pattern, pos, earliest, hint) else {
+                    continue;
+                };
+                hint = k;
+                if visit.earlier {
+                    Rider::reboard(states, s, k as u32, board_time, cancel)?;
                 }
+                let at_last_visit = !visit.later;
+                let mut memo = None;
+                let mut shadowed = false;
+                if let Some(calc) = shadowing {
+                    // The fare for the current boarding, reused at the
+                    // first stop that needs it
+                    let p = calc.ride(&self.progress[s as usize], pat as i32, board_time);
+                    let f = calc.bounds(&p);
+                    memo = Some((f, p));
+                    if at_last_visit {
+                        let seen = &mut shadow[k];
+                        if seen.iter().any(|a| fare_no_worse(a, &f)) {
+                            shadowed = true;
+                        } else {
+                            // this one shadows whatever those it is
+                            // no worse than would (transitivity)
+                            if seen.is_empty() {
+                                shadow_trips.push(k as u32);
+                            }
+                            seen.retain(|o| !fare_no_worse(&f, o));
+                            seen.push(f);
+                        }
+                    }
+                }
+                // Case (c) already holds at every later position if
+                // the very next arrival passes the chronology check
+                // and starts a nondecreasing suffix. Otherwise keep
+                // the rider to surface errors at actual drop-offs.
+                if shadowed {
+                    let (next, settled) = table.arrival(pattern, k, pos + 1);
+                    if settled && next >= s_time {
+                        continue;
+                    }
+                }
+                states.push(Rider {
+                    state: s,
+                    prior_time: s_time,
+                    rank: k as u32,
+                    board_time,
+                    at_last_visit,
+                    shadowed,
+                    memo,
+                });
             }
         }
         Ok(())
-    }
-}
-
-#[test]
-fn the_first_later_trip_keeps_pattern_order_across_blocks() {
-    let mut row = vec![70; RECORDS_PER_CHECK * 3 + 1];
-    let running = CancelToken::new();
-    assert_eq!(first_later(&row, 70, &running), Ok(None));
-    let interrupted = CancelToken::new();
-    interrupted.cancel();
-    assert_eq!(
-        first_later(&row, 70, &interrupted),
-        Err(RouteError::Cancelled)
-    );
-    for i in (0..row.len()).rev() {
-        row[i] = 72;
-        assert_eq!(first_later(&row, 70, &running), Ok(Some(i)));
-        row[i] = 71;
     }
 }
 

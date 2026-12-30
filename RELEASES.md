@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+**Scheduled fares.** Matrix workers now share [departure bounds](ARCHITECTURE.md#arrival-and-departure-storage)
+and read the original trip clocks from the graph. The selected
+vehicle, boarding slack, dwell times and saved graph format
+stay the same.
+
 **Cancellation during fare preparation.** Rust matrices and
 passenger searches can stop during validation, rule conversion
 and price comparisons. Cancellation remains cooperative.

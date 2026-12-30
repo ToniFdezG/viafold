@@ -1,4 +1,4 @@
-//! Storage invariants, both scan layouts and isolation across updates.
+//! Storage invariants, both clock layouts and isolation across updates.
 use super::*;
 use crate::{
     apply_trip_updates, build_from_bytes, CallChange, CallUpdate, Network, Prediction, TripUpdate,
@@ -101,40 +101,4 @@ fn a_prediction_can_separate_one_call_without_changing_the_base_date() {
     assert_eq!(times(&updated, 20260716), [(28800, 28800), (29400, 29400)]);
     assert_eq!(times(&base, 20260715), [(28800, 28800), (29400, 29400)]);
     assert_eq!(base.to_bytes(), original);
-}
-
-#[test]
-fn a_stop_table_keeps_selection_and_dwell() {
-    let base = network(include_bytes!("../../../../../tests/fixtures/fixture.zip"));
-    let mut p = base.layer().patterns[0].clone();
-    let other = p.trips[0].clone();
-    p.trips.push(other.clone());
-    p.trips.push(other);
-    for (i, t) in p.trips.iter_mut().enumerate() {
-        for time in t.times.stored_mut() {
-            *time += i as i32 * 1800;
-        }
-    }
-    let a = p.trips[1].arrivals()[1];
-    p.trips[1].times.set(1, a, a + 1);
-    for selection in [&[][..], &[2, 0], &[1], &[2, 0, 1]] {
-        let stopped = crate::CancelToken::new();
-        stopped.cancel();
-        assert_eq!(
-            EventTimes::by_stop(&p, selection, &stopped),
-            Err(crate::RouteError::Cancelled)
-        );
-        let by_stop = EventTimes::by_stop(&p, selection, &crate::CancelToken::new()).unwrap();
-        assert_eq!(by_stop.shared(), !selection.contains(&1));
-        assert_eq!(by_stop.arrivals().len(), selection.len() * p.stops.len());
-        assert_eq!(by_stop.departures().len(), by_stop.arrivals().len());
-        for (ti, &t) in selection.iter().enumerate() {
-            for pos in 0..p.stops.len() {
-                let trip = &p.trips[t as usize];
-                let expected = (trip.arrivals()[pos], trip.departures()[pos]);
-                let j = pos * selection.len() + ti;
-                assert_eq!((by_stop.arrivals()[j], by_stop.departures()[j]), expected);
-            }
-        }
-    }
 }

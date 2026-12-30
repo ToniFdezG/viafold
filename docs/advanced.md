@@ -326,6 +326,14 @@ the same draws across worker counts and repeated windows. The
 percentiles are sorted with duplicates preserved. A missing result
 stays missing even if a different fare cap reaches the destination.
 
+For scheduled fare searches each [batch](../crates/kernel/src/transit/matrix/batch.rs)
+shares an index of departure bounds between its workers. The
+first eligible active trip in pattern order wins, including
+when vehicles overtake. The departure must be strictly later
+than arrival plus 60 seconds of boarding slack. Updates to a
+graph require a fresh batch. The previous batch keeps its
+original sources and clock bounds.
+
 Policy costs are expressed in currency units. For amounts
 strictly between `0.00001` and `2147483647`, [fare preparation](../crates/kernel/src/fares/numbers.rs)
 rounds the fractional part to four decimal places with ties
