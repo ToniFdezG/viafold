@@ -27,7 +27,7 @@ Run locally without a JVM or a separate routing server. Find which
 destinations are within 45 minutes, then inspect the walk, wait and
 transfers for a single trip.
 
-[Try it](#try-it) · [How it works](docs/computations.md) · [Documentation](docs/README.md) · [Install](docs/installation.md) · [Python](docs/python.md) · [CLI](docs/protocol.md) · [HTTP](docs/http.md) · [Rust](examples/transfer.rs) · [Export](docs/export.md) · [Compare with R5 and OTP](#how-viafold-compares)
+[Try it](#try-it) · [How it works](docs/computations.md) · [Documentation](docs/README.md) · [Install](docs/installation.md) · [Python](docs/python.md) · [CLI](docs/protocol.md) · [Docker](docs/docker.md) · [HTTP](docs/http.md) · [Rust](examples/transfer.rs) · [Export](docs/export.md) · [Compare with R5 and OTP](#how-viafold-compares)
 
 Install [Viafold 0.1.0 from PyPI](https://pypi.org/project/viafold/0.1.0/) or
 [download the standalone CLI](https://github.com/ToniFdezG/viafold/releases/tag/v0.1.0).

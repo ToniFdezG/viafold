@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+Build a [local Linux image](docs/docker.md) for AMD64 or ARM64.
+Run the CLI without root, build a saved graph in a fresh volume and
+open it read-only from other containers. No image has been published.
+The Python wheels and standalone ZIPs for 0.1.0 are unchanged.
+
 The [Python guide](docs/first-journey.md#choose-a-python-method) and
 [agent skill](skills/viafold/SKILL.md#choose-the-time-argument) show
 when to use a departure window, a list of fixed times or a single

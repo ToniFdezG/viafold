@@ -47,6 +47,8 @@ the answers against the same example.
 
 ## Build and operate
 
+Use a [local Docker image](docker.md) to run the CLI with a persistent graph volume.
+
 1. [Validate the inputs and build a graph](installation.md#your-first-network).
    Check [projections](protocol.md#check-projections), [service dates](protocol.md#calendars-and-transfer-rules)
    and the [agency clock](protocol.md#convert-a-service-clock). Use

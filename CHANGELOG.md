@@ -2,6 +2,20 @@
 
 ## 2026-12-30
 
+### Build and check the Linux command image
+
+[Build the CLI](Dockerfile) on ARM64 and emulated AMD64 with a
+restricted context and pinned base images. Keep the verified standalone
+bundle and the runtime in the final image. Add Linux ARM64 to the
+[registry inventory](scripts/check_notices.py). The same 80 packages
+cover all four targets. Check the actual bundle and reject a changed
+example, license, inventory or extra file. On Docker Desktop, reopen
+one synthetic graph twice per architecture with one CPU, 256 MiB,
+no network and read-only mounts. All five records match the macOS
+arm64 command from PyPI byte for byte. Run the workspace, Python,
+demo and documentation checks. Add [native container CI](.github/workflows/containers.yml).
+No image upload or cross-platform speed comparison.
+
 ### Publish and verify Viafold 0.1.0
 
 Ship the [standalone CLI](https://github.com/ToniFdezG/viafold/releases/tag/v0.1.0)

@@ -11,6 +11,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import check_cli
+import check_container
 import check_notices
 import package_cli
 from package import ROOT, digest
@@ -132,6 +133,26 @@ class PlatformArchive(unittest.TestCase):
         exe = check_cli.install(result, self.folder / "consumer")
         self.assertEqual(exe.read_bytes(), b"MZtest")
         self.assertTrue(os.access(exe, os.X_OK))
+
+    def test_linux_image_requires_the_reviewed_bundle(self) -> None:
+        self.tag = "manylinux_2_34_aarch64"
+        self.wheel = self.folder / f"viafold-1.2.3-py3-none-{self.tag}.whl"
+        self.source(command="viafold")
+        bundle = self.folder / "linux"
+        with patch.object(check_cli, "COMMAND", "viafold"):
+            check_cli.install(package_cli.build(self.wheel), bundle)
+        check_container.check_bundle(bundle)
+        for name in ("LICENSE", "example/input/fixture.zip", package_cli.INVENTORY):
+            with self.subTest(name=name):
+                path = bundle / name
+                original = path.read_bytes()
+                path.write_bytes(b"{}")
+                with self.assertRaises(ValueError):
+                    check_container.check_bundle(bundle)
+                path.write_bytes(original)
+        (bundle / "unexpected.zip").write_bytes(b"unexpected")
+        with self.assertRaisesRegex(ValueError, "Unexpected files"):
+            check_container.check_bundle(bundle)
 
     def test_require_the_exact_command_from_the_wheel_even_after_rehashing(
         self,
