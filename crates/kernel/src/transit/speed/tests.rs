@@ -224,19 +224,7 @@ fn one_ride_matrix_does_not_prepare_a_station_row() {
 }
 
 fn check_final_transfer(priced: bool) {
-    let graph = if priced {
-        build_from_bytes(
-            include_bytes!("../../../../../tests/fixtures/grid.osm.pbf"),
-            &[(
-                "station.zip",
-                include_bytes!("../../../../../tests/fixtures/pathways.zip"),
-            )],
-            &Default::default(),
-        )
-        .unwrap()
-    } else {
-        source()
-    };
+    let graph = source();
     let table = rows(&graph, 4.4, &CancelToken::new());
     let count = cold(&table);
     let mut params = crate::TransitParams {

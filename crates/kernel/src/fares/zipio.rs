@@ -320,28 +320,29 @@ pub(crate) fn fare_csvs(s: &FareStructure, eol: &str) -> Result<Vec<String>, Rou
         eol,
     )?;
     let r = &s.fares_per_route;
-    let routes = fwrite_csv_eol(
-        &[
-            col("agency_id", text(r.iter().map(|x| x.agency_id.clone()))),
-            col("agency_name", text(r.iter().map(|x| x.agency_name.clone()))),
-            col("route_id", text(r.iter().map(|x| x.route_id.clone()))),
-            col(
-                "route_short_name",
-                text(r.iter().map(|x| x.route_short_name.clone())),
-            ),
-            col(
-                "route_long_name",
-                text(r.iter().map(|x| x.route_long_name.clone())),
-            ),
-            col("mode", text(r.iter().map(|x| x.mode.clone()))),
-            col(
-                "route_fare",
-                FwriteColumn::Number(r.iter().map(|x| x.route_fare).collect()),
-            ),
-            col("fare_type", text(r.iter().map(|x| x.fare_type.clone()))),
-        ],
-        eol,
-    )?;
+    let mut columns = vec![
+        col("agency_id", text(r.iter().map(|x| x.agency_id.clone()))),
+        col("agency_name", text(r.iter().map(|x| x.agency_name.clone()))),
+        col("route_id", text(r.iter().map(|x| x.route_id.clone()))),
+        col(
+            "route_short_name",
+            text(r.iter().map(|x| x.route_short_name.clone())),
+        ),
+        col(
+            "route_long_name",
+            text(r.iter().map(|x| x.route_long_name.clone())),
+        ),
+        col("mode", text(r.iter().map(|x| x.mode.clone()))),
+        col(
+            "route_fare",
+            FwriteColumn::Number(r.iter().map(|x| x.route_fare).collect()),
+        ),
+        col("fare_type", text(r.iter().map(|x| x.fare_type.clone()))),
+    ];
+    if r.iter().any(|x| x.feed_id.is_some()) {
+        columns.push(col("feed_id", text(r.iter().map(|x| x.feed_id.clone()))));
+    }
+    let routes = fwrite_csv_eol(&columns, eol)?;
     let debug = fwrite_csv_eol(
         &[
             col(
@@ -365,7 +366,10 @@ pub(crate) fn fare_csvs(s: &FareStructure, eol: &str) -> Result<Vec<String>, Rou
 /// are byte for byte what `data.table::fwrite()` writes on the same
 /// platform (its line ends: `\r\n` on Windows, `\n` elsewhere, and in
 /// WebAssembly); the archive deflates them and leaves them undated (see
-/// the module notes).
+/// the module notes). The route table gains a final `feed_id` column
+/// only when a row selects a feed. Such files need a reader that
+/// understands feed-scoped fares. A policy of shared rows keeps the
+/// original columns.
 pub fn write_fare_structure(s: &FareStructure) -> Result<Vec<u8>, RouteError> {
     let csvs = fare_csvs(s, crate::output::LINE_END)?;
     let files: Vec<(&str, &[u8])> = FILES
@@ -455,6 +459,10 @@ struct Table {
     rows: Vec<Vec<(String, bool)>>,
 }
 
+fn present(value: &str, quoted: bool) -> bool {
+    quoted || (!value.is_empty() && value != "NA")
+}
+
 impl Table {
     fn read(arch: &Archive, file: &'static str, latin1: bool) -> Result<Table, RouteError> {
         let e = arch
@@ -476,11 +484,15 @@ impl Table {
         Ok(Table { file, header, rows })
     }
 
+    fn index(&self, name: &str) -> Result<usize, RouteError> {
+        self.header
+            .iter()
+            .position(|h| h == name)
+            .ok_or_else(|| RouteError::Invalid(format!("{} has no column {name}", self.file)))
+    }
+
     fn column(&self, name: &str) -> Result<Vec<(&str, bool)>, RouteError> {
-        let k =
-            self.header.iter().position(|h| h == name).ok_or_else(|| {
-                RouteError::Invalid(format!("{} has no column {name}", self.file))
-            })?;
+        let k = self.index(name)?;
         Ok(self
             .rows
             .iter()
@@ -494,8 +506,67 @@ impl Table {
         Ok(self
             .column(name)?
             .into_iter()
-            .map(|(s, q)| (q || (!s.is_empty() && s != "NA")).then(|| s.to_string()))
+            .map(|(s, q)| present(s, q).then(|| s.to_string()))
             .collect())
+    }
+
+    // A missing header identifies legacy policies. An omitted trailing
+    // field in a scoped file must never turn a price into a shared one.
+    fn feed_column(&self) -> Result<Option<usize>, RouteError> {
+        let mut columns = self
+            .header
+            .iter()
+            .enumerate()
+            .filter(|(_, key)| *key == "feed_id");
+        let Some((index, _)) = columns.next() else {
+            return Ok(None);
+        };
+        if columns.next().is_some() {
+            return Err(RouteError::Invalid(format!(
+                "{}: duplicate feed_id column",
+                self.file
+            )));
+        }
+        if self.rows.iter().any(|row| row.len() != self.header.len()) {
+            return Err(RouteError::Invalid(format!(
+                "{}: inconsistent scoped fare row width",
+                self.file
+            )));
+        }
+        Ok(Some(index))
+    }
+
+    /// Take the strings from the parsed rows without copying the route
+    /// table into column vectors and back into owned strings.
+    fn into_routes(self) -> Result<Vec<FarePerRoute>, RouteError> {
+        let feed = self.feed_column()?;
+        let agency_id = self.index("agency_id")?;
+        let agency_name = self.index("agency_name")?;
+        let route_id = self.index("route_id")?;
+        let short = self.index("route_short_name")?;
+        let long = self.index("route_long_name")?;
+        let mode = self.index("mode")?;
+        let fare_type = self.index("fare_type")?;
+        let prices = self.number("route_fare")?;
+        let mut routes = Vec::with_capacity(prices.len());
+        for (mut row, route_fare) in self.rows.into_iter().zip(prices) {
+            let mut field = |i: usize| {
+                let (s, quoted) = row.get_mut(i)?;
+                present(s, *quoted).then(|| std::mem::take(s))
+            };
+            routes.push(FarePerRoute {
+                feed_id: feed.and_then(&mut field),
+                agency_id: field(agency_id),
+                agency_name: field(agency_name),
+                route_id: field(route_id),
+                route_short_name: field(short),
+                route_long_name: field(long),
+                mode: field(mode),
+                route_fare,
+                fare_type: field(fare_type),
+            });
+        }
+        Ok(routes)
     }
 
     fn number(&self, name: &str) -> Result<Vec<f64>, RouteError> {
@@ -573,7 +644,9 @@ fn as_integer(x: f64) -> f64 {
 /// does: `Inf` becomes `NA`, NaN here), the three tables with their known
 /// columns, and the debug settings. `encoding` is fread's: `"UTF-8"`
 /// (the default) and `"unknown"` read the text as UTF-8, `"Latin-1"` as
-/// ISO 8859-1.
+/// ISO 8859-1. A route table without `feed_id` applies to every feed.
+/// If present, each row needs the full column count. Unquoted empty or
+/// `NA` values indicate a shared price. Quote a literal `NA` feed ID.
 pub fn read_fare_structure(bytes: &[u8], encoding: &str) -> Result<FareStructure, RouteError> {
     let latin1 = match encoding {
         "UTF-8" | "unknown" => false,
@@ -632,29 +705,7 @@ pub fn read_fare_structure(bytes: &[u8], encoding: &str) -> Result<FareStructure
             fare: f[k],
         })
         .collect();
-    let r = Table::read(&arch, FILES[3], latin1)?;
-    let cols = [
-        r.text("agency_id")?,
-        r.text("agency_name")?,
-        r.text("route_id")?,
-        r.text("route_short_name")?,
-        r.text("route_long_name")?,
-        r.text("mode")?,
-    ];
-    let route_fare = r.number("route_fare")?;
-    let fare_type = r.text("fare_type")?;
-    let fares_per_route = (0..route_fare.len())
-        .map(|k| FarePerRoute {
-            agency_id: cols[0][k].clone(),
-            agency_name: cols[1][k].clone(),
-            route_id: cols[2][k].clone(),
-            route_short_name: cols[3][k].clone(),
-            route_long_name: cols[4][k].clone(),
-            mode: cols[5][k].clone(),
-            route_fare: route_fare[k],
-            fare_type: fare_type[k].clone(),
-        })
-        .collect();
+    let fares_per_route = Table::read(&arch, FILES[3], latin1)?.into_routes()?;
     let d = Table::read(&arch, FILES[4], latin1)?;
     let debug = |name: &str| -> Result<String, RouteError> {
         let (v, q) = d.setting(name)?;
@@ -673,4 +724,36 @@ pub fn read_fare_structure(bytes: &[u8], encoding: &str) -> Result<FareStructure
         debug_output_file: debug("output_file")?,
         debug_trip_info: debug("trip_info")?,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn malformed_feed_columns_cannot_silently_widen_a_price() {
+        let mut policy = FareStructure::default();
+        policy.fares_per_route.push(FarePerRoute {
+            feed_id: Some("west".into()),
+            ..Default::default()
+        });
+        let mut csvs = fare_csvs(&policy, "\n").unwrap();
+        let routes = csvs[3].clone();
+        for malformed in [
+            routes.replace(",feed_id\n", ",feed_id,feed_id\n"),
+            routes.replace(",west\n", "\n"),
+            routes.replace(",west\n", ",,west\n"),
+        ] {
+            assert_ne!(malformed, routes);
+            csvs[3] = malformed;
+            let files: Vec<_> = FILES
+                .iter()
+                .copied()
+                .zip(csvs.iter().map(|s| s.as_bytes()))
+                .collect();
+            let bytes = zip_deflated(&files);
+            let error = read_fare_structure(&bytes, "UTF-8").unwrap_err();
+            assert!(error.to_string().contains("fares_per_route.csv"));
+        }
+    }
 }

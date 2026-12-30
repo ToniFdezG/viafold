@@ -2,6 +2,18 @@
 
 ## 2026-12-30
 
+### Resolve identical route keys in more than one GTFS feed
+
+Two regression fixtures reproduced a generated price table that
+failed its own validation. [Match repeated keys by feed](docs/advanced.md#set-fares-across-feeds)
+and keep one shared row for older policies. Check both discount
+calculations, archive columns, two-way transfers at the cent
+boundary, reload, cancellation and eight concurrent readers.
+[Native examples](tests/native/fare_feeds.rs), service and reference
+tests, kernel doc tests and Clippy passed. A reader must understand
+the feed column to preserve scoped prices. The starting policy
+still assumes a generic discount across operators.
+
 ### Compare the first and repeated fare windows
 
 [Repeat the same panel](docs/measurements/fare-rounds.md) on

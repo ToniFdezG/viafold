@@ -20,10 +20,14 @@
 //! `LICENSE-THIRD-PARTY`.
 
 pub(crate) mod incremental;
+mod routes;
+#[cfg(test)]
+mod tests;
 pub(crate) mod zipio;
 
 pub use zipio::{read_fare_structure, write_fare_structure};
 
+use self::routes::RouteRules;
 use crate::jcompat::{string_hash, JavaHashMap};
 use crate::transit::raptor::route_type_mode;
 use crate::{RouteError, TransitLayer};
@@ -61,17 +65,26 @@ pub struct FarePerTransfer {
 }
 
 /// The fare type and fare of one GTFS route (a `fares_per_route` row).
-/// A route is matched by `agency_id` and `route_id`; the other names are
-/// for the reader.
+/// Match local agency and route IDs exactly. For each pair, use one
+/// shared row or one row per feed. A row is also the route identity
+/// for same-route transfer discounts. Feed IDs must be nonempty,
+/// unique in the graph and free of colons.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
-#[allow(missing_docs)]
 pub struct FarePerRoute {
+    /// GTFS feed ID for this price. `None` shares the row across feeds.
+    pub feed_id: Option<String>,
+    /// Local GTFS agency ID.
     pub agency_id: Option<String>,
+    /// Agency name for display.
     pub agency_name: Option<String>,
+    /// Local GTFS route ID.
     pub route_id: Option<String>,
+    /// Short display name. At least one of the two names is required.
     pub route_short_name: Option<String>,
+    /// Long display name.
     pub route_long_name: Option<String>,
+    /// Transit mode for display.
     pub mode: Option<String>,
     /// The route's own fare, used when its type has `use_route_fare`.
     pub route_fare: f64,
@@ -158,6 +171,7 @@ impl Default for FarePerTransfer {
 impl Default for FarePerRoute {
     fn default() -> Self {
         FarePerRoute {
+            feed_id: None,
             agency_id: None,
             agency_name: None,
             route_id: None,
@@ -320,6 +334,7 @@ pub(crate) fn setup_fare_structure(
         let h = string_hash(t.as_deref());
         types.insert(t.clone(), h).map_err(RouteError::Invalid)?;
         routes.push(FarePerRoute {
+            feed_id: None,
             agency_id: r.agency_id.clone(),
             agency_name: r.agency_name.clone(),
             route_id: Some(r.route_id.clone()),
@@ -330,6 +345,7 @@ pub(crate) fn setup_fare_structure(
             fare_type: t,
         });
     }
+    routes::scope_collisions(layer, &mut routes)?;
     let names: Vec<Option<String>> = types.order().map(|i| types.key(i).clone()).collect();
     // transfers: a HashSet of "a&b" strings (null is "null"), split on "&"
     let mut transfers: JavaHashMap<String> = JavaHashMap::new();
@@ -391,7 +407,7 @@ impl FareStructure {
     /// naming one of the types. Route keys must be unique and each route
     /// needs at least one display name.
     pub fn validate(&self) -> Result<(), RouteError> {
-        self.check().map_err(RouteError::Invalid)
+        self.check().map(|_| ()).map_err(RouteError::Invalid)
     }
 
     /// [`FareStructure::validate`], then the checks made as soon as a
@@ -399,7 +415,9 @@ impl FareStructure {
     /// a street-only trip): its numbers as they are read (fares into
     /// 32-bit floats, counts into 32-bit integers), and a row of
     /// `fares_per_route` for the `agency_id` and `route_id` of every
-    /// route the network's trip patterns run on. For a network without
+    /// route the network's trip patterns run on. Scoped rows must name
+    /// a known feed and cover every pattern of that pair in its own
+    /// feed. For a network without
     /// public transport, the same as [`FareStructure::validate`].
     pub fn validate_for(&self, network: &crate::Network) -> Result<(), RouteError> {
         match network.transit() {
@@ -408,7 +426,7 @@ impl FareStructure {
         }
     }
 
-    pub(crate) fn check(&self) -> Result<(), String> {
+    fn check(&self) -> Result<RouteRules<'_>, String> {
         let number = |name: &str, x: f64| {
             if x.is_nan() || x < 0.0 {
                 Err(format!(
@@ -462,7 +480,6 @@ impl FareStructure {
             known("fares_per_transfer", "second_leg", k, &t.second_leg)?;
             fare("fares_per_transfer", k, t.fare)?;
         }
-        let mut routes = std::collections::HashSet::with_capacity(self.fares_per_route.len());
         for (k, r) in self.fares_per_route.iter().enumerate() {
             if r.route_short_name.as_deref().is_none_or(str::is_empty)
                 && r.route_long_name.as_deref().is_none_or(str::is_empty)
@@ -472,18 +489,7 @@ impl FareStructure {
                     k + 1
                 ));
             }
-            if !routes.insert((r.agency_id.as_deref(), r.route_id.as_deref())) {
-                return Err(format!(
-                    "fare_structure$fares_per_route row {}: duplicate agency and route",
-                    k + 1
-                ));
-            }
-            for (col, v) in [
-                ("agency_id", &r.agency_id),
-                ("agency_name", &r.agency_name),
-                ("route_id", &r.route_id),
-                ("mode", &r.mode),
-            ] {
+            for (col, v) in [("agency_name", &r.agency_name), ("mode", &r.mode)] {
                 if v.is_none() {
                     return Err(format!(
                         "fare_structure$fares_per_route row {}: {col} is missing",
@@ -494,7 +500,7 @@ impl FareStructure {
             fare("fares_per_route", k, r.route_fare)?;
             known("fares_per_route", "fare_type", k, &r.fare_type)?;
         }
-        Ok(())
+        RouteRules::build(&self.fares_per_route)
     }
 }
 
@@ -514,7 +520,7 @@ struct TransferRule {
 }
 
 /// The `RuleBasedInRoutingFareCalculator` set up for a network: per
-/// pattern its route's fare type, fare in cents and `route_id`.
+/// pattern its route's fare type, fare in cents and fare row.
 #[derive(Debug, Clone)]
 pub(crate) struct FareCalculator {
     max_discounted: i32,
@@ -581,7 +587,8 @@ impl FareCalculator {
     /// `loadFareInformation()`: the structure as Java reads it, every
     /// pattern's route looked up by the pair of agency and route IDs.
     pub(crate) fn new(s: &FareStructure, layer: &TransitLayer) -> Result<Self, RouteError> {
-        s.check().map_err(RouteError::Invalid)?;
+        let by_route = s.check().map_err(RouteError::Invalid)?;
+        by_route.check_feeds(layer)?;
         let inv = RouteError::Invalid;
         // set_fare_structure(): Inf becomes -1, then JSON and Jackson
         let java_int = |x: f64, name: &str| -> Result<i32, RouteError> {
@@ -616,27 +623,10 @@ impl FareCalculator {
                 ))
             })
         };
-        // A colon may appear in either GTFS identifier. Keep the two
-        // components separate and borrow the already validated strings.
-        let by_route: std::collections::HashMap<_, _> = s
-            .fares_per_route
-            .iter()
-            .enumerate()
-            .map(|(i, r)| ((r.agency_id.as_deref(), r.route_id.as_deref()), i as u32))
-            .collect();
         let mut route_rule: Vec<Option<(u32, i32)>> = vec![None; s.fares_per_route.len()];
         let mut patterns = Vec::with_capacity(layer.patterns.len());
         for pi in 0..layer.patterns.len() {
-            let ri = &layer.routes[layer.pattern_route[pi] as usize];
-            let key = (ri.agency_id.as_deref(), Some(ri.route_id.as_str()));
-            let Some(&k) = by_route.get(&key) else {
-                return Err(RouteError::Invalid(format!(
-                    "fare_structure$fares_per_route has no row for agency_id {:?} and \
-                     route_id {:?} of the network",
-                    ri.agency_id.as_deref().unwrap_or("NA"),
-                    ri.route_id
-                )));
-            };
+            let k = by_route.row(layer, pi)?;
             let rule = match route_rule[k as usize] {
                 Some(r) => r,
                 None => {
@@ -708,7 +698,7 @@ impl FareCalculator {
         if self.types[ta as usize].same_route {
             return true;
         }
-        // Every (agency, route) has exactly one validated fare row.
+        // Shared rows keep one route identity. Scoped rows distinguish feeds.
         self.patterns[a as usize].2 != self.patterns[b as usize].2
     }
 

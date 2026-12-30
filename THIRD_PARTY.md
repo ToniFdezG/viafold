@@ -359,6 +359,15 @@ transfer scan only with a safe clock bound. [Round tests](crates/kernel/src/tran
 and [station tests](crates/kernel/src/transit/speed/tests.rs) check
 the largest ride count, clock overflow and cold transfer rows.
 
+The [fare table](crates/kernel/src/fares/mod.rs) and [policy archive](crates/kernel/src/fares/zipio.rs)
+adapt `fares/mod.rs` and `fares/zipio.rs` at `a20884e`.
+Viafold resolves [feed and route keys](crates/kernel/src/fares/routes.rs)
+once per policy, keeps shared prices and adds the optional feed
+column. The street case in `transit/pareto.rs` calls public
+validation. [Matrix and journey tests](tests/native/fare_feeds.rs)
+check the same local IDs across feeds. [Transfer tests](crates/kernel/src/fares/tests.rs)
+check the two discount calculations and original archive columns.
+
 The [matrix access step](crates/kernel/src/transit/matrix/access.rs)
 extracts origin linkage, vehicle selection and stop collection from
 `transit/matrix.rs` at `a20884e`. Both matrix views reuse per-worker

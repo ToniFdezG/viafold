@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+**Fare rules across feeds.** The Rust [fare builder](docs/advanced.md#set-fares-across-feeds)
+sets `FarePerRoute::feed_id` when agency and route IDs repeat across
+feeds. Previously the generated rows failed validation. Older
+policies still share prices across feeds. A policy with scoped rows
+needs a reader that understands the new column. No saved graph
+migration is required.
+
 **Ride limits in fare matrices.** The [fare search](docs/advanced.md#compare-time-and-fare)
 now honors the largest accepted ride count. That value could
 overflow in checked builds or end a search after one ride.

@@ -825,6 +825,11 @@ pub fn transit_service_dates(network: &Network) -> Result<Vec<u32>, RouteError> 
 /// 32-bit float. The routes are in the network's route order (none
 /// without public transport), the types and transfers in a fixed order
 /// (that of a hash set of their names, not alphabetical).
+///
+/// When two feeds reuse an agency and route ID, the builder sets
+/// [`crate::FarePerRoute::feed_id`] on each affected row. All other rows
+/// remain shared. Ambiguous feed IDs return [`RouteError::Invalid`].
+/// Call [`FareStructure::validate_for`] after editing the policy.
 pub fn setup_fare_structure(
     network: &Network,
     base_fare: f64,

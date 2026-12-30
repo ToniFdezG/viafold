@@ -219,8 +219,11 @@ See [where to resume](#where-to-resume) for the first experiments.
   separately from peak resident memory.
 - [ ] Recheck [preparation for short-lived fare queries](docs/measurements/fare-rounds.md#check-setup-and-unpriced-queries)
   on another host. Keep early and repeated calls separate.
-- [ ] Test generated fare rules across feeds with identical
-  agency and route IDs. Preserve explicit policy validation.
+- [x] [Resolve repeated fare keys by feed](docs/advanced.md#set-fares-across-feeds).
+  Check [shared prices, distinct charges, reload and concurrent readers](tests/native/fare_feeds.rs)
+  and [the identity used for transfer discounts](crates/kernel/src/fares/tests.rs).
+- [ ] Check transfer type names with punctuation and the cost
+  of preparing sparse discount policies with many fare types.
 - [ ] Interrupt [destination delivery](crates/kernel/src/transit/expanded.rs)
   within a row. Check memory while collecting surfaces and compare
   each cell across worker counts.
