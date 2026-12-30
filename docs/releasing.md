@@ -89,7 +89,9 @@ the reviewed notes. Check every asset name, size and digest against
 the local copy before publishing. Download the public files into
 another empty folder, verify the checksums and compare the bytes.
 Run the [bundled example](installation.md#try-the-bundled-cli-example)
-on each target host. Keep the previous command and its graph available.
+on the review host. Keep the previous command and its graph available.
+After the Python upload, [test both public channels](#test-the-public-downloads)
+on all three target hosts.
 
 ## Verify the handoff to PyPI
 
@@ -115,14 +117,30 @@ the checked wheels and uses the [PyPA action](https://github.com/pypa/gh-action-
 with short-lived credentials and attestations. It does not check out
 the repository, run its code or rebuild anything.
 
-Check the three filenames and SHA-256 values on PyPI. Test installation
-from the public index without a checkout, previous cache or compilation.
-Run the [matrix](python.md#try-a-matrix-offline) and the
-[agent checks](agents.md#measure-discovery-separately) in new projects.
-Record the hosts and results separately from the local rehearsal.
-
 If an upload stops partway through, first inventory the public files
 and compare their hashes. Stop on any difference. Keep the exact
 builds for recovery. Never move a published tag, replace a published
 file, silently skip an existing file or retry a build under the same
 version to change its contents.
+
+## Test the public downloads
+
+Check the three filenames, SHA-256 values and attestations on PyPI.
+Run the [read-only workflow](../.github/workflows/check-release.yml)
+on the tag using the digest from the original release review.
+
+```sh
+gh workflow run check-release.yml --ref v0.1.0 -f provenance_sha256="$approved"
+```
+
+Each host downloads the CLI assets and verifies all eight files. It
+tests the bundled command, then resolves the pinned package from PyPI
+in a fresh project outside the checkout. The [consumer check](../scripts/check_published.py)
+inspects the file names and hashes in the [uv lockfile](https://docs.astral.sh/uv/concepts/projects/layout/#the-lockfile)
+before installing from that exact resolution. The install uses no
+previous cache, local wheel, compiler or source distribution.
+
+Check that both channels deliver the same native command. Run the
+[matrix](python.md#try-a-matrix-offline), deadline, closure and local
+build examples. Keep the job links and test [agent discovery](agents.md#measure-discovery-separately)
+in separate sessions. A local rehearsal cannot verify either public channel.

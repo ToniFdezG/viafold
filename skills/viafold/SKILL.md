@@ -15,17 +15,23 @@ with the result.
 1. Check for an installed package or command in the user's environment.
    Use Python 3.11 or later. Run `uv run --offline --no-sync viafold --version`
    in an existing uv project or `viafold --version` on the command path.
-2. During the preview there is no public package. Prefer a trusted
-   wheel matching the OS and CPU. Check its SHA-256 against a trusted
-   value. With exactly one matching wheel under `dist/`, run the
-   following from the user's uv project in a shell that expands wildcards.
+2. If no package was supplied and the task allows downloads, check
+   [release availability and platform support](https://github.com/ToniFdezG/viafold/blob/main/docs/installation.md#install-from-a-wheel).
+   For the published PyPI package, run `uv add "viafold==0.1.0" --no-build`
+   in the user's uv project. In a new empty directory, run `uv init --bare`
+   first. Use the same interpreter for both commands, for example with
+   `--python 3.13`. Verify with `uv run --offline --no-sync viafold --version`.
+3. If working offline or given a wheel, match it to the OS and CPU
+   and check its SHA-256 against a trusted value. With exactly one
+   matching wheel under `dist/`, run the following from the user's uv
+   project in a shell that expands wildcards.
 
    ```sh
    uv add --offline --no-index --no-build ./dist/*.whl
    uv run --offline viafold --version
    ```
 
-3. With only a standalone ZIP, verify its digest and extract into an
+4. With only a standalone ZIP, verify its digest and extract into an
    empty directory. Follow the [CLI steps](references/command.md).
    If neither package is available, check the [source build instructions](https://github.com/ToniFdezG/viafold/blob/main/docs/installation.md#build-from-source).
    Distinguish an unavailable installation from an unreachable journey.
@@ -73,6 +79,11 @@ before sending another request through the same synchronous reader.
 - For a deadline, use `route` or `journey_matrix` with `arrive_by=True`.
   Preserve seconds, journey status and estimate flags. Do not infer the
   last feasible departure from a whole-minute matrix.
+- For a fixed departure, check [the limits of sampled times](https://github.com/ToniFdezG/viafold/blob/main/docs/accuracy.md#choose-between-sampled-and-scheduled-times).
+  A sampled matrix can miss a faster trip, draw an offset on a published
+  timetable or allow a prohibited transfer. For fixed-time counts,
+  use `journey_durations`, compare seconds with the cutoff and sum the
+  qualifying destination weights.
 - For jobs or services use `accessibility` with weights in destination
   order. For an area use `reach`. [Check the trip, closure and isochrones](references/analysis.md)
   on the synthetic graph. Contours approximate the sampled surface.

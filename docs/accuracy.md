@@ -142,6 +142,85 @@ The [inverse tests](../crates/kernel/src/options/search/reverse/headway.rs)
 check each possible arrival in a small range, including odd intervals
 and both endpoints. Strict queries skip estimated periods entirely.
 
+## Choose between sampled and scheduled times
+
+Use `matrix` for whole-minute distributions over departure windows.
+`accessibility` scores the resulting cells. For a particular departure,
+use [`route` or `journey_matrix`](protocol.md#journey-matrix) to find a
+journey. For fixed-time accessibility, [request elapsed seconds](protocol.md#duration-only)
+and sum the weights of destinations within the chosen limit. Check
+missing results and estimates separately. Taking a percentile across
+departure times answers a different question.
+
+The synthetic checks below use the macOS arm64 command from
+`9869020`. Each starts at 07:55 on 15 July 2026 on the
+[example grid](../tests/fixtures/grid.osm.pbf), with up to five minutes
+of walking per leg, a 60-minute trip limit, one departure and one draw.
+The differences exceed minute rounding.
+
+### A later vehicle arrives first
+
+In a disposable copy of the [sample timetable](../tests/fixtures/fixture.zip),
+replace the trips with two weekday trips on R1 in direction 0. Both
+call at A, X and B, with identical arrival and departure at each call.
+Use one boarding and the coordinates of A and B as endpoints.
+
+| Trip | A | X | B |
+| --- | --- | --- | --- |
+| Earlier departure | 08:00 | 08:10 | 08:30 |
+| Earlier arrival | 08:05 | 08:12 | 08:20 |
+
+The [scheduled matrix scan](../crates/kernel/src/transit/raptor/scheduled.rs)
+keeps one boarded vehicle per pattern. It can miss the second trip's
+earlier arrival. The cell reports 35 minutes. With one opportunity at
+B, `accessibility` counts zero within 28 minutes. Both `route` and
+`journey_matrix` arrive at 08:20:01 including the last walk.
+`journey_durations` returns 1,501 seconds, so the destination qualifies.
+
+Reversing the input rows preserves the gap. Keeping the second trip
+alone or putting it on R2 gives 25 minutes and one opportunity. These
+are diagnostic controls. Keep the published route identities in a real
+feed. At 07:58:58 the first trip is still boardable and the matrix
+reports 31 minutes. One second later it reports 21 minutes. The
+journey arrival remains 08:20:01 in both cases.
+
+### An exact frequency is still sampled
+
+Use the [exact frequency fixture](../tests/fixtures/exact_frequency.zip)
+from A to H:1, with two boardings allowed. Set the period end to
+08:09:59. The five-minute headway with `exact_times=1` describes
+departures at 08:00 and 08:05. Each ride takes ten minutes.
+
+| Input | Matrix minutes for seeds 1729, 1, 42, 111 and 9141 | Journey arrival |
+| --- | --- | --- |
+| One exact frequency entry | 17, 18, 15, 17, 19 | 08:10:01 |
+| Same two departures as separate scheduled trips | 15, 15, 15, 15, 15 | 08:10:01 |
+
+The [frequency model](../crates/kernel/src/transit/layer.rs) retains
+the exact flag. The sampled matrix still draws offsets. Under a
+16-minute cutoff, only one of these five draws counts the destination.
+Both journey searches use the published departures for every seed.
+Repeating a seed makes the draw reproducible. It cannot turn a draw
+into a timetable lookup.
+
+### A transfer takes exactly five minutes
+
+Use the [station timetable](../tests/fixtures/station_minimum.zip)
+from A to B with two boardings. At H the first bus arrives at 08:10
+and the next one leaves at 08:15. Compare the 301-second minimum in
+`transfers.txt` with 299 and 300 seconds, then try the [prohibited
+transfer](../tests/fixtures/station_closed.zip).
+
+| GTFS rule at H | Matrix minutes | Arrival with `route` and `journey_matrix` |
+| --- | --- | --- |
+| Minimum of 299 or 300 seconds | 35 | 08:30:01 |
+| Minimum of 301 seconds | 35 | 08:40:01 |
+| Transfer prohibited | 35 | Unreachable |
+
+The sampled matrix uses physical connections. Only the detailed
+searches apply these [GTFS transfer rules](protocol.md#calendars-and-transfer-rules).
+At 301 seconds the passenger has to wait for the 08:25 bus.
+
 ## Investigating differences with OpenTripPlanner
 
 On 2026-12-27 we compared static schedules on one private metropolitan

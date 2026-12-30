@@ -2,6 +2,36 @@
 
 ## Unreleased
 
+See the [roadmap](ROADMAP.md#current-priorities) for work in progress.
+
+## 0.1.0
+
+Viafold computes travel-time matrices and individual journeys on
+the same OpenStreetMap and GTFS graph. The Python wheel includes
+the same native executable as the standalone ZIP. Both carry a
+small example that runs offline without a checkout.
+
+| Start here | What to check |
+| --- | --- |
+| [Python 3.11 or later](docs/installation.md#install-from-a-wheel) | The [first matrix](docs/python.md#try-a-matrix-offline) returns `[15, 35]` and `[None, None]` in minutes. |
+| [Standalone command](docs/installation.md#install-the-standalone-command) | The [bundled trip](docs/installation.md#try-the-bundled-cli-example) arrives at 08:30:01, one second after the deadline. |
+| [Concurrent queries](docs/python.md#share-one-graph-across-threads) | Use a shared local service and set [resource limits](docs/http.md#limit-connections). |
+| [Supported systems](docs/installation.md#platform-scope) | Match Linux x86_64, macOS arm64 or Windows x86_64 to the filename and verify the checksum. |
+
+**Compatibility.** The Python API and stream can change before 1.0.
+New graphs use format 8. Format 7 stays readable and retains its
+version on save. Rebuild for finer station lengths and lift levels.
+Keep the old command and its graph together when upgrading. The Rust
+crates remain available from the source tree.
+
+**Known matrix limits.** A scheduled vehicle that leaves later and
+arrives earlier can be missed by `matrix` on a shared pattern. Entries
+with `exact_times=1` still use sampled offsets. Physical transfers
+can include a change forbidden by GTFS or miss a minimum wait.
+All three can affect `accessibility` counts. For a fixed departure,
+use `journey_matrix` or check `journey_durations` in seconds.
+See [the three examples](docs/accuracy.md#choose-between-sampled-and-scheduled-times).
+
 **Routing comparisons.** [Compare the bundled r5r examples](docs/reference-checks.md#reproduce-the-r5r-examples)
 with the standalone command. In the Porto Alegre sample, the
 `9e12058` preview reaches fewer destinations within 45 minutes from
@@ -11,32 +41,14 @@ before migrating an OpenTripPlanner workload.
 **Distribution checks.** The [release procedure](docs/releasing.md)
 links each command archive to its Python wheel, source revision and
 platform job. Use the reviewed digest of `PROVENANCE.json` to check a
-download. The record itself is unsigned.
+download. The record itself is unsigned. The [installation check](docs/releasing.md#test-the-public-downloads)
+compares both public channels on Linux, macOS and Windows.
 
 **Python installation.** A [distribution wheel](docs/installation.md#test-distribution-metadata)
 links to the guides at its source revision and specifies its exact
 version. Ordinary source builds retain the preview upload guard.
 Use the candidate record and checksums to distinguish files with
 the same name.
-
-**0.1.0 preview scope.** The first candidate pairs a Python wheel
-with a standalone command. Both run the same native executable.
-[Record both hashes and the commit](docs/installation.md#prepare-a-local-candidate).
-The Python API and stream remain subject to change before 1.0.
-New graphs use format 8. Format 7 stays readable and retains its
-version on save. Rebuild for finer station lengths and lift levels.
-Keep the old command and its graph together when upgrading.
-
-The [installation guide](docs/installation.md#platform-scope) lists
-the Linux x86_64, macOS arm64 and Windows x86_64 test hosts.
-These are local preview builds. Check the version and hashes before
-using a supplied file. No public install command is available yet.
-
-**Standalone example.** The command ZIP includes the synthetic map,
-schedule, [matrix and journey requests](examples/transfer.ndjson).
-[Run the example](docs/installation.md#try-the-bundled-cli-example)
-without a checkout, Python or Rust. The Python wheel retains the same
-inputs and the `example_network()` interface.
 
 **Stop checks.** `viafold validate` and both library interfaces now
 report [population coverage](docs/installation.md#check-one-feed-before-building).
@@ -57,16 +69,14 @@ including the exact versions and edges. Preview uploads remain disabled.
 [offline Python example](docs/python.md#try-a-matrix-offline), supported
 inputs and interface guides. The [Viafold skill](docs/agents.md)
 includes the same matrix, an arrival deadline, a route closure,
-isochrones and a local graph build. Use a verified preview wheel
-or CLI archive, or build from source. The [Python project page](python/PYPI.md)
-now checks for an existing project before running `uv init` on
-macOS and Linux. It covers offline installation, a saved example
-script and [route filters for renamed feeds](docs/installation.md#your-first-network).
+isochrones and a local graph build. The [Python project page](python/PYPI.md)
+covers a saved example script and [route filters for renamed feeds](docs/installation.md#your-first-network).
 
-**Routing comparisons.** The README and Python project page now show
-[matrix results against R5 and journey coverage against OpenTripPlanner](README.md#how-viafold-compares)
-on two networks. The [migration guide](docs/migration.md#compare-routing-workloads)
-explains how to compare costs and check for missed trips.
+### Development history
+
+The following changes describe the steps leading to 0.1.0, newest
+first. Use the compatibility guidance above when moving from an
+earlier build.
 
 - Plain cycling matrices, surface grids and opportunity scores now
   use [vertex labels](ARCHITECTURE.md#walking-from-each-origin).
@@ -222,8 +232,8 @@ Omit the field to keep sharing all slots.
 **Python project page.** The [preview description](python/PYPI.md)
 walks through installation, two departures, a missed connection,
 a route closure and a local build. Compare the examples with the
-[illustrated tutorial](docs/first-journey.md). The package remains
-a local preview. It has no new runtime dependencies.
+[illustrated tutorial](docs/first-journey.md). The example has no
+additional runtime dependencies.
 
 **Offline Python example.** [Run the first matrix](docs/python.md#try-a-matrix-offline)
 with `viafold.example_network()`. The wheel includes a synthetic street
@@ -268,7 +278,7 @@ sending more bytes after its deadline.
 and a SHA-256 checksum from a local wheel. Keep the executable,
 notices and dependency inventory together. A [consumer check](scripts/check_cli.py)
 can switch between compatible builds on a single saved graph.
-No public binary or registry release is included.
+Building the ZIP leaves both public channels unchanged.
 
 **HTTP uploads from Python.** A reset while sending a request can
 leave a complete busy response on the same connection. The client
@@ -577,8 +587,7 @@ and API are unchanged by this maintenance.
 Viafold's original code and documentation are now under the
 [MIT License](LICENSE). The [third-party terms](THIRD_PARTY.md)
 remain in effect. The [repository](https://github.com/ToniFdezG/viafold)
-is public. [Build from source](docs/installation.md) for this preview.
-There is no registry release. Use the [private reporting channel](SECURITY.md)
+is public. Use the [private reporting channel](SECURITY.md)
 for security issues.
 
 [Detailed searches](ARCHITECTURE.md#station-transfer-rows) can reuse
@@ -996,4 +1005,4 @@ Rust preview. Build a reusable graph from OSM and GTFS, then
 stream walking and transit matrices and individual journeys in one
 process. The [protocol](docs/protocol.md) is experimental. Use static
 single-clock service data and inspect quality flags before relying on
-results. There is no published package or supported production migration.
+results. The initial prototype had no supported production migration.

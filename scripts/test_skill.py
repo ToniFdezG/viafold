@@ -4,11 +4,26 @@ import textwrap
 import unittest
 
 from check_wheel import ROOT, code_blocks, skill_examples
+from release_metadata import Release
 
 SKILL = ROOT / "skills/viafold"
 
 
 class Skill(unittest.TestCase):
+    def test_pinned_guides_match_the_distribution_command(self) -> None:
+        release = Release("1a" * 20)
+        for path in (
+            ROOT / "README.md",
+            ROOT / "docs/installation.md",
+            ROOT / "docs/agents.md",
+            SKILL / "SKILL.md",
+        ):
+            with self.subTest(guide=path.name):
+                guide = path.read_text(encoding="utf-8")
+                self.assertTrue(release.install.strip() in guide, path)
+        notes = (ROOT / "RELEASES.md").read_text(encoding="utf-8")
+        self.assertTrue(f"\n## {release.version}\n" in notes, "Missing release heading")
+
     def test_examples_are_self_contained_and_paired(self) -> None:
         matrix = (SKILL / "SKILL.md").read_text(encoding="utf-8")
         ((_, output),) = skill_examples(matrix, 1)

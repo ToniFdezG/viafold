@@ -1,0 +1,50 @@
+name: Check public downloads
+on:
+  workflow_dispatch:
+    inputs:
+      provenance_sha256:
+        description: "Approved SHA-256 of PROVENANCE.json from the release review"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    env:
+      APPROVED: ${{ inputs.provenance_sha256 }}
+    steps:
+      - name: Require the reviewed release
+        run: |
+          test "$GITHUB_REPOSITORY" = ToniFdezG/viafold
+          test "$GITHUB_REF" = refs/tags/v0.1.0
+          [[ "$APPROVED" =~ ^[0-9a-f]{64}$ ]] || exit 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: source
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.12.24"
+          enable-cache: false
+      - name: Download the published command archives and checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --dir cli
+      - name: Check CLI and registry installations outside the source tree
+        env:
+          HOST_IMAGE: ${{ matrix.os }}
+        run: |
+          uv run --no-cache --no-project --python 3.13 --no-build \
+            python -IB source/scripts/check_published.py cli \
+            --approved-sha256 "$APPROVED" --host "$HOST_IMAGE"

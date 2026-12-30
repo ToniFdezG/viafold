@@ -2,6 +2,49 @@
 
 ## 2026-12-30
 
+### Plan first use and maintenance after 0.1.0
+
+Group the [roadmap](ROADMAP.md) by release stage. Add checks for
+[first use](ROADMAP.md#make-the-first-trip-easy-to-reproduce), passenger
+transfer rules, [upgrades and recovery](ROADMAP.md#make-installation-and-upgrades-reliable),
+dependency alerts, [contributions and citations](ROADMAP.md#support-contributors-and-researchers).
+Keep Docker first after publication. Check local links and diagrams,
+run the workspace checks and replay the bundled example. The new
+items are planned work. Package contents and routing behavior are unchanged.
+
+### Show when a physical connection violates a GTFS transfer rule
+
+Verify the [five-minute transfer](docs/accuracy.md#a-transfer-takes-exactly-five-minutes)
+with the packaged `9869020` command on macOS arm64. Test 299, 300
+and 301 seconds and a prohibited change. Compare the sampled matrix
+and accessibility count with the detailed route and journey matrix.
+Add the result to the Python page, skill and API guidance. Repeat the
+package, example and documentation checks. The two searches still
+apply different transfer rules.
+
+### Explain two limits of sampled travel times
+
+Repeat the [scheduled and frequency examples](docs/accuracy.md#choose-between-sampled-and-scheduled-times)
+on macOS arm64 with the `f1c900b` CLI. The matrix misses an overtaking
+trip and the 28-minute score changes. Test the boarding boundary
+and reorder the input. Compare five seeds on an exact period with
+separate scheduled departures. Check `route` and `journey_matrix`
+independently. Update the Python page, release notes, protocol and
+skill. Run the workspace, demo, package and documentation checks.
+The [matrix regressions](ROADMAP.md#resume-routing-comparisons)
+remain open. This change leaves routing behavior unchanged.
+
+### Prepare the versioned installation guides for 0.1.0
+
+Separate the [registry instructions](docs/installation.md#from-pypi)
+from local preview and CLI setup. Check that the README, installation
+guide, [agent guide](docs/agents.md) and skill use the distribution
+version and that the [release notes](RELEASES.md#010) cover the
+same version. Recheck links, diagrams, the skill, workspace and demo.
+Run the public CLI example on the review host before the Python upload.
+The [three-host installation check](docs/releasing.md#test-the-public-downloads)
+needs both public channels.
+
 ### Isolate the Windows Markdown build from consumer installation
 
 The [Windows check](https://github.com/ToniFdezG/viafold/actions/runs/52803169968/job/163445622901)
@@ -11,6 +54,25 @@ native extension without a CPython 3.13 wheel for Windows. Allow only
 Test the arguments for all three hosts and run a clean source build
 of the extension on macOS. Check the rendered page, Twine, workspace
 and demo. Native Windows verification remains a separate CI check.
+
+### Check downloads on a clean host after publication
+
+Use the [reviewed provenance digest](docs/releasing.md#test-the-public-downloads)
+to verify GitHub downloads and the three PyPI wheel hashes. Compare
+the installed native command with the standalone ZIP and run the
+examples with no compiler on the consumer path. Exercise altered
+archives, dependencies, sources and lockfiles in the script tests.
+Rehearse with the macOS arm64 pair from `d875275` and a temporary
+file index. Run actionlint, the workspace checks and the demo.
+Public installation on all three platforms still needs a live release.
+
+### Schedule a public performance history after 0.1.0
+
+Add [automated measurements and a dashboard](ROADMAP.md#track-performance-over-time)
+after Docker. Reuse the paired checks and track changes in journey
+coverage alongside resource use. Check the roadmap links and the
+existing measurement procedure. This is a plan only. The release
+workflows and publication settings are unchanged.
 
 ### Separate matrix performance, accessibility and journey coverage
 

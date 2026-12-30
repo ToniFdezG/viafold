@@ -198,7 +198,8 @@ The [Rust itinerary adapters](advanced.md#choose-the-rust-itinerary-search)
 retain passenger-specific rules on scheduled graphs with a positive
 minimum or prohibition. Sampled time, fare and opportunity matrices
 keep their physical transfer model. Check a proposed connection with
-a detailed query before offering it to a passenger.
+a detailed query before offering it to a passenger. See the [five-minute
+transfer](accuracy.md#a-transfer-takes-exactly-five-minutes) at the boundary.
 
 ### Staying on board
 
@@ -277,6 +278,12 @@ under the selected search. Zero is a valid duration. The frequency flag
 applies to the whole network. Accept results only after an `end` with
 the expected row count. Discard all rows of an interrupted or failed
 request. A sink can abort library execution by returning an error.
+
+For a fixed departure, the matrix can miss a later vehicle that
+overtakes an earlier one on the same pattern. Frequency entries
+are sampled even for `exact_times=1`. Both choices affect
+`accessibility`. See [the schedule checks](accuracy.md#choose-between-sampled-and-scheduled-times)
+and use [journey rows](#journey-matrix) for specific trips.
 
 #### Departure windows
 
@@ -887,10 +894,11 @@ route. A matching identifier does not establish a physical passage.
 ### Frequency waits
 
 A [GTFS period](https://gtfs.org/documentation/schedule/reference/#frequenciestxt)
-with `exact_times=1` encodes a timetable. Viafold selects the next
+with `exact_times=1` encodes a timetable. Journey searches select the next
 departure at or after readiness and strictly before the period ends.
 The first departure is the reference for all stop offsets, including
-when the vehicle waits at its first stop.
+when the vehicle waits at its first stop. The [sampled matrix](accuracy.md#an-exact-frequency-is-still-sampled)
+uses its own draw policy.
 
 For a service without fixed times, set `allow_estimates` to true.
 The field `policy.frequency_wait` selects one of two assumptions.
