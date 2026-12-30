@@ -25,9 +25,15 @@ done
 grep -Fxq 'MIT License' LICENSE
 grep -Fxq 'Copyright (c) 2026 Viafold contributors' LICENSE
 test "$(sed -n '5,$p' LICENSE)" = "$(sed -n '5,$p' licenses/kernel/LICENSE-MIT)"
-for manifest in Cargo.toml crates/kernel/Cargo.toml pyproject.toml; do
+for manifest in Cargo.toml crates/kernel/Cargo.toml; do
     grep -Fxq 'license = "MIT"' "$manifest"
 done
+grep -Fxq 'license = "MIT AND Apache-2.0 AND BSD-3-Clause AND Unicode-3.0 AND Zlib AND LicenseRef-Viafold-Additional"' pyproject.toml
+if [ -n "${GITHUB_ACTIONS:-}" ]; then
+    python3 -IB scripts/check_notices.py
+else
+    uv run --no-project --python 3.13 python -IB scripts/check_notices.py
+fi
 for notice in LICENSE THIRD_PARTY.md; do
     grep -Fq "\"$notice\"" pyproject.toml
 done

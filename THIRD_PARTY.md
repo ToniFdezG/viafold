@@ -690,6 +690,42 @@ from parquet 60.3.0 and the snap 1.1.2 [license](licenses/snap/COPYING).
 Versions and checksums are pinned in [Cargo.lock](Cargo.lock). DuckDB is a
 separate test reader and is never bundled.
 
+## Binary distribution terms
+
+The [MIT grant](LICENSE) covers Viafold's own work. The
+[Python license expression](pyproject.toml) describes the contents
+of the platform wheel, including code under other terms. See the
+[PyPA guidance on combined distributions](https://packaging.python.org/en/latest/guides/licensing-examples-and-user-scenarios/)
+and the [notice index](licenses/LicenseRef-Viafold-Additional.txt).
+Retain these files with the standalone command as well.
+
+[Registry notices](licenses/rust/DEPENDENCIES.txt) cover Cargo's
+normal and build dependency trees for the Linux x86-64, macOS arm64
+and Windows x86-64 binaries. Each entry records its release, checksum,
+declared license, targets and notice files. Each distinct text appears
+once. This includes additional grants such as the routing table used
+by the HTTP server and the time zone data terms. Inclusion in a build
+tree does not establish that the linker used all of a crate's code.
+
+The pinned Rust compiler supplies the [standard library report](licenses/rust/COPYRIGHT-library.html)
+and the [MIT](licenses/rust/MIT.txt), [BSD](licenses/rust/BSD-2-Clause.txt)
+and [Unicode](licenses/rust/Unicode-3.0.txt) texts. Keep the report
+intact, including entries specific to other targets.
+
+[Reproduce the inventory](scripts/check_notices.py) with
+`uv run --no-project --python 3.13 python -IB scripts/check_notices.py`.
+Use `--write` only to prepare a reviewed update. Inspect new packages,
+nested notices, selectable terms and the scope of any bundled data.
+Update the license expression, manifest and checksums after that
+review. The generator compares files and cannot determine rights.
+
+The [wheel builder](scripts/package.py) checks the machine-readable
+inventory separately against the locked Cargo graph. That graph
+includes non-host platforms. Test-only dependency edges are excluded.
+The [ZIP builder](scripts/package_cli.py) preserves that inventory,
+the executable and the same declaration set. Neither builder publishes
+an artifact.
+
 ## Changes and distribution
 
 Record each upstream revision, its original paths and the purpose of

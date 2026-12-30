@@ -1,6 +1,7 @@
 """Run a trusted CLI archive and optionally rehearse a switch and rollback."""
 
 import argparse
+import hashlib
 import json
 import shutil
 import stat
@@ -16,14 +17,35 @@ from check_wheel import ROOT, checksum, consumer_env
 from package_cli import COMMAND, INVENTORY, notice_paths
 
 
-def install(path: Path, folder: Path) -> Path:
+# Only the explicit rollback probe may accept the reviewed file list
+# at b5646b3. Never take names to extract directly from a ZIP member.
+PREVIOUS_NOTICE_SET = "c64ad8eacce378a79de9c78e3ce09f0cf1b5b888e371e7edee3abc902f3b4c79"
+
+
+def previous_notices() -> set[str]:
+    earlier = {
+        name
+        for name in notice_paths()
+        if not name.startswith("licenses/rust/")
+        and name != "licenses/LicenseRef-Viafold-Additional.txt"
+    }
+    actual = hashlib.sha256("\n".join(sorted(earlier)).encode()).hexdigest()
+    if actual != PREVIOUS_NOTICE_SET:
+        raise ValueError("Review the pinned rollback inventory")
+    return earlier
+
+
+def install(path: Path, folder: Path, *, rollback: bool = False) -> Path:
     """Check the sidecar and extract only known files into a fresh directory."""
     expected = f"{checksum(path)}  {path.name}\n"
     if path.with_suffix(".zip.sha256").read_text(encoding="utf-8") != expected:
         raise ValueError("Invalid archive checksum")
     names = {COMMAND, INVENTORY, *notice_paths()}
     with zipfile.ZipFile(path) as archive:
-        if sorted(archive.namelist()) != sorted(names):
+        actual = sorted(archive.namelist())
+        if rollback and actual != sorted(names):
+            names = {COMMAND, INVENTORY, *previous_notices()}
+        if actual != sorted(names):
             raise ValueError("Unexpected or duplicate archive entries")
         for entry in archive.infolist():
             mode = entry.external_attr >> 16
@@ -74,7 +96,7 @@ def check(archive: Path, previous: Path | None) -> None:
         candidate = install(archive, folder / "candidate")
         steps = [(archive, candidate)]
         if previous:
-            prior = install(previous, folder / "previous")
+            prior = install(previous, folder / "previous", rollback=True)
             if checksum(prior) == checksum(candidate):
                 raise ValueError("Use archives with different commands")
             steps = [(previous, prior), *steps, (previous, prior)]

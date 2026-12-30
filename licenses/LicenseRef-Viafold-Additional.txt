@@ -1,0 +1,20 @@
+LicenseRef-Viafold-Additional
+
+Keep these notices with the binary and the synthetic example. This
+index identifies the additional terms in the attached upstream files.
+It does not replace a grant or add conditions to the original Viafold
+code, which remains under the MIT license.
+
+- The prime table in jcompat.rs uses the CERN permission notice.
+  See licenses/kernel/LICENSE-THIRD-PARTY, section 3.
+- The fdlibm translation retains the Sun Microsystems notice.
+  See licenses/kernel/LICENSE-THIRD-PARTY, section 9.
+- See THIRD_PARTY.md and licenses/kernel/LICENSE-THIRD-PARTY,
+  section 8, for the origin of the population check.
+- The standard library report in licenses/rust/COPYRIGHT-library.html
+  and registry notices in licenses/rust/DEPENDENCIES.txt include
+  platform-specific terms and additional permissions for individual
+  files. Some entries apply only to other targets or to build tools.
+
+The synthetic map and timetable have separate attributions in
+THIRD_PARTY.md. User-provided OSM and GTFS data are outside this grant.

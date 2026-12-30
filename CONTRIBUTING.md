@@ -62,7 +62,11 @@ pair offline and does not upload the archives.
 
 Build the [standalone archive](docs/installation.md#build-a-command-archive)
 from the same reviewed wheel. Check its checksum, command and
-license list. The [platform workflow](.github/workflows/platforms.yml)
+license list. [Regenerate registry and compiler notices](THIRD_PARTY.md#binary-distribution-terms)
+when a dependency, the Rust toolchain or the target set changes. The
+wheel inventory must match all locked packages and non-test edges.
+Keep the rollback build's own packager with its revision. The
+[platform workflow](.github/workflows/platforms.yml)
 runs when the packaging scripts change and can also be started
 manually. It builds a pinned earlier revision in a separate checkout.
 When changing the graph format or license set, select an appropriate

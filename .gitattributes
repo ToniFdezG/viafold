@@ -6,3 +6,7 @@
 # Keep upstream notices byte-for-byte, including the final empty line.
 licenses/** -text
 licenses/chrono/LICENSE.txt whitespace=-blank-at-eof
+# Verbatim Rust runtime notices and the concatenated registry grants.
+licenses/rust/COPYRIGHT-library.html whitespace=-blank-at-eol
+licenses/rust/BSD-2-Clause.txt whitespace=-blank-at-eol
+licenses/rust/DEPENDENCIES.txt whitespace=-blank-at-eof

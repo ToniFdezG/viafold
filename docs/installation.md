@@ -185,7 +185,11 @@ uv run --no-project --python 3.13 python -IB scripts/check_cli.py \
 ```
 
 This runs the previous, candidate and previous commands on a
-byte-identical saved graph. It does not update a running service.
+byte-identical saved graph. Build each archive with its own packaging
+scripts. The rollback test accepts the smaller notice list from
+`b5646b3` only for the previous command. It checks the complete
+[current list](../THIRD_PARTY.md#binary-distribution-terms) for
+the candidate. It does not update a running service.
 [Drain outstanding requests](http.md#stop-a-server) before switching.
 
 ## Build from source

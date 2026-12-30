@@ -2,6 +2,21 @@
 
 ## 2026-12-30
 
+### Verify the notices and dependency graph of native packages
+
+Two tests reproduced missing [binary notices](THIRD_PARTY.md#binary-distribution-terms).
+Collected 76 distinct texts across 80 external packages in three native
+build trees, plus the Rust 1.97.1 library report. Checked 95 component
+identities and 194 edges in the wheel against locked Cargo metadata.
+The platform workflow now uses `b5646b3` for the older archive because
+it has its own CLI packager. Only the rollback command accepts that
+earlier notice set.
+
+Ran 113 script tests and strict Python checks. On macOS arm64 verified
+wheel rendering, the 29 declared files, the identical command and
+inventory in the ZIP, offline installation, replacement and rollback.
+The population grid remains a separate release decision.
+
 ### Prioritize the first installable release and agent discovery
 
 Link the [offline Python example](docs/python.md#try-a-matrix-offline)
