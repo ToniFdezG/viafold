@@ -265,9 +265,21 @@ cover connectors, transfer replay, arrival deadlines and graph reloads.
 
 [Sampled travel times](crates/kernel/src/transit/matrix.rs) and
 [accessibility](crates/kernel/src/transit/accessibility.rs) send workers
-disjoint slices of one final vector. The [row allocator and tests](crates/kernel/src/transit/matrix/rows.rs)
-replace the temporary rows and concatenation in the port. The two
-reducers keep their own rounding and opportunity rules.
+disjoint slices of one final vector. Viafold's [row allocator and tests](crates/kernel/src/rows.rs)
+now serve street and transit matrices, accessibility, grid surfaces
+and variable-length transit results. The [street reducer](crates/kernel/src/street/router/rows.rs)
+extracts origin linkage and destination evaluation from the adapted
+`street/router.rs` at `a20884e`. It keeps 64-bit totals for the minute
+matrix and the previous 32-bit bound for surface and opportunity
+reductions. [Street tests](tests/streets/rows.rs) compare independent
+point matrices, weighted sums and grid cells after reload.
+
+Viafold's [surface layers](crates/kernel/src/isochrone/layers.rs)
+index the minute buffer and polygons from `isochrone/mod.rs` at
+`a20884e` by distinct sample rank. `transit/matrix.rs` supplies
+the validated draw count for both allocation and rank selection.
+[Tests](crates/kernel/src/isochrone/surface_tests.rs) compare
+individual calls, repeated ranks, headways, fares and contour order.
 
 [Timetable selection](crates/kernel/src/transit/matrix/timetable.rs)
 extracts preparation and transit calls from `transit/matrix.rs`.
@@ -428,6 +440,22 @@ extracts origin linkage, vehicle selection and stop collection from
 buffers. Viafold adds cooperative cancellation while walking and
 collecting destinations. [Batch tests](crates/kernel/src/transit/matrix/batch.rs)
 check cancellation after selecting an origin and before storing a row.
+
+In [ordinary](crates/kernel/src/transit/matrix.rs) and
+[expanded](crates/kernel/src/transit/expanded.rs) matrices,
+Viafold propagates cancellation during destination delivery.
+[Grid propagation](crates/kernel/src/transit/walk/grid.rs) also checks
+while filling and emitting a tile. These changes extend the
+adapted `transit` sources at `a20884e`. Tests in those modules and
+[batch tests](crates/kernel/src/transit/matrix/batch.rs) interrupt
+the first or only destination, including rows with no reachable stop.
+
+Viafold extracts surface propagation from `transit/walk.rs` at
+`a20884e`. A [query-local table](crates/kernel/src/transit/walk/grid/rows.rs)
+reuses complete, full-budget walks across origins. [Tile tests](crates/kernel/src/transit/walk/grid/tests.rs)
+check clipping, time boundaries and distinct stop arrivals.
+[Concurrent queries](tests/reference/surfaces.rs) compare with
+one-origin calls on a network with three feeds.
 
 The [walking search](crates/kernel/src/transit/walk/frontier.rs)
 extracts edge relaxation from the kernel's `transit/walk.rs` at

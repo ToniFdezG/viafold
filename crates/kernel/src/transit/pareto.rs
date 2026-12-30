@@ -5,7 +5,7 @@
 //! the cutoff, then per destination and percentile the cutoffs at which
 //! the travel time changes.
 
-use super::matrix::{max_fare_cents, par_origins, percentile_index, Query};
+use super::matrix::{max_fare_cents, percentile_index, Query};
 use super::raptor::UNREACHED;
 use super::TransitLayer;
 use crate::street::router::Mode;
@@ -88,7 +88,7 @@ pub(crate) fn pareto_frontier(
         Some((layer, data)) => {
             p.check().map_err(RouteError::Invalid)?;
             let q = Query::new(net, layer, data, destinations, &p)?;
-            let rows = par_origins(p.n_threads, origins.len(), &p.cancel, |i, scratch| {
+            p.rows(origins.len()).map(|i, scratch| {
                 let mut out = Vec::with_capacity(cents.len());
                 for &c in &cents {
                     let mut row = vec![UNREACHED; nd * np];
@@ -102,9 +102,8 @@ pub(crate) fn pareto_frontier(
                     })?;
                     out.push(row);
                 }
-                Ok::<_, RouteError>(out)
-            })?;
-            rows.into_iter().collect::<Result<_, _>>()?
+                Ok(out)
+            })?
         }
         None => {
             // the fare structure is still read in and checked

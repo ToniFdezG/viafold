@@ -729,6 +729,16 @@ Discard unfinished rows and clear pending edges on interruption.
 
 ## Walking to thousands of cells
 
+A [surface](crates/kernel/src/isochrone/mod.rs) keeps every
+requested percentile in ascending order. Each label points to the
+[rank](crates/kernel/src/isochrone/layers.rs) it selects from the
+sorted durations for a cell. With two scheduled departure minutes,
+P10 and P50 both select the earlier duration. P90 selects the later
+one. Street searches have one duration. Frequency and fare searches
+include every draw when choosing ranks. The result uses four bytes
+per origin, distinct rank and grid cell. Drawing a contour once for
+labels at the same rank gives each label its own output polygon.
+
 For a travel-time surface, run the timetable first. Each reachable stop
 has a lower bound equal to its best arrival among all draws. Skip stops
 that cannot improve the trip horizon. For each remaining stop, run a
@@ -739,10 +749,30 @@ The final egress and journey cutoffs still apply to every draw.
 A worker writes minima directly into a block of at most 8,388,608 integer
 seconds (32 MiB), or a single cell for larger native sample counts.
 Discard each stop tree after the update. A search crossing a block
-boundary can run twice. No complete stop-by-cell table is retained for
-walking. Cell links depend on mode and grid, with at most nine cached
-entries and 64 MiB of retained linkage payload per graph. Geometry,
-grid values, worker arrays and live references count separately.
+boundary can run more than once. On a [multi-origin surface](crates/kernel/src/transit/walk/grid.rs),
+workers start at different stops and visit the entire stop list.
+Only the minimum duration per draw matters. Rotating that order
+cannot affect ties.
+
+Two origins can reuse a walk from a given stop when both have the
+full walking budget left and the block contains the stop's complete
+rectangle. The immutable query fixes the grid, links, speed, time
+limits and station costs. Each [shared row](crates/kernel/src/transit/walk/grid/rows.rs)
+holds only the reachable cell indices and walking seconds. Each
+origin still adds its own arrival at the stop and applies its own
+strict trip limit per draw.
+
+A worker can initialize one stop while other workers fill different
+stops. Readers of the same stop wait for that initializer and share
+its cancellation token. The slots and walks have an 8 MiB payload
+budget per query. Reserve space for the whole rectangle before a
+search and return the unused space afterwards. A short horizon,
+partial block or refused reservation uses the ordinary search.
+One origin needs no table. All rows expire with the query.
+
+Cell links depend on mode and grid, with at most nine cached entries
+and 64 MiB of retained linkage payload per graph. Geometry, grid
+values, worker arrays and live references count separately.
 
 The compiler and surface reducer share a forward version of the
 two-label walk search used for point egress. Tests compare both
@@ -1024,13 +1054,25 @@ the vehicle selection is unchanged.
 - [Sampled matrices](src/matrix.rs) turn a cell budget into whole origin chunks
   and move the engine's result vector into the row producer. Live result
   size scales with a chunk, independent of the number of departure times.
-  [Transit workers](crates/kernel/src/transit/matrix/rows.rs) borrow
-  disjoint rows of the final allocation for travel times and accessibility.
-  A multi-worker queue assigns each slice once and releases its lock
-  before routing. The first failing origin in input order wins. A
-  cancellation discards the whole chunk. The size of each worker's
-  routing scratch still depends on the network. The walking search
-  avoids retaining contraction hierarchies for multiple speed choices.
+  The [row allocator](crates/kernel/src/rows.rs) serves street and
+  transit searches. It checks the row width and total size, reserves
+  once and checks cancellation during initialization every 64 KiB.
+  Each worker borrows disjoint slices of the final allocation and
+  reuses its own scratch space. For variable-length results the
+  slice holds one vector per origin. A single worker needs no queue.
+  A multi-worker queue releases its lock before routing. An error
+  closes the queue. Earlier rows can still report errors, so the first
+  failing origin in input order wins. Cancellation discards the
+  whole chunk.
+- [Street searches](crates/kernel/src/street/router/rows.rs) use a
+  scenario for the origin and base links for destinations. They
+  deliver reachable times to the reducer in destination order.
+  Street matrices apply the trip limit to whole minutes. Surfaces
+  and accessibility use a finite second value below `i32::MAX`.
+  Unreachable destinations keep their initial value. The search
+  allocates per-worker street labels only for a linked origin.
+  The walking search avoids retaining contraction hierarchies
+  for multiple speed choices.
 - A [transit batch](crates/kernel/src/transit/matrix/batch.rs) fixes
   the graph, calendar, modes, speed, policy, seed, and both ordered
   point axes. It links destinations once. With repeated departures it

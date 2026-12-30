@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+**Walking from stops.** A transit surface with several origins can
+reuse [stop-to-cell walks](ARCHITECTURE.md#walking-to-thousands-of-cells)
+within that request. The additional payload is limited to 8 MiB
+per request. Shorter horizons, partial blocks and rows that do
+not fit still use the full search.
+
+**Surface percentiles.** Labels that select the same sample share a
+[minute grid](crates/kernel/src/isochrone/mod.rs) and contour trace.
+All labels, cutoff orders and empty polygons remain visible. Street
+surfaces only store one grid per origin.
+
+**Matrix and surface memory.** Street and transit workers now fill
+[disjoint output rows](crates/kernel/src/rows.rs) without joining
+a second copy of the complete surface. While preparing the result,
+the worker checks cancellation every 64 KiB. Graphs and public
+result ordering are unchanged.
+
+**Transit cancellation.** A cancelled [matrix or surface](docs/http.md#bound-output-and-query-time)
+stops delivering destinations to the reducer within the current
+row, including direct walks and the final cell. Clients should
+still discard all rows from an interrupted request.
+
 **Python error handling.** The [HTTP client](docs/python.md#share-one-graph-across-threads)
 raises `WorkerUnavailableError` when the service cannot start a
 worker for an admitted request. Existing `ViafoldError` handlers

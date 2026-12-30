@@ -361,6 +361,14 @@ populate a [reusable access row](../crates/kernel/src/transit/matrix/batch.rs).
 This also applies to a server deadline. It does not impose a time
 limit on a single edge, a graph load or a socket read.
 
+A transit matrix checks for cancellation between destinations,
+including direct walks. During a transit [surface](../crates/kernel/src/isochrone/mod.rs)
+the worker also checks while initializing a tile, between stops
+and grid rows, and before passing each cell to the reducer.
+Cancellation during the last destination still invalidates the
+row. Processing one destination or walking from one stop can
+finish before the next check.
+
 On a network with timed station paths, a new walking speed can require
 a [transfer table](../ARCHITECTURE.md#stations-with-fixed-traversal-times).
 A client can cancel while waiting for that table or between stop searches.

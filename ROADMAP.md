@@ -262,9 +262,30 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [x] [Convert policy prices without formatting each common value](crates/kernel/src/fares/numbers.rs).
   Compare the exact float and paid cents with the previous decimal
   representation at, below and above each tie.
-- [ ] Interrupt [destination delivery](crates/kernel/src/transit/expanded.rs)
-  within a row. Check memory while collecting surfaces and compare
-  each cell across worker counts.
+- [x] Interrupt [destination delivery](crates/kernel/src/transit/expanded.rs)
+  within a row. [Stop a surface tile](crates/kernel/src/transit/walk.rs)
+  after one cell. [Reject cancellation at the last destination](crates/kernel/src/transit/matrix/batch.rs).
+- [x] [Compare every surface cell and repeated percentile](docs/measurements/surface-rows.md).
+  Run the [same input](examples/surfaces.json) at 1, 2, 4 and 8
+  workers. Verify [street opportunities](tests/streets/rows.rs) and
+  [reference time grids](tests/reference.rs) before tracing contours.
+- [x] [Share origin rows](crates/kernel/src/rows.rs) between street
+  and transit searches. Check cancellation during output allocation.
+  [Reduce street times](crates/kernel/src/street/router/rows.rs)
+  without holding an intermediate second for each destination.
+- [x] [Store each selected rank once](crates/kernel/src/isochrone/layers.rs).
+  Compare each label, grid and polygon with [separate calls](crates/kernel/src/isochrone/surface_tests.rs).
+- [x] [Reuse complete egress walks](crates/kernel/src/transit/walk/grid.rs)
+  within a multi-origin surface. [Check simultaneous calls](tests/reference/surfaces.rs)
+  with different limits, cancellation and three feeds after reload.
+- [x] [Compare CPU and peak RSS for identical grids](docs/measurements/surface-rows.md#measure-the-effect-of-worker-and-result-storage).
+  Check a single origin separately from eight origins.
+- [ ] Reduce the [single-origin transit cost](docs/measurements/surface-rows.md#one-origin).
+  Check both sparse and dense egress walks. Recheck partial tiles
+  and memory per worker in walking, cycling and driving searches.
+- [ ] Measure cold grid preparation with simultaneous readers.
+  Verify cancellation while waiting, after a cache hit and during
+  contour tracing. Check eviction, failure and retry.
 - [x] [Cancel a walk inside a matrix origin](crates/kernel/src/transit/walk/frontier.rs).
   Clear the pending queue before reuse. [Reject an interrupted
   access row](crates/kernel/src/transit/matrix/batch.rs) without

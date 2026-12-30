@@ -14,11 +14,11 @@
 
 use super::decay::{Decay, DecayFunction};
 use super::matrix::{
-    check_percentiles, percentile_index, rows, Query, TransitBatch, TransitData, TransitParams,
+    check_percentiles, percentile_index, Query, TransitBatch, TransitData, TransitParams,
 };
 use super::raptor::UNREACHED;
 use super::TransitLayer;
-use crate::street::router::{travel_time_seconds, Mode, RouteParams};
+use crate::street::router::{Mode, RouteParams, StreetRows};
 use crate::street::StreetNetwork;
 use crate::RouteError;
 
@@ -248,6 +248,10 @@ impl<'a> Reducer<'a> {
                 .iter()
                 .map(|&p| times[percentile_index(p, n).min(n - 1)]),
         );
+        self.accumulate(target, pct.iter().copied(), acc);
+    }
+
+    fn accumulate(&self, target: usize, pct: impl Iterator<Item = i32> + Clone, acc: &mut [f64]) {
         let (np, nc) = (self.percentiles.len(), self.cutoffs_seconds.len());
         // TravelTimeReducer.java:250-279
         for k in 0..self.opportunities.len() {
@@ -256,7 +260,7 @@ impl<'a> Reducer<'a> {
             if count.is_nan() || count <= 0.0 {
                 continue;
             }
-            for (p, &t) in pct.iter().enumerate() {
+            for (p, t) in pct.clone().enumerate() {
                 if t == UNREACHED {
                     // percentiles are ascending: the rest are UNREACHED too
                     break;
@@ -335,19 +339,16 @@ impl TransitBatch<'_> {
         origins: std::ops::Range<usize>,
         r: Reducer<'_>,
     ) -> Result<Accessibility, RouteError> {
-        let values = rows::fill(
-            self.params(),
-            origins.len(),
-            r.per_origin(),
-            0.0,
-            |i, scratch, acc| {
-                let mut pct = Vec::with_capacity(r.percentiles.len());
-                self.route(origins.start + i, scratch, |j, times| {
-                    r.record(j, times, &mut pct, acc)
+        let values =
+            self.params()
+                .rows(origins.len())
+                .fill(r.per_origin(), 0.0, |i, scratch, acc| {
+                    let mut pct = Vec::with_capacity(r.percentiles.len());
+                    self.route(origins.start + i, scratch, |j, times| {
+                        r.record(j, times, &mut pct, acc)
+                    })?;
+                    Ok(())
                 })?;
-                Ok(())
-            },
-        )?;
         Ok(r.finish(origins.len(), values))
     }
 }
@@ -369,27 +370,14 @@ pub(crate) fn street_accessibility(
         destinations.points.len(),
     )
     .map_err(RouteError::Invalid)?;
-    let per = r.per_origin();
-    let rows = travel_time_seconds(
-        net,
-        origins,
-        destinations.points,
-        mode,
-        params,
-        |_, times| {
-            let mut acc = vec![0.0; per];
-            if let Some(times) = times {
-                let mut pct = Vec::with_capacity(r.percentiles.len());
-                let mut one = [0i32];
-                for (j, &t) in times.iter().enumerate() {
-                    one[0] = t;
-                    r.record(j, &mut one, &mut pct, &mut acc);
-                }
-            }
-            acc
-        },
-    )?;
-    Ok(r.finish(origins.len(), rows.concat()))
+    let search = StreetRows::new(net, mode, params)?;
+    let links = search.link(destinations.points)?;
+    let values = search.seconds(origins, &links, r.per_origin(), 0.0, |acc, j, time| {
+        if r.useful[j] {
+            r.accumulate(j, std::iter::repeat_n(time, r.percentiles.len()), acc);
+        }
+    })?;
+    Ok(r.finish(origins.len(), values))
 }
 
 /// The trip limits of `accessibility()`, derived from what the user asked.

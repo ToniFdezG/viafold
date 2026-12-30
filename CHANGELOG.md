@@ -2,6 +2,96 @@
 
 ## 2026-12-30
 
+### Separate grid memory from repeated work
+
+Compare [the release surface example](docs/measurements/surface-rows.md#measure-the-effect-of-worker-and-result-storage)
+on three saved networks. All 4,652,955,165 positions including the
+reference grids agreed across the two binaries. Eight origins
+used less transit CPU and lower median peak RSS in every panel.
+With one origin, transit CPU rose by 3.5–6.8%. Keep this regression
+open and check the first HTTP grid separately.
+
+All 751 Rust tests, 106 script tests, 38 installed Python tests and
+25 reader tests passed. Check, demo, loopback, offline rollback
+and coverage passed. LLVM reported eight function profile warnings.
+Native workloads and 46,872 additional positions on the three graphs
+agreed with their controls. No polygon timings enter the grid results.
+
+### Reuse full-budget walks across surface origins
+
+Keep one [table of stop walks](crates/kernel/src/transit/walk/grid/rows.rs)
+per multi-origin query. Reserve at most 8 MiB for the slots and
+reachable cells. The [propagator](crates/kernel/src/transit/walk/grid.rs)
+keeps each origin's direct journeys, arrivals and transfer times
+separate. Release all rows when the query ends.
+
+All 301 kernel tests, 64 focused integration tests and kernel Clippy
+passed. [Eight concurrent readers](tests/reference/surfaces.rs)
+on a reloaded graph with three feeds gave 2,400 matching batches
+and 800 expected cancellations in 100 rounds. The saved graph was
+unchanged. Twelve readers also obtained one row from one search.
+A waiting reader can still wait for one stop search to finish.
+
+### Trace one set of contours per selected sample rank
+
+Keep sorted percentile labels separate from the [stored grids](crates/kernel/src/isochrone/layers.rs).
+Five labels used to allocate five grids for a street origin. They
+now use one. The scheduled fixture uses one, two, three or four
+grids for windows of one, two, four or ten minutes. Compare the
+visible values when checking two surfaces for equality.
+
+The [tests](crates/kernel/src/isochrone/surface_tests.rs) cover
+203 sample counts, direct times, missing cells, seeded headways,
+fares, duplicates and individual polygon calls. All 296 kernel
+tests and 63 focused integration tests passed with Clippy.
+The native example still matches both digests. The output owns
+a separate polygon for each requested label.
+
+### Fill matrix and surface rows in place
+
+Give [street and transit workers](crates/kernel/src/rows.rs) one
+queue of disjoint rows. Initialize the output in blocks. A test
+that cancels during initialization used to touch all 2,097,152
+cells. It now stops after 16,384 four-byte cells. Keep the earliest
+row error, stop assigning work and discard cancelled results.
+
+[Street queries](crates/kernel/src/street/router/rows.rs) share
+the search and reduce reachable times in place. All 291 kernel
+tests and 63 focused integration tests passed with Clippy. The
+surface example matched the earlier executable at 1, 2, 4 and
+8 workers. A single worker still owns its routing scratch.
+Measure preparation, search and retained memory separately.
+
+### Verify the minute grids before timing surface queries
+
+Add a [repeatable native example](docs/measurements/surface-rows.md).
+The street and transit digests each agreed with a single-worker
+reference at 1, 2, 4 and 8 workers. Each pass checks 6,400
+values, including the repeated median. Fifteen invalid inputs
+failed without a result.
+
+All 15 [street tests](tests/streets.rs) and nine [reference tests](tests/reference.rs)
+passed on the original output layout. Check street cells with a
+hierarchy matrix after reload and opportunity scores with direct
+sums. Compare every transit cell to the independent snapshots at
+three worker counts. The example verifies a synthetic network.
+Resource comparisons need larger graphs.
+
+### Stop a cancelled destination row inside the kernel
+
+Cancelled each row from its first callback. An [ordinary matrix](crates/kernel/src/transit/matrix/batch.rs)
+still reported internal success for a single destination. The
+[direct path](crates/kernel/src/transit/expanded.rs) delivered
+all five records and a [surface tile](crates/kernel/src/transit/walk.rs)
+delivered all 160 cells. Each now delivers one and returns
+`RouteError::Cancelled`. The enclosing calls already discarded the
+incomplete result.
+
+Use one [synthetic network builder](crates/kernel/src/test_support.rs)
+for the tests. All 288 kernel tests, 60 integration tests and
+kernel Clippy passed. One destination calculation or one walk
+from a stop can still finish before cancellation takes effect.
+
 ### Check worker recovery and the cost of HTTP dispatch
 
 [Compare the service](docs/measurements/http-workers.md) at
@@ -3072,7 +3162,7 @@ byte-identical results across 96 processes.
 
 ### Fill analytical result rows in place
 
-[Row workers](crates/kernel/src/transit/matrix/rows.rs) now write into
+[Row workers](crates/kernel/src/rows.rs) now write into
 one result allocation, including accessibility. Checked empty axes,
 overflow, output order, concurrent errors and cancellation. All 213
 Rust tests and demo passed.

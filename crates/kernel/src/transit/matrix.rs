@@ -15,16 +15,14 @@ use crate::isochrone::linkage::{grid_links, Links};
 use crate::shared::Shared;
 
 use crate::street::link::link_points;
-use crate::street::router::{check_speed, worker_threads, Mode};
+use crate::street::router::{check_speed, Mode};
 use crate::street::StreetNetwork;
 use crate::{CancelToken, RouteError};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 mod access;
 pub(super) use access::{Access, AccessScratch, AccessTimes};
 mod batch;
 pub use batch::TransitBatch;
-pub(super) mod rows;
 mod timetable;
 use timetable::Timetable;
 
@@ -155,6 +153,22 @@ impl TransitParams {
     /// it first; [`RouteError::Invalid`] says what is wrong.
     pub fn validate(&self) -> Result<(), RouteError> {
         self.check().map_err(RouteError::Invalid)
+    }
+
+    /// Number of sampled stop arrivals per origin after validation.
+    /// A fare search draws even with a fully scheduled timetable.
+    pub(crate) fn samples(&self, layer: &TransitLayer) -> usize {
+        let per_minute = if layer.has_frequencies || self.fare_structure.is_some() {
+            self.draws_per_minute
+        } else {
+            1
+        };
+        (self.time_window * per_minute) as usize
+    }
+
+    /// Split one origin range over the workers admitted for this call.
+    pub(crate) fn rows(&self, count: usize) -> crate::rows::Rows<'_> {
+        crate::rows::Rows::new(count, self.n_threads, &self.cancel)
     }
 
     /// [`TransitParams::validate`] with the message alone.
@@ -517,7 +531,7 @@ pub(crate) struct Query<'a> {
     /// the egress walk limit, in increasing stop order.
     egress: Vec<Vec<(u32, i32)>>,
     /// For walk grids the schedule is settled before any tree is built.
-    walk_grid: Option<(crate::WebMercatorGrid, Links)>,
+    walk_grid: Option<walk::WalkGrid<'a>>,
     /// `max_trip_duration` in seconds.
     max_t: i32,
     /// `(int)(walkSpeed * 1000)`, mm/s.
@@ -534,7 +548,7 @@ enum Dests<'p> {
     Points(&'p [(f64, f64)]),
     /// The cells of a grid, whose egress tables R5 builds from the cells
     /// each stop's envelope overlaps.
-    Grid(&'p crate::WebMercatorGrid),
+    Grid(&'p crate::WebMercatorGrid, usize),
 }
 
 /// Per-thread buffers reused across origins.
@@ -565,9 +579,10 @@ impl<'a> Query<'a> {
         layer: &'a TransitLayer,
         data: &TransitData,
         grid: &crate::WebMercatorGrid,
+        origins: usize,
         p: &'a TransitParams,
     ) -> Result<Self, RouteError> {
-        Self::build(net, layer, data, Dests::Grid(grid), p)
+        Self::build(net, layer, data, Dests::Grid(grid, origins), p)
     }
 
     fn build(
@@ -580,12 +595,7 @@ impl<'a> Query<'a> {
         p.check().map_err(RouteError::Invalid)?;
         // RAPTOR keeps iterations x stops durations per origin; their byte
         // count must be a valid allocation size
-        let per_minute = if layer.has_frequencies || p.fare_structure.is_some() {
-            p.draws_per_minute as u64
-        } else {
-            1
-        };
-        let cells = p.time_window as u64 * per_minute * layer.stop_ids.len() as u64;
+        let cells = p.samples(layer) as u64 * layer.stop_ids.len() as u64;
         if cells > isize::MAX as u64 / 4 {
             return Err(RouteError::Invalid(format!(
                 "time_window x draws_per_minute x stops ({cells}) is too large to allocate"
@@ -606,7 +616,7 @@ impl<'a> Query<'a> {
                     )
                     .ok_or(RouteError::Cancelled)?,
                 ),
-                Dests::Grid(g) => grid_links(net, g, mode, p.n_threads, &p.cancel)?,
+                Dests::Grid(g, _) => grid_links(net, g, mode, p.n_threads, &p.cancel)?,
             })
         };
         // the destinations by the egress mode (walking) and, for the
@@ -643,14 +653,22 @@ impl<'a> Query<'a> {
                         .collect()
                 })
                 .collect(),
-            (Mode::Walk, Dests::Grid(g)) => {
-                walk_grid = Some((*g, egress_splits));
+            (Mode::Walk, Dests::Grid(g, origins)) => {
+                walk_grid = Some(walk::WalkGrid::new(
+                    net,
+                    layer,
+                    *g,
+                    egress_splits,
+                    origins,
+                    walk_mms,
+                    p,
+                ));
                 Vec::new()
             }
             (mode, dests) => {
                 let targets = match dests {
                     Dests::Points(points) => Targets::Points(points),
-                    Dests::Grid(g) => Targets::Grid(g),
+                    Dests::Grid(g, _) => Targets::Grid(g),
                 };
                 mode_egress_tables(
                     net,
@@ -712,7 +730,7 @@ impl<'a> Query<'a> {
 
     /// [`Query::route_origin`] with `request.maxFare` set to `max_fare`
     /// cents (`pareto_frontier()` routes once per fare cutoff).
-    /// Errors are McRAPTOR's exceptions.
+    /// Cancellation also discards a partially delivered row.
     pub(crate) fn route_origin_fare(
         &self,
         origin: (f64, f64),
@@ -760,30 +778,16 @@ impl<'a> Query<'a> {
         if transit {
             self.route_transit((lat, lon), access, max_fare, stop_times, fare_lists)?;
         }
-        if let (true, Some((grid, splits))) = (transit, &self.walk_grid) {
+        if let (true, Some(grid)) = (transit, &self.walk_grid) {
             // Surface workers do not need street search labels while
             // propagating egress. Free their graph-sized buffers first.
             *search = AccessScratch::default();
-            walk::GridPropagation {
-                layer,
-                net,
-                grid,
-                splits,
-                times: stop_times,
-                walk_mms: self.walk_mms,
-                max_walk_s: p.max_walk_time * 60,
-                max_trip_s: self.max_t,
-                cancel: &p.cancel,
-            }
-            .run(direct, per_destination);
+            grid.run(stop_times, direct, per_destination)?;
             return Ok(true);
         }
         let max_t = self.max_t;
         for (j, &d) in direct.iter().enumerate() {
-            if p.cancel.is_cancelled() {
-                // the caller discards the origin
-                return Ok(true);
-            }
+            p.cancel.check()?;
             // PerTargetPropagater.propagate: start from the non-transit time,
             // improve it by vehicle arrival + egress walk. Only the least
             // candidate per iteration matters, so the order of the stops
@@ -817,43 +821,9 @@ impl<'a> Query<'a> {
             }
             per_destination(j, tt);
         }
+        p.cancel.check()?;
         Ok(true)
     }
-}
-
-/// Run `f(origin_index, scratch)` for every origin on `n_threads` threads
-/// (0 = all cores; capped at the cores and the origins), results in origin
-/// order; `Cancelled` when `cancel` is, and then the workers stop before
-/// their next origin.
-pub(crate) fn par_origins<T: Send>(
-    n_threads: usize,
-    n_origins: usize,
-    cancel: &CancelToken,
-    f: impl Fn(usize, &mut Scratch) -> T + Sync,
-) -> Result<Vec<T>, RouteError> {
-    let n_threads = worker_threads(n_threads, n_origins);
-    let next = AtomicUsize::new(0);
-    let chunks: Vec<Vec<(usize, T)>> = crate::sys::scoped(0..n_threads, |_| {
-        let mut done = Vec::new();
-        let mut scratch = Scratch::default();
-        while !cancel.is_cancelled() {
-            let i = next.fetch_add(1, Ordering::Relaxed);
-            if i >= n_origins {
-                break;
-            }
-            done.push((i, f(i, &mut scratch)));
-        }
-        done
-    });
-    cancel.check()?;
-    let mut slots: Vec<Option<T>> = (0..n_origins).map(|_| None).collect();
-    for (i, r) in chunks.into_iter().flatten() {
-        slots[i] = Some(r);
-    }
-    Ok(slots
-        .into_iter()
-        .map(|r| r.expect("every origin is routed"))
-        .collect())
 }
 
 /// A public transport travel-time matrix: for each origin and destination,

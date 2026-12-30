@@ -27,6 +27,7 @@ mod output;
 mod patterns;
 mod publication;
 pub use publication::write_new;
+mod rows;
 mod saved;
 pub use saved::{GraphFile, GraphRevision};
 mod shared;
@@ -37,6 +38,8 @@ pub use supply::{
     SupplyParams, SupplyRow, VehicleRun, VehiclesParams,
 };
 mod sys;
+#[cfg(test)]
+mod test_support;
 mod transit;
 mod transit_scenario;
 
