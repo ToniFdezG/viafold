@@ -30,6 +30,7 @@ use super::layer::TransitLayer;
 use super::raptor::{DrawPlan, Offsets, UNREACHED};
 use crate::fares::{FareBounds, FareCalculator, FareProgress};
 use crate::jcompat::{double_hash, objects_hash, MersenneTwister};
+use crate::transit::PATTERNS_PER_CHECK;
 use crate::CancelToken;
 
 /// `McRaptorSuboptimalPathProfileRouter.BOARD_SLACK`.
@@ -358,59 +359,74 @@ pub(crate) struct Schedules {
 
 impl Schedules {
     /// `allowed` and `active` as [`McRaptor::new`] takes them.
-    pub(crate) fn new(layer: &TransitLayer, allowed: &[bool], active: &[bool]) -> Self {
-        Schedules {
-            draw_plan: std::sync::Arc::new(DrawPlan::new(layer)),
-            links: super::links::Runs::new(layer, allowed, active),
-            tables: layer
-                .patterns
-                .iter()
-                .enumerate()
-                .map(|(pi, p)| {
-                    let n = p.stops.len();
-                    // only where the search reads a time of every trip at
-                    // every stop: a pattern it may ride, by schedule alone
-                    // (so that no trip is a frequency trip), each trip with
-                    // a time per stop
-                    if !allowed[pi]
-                        || !p.has_schedules
-                        || p.has_frequencies
-                        || p.trips.iter().any(|t| {
-                            t.is_frequency() || t.departures().len() != n || t.arrivals().len() != n
-                        })
-                    {
-                        return None;
-                    }
-                    let trips: Vec<u32> = (0..p.trips.len() as u32)
-                        .filter(|&t| active[p.trips[t as usize].service as usize])
-                        .collect();
-                    let times = EventTimes::by_stop(p, &trips);
-                    let settled = trips
-                        .iter()
-                        .map(|&t| {
-                            let a = p.trips[t as usize].arrivals();
-                            let mut from = n.saturating_sub(1);
-                            while from > 0 && a[from - 1] <= a[from] {
-                                from -= 1;
-                            }
-                            from as u32
-                        })
-                        .collect();
-                    let last_visit = (0..n)
-                        .map(|pos| !p.stops[pos + 1..].contains(&p.stops[pos]))
-                        .collect();
-                    let revisit = (0..n)
-                        .map(|pos| p.stops[..pos].contains(&p.stops[pos]))
-                        .collect();
-                    Some(Timetable {
-                        times,
-                        settled,
-                        last_visit,
-                        revisit,
-                    })
-                })
-                .collect(),
+    pub(crate) fn new(
+        layer: &TransitLayer,
+        allowed: &[bool],
+        active: &[bool],
+        cancel: &CancelToken,
+    ) -> Result<Self, crate::RouteError> {
+        let draw_plan = std::sync::Arc::new(DrawPlan::new(layer, cancel)?);
+        let links = super::links::Runs::new(layer, allowed, active, cancel)?;
+        let mut tables = Vec::with_capacity(layer.patterns.len());
+        for (pi, p) in layer.patterns.iter().enumerate() {
+            cancel.check_every(pi, PATTERNS_PER_CHECK)?;
+            tables.push(if allowed[pi] {
+                Timetable::for_pattern(p, active)
+            } else {
+                None
+            });
         }
+        cancel.check()?;
+        Ok(Self {
+            draw_plan,
+            links,
+            tables,
+        })
+    }
+}
+
+impl Timetable {
+    fn for_pattern(p: &crate::transit::layer::Pattern, active: &[bool]) -> Option<Self> {
+        let n = p.stops.len();
+        // only where the search reads a time of every trip at
+        // every stop: a pattern it may ride, by schedule alone
+        // (so that no trip is a frequency trip), each trip with
+        // a time per stop
+        if !p.has_schedules
+            || p.has_frequencies
+            || p.trips
+                .iter()
+                .any(|t| t.is_frequency() || t.departures().len() != n || t.arrivals().len() != n)
+        {
+            return None;
+        }
+        let trips: Vec<u32> = (0..p.trips.len() as u32)
+            .filter(|&t| active[p.trips[t as usize].service as usize])
+            .collect();
+        let times = EventTimes::by_stop(p, &trips);
+        let settled = trips
+            .iter()
+            .map(|&t| {
+                let a = p.trips[t as usize].arrivals();
+                let mut from = n.saturating_sub(1);
+                while from > 0 && a[from - 1] <= a[from] {
+                    from -= 1;
+                }
+                from as u32
+            })
+            .collect();
+        let last_visit = (0..n)
+            .map(|pos| !p.stops[pos + 1..].contains(&p.stops[pos]))
+            .collect();
+        let revisit = (0..n)
+            .map(|pos| p.stops[..pos].contains(&p.stops[pos]))
+            .collect();
+        Some(Timetable {
+            times,
+            settled,
+            last_visit,
+            revisit,
+        })
     }
 }
 

@@ -218,6 +218,10 @@ time. A delay can break the link. Midnight crossings between service
 dates require [adjacent days](#overnight-trips). A shared `block_id`
 alone does not authorize an in-seat connection.
 
+A [deadline](http.md#bound-output-and-query-time) can interrupt
+matching on the selected dates. Discard the interrupted result.
+An interruption gives no evidence that a passenger must reboard.
+
 For example, the [three-line fixture](../tests/linked.rs) leaves at
 08:02, changes trip ID at 08:12:30 and again at 08:20, then arrives at
 08:30. The rider stays on board for 28 minutes. The first change

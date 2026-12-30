@@ -11,6 +11,7 @@ use crate::shared::Shared;
 use crate::street::geom::{haversine_m, java_int, FIXED_FACTOR};
 use crate::street::{parkride, Mode, StreetNetwork};
 use crate::transit::matrix::weekday;
+use crate::transit::{PATTERNS_PER_CHECK, RECORDS_PER_CHECK};
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
@@ -710,13 +711,29 @@ impl TransitLayer {
 
     /// The first frequency trip (and its headway) with an entry whose
     /// headway is not positive, which R5 keeps and fails routing on.
-    pub(crate) fn non_positive_headway(&self) -> Option<(&str, i32)> {
-        self.patterns.iter().flat_map(|p| &p.trips).find_map(|t| {
-            t.frequencies
-                .iter()
-                .find(|e| e.headway <= 0)
-                .map(|e| (t.trip_id.as_ref(), e.headway))
-        })
+    pub(crate) fn non_positive_headway(
+        &self,
+        cancel: &crate::CancelToken,
+    ) -> Result<Option<(&str, i32)>, crate::RouteError> {
+        cancel.check()?;
+        // These flags are built from the trips and verified on load.
+        // Never skip an excluded route that contributes to the draw plan.
+        if !self.has_frequencies {
+            return Ok(None);
+        }
+        for (pi, pattern) in self.patterns.iter().enumerate() {
+            cancel.check_every(pi, PATTERNS_PER_CHECK)?;
+            if !pattern.has_frequencies {
+                continue;
+            }
+            for (ti, trip) in pattern.trips.iter().enumerate() {
+                cancel.check_every(ti, RECORDS_PER_CHECK)?;
+                if let Some(invalid) = trip.frequencies.iter().find(|f| f.headway <= 0) {
+                    return Ok(Some((&trip.trip_id, invalid.headway)));
+                }
+            }
+        }
+        Ok(None)
     }
 
     /// Trips of all feeds left out of the timetable, by reason.

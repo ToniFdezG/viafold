@@ -4,6 +4,8 @@
 use super::layer::{FrequencyEntry, TransitLayer};
 use crate::gtfs::feed::{Feed, Trip};
 use crate::saved::io::{all_below, Read, Sink, Source};
+use crate::transit::{PATTERNS_PER_CHECK, RECORDS_PER_CHECK};
+use crate::{CancelToken, RouteError};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 #[derive(Debug, Clone)]
@@ -157,8 +159,13 @@ pub(crate) struct Runs {
 }
 
 impl Runs {
-    pub fn new(layer: &TransitLayer, allowed: &[bool], active: &[bool]) -> Self {
-        Self::collect(layer, allowed, active, true)
+    pub fn new(
+        layer: &TransitLayer,
+        allowed: &[bool],
+        active: &[bool],
+        cancel: &CancelToken,
+    ) -> Result<Self, RouteError> {
+        Self::collect(layer, allowed, active, true, cancel)
     }
 
     /// Vehicle accounting considers all trips, including vehicles a
@@ -167,22 +174,35 @@ impl Runs {
         layer: &TransitLayer,
         allowed: &[bool],
         active: &[bool],
-    ) -> Vec<(Vehicle, Vehicle)> {
-        Self::collect(layer, allowed, active, false).next
+        cancel: &CancelToken,
+    ) -> Result<Vec<(Vehicle, Vehicle)>, RouteError> {
+        Ok(Self::collect(layer, allowed, active, false, cancel)?.next)
     }
 
-    fn collect(layer: &TransitLayer, allowed: &[bool], active: &[bool], passengers: bool) -> Self {
+    fn collect(
+        layer: &TransitLayer,
+        allowed: &[bool],
+        active: &[bool],
+        passengers: bool,
+        cancel: &CancelToken,
+    ) -> Result<Self, RouteError> {
+        cancel.check()?;
         let rules = &layer.changes.links.pairs;
         if rules.is_empty() {
-            return Self::default();
+            return Ok(Self::default());
         }
-        let wanted: HashSet<_> = rules
-            .iter()
-            .filter(|r| !r.reboard)
-            .flat_map(|r| r.ids.iter().map(String::as_str))
-            .collect();
+        let mut wanted = HashSet::new();
+        for rules in rules.chunks(RECORDS_PER_CHECK) {
+            cancel.check()?;
+            wanted.extend(
+                rules
+                    .iter()
+                    .filter(|r| !r.reboard)
+                    .flat_map(|r| r.ids.iter().map(String::as_str)),
+            );
+        }
         if wanted.is_empty() {
-            return Self::default();
+            return Ok(Self::default());
         }
         let mut calls = HashMap::new();
         // One block per civil date. A DST boundary changes elapsed seconds,
@@ -190,11 +210,13 @@ impl Runs {
         let mut days = vec![0];
         days.extend(layer.window_days.iter().map(|&(_, d)| d));
         for (pi, pat) in layer.patterns.iter().enumerate() {
+            cancel.check_every(pi, PATTERNS_PER_CHECK)?;
             if !allowed[pi] || pat.stops.len() < 2 {
                 continue;
             }
             let day = days[layer.window_days.partition_point(|&(start, _)| start <= pi)];
             for (ti, t) in pat.trips.iter().enumerate() {
+                cancel.check_every(ti, RECORDS_PER_CHECK)?;
                 if !active[t.service as usize]
                     || t.arrivals().len() != pat.stops.len()
                     || t.departures().len() != pat.stops.len()
@@ -216,7 +238,11 @@ impl Runs {
         }
         let mut next = Vec::new();
         let mut previous = Vec::new();
-        for r in rules.iter().filter(|r| !r.reboard) {
+        for (index, r) in rules.iter().enumerate() {
+            cancel.check_every(index, RECORDS_PER_CHECK)?;
+            if r.reboard {
+                continue;
+            }
             for &day in &days {
                 let later = day + i64::from(r.next_day);
                 let Some(&Some((p, t))) = calls.get(&(day, 0, r.stops[0], r.ids[0].as_str()))
@@ -243,14 +269,16 @@ impl Runs {
                 }
             }
         }
+        cancel.check()?;
         next.sort_unstable();
         previous.sort_unstable();
         previous.dedup();
-        Self {
+        cancel.check()?;
+        Ok(Self {
             next,
             previous,
             incoming: Default::default(),
-        }
+        })
     }
 
     pub fn payload(&self) -> usize {
@@ -378,6 +406,40 @@ impl Runs {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cancellation_cannot_hide_a_dated_passenger_or_vehicle_link() {
+        let net = crate::build_from_bytes(
+            include_bytes!("../../../../tests/fixtures/grid.osm.pbf"),
+            &[(
+                "service.zip",
+                include_bytes!("../../../../tests/fixtures/through.zip"),
+            )],
+            &crate::BuildOptions::default(),
+        )
+        .unwrap();
+        let (layer, _) = net.transit_parts().unwrap();
+        let active = vec![true; layer.services.len()];
+        let allowed = vec![true; layer.patterns.len()];
+        let stopped = CancelToken::new();
+        stopped.cancel();
+        assert!(matches!(
+            Runs::new(layer, &allowed, &active, &stopped),
+            Err(RouteError::Cancelled)
+        ));
+        assert_eq!(
+            Runs::for_fleet(layer, &allowed, &active, &stopped),
+            Err(RouteError::Cancelled)
+        );
+        let ready = CancelToken::new();
+        let runs = Runs::new(layer, &allowed, &active, &ready).unwrap();
+        assert!(!runs.next.is_empty());
+        assert_eq!(
+            Runs::for_fleet(layer, &allowed, &active, &ready).unwrap(),
+            runs.next
+        );
+    }
+
     #[test]
     fn splits_merge_once_and_cycles_terminate() {
         let v = |p| (p, 0);

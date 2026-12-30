@@ -15,6 +15,8 @@ use std::time::Instant;
 /// and during walking access to transit after each group of 1,024 street
 /// edges, stops or destination splits. Transit searches also check at
 /// each departure minute and Monte Carlo draw and between destinations.
+/// Before boarding, the matrix also checks during timetable selection,
+/// including frequency draw planning and through service matching.
 /// The call then returns [`RouteError::Cancelled`]. The check is one
 /// relaxed atomic load unless the caller also sets a monotonic deadline.
 ///
@@ -55,6 +57,15 @@ impl CancelToken {
     #[inline]
     pub fn is_cancelled(&self) -> bool {
         self.cancelled.load(Ordering::Relaxed) || self.deadline.is_some_and(|d| Instant::now() >= d)
+    }
+
+    /// Check at the start of each block, including index zero.
+    #[inline]
+    pub(crate) fn check_every(&self, index: usize, interval: usize) -> Result<(), RouteError> {
+        if index.is_multiple_of(interval) {
+            self.check()?;
+        }
+        Ok(())
     }
 
     /// `Err(Cancelled)` once cancelled.

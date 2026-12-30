@@ -7,7 +7,7 @@ use super::{weekday, Query, StopTimes, TransitLayer, TransitParams};
 use crate::fares::{FareCalculator, FareStructure};
 use crate::transit::mcraptor::{self, McRaptor, McRequest};
 use crate::transit::raptor::{self, Filtered, RaptorRequest};
-use crate::RouteError;
+use crate::{CancelToken, RouteError};
 
 /// What the fare path of a query needs: the calculator, the patterns
 /// McRAPTOR may ride and the services running on the date.
@@ -24,11 +24,12 @@ impl FareSetup {
         layer: &TransitLayer,
         active: Vec<bool>,
         allowed: Vec<bool>,
+        cancel: &CancelToken,
     ) -> Result<Self, RouteError> {
         let calc = FareCalculator::new(fs, layer)?;
         Ok(FareSetup {
             calc,
-            schedules: mcraptor::Schedules::new(layer, &allowed, &active),
+            schedules: mcraptor::Schedules::new(layer, &allowed, &active, cancel)?,
             allowed,
             active,
         })
@@ -43,22 +44,18 @@ pub(super) enum Timetable<'a> {
 
 impl<'a> Timetable<'a> {
     pub(super) fn new(layer: &'a TransitLayer, p: &TransitParams) -> Result<Self, RouteError> {
+        p.cancel.check()?;
         let active = layer.active_services(p.date, weekday(p.date));
         let allowed = layer
             .allowed_patterns(&active, &p.transit_modes, p.routes.as_ref())
             .map_err(RouteError::Invalid)?;
         let mut timetable = if let Some(fs) = &p.fare_structure {
-            raptor::check_mc_timetable(layer, &active, &allowed).map_err(RouteError::Invalid)?;
-            Timetable::Fares(FareSetup::new(fs, layer, active, allowed)?)
+            raptor::check_mc_timetable(layer, &active, &allowed, &p.cancel)?;
+            Timetable::Fares(FareSetup::new(fs, layer, active, allowed, &p.cancel)?)
         } else {
-            Timetable::Fast(Filtered::new(layer, &active, &allowed).map_err(RouteError::Invalid)?)
+            Timetable::Fast(Filtered::new(layer, &active, &allowed, &p.cancel)?)
         };
-        timetable.restrict_window(
-            layer,
-            p.departure_time,
-            p.time_window,
-            p.max_trip_duration * 60,
-        );
+        timetable.restrict_window(layer, p.departure_time, p)?;
         Ok(timetable)
     }
 
@@ -66,12 +63,18 @@ impl<'a> Timetable<'a> {
         &mut self,
         layer: &TransitLayer,
         start: i32,
-        minutes: i32,
-        max_s: i32,
-    ) {
+        params: &TransitParams,
+    ) -> Result<(), RouteError> {
         if let Self::Fast(table) = self {
-            table.restrict_window(layer, start, minutes, max_s);
+            table.restrict_window(
+                layer,
+                start,
+                params.time_window,
+                params.max_trip_duration * 60,
+                &params.cancel,
+            )?;
         }
+        Ok(())
     }
 }
 

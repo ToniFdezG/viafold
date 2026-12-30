@@ -2,6 +2,17 @@
 
 ## 2026-12-30
 
+### Stop a cancelled request during timetable selection
+
+A cancelled matrix could still build its draw plan. Check before
+[preparing a timetable](crates/kernel/src/transit/raptor/selection.rs),
+inside the trip and pattern scans and during [link selection](crates/kernel/src/transit/links.rs).
+Skip headway validation only where verified graph flags rule out
+frequency service. [Tests](crates/kernel/src/transit/raptor/preparation.rs)
+interleave active and inactive calendars, fare policies, repeated
+departures and cancelled readers after a reload. One long pattern
+or sort can still delay cancellation.
+
 ### Check recovery and completed calls independently
 
 [Measure the first and last replacement](docs/measurements/disconnect.md)

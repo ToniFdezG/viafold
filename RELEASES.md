@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+**Cancellation before boarding.** [Transit matrices](docs/http.md#bound-output-and-query-time)
+can stop while selecting active trips and frequency periods.
+Journey and fleet calculations can stop while matching through
+services. Existing graph files and response formats still work.
+
 **Cancellation during matrix access.** An interrupted transit
 matrix can stop while walking from a single origin. Workers skip
 incomplete access rows and check for cancellation while collecting

@@ -36,6 +36,120 @@ fn params(net: &Network) -> TransitParams {
 }
 
 #[test]
+fn cancelled_matrix_skips_both_timetables_and_the_draw_plan() {
+    let net = graph(include_bytes!("../../../../../tests/fixtures/headways.zip"));
+    let (layer, data) = net.transit_parts().unwrap();
+    let mut p = params(&net);
+    p.cancel.cancel();
+    for priced in [true, false] {
+        if !priced {
+            p.fare_structure = None;
+        }
+        PLANS.set(0);
+        FAST.set(0);
+        let result = Query::new(net.street(), layer, data, &[(38.91, -77.03)], &p);
+        assert!(matches!(result, Err(RouteError::Cancelled)));
+        assert_eq!((FAST.get(), PLANS.get()), (0, 0));
+    }
+}
+
+#[test]
+fn a_cancelled_window_cannot_change_the_selection_at_entry() {
+    let net = graph(include_bytes!("../../../../../tests/fixtures/headways.zip"));
+    let (layer, _) = net.transit_parts().unwrap();
+    let active = vec![true; layer.services.len()];
+    let allowed = vec![true; layer.patterns.len()];
+    let ready = CancelToken::new();
+    let mut table = Filtered::new(layer, &active, &allowed, &ready).unwrap();
+    table
+        .restrict_window(layer, 28_500, 60, 3600, &ready)
+        .unwrap();
+    assert!(!table.selected.is_empty());
+    let saved = table.selected.clone();
+    let stopped = CancelToken::new();
+    stopped.cancel();
+    assert_eq!(
+        table.restrict_window(layer, 100_000, 1, 1200, &stopped),
+        Err(RouteError::Cancelled)
+    );
+    assert_eq!(saved, table.selected);
+    assert!(matches!(
+        DrawPlan::new(layer, &stopped),
+        Err(RouteError::Cancelled)
+    ));
+    assert!(matches!(
+        Filtered::new(layer, &active, &allowed, &stopped),
+        Err(RouteError::Cancelled)
+    ));
+    assert!(matches!(
+        crate::transit::mcraptor::Schedules::new(layer, &allowed, &active, &stopped),
+        Err(RouteError::Cancelled)
+    ));
+    assert_eq!(
+        super::check_mc_timetable(layer, &active, &allowed, &stopped),
+        Err(RouteError::Cancelled)
+    );
+    table
+        .restrict_window(layer, 100_000, 1, 1200, &ready)
+        .unwrap();
+    assert!(table.selected.is_empty());
+    table
+        .restrict_window(layer, 28_500, 60, 3600, &ready)
+        .unwrap();
+    assert_eq!(saved, table.selected);
+}
+
+#[cfg(not(target_family = "wasm"))]
+#[test]
+fn interrupted_and_live_readers_share_only_complete_calendar_data() {
+    use crate::transit::matrix::TransitBatch;
+    let reference = graph(include_bytes!("../../../../../tests/fixtures/headways.zip"));
+    let saved = reference.to_bytes();
+    let shared = Network::from_bytes(&saved).unwrap();
+    let points = [(38.9, -77.05), (38.91, -77.03), (0., 0.)];
+    let times = [28_500, 28_800, 28_500];
+    let policy = |net: &Network, i: usize| {
+        let mut p = params(net);
+        if i.is_multiple_of(2) {
+            p.fare_structure = None;
+        }
+        if i >= 2 {
+            p.date = 20260718;
+        }
+        p
+    };
+    let expected = (0..4)
+        .map(|i| {
+            let mut p = policy(&reference, i);
+            times.map(|t| {
+                p.departure_time = t;
+                crate::transit_travel_time_matrix(&reference, &points, &points, &p).unwrap()
+            })
+        })
+        .collect::<Vec<_>>();
+    let start = std::sync::Barrier::new(8);
+    crate::sys::scoped(0..8, |i: usize| {
+        let p = policy(&shared, i % 4);
+        start.wait();
+        let mut batch = TransitBatch::new(&shared, &points, &points, &p)
+            .unwrap()
+            .reuse_access();
+        for (j, &t) in times.iter().enumerate() {
+            if i >= 4 && j == 1 {
+                p.cancel.cancel();
+            }
+            let actual = batch.matrix(t, 0..points.len());
+            if i >= 4 && j > 0 {
+                assert_eq!(actual, Err(RouteError::Cancelled));
+            } else {
+                assert_eq!(actual.as_ref().unwrap(), &expected[i % 4][j]);
+            }
+        }
+    });
+    assert_eq!(shared.to_bytes(), saved);
+}
+
+#[test]
 fn build_one_timetable_and_draw_plan_for_all_fare_caps_and_origins() {
     for feed in [
         include_bytes!("../../../../../tests/fixtures/fixture.zip").as_slice(),
@@ -135,8 +249,11 @@ fn scheduled_graphs_need_no_frequency_slots() {
     let allowed = vec![true; layer.patterns.len()];
     assert!(!layer.has_frequencies);
     assert!(!allowed.is_empty());
-    let mut table = Filtered::new(layer, &active, &allowed).unwrap();
-    table.restrict_window(layer, 28500, 5, 3600);
+    let mut table =
+        Filtered::new(layer, &active, &allowed, &crate::CancelToken::default()).unwrap();
+    table
+        .restrict_window(layer, 28500, 5, 3600, &crate::CancelToken::default())
+        .unwrap();
     assert!(table.draw_plan.starts.is_empty());
     assert!(table.draw_plan.headways.is_empty());
     assert!(table.groups.is_empty());
