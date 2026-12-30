@@ -310,6 +310,9 @@ See [where to resume](#where-to-resume) for the first experiments.
   Count responses on time, late, refused and never sent. Check
   [which calls benefit](docs/measurements/graph-admission.md#check-which-calls-benefit)
   and [repeat overload and idle cycles](docs/measurements/graph-admission.md#check-idle-resources-over-repeated-bursts).
+- [x] [Verify two hours of burst and idle cycles](docs/measurements/graph-admission.md#check-recovery-for-two-hours).
+  Rotate three graphs and verify replies, replacement slots, idle
+  threads and sockets after each burst. Measure peak RSS separately.
 - [ ] Reduce the [extra CPU and wait on smaller jobs](docs/measurements/independent-graphs.md#check-each-graphs-wait)
   when sharing capacity. Recheck fairness and deadlines during
   graph churn and longer periods of uneven demand.

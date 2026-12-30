@@ -2,6 +2,14 @@
 
 ## 2026-12-30
 
+### Check recovery across 120 cycles on three graphs
+
+[Two runs](docs/measurements/graph-admission.md#check-recovery-for-two-hours)
+covered two hours of burst and idle cycles each. Both returned 22,080 matching
+replies and 720 successful probes, with 1,080 expected refusals. Each reused
+7,680 waiting places. Every idle sample had a single thread and one listening
+socket. Other work, sleep and deliberate pauses limit timing comparisons.
+
 ### Compare scheduled fare batches under concurrent load
 
 Add a [repeatable crossing timetable](scripts/make_schedules.py),
