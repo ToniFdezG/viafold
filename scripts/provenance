@@ -22,6 +22,7 @@ test ! -e crates/kernel/src/gtfs/gpwv3-quarter-buffer-boolean.bits.deflate
 for fixture in grid.osm.pbf fixture.zip; do
     cmp "tests/fixtures/$fixture" "python/viafold/_example_data/$fixture"
 done
+cmp examples/transfer.ndjson python/viafold/_example_data/transfer.ndjson
 # Verify the project grant independently of the bundled notices.
 grep -Fxq 'MIT License' LICENSE
 grep -Fxq 'Copyright (c) 2026 Viafold contributors' LICENSE

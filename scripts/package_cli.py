@@ -53,6 +53,7 @@ def entries(source: zipfile.ZipFile, version: str, platform: str) -> dict[str, s
     return {
         COMMAND: f"viafold-{version}.data/scripts/{COMMAND}",
         INVENTORY: prefix + "sboms/" + INVENTORY,
+        **package.example_entries(source),
         **{notice: prefix + "licenses/" + notice for notice in notices},
     }
 

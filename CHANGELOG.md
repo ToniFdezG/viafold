@@ -2,6 +2,19 @@
 
 ## 2026-12-30
 
+### Run the first matrix from the standalone archive
+
+A test reproduced the missing request file in the command ZIP. A second
+one accepted a modified example with matching wheel records. Require
+the [reviewed example](scripts/test_cli.py) in both packages. Check
+the extracted command against only the inputs in the archive and
+use them again when replacing and rolling back to an older command.
+
+On macOS arm64, ran both commands from the packaged README in an
+empty directory with an empty PATH. Got 15 and 35 minutes, two missing
+trips, the two-row end record and an 08:30:01 arrival in each direction.
+The graph bytes remained unchanged. This used a local preview.
+
 ### Include the offline GTFS location check in both distributions
 
 The previous executable embedded a legacy mask and could not distinguish

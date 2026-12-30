@@ -23,6 +23,38 @@ ROOT = Path(__file__).resolve().parents[1]
 CARGO = Path(os.environ.get("CARGO_HOME", Path.home() / ".cargo")).resolve()
 
 
+# Archive paths map to a fixed set of resources inside the wheel. Both
+# formats carry the same example and the command needs no source checkout.
+EXAMPLE = {
+    "README.txt": "README.txt",
+    "example/NOTICE.txt": "NOTICE.txt",
+    "example/input/fixture.zip": "fixture.zip",
+    "example/input/grid.osm.pbf": "grid.osm.pbf",
+    "example/transfer.ndjson": "transfer.ndjson",
+}
+
+
+def example_entries(source: zipfile.ZipFile) -> dict[str, str]:
+    """Refuse an incomplete, modified or unexpected example payload."""
+    prefix = "viafold/_example_data/"
+    members = {target: prefix + name for target, name in EXAMPLE.items()}
+    if sorted(x for x in source.namelist() if x.startswith(prefix)) != sorted(
+        members.values()
+    ):
+        raise ValueError("Unexpected example files")
+    references = {
+        "grid.osm.pbf": ROOT / "tests/fixtures/grid.osm.pbf",
+        "fixture.zip": ROOT / "tests/fixtures/fixture.zip",
+        "transfer.ndjson": ROOT / "examples/transfer.ndjson",
+    }
+    for target, member in members.items():
+        name = EXAMPLE[target]
+        original = references.get(name, ROOT / "python" / member)
+        if source.read(member) != original.read_bytes():
+            raise ValueError(f"Incorrect packaged example file {name}")
+    return members
+
+
 def build(folder: Path) -> Path:
     """Remap compiler paths before linking, including diagnostics in panic strings."""
     env = os.environ.copy()
@@ -101,17 +133,7 @@ def package(wheel: Path, folder: Path) -> Path:
         }
         if not (expected | {"viafold/py.typed"}) <= set(names):
             raise ValueError("Missing Python module or type marker")
-        # A second checked-in copy lets the ordinary build backend include
-        # only this tiny example on every platform, including Windows.
-        for name in ("grid.osm.pbf", "fixture.zip", "NOTICE.txt"):
-            relative = "viafold/_example_data/" + name
-            original = (
-                ROOT / "python" / relative
-                if name == "NOTICE.txt"
-                else ROOT / "tests/fixtures" / name
-            )
-            if source.read(relative) != original.read_bytes():
-                raise ValueError(f"Incorrect packaged example file {name}")
+        example_entries(source)
         check_cli(source, windows=os.name == "nt")
         table = io.StringIO(newline="")
         writer = csv.writer(table, lineterminator="\n")

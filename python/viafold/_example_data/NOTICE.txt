@@ -10,5 +10,5 @@ the ZIP with scripts/make_timetables.py. The timetable is distributed
 under Apache-2.0. See the accompanying licenses/journeys/LICENSE and
 licenses/journeys/NOTICE for the original grant and attribution.
 
-The installed distribution includes LICENSE and THIRD_PARTY.md together
-with those files in its .dist-info/licenses directory.
+The CLI archive includes LICENSE and THIRD_PARTY.md at its root.
+The wheel carries these files under .dist-info/licenses.

@@ -114,6 +114,9 @@ use format 8. Format 7 stays readable and retains its version on save.
   from one reviewed revision for PyPI and GitHub Releases. List each
   tested OS, CPU and interpreter. Document API stability, readable graph
   formats and rebuild requirements in the [release notes](RELEASES.md).
+- [x] [Try the first matrix from the CLI archive](docs/installation.md#try-the-bundled-cli-example).
+  Check both journeys, missing values and the matrix end record using
+  the packaged example in a fresh directory.
 - [x] [Reproduce the native notices](THIRD_PARTY.md#binary-distribution-terms)
   for three build targets. Check all package identities and dependency
   edges against Cargo. Refuse an incomplete CLI inventory during

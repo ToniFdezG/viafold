@@ -1,9 +1,11 @@
 # Installation
 
-Clone the [public repository](https://github.com/ToniFdezG/viafold)
-and build a wheel for Python and the command line. A wheel can also
-supply a [standalone command](#install-the-standalone-command).
-Use Cargo for the Rust library. There is no release on a registry.
+Start with a verified [Python wheel](#install-from-a-wheel) or
+[standalone command](#install-the-standalone-command) for your system.
+Both include the same offline example. There is no public release yet.
+If you have no package, [build a preview](#build-from-source) from
+the [repository](https://github.com/ToniFdezG/viafold).
+Use Cargo for the Rust library.
 The [MIT License](../LICENSE) covers original Viafold code. Keep the
 [third-party notices](../THIRD_PARTY.md) with redistributed builds.
 The `publish = false` settings and `Private :: Do Not Upload` classifier
@@ -129,7 +131,8 @@ instructions without coaching. Record any obstacles before signing off.
 
 Use a trusted Viafold ZIP for your operating system and CPU if you
 only need the command line. The ZIP contains the native executable,
-all license notices and a CycloneDX dependency inventory. Running
+all license notices, a CycloneDX dependency inventory and the
+[offline example](#try-the-bundled-cli-example). Running
 the command requires neither Python nor Rust. During the preview,
 a maintainer can [build the ZIP locally](#build-a-command-archive).
 There is no public binary release yet.
@@ -154,6 +157,28 @@ when [building a graph](#your-first-network) or
 back, select the previous directory. Keep the previous graph too
 if the [release notes](../RELEASES.md) require rebuilding.
 
+### Try the bundled CLI example
+
+Run the following commands in the directory you just extracted.
+Choose a new graph path. Keep the two input files together in
+`example/input`. The requests come from the archive and require
+no download, repository or interpreter.
+
+```sh
+cd "$install_dir"
+./viafold build example/input demo.viafold
+./viafold stream demo.viafold < example/transfer.ndjson
+```
+
+On Windows use the equivalents in `README.txt` from Command Prompt.
+The first two rows contain `[15, 35]` and `[null, null]` minutes.
+The traveler starting at 08:00 cannot board the first bus in time.
+A missing journey is distinct from a trip taking zero minutes.
+After the matrix end record, the forward and reverse journeys both
+arrive at 08:30:01. The latest departure is 07:58:58.
+[Inspect the transfer](first-journey.md#compare-a-departure-with-a-deadline)
+or [build from local data](#your-first-network).
+
 ### Build a command archive
 
 From a checkout with one [verified wheel](#build-from-source)
@@ -165,15 +190,16 @@ uv run --no-project --python 3.13 python -IB scripts/check_cli.py dist/*.zip
 ```
 
 The [builder](../scripts/package_cli.py) verifies the wheel records,
-version, platform tags and notice list. It copies only the command,
-the inventory and the notices. It compares each file with the wheel
-before replacing the matching ZIP and checksum. Repacking the same
+version, platform tags, notices and example files. Each archived
+file must match the wheel before the builder replaces the ZIP and
+checksum. Repacking the same
 wheel uses fixed timestamps and modes. A new compilation can change
 the executable or dependency metadata even at the same package version.
 
 The [consumer check](../scripts/check_cli.py) extracts the expected
 files into a temporary directory, empties the command search path,
-builds the [transfer graph](first-journey.md) and checks the matrix,
+builds the [transfer graph](first-journey.md) from the extracted
+example and checks the matrix,
 stream terminator and two journeys. To switch between builds, put
 a compatible earlier ZIP with a different executable and its
 checksum in `previous`. Use a separate directory even when the file

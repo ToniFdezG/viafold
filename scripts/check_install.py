@@ -42,6 +42,13 @@ class BundledExample(unittest.TestCase):
 
     def test_bundled_files_match_the_published_example(self) -> None:
         package = Path(viafold.__file__).parent / "_example_data"
+        self.assertEqual(
+            (package / "transfer.ndjson").read_bytes(),
+            (ROOT / "examples/transfer.ndjson").read_bytes(),
+        )
+        self.assertIn(
+            "viafold stream", (package / "README.txt").read_text(encoding="utf-8")
+        )
         for name in ("grid.osm.pbf", "fixture.zip"):
             self.assertEqual(
                 (package / name).read_bytes(),

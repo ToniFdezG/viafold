@@ -13,7 +13,8 @@ from pathlib import Path
 
 if sys.flags.isolated:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check_wheel import ROOT, checksum, consumer_env
+from check_wheel import checksum, consumer_env
+from package import EXAMPLE
 from package_cli import COMMAND, INVENTORY, notice_paths
 
 
@@ -41,7 +42,7 @@ def install(path: Path, folder: Path, *, rollback: bool = False) -> Path:
     expected = f"{checksum(path)}  {path.name}\n"
     if path.with_suffix(".zip.sha256").read_text(encoding="utf-8") != expected:
         raise ValueError("Invalid archive checksum")
-    names = {COMMAND, INVENTORY, *notice_paths()}
+    names = {COMMAND, INVENTORY, *notice_paths(), *EXAMPLE}
     with zipfile.ZipFile(path) as archive:
         actual = sorted(archive.namelist())
         if rollback and actual != sorted(names):
@@ -52,7 +53,7 @@ def install(path: Path, folder: Path, *, rollback: bool = False) -> Path:
             mode = entry.external_attr >> 16
             expected_mode = 0o755 if entry.filename == COMMAND else 0o644
             if mode != (stat.S_IFREG | expected_mode) or entry.file_size == 0:
-                raise ValueError("Invalid command or notice entry")
+                raise ValueError("Invalid command, notice or example entry")
         folder.mkdir()
         for name in sorted(names):
             target = folder / name
@@ -87,14 +88,12 @@ def verify_results(output: bytes) -> None:
 def check(archive: Path, previous: Path | None) -> None:
     with tempfile.TemporaryDirectory(prefix="viafold cli ") as tmp:
         folder = Path(tmp).resolve()
-        source = folder / "input"
-        source.mkdir()
-        for name in ("grid.osm.pbf", "fixture.zip"):
-            shutil.copyfile(ROOT / "tests/fixtures" / name, source / name)
-        query = (ROOT / "examples/transfer.ndjson").read_bytes()
         graph = folder / "demo.viafold"
         env = consumer_env(folder)
         candidate = install(archive, folder / "candidate")
+        example = candidate.parent / "example"
+        source = example / "input"
+        query = (example / "transfer.ndjson").read_bytes()
         steps = [(archive, candidate)]
         if previous:
             prior = install(previous, folder / "previous", rollback=True)
@@ -113,12 +112,12 @@ def check(archive: Path, previous: Path | None) -> None:
             if run(command, "--version").decode().strip() != f"viafold {version}":
                 raise RuntimeError("Unexpected executable version")
             if original is None:
-                run(command, "build", source.name, graph.name)
+                run(command, "build", str(source), graph.name)
                 original = checksum(graph)
             verify_results(run(command, "stream", graph.name, data=query))
             if checksum(graph) != original:
                 raise RuntimeError("A query modified the saved graph")
-    print("Verified the installed CLI and the transfer graph with an empty PATH.")
+    print("Verified the installed CLI and its bundled example with an empty PATH.")
 
 
 def main() -> None:
