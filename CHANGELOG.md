@@ -2,6 +2,25 @@
 
 ## 2026-12-30
 
+### Check worker recovery and the cost of HTTP dispatch
+
+[Compare the service](docs/measurements/http-workers.md) at
+`980f483` with `6f8e3c8`. All 59,280 replies across three graphs
+and all 2,340 replies on the small fixture matched. The initial
+increases in matrix and arrival p95 on A with eight clients
+changed direction in ten additional pairs. Synchronized callers
+on A still took slightly longer. Measure queue delay separately
+before changing admission or routing limits.
+
+The scripts, demo and coverage gates passed with 732 Rust tests,
+106 Python script tests, 38 installation checks and 25 reader
+tests. LLVM reported eight functions with mismatched profile data.
+Offline installation, replacement and rollback also passed. Both the
+source and installed clients recovered after three injected thread
+refusals in each of 64 service launches. With ordinary starts,
+each upload mode completed 8,192 requests of 1 MiB from 32 clients.
+The measurements cover one host.
+
 ### Distinguish a worker start failure in Python
 
 The [HTTP client](docs/python.md#share-one-graph-across-threads)

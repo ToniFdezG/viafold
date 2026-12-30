@@ -545,6 +545,8 @@ The comparison varies the number of callers independently of
 the routing threads available to all clients. [Compare partial
 worker availability](measurements/worker-availability.md) to check
 the effects of refused thread starts separately from query admission.
+[Check the HTTP workers](measurements/http-workers.md) for a
+failure after admission, slot reuse, worker expiry and shutdown.
 
 Use `--clients` for 1 to 64 simultaneous callers and `--workers` for
 1 to 8 admitted requests. To hold the number of routing threads
