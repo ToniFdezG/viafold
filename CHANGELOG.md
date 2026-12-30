@@ -2,6 +2,20 @@
 
 ## 2026-12-30
 
+### Keep scheduled fare offers in worker-local rows
+
+A [trip index](crates/kernel/src/transit/mcraptor/scheduled/offers.rs)
+identifies a row only after a boarding at the last visit to
+the stop. Store the first fare in the row. Preserve all
+incomparable fares until the pattern ends. Release oversized
+lists and recheck both the rank and active prefix on reuse.
+
+Compare 20,480 [decisions](crates/kernel/src/transit/mcraptor/scheduled/offers/tests.rs)
+with the unpruned histories. Check cancellation while scanning
+offers and resetting slots, the kernel suite, Clippy and Rust
+documentation. The index and row storage remain private to a
+worker. Measure process memory separately from list capacity.
+
 ### Read scheduled fare clocks directly from the graph
 
 Keep active trip ranks and one [running maximum](crates/kernel/src/transit/mcraptor/timetable/departures.rs)

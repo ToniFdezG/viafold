@@ -235,6 +235,10 @@ See [where to resume](#where-to-resume) for the first experiments.
   [Check departure bounds](crates/kernel/src/transit/mcraptor/timetable/departures/tests.rs)
   across groups, ties and changes of order. Preserve errors when
   a fare would otherwise allow a rider to be skipped.
+- [x] [Keep fare offers only for trips that receive boardings](crates/kernel/src/transit/mcraptor/scheduled/offers.rs).
+  [Compare every decision with all preceding offers](crates/kernel/src/transit/mcraptor/scheduled/offers/tests.rs).
+  Exercise changes of active rank, incomparable prices, cancelled
+  scans and release of oversized lists.
 - [ ] Reduce [schedule construction time](docs/measurements/fare-policies.md#separate-validation-from-schedule-construction)
   for short queries. Check peak memory, boarding costs and long
   repeated runs before changing the layout.

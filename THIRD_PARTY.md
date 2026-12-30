@@ -357,6 +357,13 @@ each insertion against literal removal, including wrapped costs.
 [Timetable tests](crates/kernel/src/transit/mcraptor/timetable/tests.rs)
 check the original draw indices of active templates.
 
+In the same scan, Viafold replaces the lists indexed by all
+active trips at `912543f` with [boarding offers](crates/kernel/src/transit/mcraptor/scheduled/offers.rs).
+The first fare lives directly in a worker's row. Compare only
+within the current pattern and active rank. [Tests](crates/kernel/src/transit/mcraptor/scheduled/offers/tests.rs)
+check every decision against all earlier offers and interrupt
+a long list of incomparable fares.
+
 The [fare round](crates/kernel/src/transit/mcraptor.rs) adapted
 from `transit/mcraptor.rs` at `a20884e` compares the current
 round directly with the ride limit. Viafold skips the final

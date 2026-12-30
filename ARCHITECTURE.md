@@ -1564,6 +1564,17 @@ Keep space for up to two entries per list and release larger
 allocations. A slot can then serve a different stop or origin.
 No other worker reads the slot. The pool ends with its matrix call.
 
+The [scheduled scan](crates/kernel/src/transit/mcraptor/scheduled/offers.rs)
+compares fares only for riders who cannot board again at a later
+visit to their stop. It uses a private four-byte index per active
+trip in the largest pattern it has seen. A row is created on
+the first such boarding. Store its fare in the row and allocate
+a list only for additional incomparable fares. No list is cut
+short during a scan. When changing patterns, clear these lists
+and release those with room for more than four extra fares.
+A reused row must belong to this scan and match the trip rank.
+Storage counts exclude unused vector capacity.
+
 A fare search reuses its [round buffers](crates/kernel/src/transit/mcraptor.rs)
 for all draws from one origin. It reads marked patterns in
 ascending order. Before walking between stops, copy the marks

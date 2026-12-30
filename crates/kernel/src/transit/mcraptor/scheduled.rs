@@ -2,11 +2,13 @@
 //! Boarding and alighting on a pattern of scheduled trips. Preserve
 //! the original trip order, including at a repeated stop.
 
+mod offers;
+
 use super::timetable::Timetable;
-use super::{fare_no_worse, FareFrom, McRaptor, Memo, BOARD_SLACK};
-use crate::fares::FareBounds;
+use super::{FareFrom, McRaptor, Memo, BOARD_SLACK};
 use crate::transit::RECORDS_PER_CHECK;
 use crate::{CancelToken, RouteError};
+use offers::Offers;
 
 /// A previous-round state currently on a scheduled vehicle.
 #[derive(Debug, Clone, Copy)]
@@ -49,10 +51,7 @@ impl Rider {
 #[derive(Default)]
 pub(super) struct ScheduledScan {
     states: Vec<Rider>,
-    /// Per running trip, fares that can dominate another boarding.
-    shadow: Vec<Vec<FareBounds>>,
-    /// Trips whose lists need clearing before the next pattern.
-    shadow_trips: Vec<u32>,
+    offers: Offers,
 }
 
 impl McRaptor<'_> {
@@ -163,16 +162,9 @@ impl McRaptor<'_> {
             |memo: &Memo| matches!(memo, Some((f, _)) if f.paid.wrapping_sub(f.value) > max_fare);
         // (c): the fares that can shadow, per trip
         let shadowing = self.exact_fares.then_some(self.calc);
-        let ScheduledScan {
-            states,
-            shadow,
-            shadow_trips,
-        } = scan;
-        for k in shadow_trips.drain(..) {
-            shadow[k as usize].clear();
-        }
-        if shadowing.is_some() && shadow.len() < n {
-            shadow.resize(n, Vec::new());
+        let ScheduledScan { states, offers } = scan;
+        if shadowing.is_some() {
+            offers.start(n, cancel)?;
         }
         states.clear();
         let pattern = &layer.patterns[pat];
@@ -237,22 +229,11 @@ impl McRaptor<'_> {
                 if let Some(calc) = shadowing {
                     // The fare for the current boarding, reused at the
                     // first stop that needs it
-                    let p = calc.ride(&self.progress[s as usize], pat as i32, board_time);
-                    let f = calc.bounds(&p);
-                    memo = Some((f, p));
+                    let progress = calc.ride(&self.progress[s as usize], pat as i32, board_time);
+                    let fare = calc.bounds(&progress);
+                    memo = Some((fare, progress));
                     if at_last_visit {
-                        let seen = &mut shadow[k];
-                        if seen.iter().any(|a| fare_no_worse(a, &f)) {
-                            shadowed = true;
-                        } else {
-                            // this one shadows whatever those it is
-                            // no worse than would (transitivity)
-                            if seen.is_empty() {
-                                shadow_trips.push(k as u32);
-                            }
-                            seen.retain(|o| !fare_no_worse(&f, o));
-                            seen.push(f);
-                        }
+                        shadowed = offers.covered(k, fare, cancel)?;
                     }
                 }
                 // Case (c) already holds at every later position if
