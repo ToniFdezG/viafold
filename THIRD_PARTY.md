@@ -329,6 +329,13 @@ and compares one earlier fare on the same template. The
 enumerates vehicles and keeps every boarding through the last
 stop. It compares both fare lists and chronology errors.
 
+The fare rounds in `transit/mcraptor.rs` at `a20884e` now
+iterate [stop and pattern marks](crates/kernel/src/transit/bitset.rs)
+directly. Viafold snapshots the transfer origins and reuses the
+boarding buffers across draws. The [fare comparisons](tests/reference.rs)
+check the matrix results. [Draw tests](crates/kernel/src/transit/mcraptor/frequency/tests.rs)
+check cancellation in the final callback.
+
 The [matrix access step](crates/kernel/src/transit/matrix/access.rs)
 extracts origin linkage, vehicle selection and stop collection from
 `transit/matrix.rs` at `a20884e`. Both matrix views reuse per-worker

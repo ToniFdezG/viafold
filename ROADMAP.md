@@ -200,8 +200,11 @@ See [where to resume](#where-to-resume) for the first experiments.
   Preserve the seeded draw order and compare riders only on their
   own template. [Enumerate vehicles](crates/kernel/src/transit/mcraptor/frequency/tests.rs)
   on loops and check clock order, dwell, expiry and inactive trips.
-- [ ] Check the last draw for cancellation. Reuse the fare round's
-  buffers and account for temporary storage under concurrent reads.
+- [x] [Keep one set of buffers per fare round](crates/kernel/src/transit/mcraptor.rs).
+  Preserve ascending stop and pattern order. [Check cancellation
+  at the final draw](crates/kernel/src/transit/mcraptor/frequency/tests.rs).
+- [ ] Reduce memory for active fare templates. Check allocator
+  requests separately from peak resident memory with eight readers.
 - [ ] Interrupt [destination delivery](crates/kernel/src/transit/expanded.rs)
   within a row. Check memory while collecting surfaces and compare
   each cell across worker counts.

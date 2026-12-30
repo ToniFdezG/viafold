@@ -28,6 +28,7 @@ mod tests;
 mod through;
 mod timetable;
 
+use super::bitset::BitSet;
 use super::layer::TransitLayer;
 use super::raptor::{Offsets, UNREACHED};
 use crate::fares::{FareBounds, FareCalculator, FareProgress};
@@ -219,39 +220,37 @@ fn fare_better_or_equal(a: &Entry, b: &Entry) -> bool {
                 && a.number >= b.number))
 }
 
-/// A bit set over stops or patterns.
-#[derive(Clone)]
-struct Bits(Vec<u64>);
+/// A round reads the previous states in insertion order. Each draw
+/// reuses these buffers. The schedule and the fare policy stay immutable.
+struct Round {
+    patterns: BitSet,
+    transfer_origins: BitSet,
+    before: Vec<(u32, i32)>,
+    on_board: Vec<u32>,
+    scheduled: ScheduledScan,
+    frequency: FrequencyScan,
+}
 
-impl Bits {
-    fn new(n: usize) -> Self {
-        Bits(vec![0; n.div_ceil(64)])
-    }
-    fn set(&mut self, i: usize) {
-        self.0[i / 64] |= 1 << (i % 64);
-    }
-    fn clear(&mut self) {
-        self.0.iter_mut().for_each(|w| *w = 0);
-    }
-    fn is_empty(&self) -> bool {
-        self.0.iter().all(|&w| w == 0)
-    }
-    fn or(&mut self, o: &Bits) {
-        for (a, b) in self.0.iter_mut().zip(&o.0) {
-            *a |= b;
+impl Round {
+    fn new(layer: &TransitLayer) -> Self {
+        Self {
+            patterns: BitSet::new(layer.patterns.len()),
+            transfer_origins: BitSet::new(layer.stop_ids.len()),
+            before: Vec::new(),
+            on_board: Vec::new(),
+            scheduled: ScheduledScan::default(),
+            frequency: FrequencyScan::default(),
         }
     }
-    fn ones(&self) -> Vec<usize> {
-        let mut v = Vec::new();
-        for (wi, &w) in self.0.iter().enumerate() {
-            let mut w = w;
-            while w != 0 {
-                v.push(wi * 64 + w.trailing_zeros() as usize);
-                w &= w - 1;
-            }
-        }
-        v
-    }
+}
+
+#[derive(Default)]
+struct ScheduledScan {
+    states: Vec<Rider>,
+    /// Per running trip, fares that can dominate another boarding.
+    shadow: Vec<Vec<FareBounds>>,
+    /// Trips whose lists need clearing before the next pattern.
+    shadow_trips: Vec<u32>,
 }
 
 /// The router. Build it once per origin (it holds the per-draw state).
@@ -276,30 +275,12 @@ pub(crate) struct McRaptor<'a> {
     bags: Vec<Bag>,
     has_bag: Vec<bool>,
     with_bag: Vec<u32>,
-    /// `bestStatesBeforeRound`, of every stop one after the other: the
-    /// `(state, time)` of the best states of the round before the current
-    /// one, in list order; `before_range` has each stop's part (empty for
-    /// a stop without a bag at the start of the round).
-    before: Vec<(u32, i32)>,
+    /// Each stop's slice of the previous round, empty before any boarding.
     before_range: Vec<(u32, u32)>,
-    /// `do_transfers`' stops reached by a transfer.
-    by_transfer: Bits,
-    /// The states on board along a pattern.
-    on_board: Vec<u32>,
-    /// The same along a pattern with a timetable.
-    riders: Vec<Rider>,
-    /// The same along a pattern of frequency-based trips.
-    frequency: FrequencyScan,
     /// With the fare list, [`FareCalculator::exact_within`] the rides of
     /// a search: `ride_timetable` may then leave shadowed states behind.
     exact_fares: bool,
-    /// Per running trip of the pattern being ridden: the fares offered by
-    /// the states on board that can shadow others (none of them no worse
-    /// than another); `shadow_trips` lists the trips with any.
-    shadow: Vec<Vec<FareBounds>>,
-    shadow_trips: Vec<u32>,
-    touched_stops: Bits,
-    touched_patterns: Bits,
+    touched_stops: BitSet,
     round: i32,
     departure: i32,
     /// Per pattern scratch: the latest (trip, board position) of a
@@ -340,17 +321,9 @@ impl<'a> McRaptor<'a> {
             bags: vec![Bag::default(); n_stops],
             has_bag: vec![false; n_stops],
             with_bag: Vec::new(),
-            before: Vec::new(),
             before_range: vec![(0, 0); n_stops],
-            by_transfer: Bits::new(n_stops),
-            on_board: Vec::new(),
-            riders: Vec::new(),
-            frequency: FrequencyScan::default(),
             exact_fares,
-            shadow: Vec::new(),
-            shadow_trips: Vec::new(),
-            touched_stops: Bits::new(n_stops),
-            touched_patterns: Bits::new(layer.patterns.len()),
+            touched_stops: BitSet::new(n_stops),
             round: 0,
             departure: 0,
             slot: Vec::new(),
@@ -374,6 +347,7 @@ impl<'a> McRaptor<'a> {
         )?;
         let n_stops = self.layer.stop_ids.len();
         let mut times = vec![UNREACHED; n_stops];
+        let mut scratch = Round::new(self.layer);
         for (index, dep) in deps.into_iter().enumerate() {
             cancel.check()?;
             self.departure = dep;
@@ -387,7 +361,6 @@ impl<'a> McRaptor<'a> {
             }
             self.with_bag.clear();
             self.progress.clear();
-            self.touched_patterns.clear();
             self.touched_stops.clear();
             self.round = 0;
             for &(stop, t) in access {
@@ -398,9 +371,11 @@ impl<'a> McRaptor<'a> {
                     self.touched_stops.set(stop as usize);
                 }
             }
-            self.mark_patterns();
+            self.mark_patterns(&mut scratch.patterns);
             self.round += 1;
-            while self.do_one_round().map_err(crate::RouteError::Invalid)?
+            while self
+                .do_one_round(&mut scratch)
+                .map_err(crate::RouteError::Invalid)?
                 && self.round < self.req.max_rides as i32 + 1
             {
                 cancel.check()?;
@@ -409,14 +384,14 @@ impl<'a> McRaptor<'a> {
             self.collate(&mut times);
             sink(index, &times);
         }
-        Ok(())
+        cancel.check()
     }
 
-    fn mark_patterns(&mut self) {
-        self.touched_patterns.clear();
+    fn mark_patterns(&mut self, patterns: &mut BitSet) {
+        patterns.clear();
         for stop in self.touched_stops.ones() {
             for &p in &self.layer.patterns_for_stop[stop] {
-                self.touched_patterns.set(p as usize);
+                patterns.set(p as usize);
             }
         }
         self.touched_stops.clear();
@@ -494,7 +469,7 @@ impl<'a> McRaptor<'a> {
     }
 
     /// `doOneRound`: `true` when a pattern is to be explored next round.
-    fn do_one_round(&mut self) -> Result<bool, String> {
+    fn do_one_round(&mut self, scratch: &mut Round) -> Result<bool, String> {
         // bestStatesBeforeRound: a copy of every bag's best states. R5
         // copies each list whole and, when boarding, skips the states
         // whose round is not the one before this (before anything else is
@@ -504,7 +479,7 @@ impl<'a> McRaptor<'a> {
         // empty one here (`before_range` is emptied for every stop at the
         // start of the draw and written only for the stops with a bag):
         // nothing boards there either way.
-        let mut before = std::mem::take(&mut self.before);
+        let before = &mut scratch.before;
         before.clear();
         let previous = self.round - 1;
         for &s in &self.with_bag {
@@ -516,25 +491,18 @@ impl<'a> McRaptor<'a> {
             }
             self.before_range[s as usize] = (start, before.len() as u32);
         }
-        let mut states = std::mem::take(&mut self.on_board);
-        let done = self.ride_patterns(&before, &mut states);
-        self.before = before;
-        self.on_board = states;
-        done?;
-        self.do_transfers()?;
-        self.mark_patterns();
+        self.ride_patterns(scratch)?;
+        self.do_transfers(&mut scratch.transfer_origins)?;
+        self.mark_patterns(&mut scratch.patterns);
         self.round += 1;
-        Ok(!self.touched_patterns.is_empty())
+        Ok(!scratch.patterns.is_empty())
     }
 
-    /// The patterns of `doOneRound`.
-    fn ride_patterns(
-        &mut self,
-        before: &[(u32, i32)],
-        states: &mut Vec<u32>,
-    ) -> Result<(), String> {
+    fn ride_patterns(&mut self, scratch: &mut Round) -> Result<(), String> {
         let layer = self.layer;
-        for pat in self.touched_patterns.ones() {
+        let before = &scratch.before;
+        let states = &mut scratch.on_board;
+        for pat in scratch.patterns.ones() {
             if !self.allowed[pat] {
                 continue;
             }
@@ -543,17 +511,11 @@ impl<'a> McRaptor<'a> {
             self.ride_through(pat, before)?;
             match &self.schedules.tables[pat] {
                 Service::Scheduled(table) => {
-                    let mut riders = std::mem::take(&mut self.riders);
-                    let done = self.ride_timetable(pat, table, before, &mut riders);
-                    self.riders = riders;
-                    done?;
+                    self.ride_timetable(pat, table, before, &mut scratch.scheduled)?;
                     continue;
                 }
                 Service::Frequency(templates) => {
-                    let mut scan = std::mem::take(&mut self.frequency);
-                    let done = self.ride_frequencies(pat, templates, before, &mut scan);
-                    self.frequency = scan;
-                    done?;
+                    self.ride_frequencies(pat, templates, before, &mut scratch.frequency)?;
                     continue;
                 }
                 Service::Direct => {}
@@ -724,7 +686,7 @@ impl<'a> McRaptor<'a> {
         pat: usize,
         table: &Timetable,
         before: &[(u32, i32)],
-        states: &mut Vec<Rider>,
+        scan: &mut ScheduledScan,
     ) -> Result<(), String> {
         let layer = self.layer;
         let n = table.settled.len();
@@ -738,8 +700,11 @@ impl<'a> McRaptor<'a> {
             |memo: &Memo| matches!(memo, Some((f, _)) if f.paid.wrapping_sub(f.value) > max_fare);
         // (c): the fares that can shadow, per trip
         let shadowing = self.exact_fares.then_some(self.calc);
-        let mut shadow = std::mem::take(&mut self.shadow);
-        let mut shadow_trips = std::mem::take(&mut self.shadow_trips);
+        let ScheduledScan {
+            states,
+            shadow,
+            shadow_trips,
+        } = scan;
         for k in shadow_trips.drain(..) {
             shadow[k as usize].clear();
         }
@@ -836,8 +801,6 @@ impl<'a> McRaptor<'a> {
                 }
             }
         }
-        self.shadow = shadow;
-        self.shadow_trips = shadow_trips;
         Ok(())
     }
 
@@ -864,40 +827,27 @@ impl<'a> McRaptor<'a> {
         self.slot[i] = slot;
     }
 
-    /// `doTransfers`.
-    fn do_transfers(&mut self) -> Result<(), String> {
-        let mut by_transfer = std::mem::replace(&mut self.by_transfer, Bits(Vec::new()));
-        by_transfer.clear();
-        let mut done = Ok(());
-        'stops: for stop in self.touched_stops.ones() {
-            // R5 walks from a copy of the stop's non-transfer states. A
-            // state that walks is added with pattern -1, which goes to the
-            // `best` list of its stop only: no non-transfer list changes
-            // during the loop, and this one can be lent instead of copied.
+    /// Walk only from stops reached on board. Snapshot the marks
+    /// before adding transfer destinations. A walk can change the best
+    /// list but never the non-transfer list, even on a self transfer.
+    fn do_transfers(&mut self, origins: &mut BitSet) -> Result<(), String> {
+        origins.copy_from(&self.touched_stops);
+        for stop in origins.ones() {
             let Some(row) = self.transfers.row(stop) else {
                 break;
             };
-            let nt = std::mem::take(&mut self.bags[stop].nt);
-            for e in &nt {
+            for i in 0..self.bags[stop].nt.len() {
+                let e = self.bags[stop].nt[i];
                 for &(to, mm) in row {
                     let walk = (f64::from(mm) / self.req.walk_mms) as i32;
                     let time = e.time.wrapping_add(walk);
-                    match self.add_state(to, time, FareFrom::Walk(*e)) {
-                        Ok(true) => by_transfer.set(to as usize),
-                        Ok(false) => {}
-                        Err(err) => {
-                            done = Err(err);
-                            self.bags[stop].nt = nt;
-                            break 'stops;
-                        }
+                    if self.add_state(to, time, FareFrom::Walk(e))? {
+                        self.touched_stops.set(to as usize);
                     }
                 }
             }
-            self.bags[stop].nt = nt;
         }
-        self.touched_stops.or(&by_transfer);
-        self.by_transfer = by_transfer;
-        done
+        Ok(())
     }
 
     /// `collateTravelTimes` with R5's collater

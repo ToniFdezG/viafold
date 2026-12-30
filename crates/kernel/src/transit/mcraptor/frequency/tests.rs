@@ -30,6 +30,39 @@ fn request(seed: i32, max_fare: i32) -> McRequest {
 }
 
 #[test]
+fn cancellation_during_the_final_draw_cannot_return_success() {
+    let net = graph(include_bytes!(
+        "../../../../../../tests/fixtures/headways.zip"
+    ));
+    let (layer, data) = net.transit_parts().unwrap();
+    let allowed = vec![true; layer.patterns.len()];
+    let active = vec![true; layer.services.len()];
+    let cancel = CancelToken::new();
+    let schedules = Schedules::new(layer, &allowed, &active, &cancel).unwrap();
+    let req = McRequest {
+        monte_carlo_draws: 1,
+        ..request(7, 500)
+    };
+    let calc = calculator(layer, 2.50, false);
+    let mut router = McRaptor::new(
+        layer,
+        &data.transfers,
+        &allowed,
+        &active,
+        &schedules,
+        &req,
+        &calc,
+    );
+    let mut draws = 0;
+    let result = router.route(&[(0, 0)], &cancel, |_, _| {
+        draws += 1;
+        cancel.cancel();
+    });
+    assert_eq!(draws, 1);
+    assert_eq!(result, Err(crate::RouteError::Cancelled));
+}
+
+#[test]
 fn the_horizon_needs_an_ordered_suffix_and_checked_shifted_clocks() {
     let v = [0, 5, 4, 8];
     assert_eq!(first_arrival(&v, 0, 2, 7, 0), None);
@@ -242,7 +275,7 @@ fn assert_same(fast: &McRaptor<'_>, literal: &McRaptor<'_>) {
     assert_eq!(fast.progress, literal.progress);
     assert_eq!(fast.with_bag, literal.with_bag);
     assert_eq!(fast.has_bag, literal.has_bag);
-    assert_eq!(fast.touched_stops.ones(), literal.touched_stops.ones());
+    assert!(fast.touched_stops.ones().eq(literal.touched_stops.ones()));
     for (a, b) in fast.bags.iter().zip(&literal.bags) {
         for (x, y) in [(&a.best, &b.best), (&a.nt, &b.nt)] {
             let entries = |list: &[crate::transit::mcraptor::Entry]| {

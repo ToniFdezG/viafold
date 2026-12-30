@@ -1521,6 +1521,13 @@ progress and the previous arrival through closed terminals without
 creating a chain of itinerary legs. The final fare cap applies to
 the amount paid, including any unspent transfer credit.
 
+A fare search reuses its [round buffers](crates/kernel/src/transit/mcraptor.rs)
+for all draws from one origin. It reads marked patterns in
+ascending order. Before walking between stops, copy the marks
+of stops reached on board. A newly reached stop can contribute
+to the next boarding round but cannot start a second walk in
+the current one.
+
 On a [frequency pattern](crates/kernel/src/transit/mcraptor/frequency.rs)
 the fare search keeps the original draw slot for every period,
 including periods on inactive trips. Each boarding uses the first

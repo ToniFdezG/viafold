@@ -2,6 +2,16 @@
 
 ## 2026-12-30
 
+### Check cancellation after delivering the last draw
+
+A [one-draw test](crates/kernel/src/transit/mcraptor/frequency/tests.rs)
+cancelled the operation in its last callback and the internal
+router still reported success. Check the token on return. Move
+the private round buffers outside the draw loop and use the
+[common bit set](crates/kernel/src/transit/bitset.rs). Copy the
+original transfer marks before adding destinations. A long
+round can still delay cancellation.
+
 ### Check frequency boardings against earlier riders
 
 The [fare search](crates/kernel/src/transit/mcraptor/frequency.rs)
