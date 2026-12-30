@@ -4,6 +4,13 @@
 *.zip binary
 *.deflate binary
 *.png binary
+# Review a Windows wheel against the same source bytes on Linux and macOS.
+/LICENSE text eol=lf
+/THIRD_PARTY.md text eol=lf
+/examples/transfer.ndjson text eol=lf
+/python/viafold/*.py text eol=lf
+/python/viafold/_example_data/*.txt text eol=lf
+/python/viafold/_example_data/transfer.ndjson text eol=lf
 # Keep upstream notices byte-for-byte, including the final empty line.
 licenses/** -text
 licenses/population/CC-BY-4.0.txt whitespace=-blank-at-eof

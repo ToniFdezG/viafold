@@ -19,6 +19,7 @@ class Candidate(unittest.TestCase):
         self.output = self.root / "artifact folder"
         self.rev = "abcdef01" * 5
         self.enterContext(patch("builtins.print"))
+        self.verify_pair = self.enterContext(patch("package_cli.verify_pair"))
 
     @staticmethod
     def build(folder: Path, previous: Path | None) -> tuple[Path, Path]:
@@ -38,6 +39,7 @@ class Candidate(unittest.TestCase):
         ):
             candidate.prepare(self.output, None)
         manifest = json.loads((self.output / "CANDIDATE.json").read_bytes())
+        self.verify_pair.assert_called_once()
         self.assertEqual(manifest["revision"], self.rev)
         self.assertEqual(manifest["version"], "1.0.0")
         self.assertEqual(manifest["platform"], "macosx_11_0_arm64")

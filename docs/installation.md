@@ -317,6 +317,13 @@ architecture and both hashes. It is an unsigned local test record.
 Compare the hashes to an independently trusted source before running
 downloaded files.
 
+Before writing the record, the [pair check](../scripts/package_cli.py)
+compares every file in the command ZIP with the corresponding wheel
+member, including the executable and the exact inventory. It checks
+the member list and permissions. This works on a different host
+without extracting or running the command. Test installation and
+rollback on the target system as well.
+
 Rebuilding the same commit can produce different hashes. On macOS,
 two clean builds of `94975c9` in different directories differed in
 48 of 8,852,896 executable bytes. All differences were in the Mach-O

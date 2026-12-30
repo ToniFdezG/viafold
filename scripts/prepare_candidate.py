@@ -68,6 +68,7 @@ def record(wheel: Path, archive: Path, commit: str) -> None:
         != f"{checksums[archive.name]}  {archive.name}\n"
     ):
         raise ValueError("Invalid archive checksum")
+    package_cli.verify_pair(wheel, archive)
     metadata = {
         "revision": commit,
         "version": version,

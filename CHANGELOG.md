@@ -2,6 +2,18 @@
 
 ## 2026-12-30
 
+### Compare the standalone archive with its exact wheel
+
+Recheck names, modes and contents when [recording a candidate](scripts/prepare_candidate.py).
+The command is selected from its wheel tag during inspection.
+Keep packaged text identical across checkout platforms.
+A new [regression test](scripts/test_cli.py) changes the executable
+and regenerates the ZIP checksum. The independent ZIP check accepts
+the sidecar. Pair verification rejects the mismatch. Check all three
+layouts with synthetic archives, run the script suite and repeat the
+offline switch and rollback with the macOS arm64 pair at `9e12058`.
+Foreign binary inspection still requires native installation tests.
+
 ### Record the integrated 0.1.0 preview checks
 
 The [platform jobs](https://github.com/ToniFdezG/viafold/actions/runs/52791652513)

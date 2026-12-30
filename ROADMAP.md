@@ -14,7 +14,8 @@ name, operator, host or benchmark.
 passed local installation, example and rollback checks on Linux,
 macOS and Windows. The [first matrix](docs/python.md#try-a-matrix-offline)
 uses bundled inputs. The [Viafold skill](docs/agents.md) is available
-from source. PyPI and GitHub Releases are pending review and approval.
+from source. Next, retain and verify the exact files for PyPI and
+GitHub Releases. Recheck public installation after each publication.
 [Docker](#ship-an-official-docker-image) comes first after both packages
 ship. Defer routing optimizations unless a reproducible defect blocks
 the release.
@@ -104,9 +105,9 @@ use format 8. Format 7 stays readable and retains its version on save.
    external.
 2. **Review the candidate.** Use the [platform results](docs/installation.md#platform-scope)
    and [release checklist](docs/installation.md#before-publishing).
-   Get an independent first reading, confirm the publisher and request
-   approval for PyPI and GitHub Releases separately. Retain the guards
-   until approval. Record the hashes of the final builds.
+   Confirm the publisher, keep ordinary previews guarded and verify
+   the files for each approved destination. Record the hashes of the
+   final builds. Run the independent first reading in parallel.
 3. **Test discovery and first use.** [Repeat the clean-session
    checks](docs/agents.md#measure-discovery-separately) with the other
    clients. After publication test the registry and release downloads
@@ -140,6 +141,10 @@ use format 8. Format 7 stays readable and retains its version on save.
   Check the Python modules, typing marker, notices and example inputs
   before candidate installation. [Reject changed notices and ZIPs](scripts/test_cli.py)
   even when a fresh checksum describes the changed bytes.
+- [x] Compare every [command ZIP member with its wheel](scripts/package_cli.py)
+  before recording a candidate. [Test a changed executable](scripts/test_cli.py)
+  with a matching ZIP checksum and inspect all three platform layouts
+  without running foreign commands.
 - [x] [Verify the packaged dependency graph](scripts/test_notices.py)
   without Cargo. Check every component name, version and directed edge
   against the [reviewed graph digest](THIRD_PARTY.md#binary-distribution-terms)

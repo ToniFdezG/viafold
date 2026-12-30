@@ -174,6 +174,11 @@ def digest(data: bytes) -> str:
     )
 
 
+def command_name(platform: str) -> str:
+    """Choose the command from the wheel tag even during off-host inspection."""
+    return "viafold.exe" if platform.startswith("win") else "viafold"
+
+
 def check_cli(source: zipfile.ZipFile, *, windows: bool) -> None:
     """Check the native command name and executable marker for this platform."""
     scripts = [
@@ -195,7 +200,7 @@ def check_cli(source: zipfile.ZipFile, *, windows: bool) -> None:
 
 def reviewed_members(source: zipfile.ZipFile, filename: str) -> tuple[str, str]:
     """Check the wheel against source before normalization or a local test install."""
-    version, _ = distribution(source, filename)
+    version, platform = distribution(source, filename)
     names = source.namelist()
     if len(set(names)) != len(names):
         raise ValueError("Duplicate wheel entries")
@@ -212,7 +217,7 @@ def reviewed_members(source: zipfile.ZipFile, filename: str) -> tuple[str, str]:
     expected = binding_entries(source)
     expected.update(example_entries(source).values())
     expected.update(notice_entries(source, notices, prefix + "licenses/").values())
-    command = "viafold.exe" if os.name == "nt" else "viafold"
+    command = command_name(platform)
     expected.update(
         {
             f"viafold-{version}.data/scripts/{command}",
@@ -224,7 +229,7 @@ def reviewed_members(source: zipfile.ZipFile, filename: str) -> tuple[str, str]:
     )
     if expected != set(names):
         raise ValueError("Unexpected or missing wheel files")
-    check_cli(source, windows=os.name == "nt")
+    check_cli(source, windows=command == "viafold.exe")
     check_notices.verify_reviewed_inventory(source.read(sbom))
     return record, sbom
 
