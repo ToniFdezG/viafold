@@ -6,12 +6,17 @@ returns defensible answers within its resource budget. Assess each
 workload separately. Never choose a search policy from a city, network
 name, operator, host or benchmark.
 
-[Current priorities](#current-priorities) · [Evidence and next checks](#evidence-and-next-checks) · [Conditions for adoption](#conditions-for-adoption)
+[First release](#current-priorities) · [Agent discovery](#2-help-people-and-agents-find-and-use-viafold) · [Later work](#after-the-first-release) · [Evidence and next checks](#evidence-and-next-checks) · [Conditions for adoption](#conditions-for-adoption)
 
 ## Project checkpoint
 
-**30 December 2026 · Development preview.** The
-[public repository](https://github.com/ToniFdezG/viafold) includes
+**30 December 2026 · Development preview.** The next milestone is a
+Python package and a standalone command that users can install without
+compiling Rust. Prepare the [first matrix](docs/python.md#try-a-matrix-offline)
+for people and agents in parallel. Further routing optimizations follow
+the first release unless a reproducible defect blocks it.
+
+The [public repository](https://github.com/ToniFdezG/viafold) includes
 [local HTTP service](docs/http.md) for one or more
 [independent graphs](docs/graphs.md). Set limits for connections,
 active and waiting requests, routing threads and graph memory.
@@ -94,7 +99,69 @@ use format 8. Format 7 stays readable and retains its version on save.
    and policies on both sides of any [new comparison](docs/measurements.md#before-replacing-a-reference-engine).
    Synthetic fixtures are in Git. Operational feeds and point sets are
    external.
-2. **Trace street linkage and preferences.** The [entrance controls](docs/reference-checks.md#check-the-order-of-entrance-linking)
+2. **Prepare the candidate.** Record the revision, supported platforms
+   and known limits. Test the actual wheel and CLI archive. Record
+   any release blocker with its reproducer and the affected platform.
+3. **Test discovery and first use.** Run the same question in fresh
+   sessions. Record which step failed and what the user saw.
+   Keep tests with a supplied package separate from public discovery.
+
+## Current priorities
+
+### 1. Prepare the first Python and CLI release
+
+- [ ] Build [Python wheels and standalone commands](docs/installation.md)
+  from one reviewed revision for PyPI and GitHub Releases. List each
+  tested OS, CPU and interpreter. Document API stability, readable graph
+  formats and rebuild requirements in the [release notes](RELEASES.md).
+- [ ] Verify the [dependency inventory and redistribution notices](THIRD_PARTY.md#changes-and-distribution)
+  against each binary. Verify checksums, [clean installation](scripts/check_install.py),
+  [replacement and rollback](scripts/check_wheel.py) and [command archive](scripts/check_cli.py)
+  on the advertised platforms. Report sensitive issues via
+  [private disclosure](SECURITY.md).
+- [ ] Review the [rendered Python project page](docs/installation.md#check-the-python-project-page)
+  with a first-time reader. Check public links, versioned diagrams,
+  narrow screens, both color schemes and the text without images.
+  Confirm the reader can reproduce the example, explain the missed
+  connection and [switch to local files](docs/installation.md#your-first-network).
+- [ ] Keep preview upload guards until publication is approved.
+  Verify package ownership before publishing. Install the approved
+  release from the registry in a clean environment. Check the command
+  and example again before advertising the install or a version badge.
+
+### 2. Help people and agents find and use Viafold
+
+- [x] Link the [offline Python example](examples/first_matrix.py) from
+  the [README](README.md#try-it) and describe the task in the
+  [package metadata](pyproject.toml). Link status, prerequisites,
+  data formats and guides from the README badges.
+- [ ] Align the GitHub description and topics with the question
+  “How do I compute multimodal travel-time matrices in Python with
+  OpenStreetMap and GTFS?” Check whether an optional `llms.txt`
+  improves discovery beyond the [documentation index](docs/README.md).
+- [ ] Package a Viafold skill with tested steps for installation,
+  graph building, matrices and [isochrones](docs/protocol.md#reach).
+  Cover longitude before latitude, service dates, units and missing
+  journeys. Use a clean workspace outside the repository.
+- [ ] Give the question above to fresh Codex, Claude Code and Gemini CLI
+  sessions without naming Viafold. Repeat with the skill installed.
+  Record discovery, successful installation and correct results
+  separately. A supplied wheel tests usability only. Repeat against
+  the public registry after release.
+- [ ] Check the [two departures](docs/first-journey.md#compare-a-departure-with-a-deadline)
+  on 15 July 2026. Expect `[15, 35]` minutes at 07:55 and
+  `[None, None]` at 08:00 in Python. Confirm the final walk moves
+  arrival to 08:30:01 and [closing R2](examples/service_change.py)
+  reduces reachable jobs from eight to three within 36 minutes.
+
+## After the first release
+
+Check accuracy with every optimization. Keep [adoption criteria](#conditions-for-adoption)
+separate from the decision to release a package.
+
+### Resume routing comparisons
+
+1. **Trace street linkage and preferences.** The [entrance controls](docs/reference-checks.md#check-the-order-of-entrance-linking)
    account for five large gaps on C. The sixth depends on
    [walking preferences and elapsed time](docs/accuracy.md#account-for-the-connected-walk).
    For [ordinary street endpoints](docs/accuracy.md#trace-ordinary-street-endpoints),
@@ -104,29 +171,34 @@ use format 8. Format 7 stays readable and retains its version on save.
    [Direction checks](docs/measurements.md#retain-a-connected-one-way-approach)
    now cover end vertices and attached one-way paths. Test conveyor
    timing separately from street access.
-3. **Profile memory and verify accuracy.** Check [concurrent
+2. **Profile memory and verify accuracy.** Check [concurrent
    performance](docs/measurements.md#concurrent-requests-across-networks)
    after changing how transfers and service indexes handle different
    speeds. [Track temporary memory](docs/measurements/matrix-walks.md)
    separately from peak RSS and follow up on slower queries. Add a third
    independent matrix input, then compare weighted
    access and fares before proposing a migration.
-4. **Before publishing packages**, verify the dependency inventory and
-   redistribution notices for each binary, clean installation, upgrades
-   and rollback on each target platform. Keep preview upload guards
-   enabled until a release is approved. Report sensitive issues via
-   [private disclosure](SECURITY.md).
 
-## Current priorities
-
-The list is ordered by priority. Check accuracy with every optimization.
-See [where to resume](#where-to-resume) for the first experiments.
-
-### 1. Reduce journey latency, CPU time and peak memory
+### Reduce journey latency, CPU time and peak memory
 
 - [ ] Profile individual routes in both directions. Improve pedestrian
   access indexes, reuse transfer calculations and reduce temporary
   allocations. Speed up reverse searches for the latest departure.
+- [ ] Evaluate the Connection Scan Algorithm (CSA) used by [VIGO](https://github.com/hytangs/vigo/blob/7fb74ef7fe55d4d34043577ba42434611452d43a/docs/reference/methodology.md#the-search)
+  against the [shared timetable scans](docs/measurements.md#share-identical-journey-inputs)
+  on the same graph. Separate build time, index bytes and scan time.
+  The earlier [global departure index](docs/measurements.md#cost-of-sorting-departures)
+  slowed the reverse scan on all three networks. Compare complete
+  journeys before considering another index.
+- [ ] Compare one scan per distinct origin or destination with
+  independent routes under the same service date, snapshot and policy.
+  Check transfer rules and frequency estimates. Verify reverse paths
+  by replaying the [last feasible departure](docs/measurements.md#compare-scheduled-scans-for-a-deadline)
+  and the following second.
+- [ ] Defer a network-wide pedestrian [customizable contraction hierarchy](https://drops.dagstuhl.de/entities/document/10.4230/OASIcs.ATMOS.2020.9)
+  (CCH) with turn costs. Reconsider only after matching station steps, tied
+  paths, geometry and times on [new and repeated locations](docs/measurements.md#compare-native-journeys)
+  within the existing memory budget.
 - [x] [Prepare one timetable per fare query](docs/measurements.md#prepare-a-fare-matrix).
   Verify seeded draws, reordered windows, limits and unreachable
   cells against independent calls. Measure the peak with four workers.
@@ -543,7 +615,7 @@ Viafold is slower, first reduce the gap to less than 20% of the reference
 median while retaining memory savings. The [adoption criteria](#conditions-for-adoption)
 still apply to p95, CPU and peak memory.
 
-### 2. Explain differences in reachability and journey times
+### Explain differences in reachability and journey times
 
 - [x] [Separate Viafold regressions from external clock gaps](docs/reference-checks.md#separate-a-change-in-viafold-from-an-otp-clock-gap).
   Check both clocks and the transfer before attributing a difference
@@ -610,7 +682,7 @@ still apply to p95, CPU and peak memory.
   directions. Reproduce each unexplained discrepancy in a small test
   and check the seconds before, at and after the boarding limit.
 
-### 3. Extend network analysis and language support
+### Extend network analysis and language support
 
 - [x] Compute [first-arrival strategies](docs/frequency-assignment.md) in
   the native kernel. Check the choice against every subset on small
@@ -647,9 +719,6 @@ still apply to p95, CPU and peak memory.
   and run the [three Python blocks](scripts/check_wheel.py) outside the
   checkout. Recheck the [threaded client](scripts/check_readers.py)
   with the GIL disabled.
-- [ ] Repeat the visual checks with the release candidate and a
-  first-time reader. Verify the public links and a registry installation
-  against an approved release. Keep upload protection until then.
 - [x] [Select independent graphs from Python](docs/python.md#select-independent-graphs).
   Bound all IDs in one pool. [Check cold probes, socket reuse and interrupted reads](scripts/check_readers.py)
   with both upload modes and compare concurrent queries with serial calls.
@@ -665,15 +734,27 @@ still apply to p95, CPU and peak memory.
   [individual samples](docs/advanced.md#inspect-individual-samples) and facility budgets.
   Check results against Rust.
 - [ ] Add an R package, then a JavaScript client. Test both against the
-  same [migration examples](docs/migration.md) and [exports](docs/export.md).
+  same [migration examples](docs/migration.md) and [exports](docs/export.md)
+  before considering CRAN and npm distribution.
 
-### 4. Expand journey planning
+### Expand journey planning
 
 - [x] [Sample distinct journeys](docs/protocol.md#sample-a-journey-window)
   across departures or arrival deadlines with explicit steps and limits.
   [Check every sample](docs/measurements.md#compare-journey-windows)
   against an individual query and replay each representative. Routes
   between samples can still differ.
+- [ ] Compare [VIGO's journey windows](https://github.com/hytangs/vigo/blob/7fb74ef7fe55d4d34043577ba42434611452d43a/docs/reference/methodology.md#several-journeys)
+  with the sampled results. Vary the interval and result limit.
+  Check which useful alternatives fall between samples and replay
+  each distinct itinerary at its stated departure.
+- [ ] Support travel across time zones within one connected graph.
+  Keep each agency's [calendar and clock](docs/protocol.md#calendars-and-transfer-rules)
+  and compare events as instants. Verify local departures, deadlines,
+  transfers, matrices and predictions across midnight and
+  [clock changes](tests/clock.rs) on different dates. Keep rejecting
+  mixed clocks until verified. [Independent graphs](docs/graphs.md)
+  already support separate clocks in one process.
 - [x] [Prefer less walking](docs/protocol.md#prefer-less-walking) on
   clock and boarding ties when requested. [Measure waiting and search
   cost](docs/measurements.md#measure-walking-ties) on scheduled and
@@ -690,11 +771,12 @@ still apply to p95, CPU and peak memory.
 - [ ] Reuse routing indexes across updates only while their inputs
   remain valid. Compare updated results with a full rebuild.
 
-### 5. Make installation and upgrades reliable
+### Make installation and upgrades reliable
 
-- [ ] Prepare PyPI and crates.io releases and binaries for Linux, macOS
-  and Windows. Test clean installs, upgrades and rollback on each platform.
-  Publishing requires separate approval.
+- [ ] Add linked badges as packages reach PyPI, crates.io, CRAN and npm.
+  Check each displayed version against its registry. Link GitHub
+  Releases and docs.rs when available. Publish R and Node.js minimums
+  once verified. Assess demand for a Docker Hub image separately.
 - [x] [Verify offline replacement and rollback](docs/installation.md#verify-an-offline-installation)
   with two local preview builds on macOS ARM64. Test the installed
   command and Python library on the same saved graph with an empty
@@ -712,11 +794,32 @@ still apply to p95, CPU and peak memory.
 - [ ] Before Rust publication, verify registry ownership, refresh the
   dependency lock against the approved kernel release and check a
   consumer installation without a local dependency override.
-- [ ] Define API and graph compatibility across versions. Publish
-  searchable documentation with tested end-to-end integration examples.
+- [ ] Publish searchable documentation with tested end-to-end
+  integration examples and a compatibility table across versions.
 - [x] [Check regressions in latency, CPU and peak memory](docs/measurements.md#detect-performance-regressions)
   on reproducible workloads. Require identical answers across binaries
   and clients. Apply a performance budget on a controlled host.
+
+### Extend integrations and independent comparisons
+
+- [ ] Extend the [migration guide](docs/migration.md) with reproducible
+  public comparisons. Compare matrices with R5 through r5r and detailed
+  journeys with OpenTripPlanner. Pin versions and inputs. Report policy
+  differences, coverage, [latency, CPU and peak memory](docs/measurements.md#before-replacing-a-reference-engine)
+  separately. Seek independent replication before making performance claims.
+- [ ] Prototype a read-only Model Context Protocol (MCP) adapter over
+  the [existing interface](docs/protocol.md). Start with `matrix` and
+  `route` on a configured graph. Check results against direct calls,
+  bound output, support cancellation and [protect locations](SECURITY.md).
+  Extend to reach, accessibility, assignment and fleet analysis on demand.
+- [ ] Evaluate a skill-only plugin for ChatGPT and Codex before bundling
+  a server. Check the submission requirements and assess the
+  [MCP Registry](https://modelcontextprotocol.io/registry/about)
+  separately once the adapter is publicly installable. Keep the local
+  HTTP service private. Request approval before submission.
+- [ ] Test a GeoPandas or QGIS workflow with an external user. Share
+  reproducible examples in technical articles and relevant community
+  directories. Consider a research paper after independent replication.
 
 ## Evidence and next checks
 
@@ -764,8 +867,8 @@ material change. See the [full procedure](docs/measurements.md#before-replacing-
 | --- | --- | --- |
 | Travel analysis | [Journey matrices](tests/journey_matrix.rs), [isochrones](docs/protocol.md#reach), [accessibility](docs/protocol.md#accessibility) and [catchments](docs/facilities.md) | Compare surface cells and weighted totals to independent results on additional networks. |
 | Service planning | [Fleet and supply](docs/service.md), [loads and occupancy](docs/assignment.md) | Model denied boardings, waiting and rerouting when a vehicle fills. Check passenger conservation and departure order. Current capacity checks report overloads. |
-| Time and predictions | [Service clocks](tests/clock.rs), [dated delays and alerts](docs/realtime.md) | One graph has one agency time zone. Cross-zone service, added trips and vehicle location queries remain open. |
-| Street and transit modes | [Station access](docs/stations.md), [street profiles](tests/streets.rs) and [scenarios](docs/advanced.md#test-a-service-change) | Verify shared vehicles and parking transfers against independent data alongside the [journey planning work](#4-expand-journey-planning). |
+| Time and predictions | [Service clocks](tests/clock.rs), [dated delays and alerts](docs/realtime.md) | Each [independent graph](docs/graphs.md) has one agency time zone. [Cross-zone journeys](#expand-journey-planning), added trips and vehicle location queries remain open. |
+| Street and transit modes | [Station access](docs/stations.md), [street profiles](tests/streets.rs) and [scenarios](docs/advanced.md#test-a-service-change) | Verify shared vehicles and parking transfers against independent data alongside the [journey planning work](#expand-journey-planning). |
 
 ## Keeping this page current
 

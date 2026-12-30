@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+**Getting started.** The [project overview](README.md) links to the
+[offline Python example](docs/python.md#try-a-matrix-offline), supported
+inputs and interface guides. The preview still requires a local build
+or a matching wheel.
+
 - Plain cycling matrices, surface grids and opportunity scores now
   use [vertex labels](ARCHITECTURE.md#walking-from-each-origin).
   Riding and pushing still follow the permissions, direction,

@@ -1,11 +1,26 @@
 <p align="center"><img src="docs/assets/viafold.png" width="116" height="116" alt="Viafold"></p>
 
+<p align="center">
+  <a href="https://github.com/ToniFdezG/viafold/actions/workflows/ci.yml"><img src="https://github.com/ToniFdezG/viafold/actions/workflows/ci.yml/badge.svg?branch=main" alt="Verify Viafold on main"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-007ec6" alt="MIT license"></a>
+  <a href="RELEASES.md"><img src="https://img.shields.io/badge/status-development%20preview-e07335" alt="Development preview"></a>
+  <a href="Cargo.toml"><img src="https://img.shields.io/badge/Rust-1.97%2B-007ec6" alt="Rust 1.97 or later"></a>
+  <a href="docs/python.md"><img src="https://img.shields.io/badge/Python-3.11%2B-007ec6" alt="Python 3.11 or later"></a>
+  <a href="docs/README.md"><img src="https://img.shields.io/badge/docs-guides-078566" alt="Documentation and guides"></a>
+  <br>
+  <a href="docs/installation.md#your-first-network"><img src="https://img.shields.io/badge/input-OSM%20%2B%20GTFS-087f73" alt="Build a network from OSM and optional GTFS feeds"></a>
+  <a href="docs/realtime.md"><img src="https://img.shields.io/badge/GTFS%20Realtime-snapshots-087f73" alt="Apply local GTFS Realtime snapshots"></a>
+  <a href="docs/http.md"><img src="https://img.shields.io/badge/API-local%20HTTP-087f73" alt="Local HTTP API"></a>
+  <a href="docs/export.md#write-a-file"><img src="https://img.shields.io/badge/tables-Parquet%20%2B%20CSV-087f73" alt="Export tables to Parquet or CSV"></a>
+  <a href="docs/protocol.md#reach"><img src="https://img.shields.io/badge/isochrones-GeoJSON-087f73" alt="Generate isochrones in GeoJSON"></a>
+</p>
+
 # Viafold
 
-Viafold is a Rust routing engine for **travel-time analysis and detailed
-journeys on one network**. Build a graph from OpenStreetMap and optional
-GTFS schedules. Load it once to compute a matrix, inspect a transfer,
-find a departure that meets a deadline or map reachable destinations.
+Viafold is a multimodal routing engine written in Rust. Compute
+**travel-time matrices, accessibility and detailed journeys** on one
+graph built from OpenStreetMap (OSM) and optional GTFS schedules.
+Use the same graph from Python, Rust, the command line or a local HTTP client.
 
 [Try it](#try-it) · [How it works](docs/computations.md) · [Documentation](docs/README.md) · [Install](docs/installation.md) · [Python](docs/python.md) · [CLI](docs/protocol.md) · [HTTP](docs/http.md) · [Rust](examples/transfer.rs) · [Export](docs/export.md)
 
@@ -92,6 +107,12 @@ are within reach at Bravo. [Reproduce the maps and counts](docs/computations.md#
   use a supplied raster to account for slopes.
 
 ## Try it
+
+With a [preview wheel](docs/installation.md#install-from-a-wheel),
+[compute a travel-time matrix in Python](docs/python.md#try-a-matrix-offline)
+using the included synthetic OSM streets and GTFS timetable.
+The [example](examples/first_matrix.py) uses one graph for two departures
+and a detailed journey. It runs offline.
 
 With Git, [Rust](https://rustup.rs/) and a system linker, run
 
