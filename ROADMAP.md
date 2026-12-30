@@ -246,13 +246,12 @@ at `94975c9` ran the CLI and served two independent graphs in one
 container. The [HTTP listener and host checks](src/bin/viafold/http.rs)
 currently accept local clients only. Publishing a port is insufficient.
 
-- [ ] Build a minimal, non-root image from a versioned Dockerfile for
-  `linux/amd64` and `linux/arm64`. Reuse the [standalone command](docs/installation.md#build-a-command-archive)
-  and [distribution notices](THIRD_PARTY.md#binary-distribution-terms).
-  Verify a native Linux ARM64 build and its dependency inventory
-  alongside the [initial package targets](docs/installation.md#platform-scope).
-  Run the bundled matrix and journeys offline on each architecture and
-  compare every record with the native command.
+- [x] [Build a non-root image](docs/docker.md) for `linux/amd64` and
+  `linux/arm64` from the [standalone bundle](docs/installation.md#build-a-command-archive).
+  Include the [fourth target](THIRD_PARTY.md#binary-distribution-terms)
+  in the dependency inventory. [Compare all five records twice](scripts/check_container.py)
+  on ARM64 and emulated AMD64 with the installed command. Run
+  [native container checks](.github/workflows/containers.yml) separately.
 - [ ] Keep loopback as the default. Design an explicit private network
   mode with authenticated access and allowed hosts. Decide where to
   enforce authentication before enabling it. Check an authorized client

@@ -1,4 +1,4 @@
-"""Reproduce the license inventory for the three native package targets."""
+"""Reproduce the license inventory for the native package and container targets."""
 
 import argparse
 import hashlib
@@ -11,7 +11,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "licenses/rust"
-TARGETS = ("aarch64-apple-darwin", "x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu")
+TARGETS = (
+    "aarch64-apple-darwin",
+    "x86_64-pc-windows-msvc",
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+)
 REGISTRY = "registry+https://github.com/rust-lang/crates.io-index"
 NOTICE = re.compile(
     r"^(?:license|licence|unlicense|copying|copyright|notice)(?:[.-]|$)", re.I

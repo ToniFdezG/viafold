@@ -17,6 +17,7 @@ guard against uploading preview builds to package registries.
 | Local scripts and notebooks | [Python package](python.md) | One local child per open `Network` |
 | Concurrent Python queries | [`viafold.serve` or `HttpNetwork`](python.md#share-one-graph-across-threads) | One graph shared by the client threads |
 | Independent graphs from Python | [`serve_graphs` or `HttpGraphs`](python.md#select-independent-graphs) | One process with a shared pool of connections |
+| Linux containers | [Build the image locally](docker.md) | A graph volume shared with read-only consumers |
 | Batch jobs and clients in any language | [Command-line stream](protocol.md) | One process across requests |
 | Several trusted local programs | [HTTP service](http.md) | One process across clients |
 | A Rust application | [Library example](../examples/transfer.rs) | In your application, no child or HTTP |

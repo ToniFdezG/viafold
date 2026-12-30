@@ -748,8 +748,8 @@ and the [notice index](licenses/LicenseRef-Viafold-Additional.txt).
 Retain these files with the standalone command as well.
 
 [Registry notices](licenses/rust/DEPENDENCIES.txt) cover Cargo's
-normal and build dependency trees for the Linux x86-64, macOS arm64
-and Windows x86-64 binaries. Each entry records its release, checksum,
+normal and build dependency trees for Linux x86-64 and arm64,
+macOS arm64 and Windows x86-64. Each entry records its release, checksum,
 declared license, targets and notice files. Each distinct text appears
 once. This includes additional grants such as the routing table used
 by the HTTP server and the time zone data terms. Inclusion in a build
@@ -759,6 +759,15 @@ The pinned Rust compiler supplies the [standard library report](licenses/rust/CO
 and the [MIT](licenses/rust/MIT.txt), [BSD](licenses/rust/BSD-2-Clause.txt)
 and [Unicode](licenses/rust/Unicode-3.0.txt) texts. Keep the report
 intact, including entries specific to other targets.
+
+The [container build](Dockerfile) checks these notices on both Linux
+architectures and copies the standalone command bundle to
+`/opt/viafold`. Its CycloneDX file describes the Rust build. The
+[Distroless CC runtime](https://github.com/GoogleContainerTools/distroless)
+is a separate layer with its own packages and notices. Retain the
+runtime's license files when redistributing an image. The build stage
+also uses the official Rust and uv images. Their compilers and
+packaging tools stay in the builder.
 
 [Reproduce the inventory](scripts/check_notices.py) with
 `uv run --no-project --python 3.13 python -IB scripts/check_notices.py`.

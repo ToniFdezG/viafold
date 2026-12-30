@@ -1,0 +1,53 @@
+name: Check Linux containers
+on:
+  pull_request:
+    paths: &container_paths
+      - ".github/workflows/containers.yml"
+      - ".dockerignore"
+      - "Dockerfile"
+      - "docker/**"
+      - "scripts/check_container.py"
+      - "scripts/check_notices.py"
+      - "scripts/package.py"
+      - "scripts/package_cli.py"
+      - "scripts/check_cli.py"
+      - "licenses/**"
+      - "Cargo.lock"
+      - "Cargo.toml"
+      - "rust-toolchain.toml"
+      - "pyproject.toml"
+  push:
+    branches: [main]
+    paths: *container_paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: viafold-containers-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  image:
+    name: image (${{ matrix.runner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: amd64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    env:
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build a local image for the native architecture
+        run: docker build --platform "linux/$ARCH" -t viafold:local .
+      - name: Compare the container with its command on the host
+        run: python3 -IB scripts/check_container.py viafold:local --arch "$ARCH"
