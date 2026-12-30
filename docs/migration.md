@@ -96,6 +96,39 @@ Viafold exposes [directional steps](stations.md#inspect-directional-evidence)
 and boarding evidence. A permitted path to a platform does not
 guarantee that the return walk uses the same stairs or gate.
 
+## Compare routing workloads
+
+Choose the task first. [The r5r maintainers' discussion](https://github.com/ipea/r5r/issues/108#issuecomment-785396844)
+explains why changing the number of destinations changes the apparent
+advantage of a matrix search over repeated point-to-point calls.
+[OTP 2 focuses on passenger information](https://docs.opentripplanner.org/en/latest/Analysis/).
+Keep matrix throughput and journey latency in separate reports.
+
+- **Matrices.** Publish the origin and destination counts. Match the
+  [r5r settings](https://ipea.github.io/r5r/reference/travel_time_matrix.html)
+  for threads, time window, percentiles, draws and seed. Compare every
+  result, including zero and missing trips. Repeat frequency cases with
+  different seeds and report the spread.
+- **Journeys.** Use the same departure or arrival constraint. Compare
+  fixed times first, then test equal windows separately. Record the
+  actual [OTP search window](https://docs.opentripplanner.org/en/v2.10.0/RouteRequest/#rd_searchWindow),
+  retries, alternative limits and walking rules. Report successes on
+  both sides, successes on only one side and timing differences on
+  shared trips. If the searches differ, show costs without claiming an
+  equivalent-work speedup.
+- **Timing.** Separate graph build, startup, first query and repeated
+  queries. Record [JVM warm-up](https://docs.opentripplanner.org/en/v2.10.0/RouterConfiguration/#warmup),
+  caches, client overhead and the point where timing stops. Alternate
+  execution order across fresh processes to [limit drift](https://google.github.io/benchmark/user_guide.html#--benchmark_enable_random_interleaving-benchmark_enable_random_interleaving).
+  Publish per-run results, median and p95 latency, CPU seconds and peak
+  resident memory alongside coverage.
+
+The [historical comparisons](reference-checks.md) use private networks.
+For independent replication use redistributable inputs, pin their
+checksums and versions, and share the request generator, settings and
+scoring code. Follow the [measurement procedure](measurements.md#before-replacing-a-reference-engine)
+before making a deployment decision.
+
 ## Decide whether to switch
 
 1. Freeze input revisions, scenario changes, time zone and realtime

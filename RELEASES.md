@@ -41,6 +41,11 @@ now checks for an existing project before running `uv init` on
 macOS and Linux. It covers offline installation, a saved example
 script and [route filters for renamed feeds](docs/installation.md#your-first-network).
 
+**Routing comparisons.** The README and Python project page now show
+[matrix results against R5 and journey coverage against OpenTripPlanner](README.md#how-viafold-compares)
+on two networks. The [migration guide](docs/migration.md#compare-routing-workloads)
+explains how to compare costs and check for missed trips.
+
 - Plain cycling matrices, surface grids and opportunity scores now
   use [vertex labels](ARCHITECTURE.md#walking-from-each-origin).
   Riding and pushing still follow the permissions, direction,

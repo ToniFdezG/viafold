@@ -2,6 +2,23 @@
 
 ## 2026-12-30
 
+### Show matrix and journey benchmarks alongside coverage
+
+The [README](README.md#how-viafold-compares) and [Python package page](python/PYPI.md#check-the-evidence)
+now summarize two historical networks. Checked 291,200 distinct
+matrix results against r5r, including 47,973 missing trips. Recomputed
+[startup, first call and warm ranges](docs/reference-checks.md#startup-and-first-matrix)
+from four archived runs per engine and network at `bb26fa3`.
+Compare Viafold `plan` with OTP 2.10.0 on A (`bb26fa3`) and B
+(`304ef32`, full headway wait). The two search windows differ.
+Private inputs and synthetic demand limit generalization.
+
+Verified the workspace, demo, diagrams and documentation links.
+Rendered the local macOS ARM64 wheel, checked it with Twine and
+ran the offline examples. Checked both pages at four widths with
+light and dark themes and images on and off. A public rerun on
+redistributable inputs and independent replication remain open.
+
 ### Exercise project initialization in the offline consumer check
 
 Use `uv init --bare --offline` to create the [test project](docs/installation.md#verify-an-offline-installation).

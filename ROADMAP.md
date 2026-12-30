@@ -875,11 +875,16 @@ still apply to p95, CPU and peak memory.
 
 ### Extend integrations and independent comparisons
 
-- [ ] Extend the [migration guide](docs/migration.md) with reproducible
-  public comparisons. Compare matrices with R5 through r5r and detailed
-  journeys with OpenTripPlanner. Pin versions and inputs. Report policy
-  differences, coverage, [latency, CPU and peak memory](docs/measurements.md#before-replacing-a-reference-engine)
-  separately. Seek independent replication before making performance claims.
+- [x] Show the [two-network results](README.md#how-viafold-compares) in
+  the README and [Python project description](python/PYPI.md#check-the-evidence).
+  Report R5 matrix agreement separately from OpenTripPlanner journey
+  coverage. Distinguish [startup, first and repeated calls](docs/reference-checks.md#startup-and-first-matrix).
+- [ ] After the first release, [repeat the comparison](docs/migration.md#compare-routing-workloads)
+  with redistributable OSM and GTFS inputs. Publish versions, checksums,
+  request generators, scoring code and per-run results. Separate matched
+  search windows from production settings. Include coverage, latency,
+  CPU and peak memory. Seek independent replication before generalizing
+  the findings beyond the [measured workloads](docs/reference-checks.md).
 - [ ] Prototype a read-only Model Context Protocol (MCP) adapter over
   the [existing interface](docs/protocol.md). Start with `matrix` and
   `route` on a configured graph. Check results against direct calls,
