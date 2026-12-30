@@ -3,7 +3,7 @@
 <p align="center">
   <a href="https://github.com/ToniFdezG/viafold/actions/workflows/ci.yml"><img src="https://github.com/ToniFdezG/viafold/actions/workflows/ci.yml/badge.svg?branch=main" alt="Verify Viafold on main"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-007ec6" alt="MIT license"></a>
-  <a href="RELEASES.md"><img src="https://img.shields.io/badge/status-development%20preview-e07335" alt="Development preview"></a>
+  <a href="RELEASES.md"><img src="https://img.shields.io/badge/release-notes-087f73" alt="Release notes"></a>
   <a href="Cargo.toml"><img src="https://img.shields.io/badge/Rust-1.97%2B-007ec6" alt="Rust 1.97 or later"></a>
   <a href="docs/python.md"><img src="https://img.shields.io/badge/Python-3.11%2B-007ec6" alt="Python 3.11 or later"></a>
   <a href="docs/README.md"><img src="https://img.shields.io/badge/docs-guides-078566" alt="Documentation and guides"></a>
@@ -28,10 +28,10 @@ transfers for a single trip.
 
 [Try it](#try-it) · [How it works](docs/computations.md) · [Documentation](docs/README.md) · [Install](docs/installation.md) · [Python](docs/python.md) · [CLI](docs/protocol.md) · [HTTP](docs/http.md) · [Rust](examples/transfer.rs) · [Export](docs/export.md) · [Compare with R5 and OTP](#how-viafold-compares)
 
-**Development preview.** There is no public package yet.
-[Build from source](docs/installation.md#build-from-source) or use a
-verified preview wheel or CLI archive. The API and graph format can
-change. See the [release notes](RELEASES.md) before upgrading.
+Choose a [Python wheel or standalone command](docs/installation.md)
+for your platform, or [build from source](docs/installation.md#build-from-source).
+The API and graph format can change before 1.0. See the
+[release notes](RELEASES.md) before upgrading.
 Viafold uses the [MIT License](#license).
 
 ## What it computes
@@ -115,10 +115,13 @@ are within reach at Bravo. [Reproduce the maps and counts](docs/computations.md#
 
 ### Compute a multimodal travel-time matrix in Python
 
-[Install a preview wheel](docs/installation.md#install-from-a-wheel)
-and run this example offline. It includes a synthetic OpenStreetMap
-grid and GTFS timetable. Each row gives the departure in service seconds
-and the minutes to Transfer and Bravo, in that order.
+Check [wheel availability for your platform](docs/installation.md#install-from-a-wheel).
+If 0.1.0 is listed on PyPI, run `uv add "viafold==0.1.0"` in your
+project. You can also [install a local file](docs/installation.md#from-a-local-file).
+
+This example runs offline with a synthetic OpenStreetMap grid and GTFS
+timetable. Each row gives the departure in service seconds and the
+minutes to Transfer and Bravo, in that order.
 
 ```python
 import viafold as vf

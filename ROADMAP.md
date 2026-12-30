@@ -32,7 +32,7 @@ See the [engineering log](CHANGELOG.md#2026-12-30) for the latest
 checks and remaining limitations.
 
 Original work uses [MIT](LICENSE). Keep the [third-party notices](THIRD_PARTY.md).
-Use a verified preview file or build from source. New graphs
+Use a verified package or build from source. New graphs
 use format 8. Format 7 stays readable and retains its version on save.
 [Rebuild](RELEASES.md) to include the new station attributes.
 
@@ -181,6 +181,9 @@ use format 8. Format 7 stays readable and retains its version on save.
   Confirm project creation on the first successful upload.
 - [x] Add a [read-only check of the public downloads](docs/releasing.md#test-the-public-downloads).
   Check all archive hashes and the Python resolution before installation.
+- [x] [Check the version in the installation guides](scripts/test_skill.py)
+  against the distribution command. Keep registry availability and
+  the instructions for a supplied local file separate.
 - [ ] After publication, [run the check](.github/workflows/check-release.yml)
   on three hosts. Record the public results separately from the local
   rehearsal before advertising either install or a version badge.

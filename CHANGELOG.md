@@ -2,6 +2,17 @@
 
 ## 2026-12-30
 
+### Prepare the versioned installation guides for 0.1.0
+
+Separate the [registry instructions](docs/installation.md#from-pypi)
+from local preview and CLI setup. Check that the README, installation
+guide, [agent guide](docs/agents.md) and skill use the distribution
+version and that the [release notes](RELEASES.md#010) cover the
+same version. Recheck links, diagrams, the skill, workspace and demo.
+Run the public CLI example on the review host before the Python upload.
+The [three-host installation check](docs/releasing.md#test-the-public-downloads)
+needs both public channels.
+
 ### Isolate the Windows Markdown build from consumer installation
 
 The [Windows check](https://github.com/ToniFdezG/viafold/actions/runs/52803169968/job/163445622901)

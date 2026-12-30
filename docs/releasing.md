@@ -89,7 +89,9 @@ the reviewed notes. Check every asset name, size and digest against
 the local copy before publishing. Download the public files into
 another empty folder, verify the checksums and compare the bytes.
 Run the [bundled example](installation.md#try-the-bundled-cli-example)
-on each target host. Keep the previous command and its graph available.
+on the review host. Keep the previous command and its graph available.
+After the Python upload, [test both public channels](#test-the-public-downloads)
+on all three target hosts.
 
 ## Verify the handoff to PyPI
 

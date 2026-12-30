@@ -15,17 +15,23 @@ with the result.
 1. Check for an installed package or command in the user's environment.
    Use Python 3.11 or later. Run `uv run --offline --no-sync viafold --version`
    in an existing uv project or `viafold --version` on the command path.
-2. During the preview there is no public package. Prefer a trusted
-   wheel matching the OS and CPU. Check its SHA-256 against a trusted
-   value. With exactly one matching wheel under `dist/`, run the
-   following from the user's uv project in a shell that expands wildcards.
+2. If no package was supplied and the task allows downloads, check
+   [release availability and platform support](https://github.com/ToniFdezG/viafold/blob/main/docs/installation.md#install-from-a-wheel).
+   For the published PyPI package, run `uv add "viafold==0.1.0" --no-build`
+   in the user's uv project. In a new empty directory, run `uv init --bare`
+   first. Use the same interpreter for both commands, for example with
+   `--python 3.13`. Verify with `uv run --offline --no-sync viafold --version`.
+3. If working offline or given a wheel, match it to the OS and CPU
+   and check its SHA-256 against a trusted value. With exactly one
+   matching wheel under `dist/`, run the following from the user's uv
+   project in a shell that expands wildcards.
 
    ```sh
    uv add --offline --no-index --no-build ./dist/*.whl
    uv run --offline viafold --version
    ```
 
-3. With only a standalone ZIP, verify its digest and extract into an
+4. With only a standalone ZIP, verify its digest and extract into an
    empty directory. Follow the [CLI steps](references/command.md).
    If neither package is available, check the [source build instructions](https://github.com/ToniFdezG/viafold/blob/main/docs/installation.md#build-from-source).
    Distinguish an unavailable installation from an unreachable journey.

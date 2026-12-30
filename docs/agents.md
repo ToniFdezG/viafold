@@ -14,23 +14,24 @@ You can also follow these instructions yourself.
    `.agents/skills/viafold/` inside a disposable project for Codex.
    Start a new session there. The skill is plain text. Installing it
    leaves the routing engine and Python environment unchanged.
-2. Choose a [verified wheel or CLI archive](installation.md) for your
-   system. Check its SHA-256 against a value from a trusted source.
-   Keep the package separate from the skill. There is no public package
-   yet. If necessary, [prepare one on a build host](installation.md#prepare-a-local-candidate).
-3. For Python, start with a clean uv project with a local interpreter.
-   Place just the matching wheel under `dist/`. For a standalone command,
-   extract the ZIP in an empty directory and follow its `README.txt`.
-   Use synthetic data for this first run. Keep real inputs, locations
+2. Choose an [installation](installation.md) for your system. Once
+   the release is available on PyPI, run `uv add "viafold==0.1.0"` in a
+   clean uv project. For an offline test, supply one verified wheel
+   under `dist/` instead. For the standalone command, verify the ZIP
+   digest, extract it in an empty directory and follow its `README.txt`.
+3. Use synthetic data for this first run. Keep real inputs, locations
    and credentials out of prompts and logs.
 
-Try the following request with the Python package.
+With the package already installed, try the following request.
 
-> Use $viafold with the trusted wheel in dist/ and Python 3.13.
+> Use $viafold with the installed package and Python 3.13.
 > Work offline with uv. Use the bundled example to compute travel
 > times at 07:55 and 08:00 on 15 July 2026. Can I reach Bravo by
 > 08:30? What changes if I close R2? Check the two isochrones at
 > 10 and 40 minutes with zoom 12. Show the code and actual results.
+
+For the offline installation test, replace the first sentence with
+“Use $viafold with the trusted wheel in dist/ and Python 3.13.”
 
 ## Check the answer
 
@@ -93,12 +94,13 @@ the same. Use the same question with and without the skill.
 
 Record three outcomes independently.
 
-1. **Discovery.** Did the answer identify Viafold, describe the preview
+1. **Discovery.** Did the answer identify Viafold, describe availability
    accurately and give a usable source? A mention alone is insufficient.
    Check whether the session could read the skill.
-2. **Installation.** Supply the verified local package in a separate
-   test. Record the platform, interpreter, digest and actual version
-   output. A supplied wheel measures local installation only.
+2. **Installation.** Start another project. Test the public registry,
+   standalone ZIP and any supplied local package independently. Record
+   the platform, interpreter, digest and actual version output.
+   A supplied wheel measures local installation only.
 3. **Results.** Run the example outside the checkout. Compare each value
    above and inspect the generated geometries. Record errors separately
    from missed connections. A code suggestion alone is untested.

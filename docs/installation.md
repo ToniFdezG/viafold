@@ -2,9 +2,9 @@
 
 Start with a verified [Python wheel](#install-from-a-wheel) or
 [standalone command](#install-the-standalone-command) for your system.
-Both include the same offline example. There is no public release yet.
-If you have no package, [build a preview](#build-from-source) from
-the [repository](https://github.com/ToniFdezG/viafold).
+Both include the same offline example. Check the version and
+platform in [GitHub Releases](https://github.com/ToniFdezG/viafold/releases).
+If your target is unavailable, [build from source](#build-from-source).
 Use Cargo for the Rust library.
 The [MIT License](../LICENSE) covers original Viafold code. Keep the
 [third-party notices](../THIRD_PARTY.md) with redistributed builds.
@@ -34,8 +34,30 @@ Java and R are unnecessary on the destination machine. The
 [offline example](python.md#try-a-matrix-offline) includes a small
 synthetic map, a scheduled feed and their [notices](../THIRD_PARTY.md).
 
-With [uv](https://docs.astral.sh/uv/), place a single matching wheel
-under `dist/`. Choose one installation method.
+### From PyPI
+
+When version 0.1.0 is listed on both PyPI and
+[GitHub Releases](https://github.com/ToniFdezG/viafold/releases),
+check the [supported platforms](#platform-scope) and use
+[uv](https://docs.astral.sh/uv/) in your project. In a new empty
+directory, initialize the project first with `uv init --bare`.
+
+```sh
+uv add "viafold==0.1.0" --no-build
+uv run --offline --no-sync viafold --version
+```
+
+Expect `viafold 0.1.0`. Run the [two departures](python.md#try-a-matrix-offline)
+with `uv run --offline --no-sync python`. Check the first row for
+`[15, 35]` and the second for `[None, None]`. To use an existing Python
+3.13 interpreter, add `--python 3.13` to both `uv init` and `uv add`.
+If there is no compatible wheel, use the [standalone command](#install-the-standalone-command)
+or [build from source](#build-from-source).
+
+### From a local file
+
+Check the SHA-256 against a trusted record. Place a single matching
+wheel under `dist/`. Choose one installation method.
 
 ```sh
 # Add the library and command to an existing Python application.
@@ -160,9 +182,9 @@ when invoking the page and wheel checks.
 
 Review the rendered page with and without images on phones and desktop,
 in both color schemes. Keep the viewport, renderer version, screenshots
-and wheel digest with the local review. Have a new reader reproduce
-both departures, explain both missing values and find the local-data
-instructions without coaching. Record any obstacles before signing off.
+and wheel digest with the local review. Track first-time usability
+separately. Ask a new reader to reproduce both departures, explain
+both missing values and find the local-data instructions without coaching.
 
 ## Install the standalone command
 
@@ -170,9 +192,10 @@ Use a trusted Viafold ZIP for your operating system and CPU if you
 only need the command line. The ZIP contains the native executable,
 all license notices, a CycloneDX dependency inventory and the
 [offline example](#try-the-bundled-cli-example). Running
-the command requires neither Python nor Rust. During the preview,
-a maintainer can [build the ZIP locally](#build-a-command-archive).
-There is no public binary release yet.
+the command requires neither Python nor Rust. Choose the ZIP whose
+name ends in your [platform tag](#platform-scope) and its matching
+`.zip.sha256` file from [GitHub Releases](https://github.com/ToniFdezG/viafold/releases).
+You can also [build the ZIP locally](#build-a-command-archive).
 
 Keep each build in a separate directory. On macOS or Linux, place
 one ZIP and its matching `.zip.sha256` file in `dist`. Compare the
@@ -290,15 +313,14 @@ The packaging script remaps compiler paths, normalizes local file IDs
 in the CycloneDX inventory and verifies notices, hashes, executable
 permissions and Python module inclusion. It writes into `dist/`.
 Use `--out-dir PATH` to keep revisions separate. Verify trusted hashes
-before installing artifacts. Version 0.1.0 identifies the development
-series. Record the Git revision and wheel digest to identify a specific
+before installing artifacts. A local preview can share the version
+of a release. Record the Git revision and wheel digest to identify a specific
 build. Use a fresh environment when comparing revisions.
 
 ## Prepare a local candidate
 
 The first target is **0.1.0** for Python and the standalone command.
-There is no public package yet. Matching version strings alone cannot
-identify a preview. Record the commit and the hashes of both files.
+Record the commit and the hashes of both files.
 Follow [platform scope](#platform-scope) for tested hosts.
 
 From a clean checkout with the pinned compiler, Cargo dependencies
