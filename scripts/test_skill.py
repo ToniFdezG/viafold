@@ -47,3 +47,16 @@ class Skill(unittest.TestCase):
         )
         self.assertEqual(len(shell.splitlines()), 2)
         self.assertIn(textwrap.indent(shell, "    "), instructions)
+
+    def test_time_arguments_match_the_first_journey(self) -> None:
+        skill = (SKILL / "SKILL.md").read_text(encoding="utf-8")
+        guide = (ROOT / "docs/first-journey.md").read_text(encoding="utf-8")
+        table = skill.split("## Choose the time argument\n\n")[1].split("\n\n")[0]
+        self.assertIn(table, guide)
+        reference = (SKILL / "references/analysis.md").read_text(encoding="utf-8")
+        ((code, output),) = skill_examples(reference, 1)
+        for method in ("matrix", "journey_matrix", "journey_durations", "route"):
+            self.assertIn(f"`{method}(", table)
+            self.assertIn(f"net.{method}(", code)
+        self.assertIn("Median 27600 [26, 46]\nMedian 28500 [None, None]\n", output)
+        self.assertIn("Seconds [901, 2101]\n", output)

@@ -2,6 +2,25 @@
 
 ## 2026-12-30
 
+### Publish and verify Viafold 0.1.0
+
+Ship the [standalone CLI](https://github.com/ToniFdezG/viafold/releases/tag/v0.1.0)
+and [Python wheels](https://pypi.org/project/viafold/0.1.0/) from [one build](https://github.com/ToniFdezG/viafold/actions/runs/52825307756)
+of `c2ab2f8`. Match all eight release assets and all three wheels to
+the reviewed bytes. Verify all three PyPI attestations. Check public
+installs on [Linux, macOS and Windows](https://github.com/ToniFdezG/viafold/actions/runs/52828624271).
+Link both packages from the README and record [first-use results](docs/agents.md#after-publication-of-010).
+The session with the skill found Viafold. The one without it missed
+the project. The installed example passed in a separate session.
+Correct the time argument that the trial initially got wrong. Compare
+the four [Python methods](docs/first-journey.md#choose-a-python-method)
+in the skill with the installed package. A fresh session with the
+revised guide used all four methods correctly. Both medians matched
+the ordered results of 30 separate departure minutes per window.
+A human first reading and the live PyPI layout remain unverified.
+Run the workspace, demo, Python and documentation checks. Leave
+the routing behavior and published artifacts unchanged.
+
 ### Plan two matrix fixes after 0.1.0
 
 Prioritize [scheduled overtaking and exact frequencies](ROADMAP.md#resume-routing-comparisons)
