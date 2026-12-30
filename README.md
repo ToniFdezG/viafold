@@ -4,16 +4,31 @@
   <a href="https://github.com/ToniFdezG/viafold/actions/workflows/ci.yml"><img src="https://github.com/ToniFdezG/viafold/actions/workflows/ci.yml/badge.svg?branch=main" alt="Verify Viafold on main"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-007ec6" alt="MIT license"></a>
   <a href="https://pypi.org/project/viafold/"><img src="https://img.shields.io/pypi/v/viafold" alt="Viafold on PyPI"></a>
-  <a href="https://github.com/ToniFdezG/viafold/releases/latest"><img src="https://img.shields.io/github/v/release/ToniFdezG/viafold" alt="Latest standalone CLI on GitHub Releases"></a>
+  <a href="https://github.com/ToniFdezG/viafold/releases/tag/v0.1.0"><img src="https://img.shields.io/badge/CLI-v0.1.0-007ec6?logo=github" alt="Download the standalone Viafold CLI v0.1.0 from GitHub Releases"></a>
+  <a href="docs/installation.md#platform-scope"><img src="https://img.shields.io/badge/OS-Linux%20%C2%B7%20macOS%20%C2%B7%20Windows-007ec6" alt="Supported downloads for Linux x86-64, macOS arm64 and Windows x86-64"></a>
+  <br>
   <a href="Cargo.toml"><img src="https://img.shields.io/badge/Rust-1.97%2B-007ec6" alt="Rust 1.97 or later"></a>
   <a href="docs/python.md"><img src="https://img.shields.io/badge/Python-3.11%2B-007ec6" alt="Python 3.11 or later"></a>
-  <a href="docs/README.md"><img src="https://img.shields.io/badge/docs-guides-078566" alt="Documentation and guides"></a>
+  <a href="docs/http.md"><img src="https://img.shields.io/badge/API-local%20HTTP-007ec6" alt="Local HTTP API"></a>
+  <a href="docs/docker.md#build-the-image"><img src="https://img.shields.io/badge/Docker-local%20build-007ec6?logo=docker&amp;logoColor=white" alt="Build the Linux Docker image locally"></a>
+  <a href="docs/docker.md#serve-on-a-private-compose-network"><img src="https://img.shields.io/badge/Compose-mTLS-007ec6" alt="Serve Viafold on a private Compose network with mutual TLS"></a>
   <br>
   <a href="docs/installation.md#your-first-network"><img src="https://img.shields.io/badge/input-OSM%20%2B%20GTFS-087f73" alt="Build a network from OSM and optional GTFS feeds"></a>
   <a href="docs/realtime.md"><img src="https://img.shields.io/badge/GTFS%20Realtime-snapshots-087f73" alt="Apply local GTFS Realtime snapshots"></a>
-  <a href="docs/http.md"><img src="https://img.shields.io/badge/API-local%20HTTP-087f73" alt="Local HTTP API"></a>
   <a href="docs/export.md#write-a-file"><img src="https://img.shields.io/badge/tables-Parquet%20%2B%20CSV-087f73" alt="Export tables to Parquet or CSV"></a>
   <a href="docs/protocol.md#reach"><img src="https://img.shields.io/badge/isochrones-GeoJSON-087f73" alt="Generate isochrones in GeoJSON"></a>
+  <br>
+  <a href="docs/protocol.md#matrix"><img src="https://img.shields.io/badge/matrices-percentiles-087f73" alt="Compute travel-time matrices and percentiles"></a>
+  <a href="docs/protocol.md#journey-matrix"><img src="https://img.shields.io/badge/journeys-arrive%20by-087f73" alt="Find departures that meet arrival deadlines"></a>
+  <a href="docs/protocol.md#accessibility"><img src="https://img.shields.io/badge/accessibility-cutoffs-087f73" alt="Measure access to destinations within time limits"></a>
+  <a href="docs/assignment.md"><img src="https://img.shields.io/badge/passenger-loads-087f73" alt="Assign passengers to services and check vehicle loads"></a>
+  <a href="docs/service.md"><img src="https://img.shields.io/badge/fleet-sizing-087f73" alt="Estimate how many vehicles the timetable needs"></a>
+  <br>
+  <a href="docs/README.md"><img src="https://img.shields.io/badge/docs-guides-078566" alt="Documentation and guides"></a>
+  <a href="#try-it"><img src="https://img.shields.io/badge/demo-offline-078566" alt="Run the bundled example offline"></a>
+  <a href="docs/agents.md"><img src="https://img.shields.io/badge/agents-Viafold%20skill-078566" alt="Install the Viafold skill for coding agents"></a>
+  <a href="docs/graphs.md"><img src="https://img.shields.io/badge/graphs-on%20demand-078566" alt="Load independent graphs on demand in one service"></a>
+  <a href="#how-viafold-compares"><img src="https://img.shields.io/badge/compare-R5%20%2B%20OTP-078566" alt="Compare Viafold with R5 and OpenTripPlanner"></a>
 </p>
 
 # Viafold

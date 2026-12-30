@@ -14,6 +14,10 @@ original downloads, job links and checksums outside Git.
 - Check that the release version in Cargo, the [target list](../scripts/collect_release.py),
   the [publishing workflow](../.github/workflows/publish.yml) and the
   protected environment agree. For 0.1.0 use the tag `v0.1.0`.
+- Update the [README](../README.md) CLI badge, its alternative text and
+  the download link together. The [metadata test](../scripts/test_release_metadata.py)
+  checks the badge version and release tag against Cargo. After publication,
+  open the rendered badge and check the downloads for each listed platform.
 - Get approval for each public destination. Check existing versions
   before starting. Configure [Trusted Publishing](https://docs.pypi.org/trusted-publishers/using-a-publisher/)
   for `ToniFdezG/viafold`, workflow file `publish.yml` and environment

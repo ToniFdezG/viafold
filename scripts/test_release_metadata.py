@@ -26,6 +26,15 @@ class ReleaseMetadata(unittest.TestCase):
             + self.preview
         ).encode()
 
+    def test_readme_cli_badge_matches_the_release(self) -> None:
+        readme = (metadata.ROOT / "README.md").read_text(encoding="utf-8")
+        tag = f"v{self.release.version}"
+        link = f'<a href="{metadata.REPO}/releases/tag/{tag}">'
+        self.assertIn(link, readme)
+        badge = readme.partition(link)[2].partition("</a>")[0]
+        self.assertIn(f'src="https://img.shields.io/badge/CLI-{tag}-', badge)
+        self.assertIn(f"CLI {tag}", badge)
+
     def test_only_the_installation_and_source_links_change_in_the_page(self) -> None:
         preview = check_wheel.demonstration(self.preview)
         for data in (self.raw, self.raw.replace(b"\n", b"\r\n")):
