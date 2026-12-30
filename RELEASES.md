@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+**Python installation.** A [distribution wheel](docs/installation.md#test-distribution-metadata)
+links to the guides at its source revision and specifies its exact
+version. Ordinary source builds retain the preview upload guard.
+Use the candidate record and checksums to distinguish files with
+the same name.
+
 **0.1.0 preview scope.** The first candidate pairs a Python wheel
 with a standalone command. Both run the same native executable.
 [Record both hashes and the commit](docs/installation.md#prepare-a-local-candidate).

@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 import package
 import prepare_candidate as candidate
+from release_metadata import Release
 
 
 class Candidate(unittest.TestCase):
@@ -22,7 +23,9 @@ class Candidate(unittest.TestCase):
         self.verify_pair = self.enterContext(patch("package_cli.verify_pair"))
 
     @staticmethod
-    def build(folder: Path, previous: Path | None) -> tuple[Path, Path]:
+    def build(
+        folder: Path, previous: Path | None, *, release: Release | None = None
+    ) -> tuple[Path, Path]:
         wheel = folder / "viafold-1.0.0-py3-none-macosx_11_0_arm64.whl"
         archive = folder / "viafold-1.0.0-macosx_11_0_arm64.zip"
         wheel.write_bytes(b"wheel")
@@ -41,6 +44,7 @@ class Candidate(unittest.TestCase):
         manifest = json.loads((self.output / "CANDIDATE.json").read_bytes())
         self.verify_pair.assert_called_once()
         self.assertEqual(manifest["revision"], self.rev)
+        self.assertEqual(manifest["kind"], "preview")
         self.assertEqual(manifest["version"], "1.0.0")
         self.assertEqual(manifest["platform"], "macosx_11_0_arm64")
         lines = (self.output / "SHA256SUMS").read_text(encoding="utf-8").splitlines()
@@ -53,6 +57,17 @@ class Candidate(unittest.TestCase):
             )
             self.assertEqual(manifest["sha256"][name], value)
         self.assertNotIn(str(self.root), json.dumps(manifest))
+
+    def test_require_the_exact_distribution_commit_before_building(self) -> None:
+        with (
+            patch.object(candidate, "revision", return_value=self.rev),
+            patch.object(candidate, "assemble") as assemble,
+        ):
+            for commit in ("main", self.rev[:7], "0" * 40, ""):
+                with self.subTest(commit=commit), self.assertRaises(ValueError):
+                    candidate.prepare(self.output, None, distribution_revision=commit)
+                self.assertFalse(self.output.exists())
+            assemble.assert_not_called()
 
     def test_building_dist_keeps_generated_files_out_of_the_source_tree(self) -> None:
         def clean() -> str:

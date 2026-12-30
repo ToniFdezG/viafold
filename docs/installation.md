@@ -60,6 +60,9 @@ Run `uv add` in your application, outside the Viafold source tree.
 If you already have a `pyproject.toml`, skip `uv init`. For an offline
 install, run `uv add --offline ./dist/*.whl` with the other dependencies
 available locally. Use `--no-cache` if the cache is read-only.
+With several interpreters installed, use the same `--python` option
+for project creation, installation and the first run. For example,
+`uv add --offline --python 3.13 ./dist/*.whl` selects Python 3.13.
 For a first check without a project, use the offline command with
 an installed Python 3.13.
 [Try the matrix](python.md#try-a-matrix-offline) with the same wheel.
@@ -147,6 +150,8 @@ before updating the full revision in the page and the Examples URL
 in [pyproject.toml](../pyproject.toml). For a release, pin them to
 the corresponding release content. Check the install command against
 the approved artifact and retain the upload guard throughout preview.
+For a distribution build use the [exact revision](#test-distribution-metadata)
+when invoking the page and wheel checks.
 
 Review the rendered page with and without images on phones and desktop,
 in both color schemes. Keep the viewport, renderer version, screenshots
@@ -339,6 +344,44 @@ PyPI. Inspect the resulting [compatibility tag](https://packaging.python.org/en/
 and test on the claimed systems. Do not relabel an unverified binary.
 Follow the [publication checklist](#before-publishing) before changing
 the preview guards.
+
+## Test distribution metadata
+
+The default build and `pyproject.toml` always require the
+[`Private :: Do Not Upload` classifier](https://packaging.python.org/en/latest/guides/writing-pyproject-toml/#classifiers).
+Prepare distribution files separately. The following commands build
+and check a **registry-ready wheel** in a new directory. They make
+no upload. Run them in a clean checkout at the reviewed commit.
+
+```sh
+. ./scripts/env.sh
+revision=$(git rev-parse HEAD)
+uv run --no-project --python 3.13 --with 'readme-renderer[md]==46.0' \
+  python -IB scripts/prepare_candidate.py --out-dir dist/distribution \
+  --distribution-revision "$revision"
+uv run --no-project --python 3.13 --with 'readme-renderer[md]==46.0' \
+  python -IB scripts/check_project_page.py dist/distribution/*.whl \
+  --distribution-revision "$revision"
+uv run --offline --no-project --python 3.13 \
+  python -IB scripts/check_wheel.py dist/distribution/*.whl \
+  --distribution-revision "$revision"
+```
+
+The [metadata conversion](../scripts/release_metadata.py) starts with
+a guarded wheel. It removes the private classifier from the distribution
+copy, pins the documentation to the build commit and replaces the local
+installation steps with the exact version from Cargo. The build writes
+the updated wheel record before consumer tests. It never edits the
+source manifest. The ordinary checks reject distribution metadata and
+the distribution checks reject previews.
+
+The clean install resolves the package by name and version against
+the local directory with indexes, downloads and compilation disabled.
+Add `--previous previous/dist` to the preparation command to test
+rollback by file path as well. A public PyPI install remains a
+separate check. Never mix a preview and distribution in one directory.
+The filenames can be identical. Keep the `kind` field in
+`CANDIDATE.json` with the hashes.
 
 ## Your first network
 
@@ -760,10 +803,9 @@ Verify each archive against the hash for that specific build.
    Keep the preview guards until then. A missing registry page does
    not establish ownership. [A pending PyPI publisher](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/)
    cannot reserve a name.
-4. After approval, update the install instructions and the Python
-   upload guard together with its tests. Rebuild, repeat the checks
-   and record the resulting hashes. Publishing a Python package does
-   not require enabling Cargo publication.
+4. After approval, [prepare distribution metadata](#test-distribution-metadata),
+   repeat the checks and record the resulting hashes. Keep both
+   Cargo publication guards and the ordinary preview classifier.
 5. After release, repeat the [first-use checks](agents.md#measure-discovery-separately)
    from the registry and release downloads on clean systems before
    recommending those install commands.

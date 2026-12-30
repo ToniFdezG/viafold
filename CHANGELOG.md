@@ -2,6 +2,16 @@
 
 ## 2026-12-30
 
+### Test a separate Python distribution without changing the preview
+
+Require the clean commit for [distribution metadata](docs/installation.md#test-distribution-metadata).
+Keep the preview classifier in the source. Pin project links to the
+build revision and test the public install requirement against a local
+directory. Both macOS arm64 builds passed the page, example, rollback
+and strict Twine checks. The page and consumer checks each rejected
+the other build mode. Run static checks, the script tests, workspace
+suite and demo. Registry installation needs a published version.
+
 ### Compare the standalone archive with its exact wheel
 
 Recheck names, modes and contents when [recording a candidate](scripts/prepare_candidate.py).

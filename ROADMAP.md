@@ -137,6 +137,9 @@ use format 8. Format 7 stays readable and retains its version on save.
 - [x] [Prepare a candidate locally](docs/installation.md#prepare-a-local-candidate).
   Record the source revision, interpreter, platform and SHA-256 digests.
   Reject plain Linux platform tags and test each installed archive.
+- [x] [Test distribution metadata](docs/installation.md#test-distribution-metadata)
+  separately from guarded previews. Resolve the pinned version locally
+  and check the rendered installation example before any upload.
 - [x] [Compare distributed files to the checkout](scripts/test_package.py).
   Check the Python modules, typing marker, notices and example inputs
   before candidate installation. [Reject changed notices and ZIPs](scripts/test_cli.py)

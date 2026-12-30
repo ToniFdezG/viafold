@@ -27,6 +27,8 @@ Open an existing project or create an empty folder called `trips`.
 Place one verified wheel in `dist/` inside that folder. Existing
 projects need their other dependencies available offline. If your
 cache is read-only, start each command with `uv --no-cache`.
+To keep an installed Python 3.13 interpreter, add `--python 3.13`
+to both `uv init` and `uv add`.
 
 On macOS and Linux this checks for `pyproject.toml` before
 initializing a project. Run the whole block.
