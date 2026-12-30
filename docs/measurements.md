@@ -683,6 +683,10 @@ graphs and [check recovery](measurements/http-rate.md#sustain-the-load-for-one-m
 after offering 30,720 calls to each process. Repeat with
 [changing locations, request sizes and disconnects](measurements/http-recovery.md)
 and account for memory retained after the last client leaves.
+Run the packaged command with [fixed](measurements/http-rate.md#check-the-packaged-command)
+and [changing requests](measurements/http-recovery.md#vary-the-requests-to-the-packaged-command).
+For Python, [share the installed wheel between readers](measurements/graph-admission.md#share-the-installed-wheel-between-readers)
+and check partial streams as well as complete responses.
 
 ### Limit the work in flight at the caller
 

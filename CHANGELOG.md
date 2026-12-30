@@ -2,6 +2,36 @@
 
 ## 2026-12-30
 
+### Exercise the packaged command and Python readers under load
+
+Run the [fixed schedule](docs/measurements/http-rate.md#check-the-packaged-command)
+and [varied requests](docs/measurements/http-recovery.md#vary-the-requests-to-the-packaged-command)
+on three graphs. Across all trials including interrupted pairs, the
+ZIP at `3876443` returned 526,110 verified responses out of 798,720
+scheduled calls. Of the verified replies, 8,068 were late. Count
+268,822 refusals, 3,731 calls without a client and 57 expired before
+sending. The mixed schedule, saturation tests and clock interruptions
+make the aggregate unsuitable for estimating throughput.
+
+[Repeat two hours of bursts](docs/measurements/graph-admission.md#check-recovery-for-two-hours).
+Check 22,080 matching replies and 720 probes. All 120 idle samples
+returned to one thread and the listener. The wheel at
+`fc9205c` on macOS arm64 contains the same executable.
+[Use 24 readers](docs/measurements/graph-admission.md#share-the-installed-wheel-between-readers)
+on CPython 3.13 and free-threaded 3.14. All 12,288 completed queries
+matched, with 984 additional partial reads. Verify the pool is
+empty after close. Connect [eight independent Python processes](docs/measurements/graph-admission.md#connect-independent-python-processes)
+to a single service in two rounds. Match another 6,144 replies
+across the three graphs and close 492 partial streams.
+With the [packaged example](docs/measurements/graph-admission.md#repeat-on-the-packaged-example),
+recover 6,144 waiting places and match 2,048 matrix streams during
+128 controlled shutdowns.
+
+Run the workspace checks and demo. Keep the current resource
+limits. The timing differences changed with the run order.
+Measure the expected workload and caller deadlines on the deployment
+host before choosing a queue size.
+
 ### Close a full Python pool with concurrent readers
 
 The [installed reader check](scripts/check_readers.py) starts 16

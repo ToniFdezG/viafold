@@ -507,7 +507,13 @@ currently accept local clients only. Publishing a port is insufficient.
   and [repeat overload and idle cycles](docs/measurements/graph-admission.md#check-idle-resources-over-repeated-bursts).
 - [x] [Verify two hours of burst and idle cycles](docs/measurements/graph-admission.md#check-recovery-for-two-hours).
   Rotate three graphs and verify replies, replacement slots, idle
-  threads and sockets after each burst. Measure peak RSS separately.
+  threads and sockets after each burst. Repeat with the packaged CLI.
+  Measure peak RSS separately.
+- [x] [Share the installed Python package across 24 readers](docs/measurements/graph-admission.md#share-the-installed-wheel-between-readers).
+  Verify both upload modes on CPython 3.13 and free-threaded 3.14.
+  Match complete replies to serial calls after closing partial streams.
+  On CPython 3.13, connect [eight independent processes](docs/measurements/graph-admission.md#connect-independent-python-processes)
+  to a single command from the ZIP.
 - [ ] Reduce the [extra CPU and wait on smaller jobs](docs/measurements/independent-graphs.md#check-each-graphs-wait)
   when sharing capacity. Recheck fairness and deadlines during
   graph churn and longer periods of uneven demand.
@@ -576,6 +582,11 @@ currently accept local clients only. Publishing a port is insufficient.
   with changing points and request sizes. Check [disconnections and idle RSS](docs/measurements/http-recovery.md#disconnect-during-a-stream)
   with 32 independent clients. Verify [cancellation](tests/cancellation.rs)
   separately from observing a client disconnect.
+- [x] Alternate the [standalone ZIP and an earlier command](docs/measurements/http-rate.md#alternate-the-two-executables)
+  at fixed demand. [Vary the operations](docs/measurements/http-recovery.md#vary-the-requests-to-the-packaged-command)
+  and compare deadline misses per operation. Keep refusals, unsent
+  calls and late responses distinct. Recheck on the intended hosts
+  before selecting limits.
 - [x] [Detect closed uploads](src/bin/viafold/http/transport/upload.rs)
   in the worker queue. [Replace a disconnected caller](scripts/check_http.py)
   before a worker becomes available. Preserve early body bytes.
