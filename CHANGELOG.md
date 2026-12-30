@@ -2,6 +2,22 @@
 
 ## 2026-12-30
 
+### Qualify the 0.1.0 preview on three build hosts
+
+The [integrated jobs](https://github.com/ToniFdezG/viafold/actions/runs/52778910042) at
+`b55752d` built and tested the Python and CLI pair on Linux x86_64,
+macOS arm64 and Windows x86_64. Check the [host and tag table](docs/installation.md#platform-scope)
+and [publication steps](docs/installation.md#before-publishing).
+Each build verified offline installation, the example and rollback.
+The jobs retain checksums and discard the packages.
+
+Rebuild with the comparison text at `1044307`. Check the 42 distinct
+public URLs across the page and package metadata, including 16
+heading targets in the pinned source. Run the workspace checks and
+demo. Keep the preview upload guards.
+Confirm ownership and approval before rebuilding final artifacts.
+Registry and release download tests require a public release.
+
 ### Show matrix and journey benchmarks alongside coverage
 
 The [README](README.md#how-viafold-compares) and [Python package page](python/PYPI.md#check-the-evidence)

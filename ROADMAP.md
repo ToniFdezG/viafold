@@ -10,12 +10,14 @@ name, operator, host or benchmark.
 
 ## Project checkpoint
 
-**30 December 2026 · Development preview.** The next milestone is a
-Python package and a standalone command that users can install without
-compiling Rust. Prepare the [first matrix](docs/python.md#try-a-matrix-offline)
-for people and agents in parallel. [Docker](#ship-an-official-docker-image)
-is the first deployment priority after both packages ship. Further routing
-optimizations follow the first release unless a reproducible defect blocks it.
+**30 December 2026 · 0.1.0 preview.** The [Python and CLI candidates](docs/installation.md#platform-scope)
+passed local installation, example and rollback checks on Linux,
+macOS and Windows. The [first matrix](docs/python.md#try-a-matrix-offline)
+uses bundled inputs. The [Viafold skill](docs/agents.md) is available
+from source. PyPI and GitHub Releases are pending review and approval.
+[Docker](#ship-an-official-docker-image) comes first after both packages
+ship. Defer routing optimizations unless a reproducible defect blocks
+the release.
 
 The [public repository](https://github.com/ToniFdezG/viafold) includes
 [local HTTP service](docs/http.md) for one or more
@@ -29,7 +31,7 @@ See the [engineering log](CHANGELOG.md#2026-12-30) for the latest
 checks and remaining limitations.
 
 Original work uses [MIT](LICENSE). Keep the [third-party notices](THIRD_PARTY.md).
-Build from source until a registry release is available. New graphs
+Use a verified preview file or build from source. New graphs
 use format 8. Format 7 stays readable and retains its version on save.
 [Rebuild](RELEASES.md) to include the new station attributes.
 
@@ -100,22 +102,27 @@ use format 8. Format 7 stays readable and retains its version on save.
    and policies on both sides of any [new comparison](docs/measurements.md#before-replacing-a-reference-engine).
    Synthetic fixtures are in Git. Operational feeds and point sets are
    external.
-2. **Prepare the candidate.** Record the revision, supported platforms
-   and known limits. Test the actual wheel and CLI archive. Record
-   any release blocker with its reproducer and the affected platform.
+2. **Review the candidate.** Use the [platform results](docs/installation.md#platform-scope)
+   and [release checklist](docs/installation.md#before-publishing).
+   Get an independent first reading, confirm the publisher and request
+   approval for PyPI and GitHub Releases separately. Retain the guards
+   until approval. Record the hashes of the final builds.
 3. **Test discovery and first use.** [Repeat the clean-session
-   checks](docs/agents.md#measure-discovery-separately) on the candidate
-   with the other clients. Keep the local installation and public
-   registry results separate.
+   checks](docs/agents.md#measure-discovery-separately) with the other
+   clients. After publication test the registry and release downloads
+   separately from local installation.
+4. **After release.** Start the [Docker image and Compose example](#ship-an-official-docker-image)
+   before optional routing work. Image publication needs separate approval.
 
 ## Current priorities
 
 ### 1. Prepare the first Python and CLI release
 
-- [ ] Build [Python wheels and standalone commands](docs/installation.md)
-  from one reviewed revision for PyPI and GitHub Releases. List each
-  tested OS, CPU and interpreter. Document API stability, readable graph
-  formats and rebuild requirements in the [release notes](RELEASES.md).
+- [x] Build [Python wheels and standalone commands](docs/installation.md#platform-scope)
+  from [one integrated revision](https://github.com/ToniFdezG/viafold/actions/runs/52778910042)
+  (`b55752d`). Record the tested OS, CPU and interpreter. Document API
+  stability, readable graph formats and rebuild requirements in the
+  [release notes](RELEASES.md).
 - [x] [Try the first matrix from the CLI archive](docs/installation.md#try-the-bundled-cli-example).
   Check both journeys, missing values and the matrix end record using
   the packaged example in a fresh directory.
@@ -137,11 +144,11 @@ use format 8. Format 7 stays readable and retains its version on save.
   without Cargo. Check every component name, version and directed edge
   against the [reviewed graph digest](THIRD_PARTY.md#binary-distribution-terms)
   before a candidate installation.
-- [ ] Verify the [dependency inventory and redistribution notices](THIRD_PARTY.md#changes-and-distribution)
-  against each binary. Verify checksums, [clean installation](scripts/check_install.py),
-  [replacement and rollback](scripts/check_wheel.py) and [command archive](scripts/check_cli.py)
-  on the advertised platforms. Report sensitive issues via
-  [private disclosure](SECURITY.md).
+- [x] Verify the [dependency inventory and redistribution notices](THIRD_PARTY.md#changes-and-distribution)
+  during packaging. Check hashes, [offline installation and rollback](scripts/check_wheel.py),
+  and the [command archive](scripts/check_cli.py)
+  on all three hosts. CI records digests and discards the files. Repeat
+  on the final builds. Report sensitive issues via [private disclosure](SECURITY.md).
 - [x] Check the [rendered Python project page](docs/installation.md#check-the-python-project-page)
   locally with versioned diagrams, public links and a narrow viewport.
   Test light and dark colors, with and without images.
@@ -154,10 +161,11 @@ use format 8. Format 7 stays readable and retains its version on save.
 - [ ] Ask a first-time human reader to reproduce the example, explain
   the missed connection and [switch to local files](docs/installation.md#your-first-network).
   Record where the reader gets stuck.
-- [ ] Keep preview upload guards until publication is approved.
-  Verify package ownership before publishing. Install the approved
-  release from the registry in a clean environment. Check the command
-  and example again before advertising the install or a version badge.
+- [ ] Confirm package ownership and publisher setup. Keep preview
+  upload guards until approval. Rebuild and recheck the final files.
+- [ ] After publication, install from PyPI and GitHub Releases in clean
+  environments. Check the command and example again before advertising
+  either install or a version badge.
 
 ### 2. Help people and agents find and use Viafold
 

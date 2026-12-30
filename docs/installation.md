@@ -330,8 +330,8 @@ Maturin [checks the platform](https://www.maturin.rs/distribution.html)
 during packaging. A plain `linux_x86_64` wheel is unsuitable for
 PyPI. Inspect the resulting [compatibility tag](https://packaging.python.org/en/latest/specifications/platform-compatibility-tags/)
 and test on the claimed systems. Do not relabel an unverified binary.
-Keep the preview guards in place until the publisher, package ownership
-and release are approved. Rebuild and recheck after any metadata change.
+Follow the [publication checklist](#before-publishing) before changing
+the preview guards.
 
 ## Your first network
 
@@ -700,15 +700,56 @@ against the published kernel, including the registry checksum.
 
 ## Platform scope
 
-Regular CI builds and tests the host Linux wheel. The manual
-workflow also builds on a macOS runner. The [platform check](../.github/workflows/platforms.yml)
-builds two compatible revisions on Linux, macOS and Windows. It
-checks local wheels and standalone commands. The
-[integrated check](https://github.com/ToniFdezG/viafold/actions/runs/52597287347)
-at `b5646b3` passed on Ubuntu 24.04, macOS 15 and Windows 2025
-using `5201703` as the earlier build. Both builds have version 0.1.0.
-The test switches offline files and verifies the graph after restoring
-the earlier build. Platform tags describe each build. The check does
-not qualify every OS version, a universal Linux ABI, cross-compilation,
-signing or registry installs.
-Review [privacy and deployment](../SECURITY.md) before serving data.
+The target for 0.1.0 is a native command and a Python wheel for
+each of these three OS and CPU combinations. Both packages contain
+the same executable on each host. Check the [integrated build](https://github.com/ToniFdezG/viafold/actions/runs/52778910042)
+at `b55752d`. The table records the actual test hosts.
+The filename tags describe the builds. They do not prove compatibility
+with every release of an operating system.
+
+| Test host and job | CPU | CPython | Platform tag |
+| --- | --- | --- | --- |
+| [Ubuntu 24.04.5 LTS](https://github.com/ToniFdezG/viafold/actions/runs/52778910042/job/163372749314) | x86_64 | 3.13.16 | `manylinux_2_34_x86_64` |
+| [macOS 15.8.3](https://github.com/ToniFdezG/viafold/actions/runs/52778910042/job/163372745585) | arm64 | 3.13.17 | `macosx_11_0_arm64` |
+| [Windows Server 2025](https://github.com/ToniFdezG/viafold/actions/runs/52778910042/job/163372822177) | x86_64 | 3.13.17 | `win_amd64` |
+
+On each host the [platform check](../.github/workflows/platforms.yml)
+builds the previous pair at `b5646b3` and the candidate. It installs
+each candidate offline, checks the example, switches builds and
+restores the earlier one. Both have version 0.1.0. The graph must
+remain byte-identical across the switch.
+[Earlier checks](https://github.com/ToniFdezG/viafold/actions/runs/52597287347)
+at `b5646b3` used `5201703` for rollback.
+
+[Regular Linux CI](../.github/workflows/ci.yml) also runs the wheel
+with CPython 3.11 through 3.14 and free-threaded 3.14. On a separate
+macOS 26.6 arm64 host, the wheel at `1044307` passed the offline
+install check and 65 installed tests on each of CPython 3.11.17,
+3.12.15, 3.13.16, 3.14.8 and free-threaded 3.14.8. Test the specific
+wheel, interpreter and OS you plan to deploy. These checks
+use local packages. They do not cover registry installation, signing
+or cross-compilation. Review [privacy and deployment](../SECURITY.md)
+before serving data.
+
+## Before publishing
+
+1. Keep the candidate record from a clean commit. Retain the matching
+   [notices](../THIRD_PARTY.md#binary-distribution-terms), inventory and
+   hashes for each platform. Rebuild any discarded CI artifacts.
+   The workflow records checksums and test results without uploading
+   the packages.
+2. Check the [rendered project description](#check-the-python-project-page)
+   with a new reader. Have them try the packaged example and a local
+   dataset. Check the [skill](agents.md) and [release notes](../RELEASES.md).
+3. Confirm control of the PyPI project name, the intended publisher,
+   the release commit and explicit approval for each destination.
+   Keep the preview guards until then. A missing registry page does
+   not establish ownership. [A pending PyPI publisher](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/)
+   cannot reserve a name.
+4. After approval, update the install instructions and the Python
+   upload guard together with its tests. Rebuild, repeat the checks
+   and record the resulting hashes. Publishing a Python package does
+   not require enabling Cargo publication.
+5. After release, repeat the [first-use checks](agents.md#measure-discovery-separately)
+   from the registry and release downloads on clean systems before
+   recommending those install commands.

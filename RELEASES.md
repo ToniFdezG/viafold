@@ -10,6 +10,11 @@ New graphs use format 8. Format 7 stays readable and retains its
 version on save. Rebuild for finer station lengths and lift levels.
 Keep the old command and its graph together when upgrading.
 
+The [installation guide](docs/installation.md#platform-scope) lists
+the Linux x86_64, macOS arm64 and Windows x86_64 test hosts.
+These are local preview builds. Check the version and hashes before
+using a supplied file. No public install command is available yet.
+
 **Standalone example.** The command ZIP includes the synthetic map,
 schedule, [matrix and journey requests](examples/transfer.ndjson).
 [Run the example](docs/installation.md#try-the-bundled-cli-example)
