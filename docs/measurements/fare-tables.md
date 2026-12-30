@@ -106,6 +106,6 @@ On a separate instrumented build of `16cdc15`, take the median
 of three runs with one reader. On B, 876 of 970 ms inside the
 fare router went into frequency patterns, with 313,638,995
 attempts to alight. A and C had none of these attempts. Timers
-inside each pattern add overhead. Check frequency boarding and
-fare dominance against a literal expansion before using either
-to skip work.
+inside each pattern add overhead. The [follow-up comparison](fare-rounds.md)
+checks frequency boarding and fare dominance against a literal
+expansion before skipping work.

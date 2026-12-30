@@ -544,6 +544,7 @@ pub(crate) struct Scratch {
     search: AccessScratch,
     access: AccessTimes,
     stop_times: StopTimes,
+    fare_lists: super::mcraptor::Bags,
 }
 
 impl<'a> Query<'a> {
@@ -737,6 +738,7 @@ impl<'a> Query<'a> {
             search,
             access: times,
             stop_times,
+            fare_lists,
         } = scratch;
         let (direct, access) = match slot.and_then(batch::Slot::read) {
             Some(batch::AccessRow::Unlinked) => return Ok(false),
@@ -756,7 +758,7 @@ impl<'a> Query<'a> {
         };
         let transit = !access.is_empty();
         if transit {
-            self.route_transit((lat, lon), access, max_fare, stop_times)?;
+            self.route_transit((lat, lon), access, max_fare, stop_times, fare_lists)?;
         }
         if let (true, Some((grid, splits))) = (transit, &self.walk_grid) {
             // Surface workers do not need street search labels while

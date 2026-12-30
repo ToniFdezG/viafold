@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+**Ride limits in fare matrices.** The [fare search](docs/advanced.md#compare-time-and-fare)
+now honors the largest accepted ride count. That value could
+overflow in checked builds or end a search after one ride.
+Workers can skip unused transfers after the last boarding
+without changing the final walk to the destination.
+
+**Cancellation in fare matrices.** The
+[fare router](crates/kernel/src/transit/mcraptor.rs) can stop
+during a round and checks the token after handing off the last
+draw. See [query timeouts](docs/http.md#bound-output-and-query-time).
+Workers reuse boarding buffers and [fare lists](crates/kernel/src/transit/mcraptor/bags.rs)
+for reached stops. The order of ties stays the same.
+
+**Frequency service in fare matrices.** The
+[frequency search](crates/kernel/src/transit/mcraptor/frequency.rs)
+can skip a boarding when every possible alighting is too late,
+too expensive or covered by an earlier rider. The same seeds,
+transfer rules and boarding order apply.
+
 **Fare matrices.** Preparing [scheduled trips](crates/kernel/src/transit/mcraptor/timetable.rs)
 now scans stop positions twice to find repeated stops, even on long
 loops. Cancelled requests can stop while reading the clock columns.

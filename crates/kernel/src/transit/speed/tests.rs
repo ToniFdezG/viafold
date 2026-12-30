@@ -218,7 +218,25 @@ fn concurrent_misses_for_one_speed_share_the_completed_rows_and_release_scratch(
 
 #[test]
 fn one_ride_matrix_does_not_prepare_a_station_row() {
-    let graph = source();
+    for priced in [false, true] {
+        check_final_transfer(priced);
+    }
+}
+
+fn check_final_transfer(priced: bool) {
+    let graph = if priced {
+        build_from_bytes(
+            include_bytes!("../../../../../tests/fixtures/grid.osm.pbf"),
+            &[(
+                "station.zip",
+                include_bytes!("../../../../../tests/fixtures/pathways.zip"),
+            )],
+            &Default::default(),
+        )
+        .unwrap()
+    } else {
+        source()
+    };
     let table = rows(&graph, 4.4, &CancelToken::new());
     let count = cold(&table);
     let mut params = crate::TransitParams {
@@ -228,6 +246,9 @@ fn one_ride_matrix_does_not_prepare_a_station_row() {
         walk_speed: 4.4,
         max_walk_time: 5,
         max_rides: 1,
+        fare_structure: priced.then(|| {
+            std::sync::Arc::new(crate::setup_fare_structure(&graph, 2.50, "GENERIC").unwrap())
+        }),
         seed: Some(5),
         ..Default::default()
     };

@@ -321,6 +321,44 @@ clocks. [Tests](crates/kernel/src/transit/mcraptor/timetable/tests.rs)
 compare each position with a full search of the preceding and
 following stops and verify every clock against its source trip.
 
+The [frequency scan](crates/kernel/src/transit/mcraptor/frequency.rs)
+extracts boarding and alighting from `transit/mcraptor.rs` at
+`a20884e`. Viafold checks clock bounds before skipping a period
+and compares one earlier fare on the same template. The
+[reference scan](crates/kernel/src/transit/mcraptor/frequency/tests.rs)
+enumerates vehicles and keeps every boarding through the last
+stop. It compares both fare lists and chronology errors.
+
+The fare rounds in `transit/mcraptor.rs` at `a20884e` now
+iterate [stop and pattern marks](crates/kernel/src/transit/bitset.rs)
+directly. Viafold snapshots the transfer origins and reuses the
+boarding buffers across draws. The [fare comparisons](tests/reference.rs)
+check the matrix results. [Draw tests](crates/kernel/src/transit/mcraptor/frequency/tests.rs)
+check cancellation in the final callback.
+
+The fare rounds and random offsets in `transit/mcraptor.rs` and
+`transit/raptor.rs` at `a20884e` now check for cancellation
+during boarding and while generating offsets. [Trip tests](crates/kernel/src/transit/mcraptor/scheduled.rs)
+check the first qualifying trip in pattern order. [Offset tests](crates/kernel/src/transit/raptor/preparation.rs)
+compare the entire sequence with one draw per period.
+
+The [scheduled scan](crates/kernel/src/transit/mcraptor/scheduled.rs)
+and [fare lists](crates/kernel/src/transit/mcraptor/bags.rs) come
+from `transit/mcraptor.rs` at `a20884e`. Viafold stores reached
+stops in first insertion order and reuses their slots within
+one worker in the [matrix search](crates/kernel/src/transit/matrix.rs).
+[List tests](crates/kernel/src/transit/mcraptor/bags/tests.rs) check
+each insertion against literal removal, including wrapped costs.
+[Timetable tests](crates/kernel/src/transit/mcraptor/timetable/tests.rs)
+check the original draw indices of active templates.
+
+The [fare round](crates/kernel/src/transit/mcraptor.rs) adapted
+from `transit/mcraptor.rs` at `a20884e` compares the current
+round directly with the ride limit. Viafold skips the final
+transfer scan only with a safe clock bound. [Round tests](crates/kernel/src/transit/mcraptor/tests.rs)
+and [station tests](crates/kernel/src/transit/speed/tests.rs) check
+the largest ride count, clock overflow and cold transfer rows.
+
 The [matrix access step](crates/kernel/src/transit/matrix/access.rs)
 extracts origin linkage, vehicle selection and stop collection from
 `transit/matrix.rs` at `a20884e`. Both matrix views reuse per-worker

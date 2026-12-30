@@ -17,6 +17,8 @@ use std::time::Instant;
 /// each departure minute and Monte Carlo draw and between destinations.
 /// Before boarding, the matrix also checks during timetable selection,
 /// including frequency draw planning and through service matching.
+/// The fare router also checks during a round, including long scans
+/// of scheduled trips, frequency periods and transfer destinations.
 /// The call then returns [`RouteError::Cancelled`]. The check is one
 /// relaxed atomic load unless the caller also sets a monotonic deadline.
 ///

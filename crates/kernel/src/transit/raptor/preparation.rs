@@ -36,6 +36,27 @@ fn params(net: &Network) -> TransitParams {
 }
 
 #[test]
+fn blocked_random_offsets_keep_the_scalar_sequence_across_draws() {
+    let count = RECORDS_PER_CHECK * 3 + 17;
+    let plan = Arc::new(DrawPlan {
+        starts: vec![vec![0]],
+        headways: (0..count).map(|i| (i % 59 + 1) as i32).collect(),
+    });
+    let mut draws = Offsets::with_plan(plan.clone(), MersenneTwister::from_long(1729));
+    let mut scalar = MersenneTwister::from_long(1729);
+    for _ in 0..4 {
+        draws.randomize(&CancelToken::new()).unwrap();
+        for (i, &h) in plan.headways.iter().enumerate() {
+            assert_eq!(draws.get(0, 0, i), scalar.next_int(h));
+        }
+    }
+    let stopped = CancelToken::new();
+    stopped.cancel();
+    assert_eq!(draws.randomize(&stopped), Err(RouteError::Cancelled));
+    assert!(draws.offsets.is_empty());
+}
+
+#[test]
 fn cancelled_matrix_skips_both_timetables_and_the_draw_plan() {
     let net = graph(include_bytes!("../../../../../tests/fixtures/headways.zip"));
     let (layer, data) = net.transit_parts().unwrap();
@@ -82,7 +103,7 @@ fn a_cancelled_window_cannot_change_the_selection_at_entry() {
         Err(RouteError::Cancelled)
     ));
     assert!(matches!(
-        crate::transit::mcraptor::Schedules::new(layer, &allowed, &active, &stopped),
+        crate::transit::mcraptor::Schedules::new(layer, allowed.clone(), active.clone(), &stopped),
         Err(RouteError::Cancelled)
     ));
     assert_eq!(

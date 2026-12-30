@@ -1521,6 +1521,62 @@ progress and the previous arrival through closed terminals without
 creating a chain of itinerary legs. The final fare cap applies to
 the amount paid, including any unspent transfer credit.
 
+Workers share the [selected timetable](crates/kernel/src/transit/mcraptor/timetable.rs)
+and the service masks for one query. A frequency template keeps
+its original trip index and a lower bound for its first possible
+alighting, eight bytes in total. A decreasing suffix or a clock
+that could wrap disables the bound. Boarding still checks the
+period and the offset at the actual stop.
+
+Each [worker](crates/kernel/src/transit/matrix.rs) owns an index
+of four bytes per stop. Only reached stops get [two fare lists](crates/kernel/src/transit/mcraptor/bags.rs).
+Slots follow first insertion order within one draw. Either list
+can grow to hold all incomparable states. Before the next draw,
+clear the index and previous-round ranges for the reached stops.
+Keep space for up to two entries per list and release larger
+allocations. A slot can then serve a different stop or origin.
+No other worker reads the slot. The pool ends with its matrix call.
+
+A fare search reuses its [round buffers](crates/kernel/src/transit/mcraptor.rs)
+for all draws from one origin. It reads marked patterns in
+ascending order. Before walking between stops, copy the marks
+of stops reached on board. A newly reached stop can contribute
+to the next boarding round but cannot start a second walk in
+the current one.
+
+After the last permitted boarding, only the alighting list
+contributes to the result. A transfer walk can change only the
+list for a future boarding. Skip those walks if even the largest
+representable transfer cost at the requested speed fits after
+the latest allowed arrival. Otherwise run the original checks so
+a clock overflow still reports a [chronology error](crates/kernel/src/transit/mcraptor/tests.rs).
+The final walk to each destination is computed separately.
+
+On a [frequency pattern](crates/kernel/src/transit/mcraptor/frequency.rs)
+the fare search keeps the original draw slot for every period,
+including periods on inactive trips. Each boarding uses the first
+eligible departure across all periods of its own template. One
+template can overtake another. On a loop, boarding again leaves
+the earlier rider on board.
+
+For one template a rider's shift adds the same number of seconds
+to each remaining arrival. Suppose a retained rider has a smaller
+or equal shift and a fare that dominates the next boarding,
+including transfer credit and expiry. At every later open stop
+the retained rider offers an arrival no later than the new rider.
+It reaches both fare lists first. When fare comparisons are
+transitive, the later offer cannot change either list. Keeping
+one earlier offer per eligible template bounds the comparison
+cost. Missing a possible match only leaves extra work.
+
+Use this rule only when the shifted clocks cannot wrap, the
+remaining arrivals are nondecreasing and the first one respects
+the prior state's clock. Otherwise check the rider at each open
+stop, preserving any chronology error. Fare dominance also needs
+[exact arithmetic](crates/kernel/src/fares/mod.rs) for the ride
+limit. The [vehicle enumeration](crates/kernel/src/transit/mcraptor/frequency/tests.rs)
+checks both lists and the order of the accepted states.
+
 By default a sampled transit matrix uses an independent one-minute window, one
 seeded draw and P50 for each requested second. Explicit sampling requests
 can widen each window and report up to five distinct percentiles. Missing pairs remain explicit. Rounded matrix minutes are

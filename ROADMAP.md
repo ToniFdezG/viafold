@@ -196,10 +196,31 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [x] [Compare repeated stops and active clocks](docs/measurements/fare-tables.md)
   with one and eight readers. Include long paths, service masks
   and deadlines while copying both columns.
-- [ ] Reduce the cost of [fare searches on frequency patterns](crates/kernel/src/transit/mcraptor.rs).
-  Retain independent template speeds, signed shifts, intermediate
-  boardings and allowance expiry. Check every offer against an
-  enumeration with no pruning.
+- [x] [Skip frequency rides that cannot improve a fare list](crates/kernel/src/transit/mcraptor/frequency.rs).
+  Preserve the seeded draw order and compare riders only on their
+  own template. [Enumerate vehicles](crates/kernel/src/transit/mcraptor/frequency/tests.rs)
+  on loops and check clock order, dwell, expiry and inactive trips.
+- [x] [Keep one set of buffers per fare round](crates/kernel/src/transit/mcraptor.rs).
+  Preserve ascending stop and pattern order. [Check cancellation
+  at the final draw](crates/kernel/src/transit/mcraptor/frequency/tests.rs).
+- [x] [Interrupt fare searches inside one round](crates/kernel/src/transit/mcraptor.rs).
+  Check cancellation during one long [frequency period scan](crates/kernel/src/transit/mcraptor/frequency/tests.rs).
+  Match [the original sequence of draws](crates/kernel/src/transit/raptor/preparation.rs)
+  and the first qualifying trip in pattern order.
+- [x] [Keep a draw index and a clock bound per active template](crates/kernel/src/transit/mcraptor/timetable.rs).
+  [Reuse fare lists](crates/kernel/src/transit/mcraptor/bags.rs) within one
+  worker. Check [large lists during a draw](crates/kernel/src/transit/mcraptor/bags/tests.rs)
+  and release large allocations before the next draw.
+- [x] Skip [transfers after the final ride](crates/kernel/src/transit/mcraptor.rs)
+  when walking cannot wrap the clock. [Test the largest ride limit](crates/kernel/src/transit/mcraptor/tests.rs)
+  and [station rows after one or two rides](crates/kernel/src/transit/speed/tests.rs).
+- [x] [Compare repeated fare windows](docs/measurements/fare-rounds.md)
+  with one and eight readers. [Measure allocator requests](docs/measurements/fare-rounds.md#separate-allocation-requests-from-peak-memory)
+  separately from peak resident memory.
+- [ ] Recheck [preparation for short-lived fare queries](docs/measurements/fare-rounds.md#check-setup-and-unpriced-queries)
+  on another host. Keep early and repeated calls separate.
+- [ ] Test generated fare rules across feeds with identical
+  agency and route IDs. Preserve explicit policy validation.
 - [ ] Interrupt [destination delivery](crates/kernel/src/transit/expanded.rs)
   within a row. Check memory while collecting surfaces and compare
   each cell across worker counts.

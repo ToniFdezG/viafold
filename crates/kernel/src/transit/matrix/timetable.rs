@@ -13,8 +13,6 @@ use crate::{CancelToken, RouteError};
 /// McRAPTOR may ride and the services running on the date.
 pub(super) struct FareSetup {
     calc: FareCalculator,
-    allowed: Vec<bool>,
-    active: Vec<bool>,
     schedules: mcraptor::Schedules,
 }
 
@@ -29,9 +27,7 @@ impl FareSetup {
         let calc = FareCalculator::new(fs, layer)?;
         Ok(FareSetup {
             calc,
-            schedules: mcraptor::Schedules::new(layer, &allowed, &active, cancel)?,
-            allowed,
-            active,
+            schedules: mcraptor::Schedules::new(layer, allowed, active, cancel)?,
         })
     }
 }
@@ -85,6 +81,7 @@ impl Query<'_> {
         access: &[(u32, i32)],
         max_fare: i32,
         stop_times: &mut StopTimes,
+        fare_lists: &mut mcraptor::Bags,
     ) -> Result<(), RouteError> {
         let (layer, p) = (self.layer, self.p);
         match &self.timetable {
@@ -105,11 +102,10 @@ impl Query<'_> {
                 let mut router = McRaptor::new(
                     layer,
                     &self.data.transfers,
-                    &f.allowed,
-                    &f.active,
                     &f.schedules,
                     &req,
                     &f.calc,
+                    fare_lists,
                 );
                 stop_times.reset(layer.stop_ids.len(), req.monte_carlo_draws.max(0) as usize);
                 router.route(access, &p.cancel, |k, times| {

@@ -2,6 +2,67 @@
 
 ## 2026-12-30
 
+### Compare the first and repeated fare windows
+
+[Repeat the same panel](docs/measurements/fare-rounds.md) on
+`16cdc15` and `9926523`. All 139,968 positions matched. With
+eight readers the priced p95 and peak resident memory fell on
+all three networks. The median rose slightly on one. On B
+setup alone required another 0.5 MiB. Check the effect on
+short-lived searches on a second host before generalizing.
+
+### Stop a fare search at the last allowed boarding
+
+[Two regressions](crates/kernel/src/transit/mcraptor/tests.rs)
+cover the maximum ride count and the last valid clock second.
+Adding one to the ride count overflowed. A [one-ride query](crates/kernel/src/transit/speed/tests.rs)
+also prepared one of eight station rows unnecessarily. Compare
+the current round directly and skip the last transfer pass when
+clock arithmetic permits. All 253 kernel tests and seven
+examples passed. Multi-feed fare policy generation still needs
+a separate check for duplicate keys.
+
+### Allocate fare lists only for reached stops
+
+Keep the original trip index and an arrival bound per active
+frequency template. [Workers reuse the storage](crates/kernel/src/transit/mcraptor/bags.rs)
+of reached stops, including across origins. Release larger lists
+on reset. [Compare 4,096 insertions](crates/kernel/src/transit/mcraptor/bags/tests.rs)
+and check reuse after cancellation, changes of fare cap and
+reordered stops. All 251 kernel tests and seven examples passed.
+There is no cap on feasible states within the current draw.
+
+### Interrupt a long fare round
+
+The [one-boarding regression](crates/kernel/src/transit/mcraptor/frequency/tests.rs)
+read all 768 periods after cancellation at the first one. Return
+a typed cancellation within the first block of 256. Check the same
+token while selecting trips, handling riders, walking to other
+stops and drawing offsets. [Seeded draws](crates/kernel/src/transit/raptor/preparation.rs)
+matched a scalar generator. All 66,764 native positions per
+strategy matched across 156 comparisons. A single fare list
+update can still finish before the next check.
+
+### Check cancellation after delivering the last draw
+
+A [one-draw test](crates/kernel/src/transit/mcraptor/frequency/tests.rs)
+cancelled the operation in its last callback and the internal
+router still reported success. Check the token on return. Move
+the private round buffers outside the draw loop and use the
+[common bit set](crates/kernel/src/transit/bitset.rs). Copy the
+original transfer marks before adding destinations. A long
+round can still delay cancellation.
+
+### Check frequency boardings against earlier riders
+
+The [fare search](crates/kernel/src/transit/mcraptor/frequency.rs)
+checks each template's own periods. Keep the general scan for
+unsafe clock comparisons and skip dominance when fare arithmetic
+could wrap. [Tests](crates/kernel/src/transit/mcraptor/frequency/tests.rs)
+compare 960 combinations with individual vehicles and each stop
+of each draw on three synthetic networks. The extra template
+bounds cost memory, especially across simultaneous readers.
+
 ### Measure fare preparation separately from routing
 
 [Compare the same fare matrices](docs/measurements/fare-tables.md)

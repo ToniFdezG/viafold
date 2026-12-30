@@ -27,6 +27,14 @@ impl BitSet {
     pub(crate) fn clear(&mut self) {
         self.0.iter_mut().for_each(|w| *w = 0);
     }
+    /// Snapshot the marks without growing the destination or touching
+    /// the original. Both sets must cover the same stop universe.
+    pub(super) fn copy_from(&mut self, other: &Self) {
+        self.0.copy_from_slice(&other.0);
+    }
+    pub(super) fn is_empty(&self) -> bool {
+        self.0.iter().all(|&word| word == 0)
+    }
     pub(crate) fn ones(&self) -> impl Iterator<Item = usize> + '_ {
         self.0.iter().enumerate().flat_map(|(wi, &w)| {
             let mut w = w;
