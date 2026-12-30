@@ -278,8 +278,14 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [x] [Reuse complete egress walks](crates/kernel/src/transit/walk/grid.rs)
   within a multi-origin surface. [Check simultaneous calls](tests/reference/surfaces.rs)
   with different limits, cancellation and three feeds after reload.
-- [ ] Measure surface memory and CPU with the same linked cells.
-  Check mixed readers and cold grid preparation separately.
+- [x] [Compare CPU and peak RSS for identical grids](docs/measurements/surface-rows.md#measure-the-effect-of-worker-and-result-storage).
+  Check a single origin separately from eight origins.
+- [ ] Reduce the [single-origin transit cost](docs/measurements/surface-rows.md#one-origin).
+  Check both sparse and dense egress walks. Recheck partial tiles
+  and memory per worker in walking, cycling and driving searches.
+- [ ] Measure cold grid preparation with simultaneous readers.
+  Verify cancellation while waiting, after a cache hit and during
+  contour tracing. Check eviction, failure and retry.
 - [x] [Cancel a walk inside a matrix origin](crates/kernel/src/transit/walk/frontier.rs).
   Clear the pending queue before reuse. [Reject an interrupted
   access row](crates/kernel/src/transit/matrix/batch.rs) without

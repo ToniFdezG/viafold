@@ -2,6 +2,21 @@
 
 ## 2026-12-30
 
+### Separate grid memory from repeated work
+
+Compare [the release surface example](docs/measurements/surface-rows.md#measure-the-effect-of-worker-and-result-storage)
+on three saved networks. All 4,652,955,165 positions including the
+reference grids agreed across the two binaries. Eight origins
+used less transit CPU and lower median peak RSS in every panel.
+With one origin, transit CPU rose by 3.5–6.8%. Keep this regression
+open and check the first HTTP grid separately.
+
+All 751 Rust tests, 106 script tests, 38 installed Python tests and
+25 reader tests passed. Check, demo, loopback, offline rollback
+and coverage passed. LLVM reported eight function profile warnings.
+Native workloads and 46,872 additional positions on the three graphs
+agreed with their controls. No polygon timings enter the grid results.
+
 ### Reuse full-budget walks across surface origins
 
 Keep one [table of stop walks](crates/kernel/src/transit/walk/grid/rows.rs)
