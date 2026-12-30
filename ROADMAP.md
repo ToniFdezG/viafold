@@ -234,8 +234,10 @@ See [where to resume](#where-to-resume) for the first experiments.
   [Test the budget and row order](crates/kernel/src/fares/tests/builder.rs)
   and [start with no transfers](docs/advanced.md#start-with-no-transfer-discounts)
   on large policies.
-- [ ] Check cancellation during preparation of a large fare
-  structure in matrix and passenger searches.
+- [x] [Interrupt fare preparation](crates/kernel/src/fares/validate.rs)
+  and [the conversion of dense and sparse rules](crates/kernel/src/fares/discounts.rs).
+  Check cancellation at both sides of the sparse sort. A sort can
+  still finish before cancellation takes effect.
 - [ ] Interrupt [destination delivery](crates/kernel/src/transit/expanded.rs)
   within a row. Check memory while collecting surfaces and compare
   each cell across worker counts.

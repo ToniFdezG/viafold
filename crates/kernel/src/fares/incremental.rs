@@ -24,6 +24,7 @@
 //! the total. The rules here make no assumption about the structure.
 
 use super::{FareCalculator, FareState};
+use crate::{CancelToken, RouteError};
 
 /// A calculator with the bounds the comparisons need.
 pub(crate) struct FareModel<'a> {
@@ -51,11 +52,13 @@ pub(crate) struct FareModel<'a> {
 }
 
 impl<'a> FareModel<'a> {
-    pub(crate) fn new(calc: &'a FareCalculator) -> Self {
+    pub(crate) fn new(calc: &'a FareCalculator, cancel: &CancelToken) -> Result<Self, RouteError> {
+        cancel.check()?;
         let n_types = calc.types.len();
         let mut lo = vec![i64::MAX; n_types];
         let mut hi = vec![i64::MIN; n_types];
-        for &(t, cents, _) in &calc.patterns {
+        for (i, &(t, cents, _)) in calc.patterns.iter().enumerate() {
+            cancel.check_every(i, 256)?;
             let t = t as usize;
             lo[t] = lo[t].min(i64::from(cents));
             hi[t] = hi[t].max(i64::from(cents));
@@ -68,7 +71,9 @@ impl<'a> FareModel<'a> {
         let mut same_route_matters = vec![false; n_types];
         let mut any_rule = false;
         for a in 0..n_types {
-            for (b, price) in calc.transfers.outgoing(a) {
+            cancel.check_every(a, 256)?;
+            for (i, (b, price)) in calc.transfers.outgoing(a).enumerate() {
+                cancel.check_every(i + 1, 256)?;
                 rule_from[a] = true;
                 any_rule = true;
                 if a == b && !calc.types[a].same_route {
@@ -89,7 +94,9 @@ impl<'a> FareModel<'a> {
         let never = !any_rule || calc.max_discounted <= 0 || calc.allowance_s < 0;
         let mut later_extra = vec![[0i64; 3]; n_types];
         for t in 0..n_types {
-            for (x, price) in calc.transfers.outgoing(t) {
+            cancel.check_every(t, 256)?;
+            for (i, (x, price)) in calc.transfers.outgoing(t).enumerate() {
+                cancel.check_every(i + 1, 256)?;
                 if lo[t] == i64::MAX || lo[x] == i64::MAX {
                     continue;
                 }
@@ -100,7 +107,8 @@ impl<'a> FareModel<'a> {
                 }
             }
         }
-        FareModel {
+        cancel.check()?;
+        Ok(FareModel {
             calc,
             never,
             rule_from,
@@ -109,7 +117,7 @@ impl<'a> FareModel<'a> {
             loss,
             min_step,
             later_extra,
-        }
+        })
     }
 
     /// How much more a trip in a state with a later discount deadline can

@@ -109,7 +109,7 @@ impl Rules {
 
     fn check(&self, layer: &TransitLayer) {
         let calc = self.calculator(layer);
-        let model = FareModel::new(&calc);
+        let model = FareModel::new(&calc, &crate::CancelToken::new()).unwrap();
         for gap in [119, 120, 121] {
             for mut sequence in 0..4usize.pow(4) {
                 let mut state = FareState::default();

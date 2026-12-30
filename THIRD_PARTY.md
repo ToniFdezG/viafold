@@ -385,6 +385,12 @@ The [ordering helper](crates/kernel/src/jcompat.rs) adapted from
 compare literal bucket growth, punctuation, sparse setup and
 the byte limit of a full table.
 
+Viafold extracts [validation](crates/kernel/src/fares/validate.rs)
+from `fares/mod.rs` at `a20884e`. Matrix and passenger preparation
+reuse the checked names and pass the request token through the
+rule table and `fares/incremental.rs`. [Cancellation tests](crates/kernel/src/fares/discounts.rs)
+interrupt input during a single dense or sparse table build.
+
 The [matrix access step](crates/kernel/src/transit/matrix/access.rs)
 extracts origin linkage, vehicle selection and stop collection from
 `transit/matrix.rs` at `a20884e`. Both matrix views reuse per-worker

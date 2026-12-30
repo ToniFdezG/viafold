@@ -1,7 +1,7 @@
 // Transfer matching adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! Directed two-ride prices. Resolve duplicate rules in input order once.
 //! Full fares are a property of the type and need no copy per rule.
-use crate::RouteError;
+use crate::{CancelToken, RouteError};
 
 /// Validated prices in cents are nonnegative, including zero.
 const ABSENT: i32 = -1;
@@ -21,10 +21,16 @@ pub(super) enum Discounts {
 impl Discounts {
     pub(super) fn build(
         types: usize,
+        cancel: &CancelToken,
         rows: impl ExactSizeIterator<Item = Result<(u32, u32, i32), RouteError>>,
     ) -> Result<Self, RouteError> {
         // Compare payload sizes before allocating the square. For a
         // sparse policy the work depends on the number of input rows.
+        cancel.check()?;
+        let rows = rows.enumerate().map(|(i, row)| {
+            cancel.check_every(i + 1, 256)?;
+            row
+        });
         let pairs = types.checked_mul(types);
         let budget = rows.len().saturating_mul(size_of::<(u32, i32)>());
         if let Some(len) = pairs.filter(|&n| n <= budget / size_of::<i32>()) {
@@ -33,6 +39,7 @@ impl Discounts {
                 let (from, to, price) = rule?;
                 prices[from as usize * types + to as usize] = price;
             }
+            cancel.check()?;
             return Ok(Self::Dense {
                 width: types,
                 prices: prices.into_boxed_slice(),
@@ -41,7 +48,9 @@ impl Discounts {
 
         let mut sorted = rows.collect::<Result<Vec<_>, _>>()?;
         // A later row for the same pair replaces the previous one.
+        cancel.check()?;
         sorted.sort_by_key(|&(from, to, _)| (from, to));
+        cancel.check()?;
         sorted.dedup_by(|later, earlier| {
             if (later.0, later.1) == (earlier.0, earlier.1) {
                 earlier.2 = later.2;
@@ -51,16 +60,19 @@ impl Discounts {
             }
         });
         let mut offsets = vec![0; types + 1];
-        for &(from, _, _) in &sorted {
+        for (i, &(from, _, _)) in sorted.iter().enumerate() {
+            cancel.check_every(i, 256)?;
             offsets[from as usize + 1] += 1;
         }
         for i in 0..types {
+            cancel.check_every(i, 256)?;
             offsets[i + 1] += offsets[i];
         }
         let rules = sorted
             .into_iter()
             .map(|(_, to, cents)| (to, cents))
             .collect();
+        cancel.check()?;
         Ok(Self::Sparse {
             offsets: offsets.into_boxed_slice(),
             rules,
@@ -112,6 +124,24 @@ mod tests {
     use super::*;
 
     #[test]
+    fn cancelled_price_preparation_stops_consuming_rules() {
+        for types in [32, 512] {
+            let cancel = crate::CancelToken::new();
+            let read = std::cell::Cell::new(0);
+            let rules = (0..768u32).map(|i| {
+                read.set(read.get() + 1);
+                if i == 1 {
+                    cancel.cancel();
+                }
+                Ok((i / types as u32, i % types as u32, 250))
+            });
+            let result = Discounts::build(types, &cancel, rules);
+            assert!(read.get() <= 256, "read {} rules", read.get());
+            assert!(matches!(result, Err(RouteError::Cancelled)));
+        }
+    }
+
+    #[test]
     fn both_layouts_match_literal_last_assignment_for_every_pair() {
         let mut layouts = [0; 2];
         let mut seed = 59u32;
@@ -137,7 +167,7 @@ mod tests {
                     expected[a][b] = Some(price);
                     Ok((a as u32, b as u32, price))
                 });
-                let table = Discounts::build(n, rows).unwrap();
+                let table = Discounts::build(n, &CancelToken::new(), rows).unwrap();
                 layouts[usize::from(matches!(table, Discounts::Dense { .. }))] += 1;
                 for (i, row) in expected.iter().enumerate() {
                     let mut outgoing = table.outgoing(i);
@@ -158,7 +188,7 @@ mod tests {
     fn a_large_sparse_policy_keeps_the_final_directional_rule() {
         let n = 66_001;
         let rows = [(66_000, 0, 371), (0, 66_000, 123), (66_000, 0, 0)];
-        let table = Discounts::build(n, rows.into_iter().map(Ok)).unwrap();
+        let table = Discounts::build(n, &CancelToken::new(), rows.into_iter().map(Ok)).unwrap();
         assert_eq!(table.price(66_000, 0), Some(0));
         assert_eq!(table.price(0, 66_000), Some(123));
         assert_eq!(table.price(66_000, 66_000), None);

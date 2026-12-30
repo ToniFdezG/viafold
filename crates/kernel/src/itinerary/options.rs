@@ -246,9 +246,9 @@ fn dispatch<R>(
         }
     }
     let calc = match (&p.fare_structure, transit) {
-        (Some(fs), Some((layer, _))) => Some(FareCalculator::new(fs, layer)?),
+        (Some(fs), Some((layer, _))) => Some(FareCalculator::prepare(fs, layer, &p.cancel)?),
         (Some(fs), None) => {
-            fs.validate()?;
+            fs.validate_for_request(&p.cancel)?;
             None
         }
         _ => None,
@@ -275,7 +275,7 @@ fn dispatch<R>(
         let planner = Planner::new(net, layer, data, p)?;
         let track_fare = criteria.fare || p.max_fare.is_finite();
         let fare = match (&calc, track_fare) {
-            (Some(c), true) => Some(FareModel::new(c)),
+            (Some(c), true) => Some(FareModel::new(c, &p.cancel)?),
             _ => None,
         };
         let walk_mms = (p.req().walk * 1000.0f32) as i32;

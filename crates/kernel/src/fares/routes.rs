@@ -2,7 +2,7 @@
 //! Resolve GTFS namespaces once while preparing the fare table.
 //! The search itself compares only the resulting row numbers.
 use super::FarePerRoute;
-use crate::{RouteError, TransitLayer};
+use crate::{CancelToken, RouteError, TransitLayer};
 use std::collections::{HashMap, HashSet};
 
 fn valid_feed(id: &str) -> bool {
@@ -79,12 +79,21 @@ pub(super) struct RouteRules<'a> {
 }
 
 impl<'a> RouteRules<'a> {
-    pub(super) fn build(rows: &'a [FarePerRoute]) -> Result<Self, String> {
-        let n = rows.iter().filter(|r| r.feed_id.is_some()).count();
+    pub(super) fn build(
+        rows: &'a [FarePerRoute],
+        n: usize,
+        cancel: &CancelToken,
+    ) -> Result<Self, RouteError> {
         let mut shared = HashMap::with_capacity(rows.len() - n);
         let mut scoped = HashMap::with_capacity(n);
         for (i, row) in rows.iter().enumerate() {
-            let error = |why: &str| format!("fare_structure$fares_per_route row {}: {why}", i + 1);
+            cancel.check_every(i, 256)?;
+            let error = |why: &str| {
+                RouteError::Invalid(format!(
+                    "fare_structure$fares_per_route row {}: {why}",
+                    i + 1
+                ))
+            };
             let agency = row
                 .agency_id
                 .as_deref()
@@ -104,22 +113,33 @@ impl<'a> RouteRules<'a> {
                 return Err(error("duplicate agency and route in the same scope"));
             }
         }
-        if scoped.keys().any(|(_, pair)| shared.contains_key(pair)) {
-            return Err(
-                "fare_structure$fares_per_route mixes shared and scoped prices for one route"
-                    .into(),
-            );
+        if !shared.is_empty() {
+            for (i, (_, pair)) in scoped.keys().enumerate() {
+                cancel.check_every(i, 256)?;
+                if shared.contains_key(pair) {
+                    return Err(RouteError::Invalid(
+                        "fare_structure$fares_per_route mixes shared and scoped prices for one route".into()
+                    ));
+                }
+            }
         }
         Ok(Self { shared, scoped })
     }
 
-    pub(super) fn check_feeds(&self, layer: &TransitLayer) -> Result<(), RouteError> {
+    pub(super) fn check_feeds(
+        &self,
+        layer: &TransitLayer,
+        cancel: &CancelToken,
+    ) -> Result<(), RouteError> {
         if !self.scoped.is_empty() {
             let feeds = declared_feeds(layer)?;
-            if self.scoped.keys().any(|(id, _)| !feeds.contains(id)) {
-                return Err(RouteError::Invalid(
-                    "fare_structure$fares_per_route names an unknown feed_id".into(),
-                ));
+            for (i, (id, _)) in self.scoped.keys().enumerate() {
+                cancel.check_every(i, 256)?;
+                if !feeds.contains(id) {
+                    return Err(RouteError::Invalid(
+                        "fare_structure$fares_per_route names an unknown feed_id".into(),
+                    ));
+                }
             }
         }
         Ok(())

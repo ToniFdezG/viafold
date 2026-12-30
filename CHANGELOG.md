@@ -2,6 +2,16 @@
 
 ## 2026-12-30
 
+### Interrupt fare preparation before the first origin
+
+Pass the caller's token through [validation](crates/kernel/src/fares/validate.rs),
+route lookup, conversion and passenger bounds. Reuse the type
+index from validation. A regression consumed all 768 discount
+rows after cancellation on row two. Both layouts now return
+`Cancelled` in the first 256 rows. Check a deadline before
+reading the rules and repeat with a fresh request. Sorting
+sparse rows is still a single operation between two checks.
+
 ### Generate transfer prices without splitting names
 
 Three regressions covered an ampersand in a type name and

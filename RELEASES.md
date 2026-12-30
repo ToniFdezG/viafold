@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+**Cancellation during fare preparation.** Rust matrices and
+passenger searches can stop during validation, rule conversion
+and price comparisons. Cancellation remains cooperative.
+See [query timeouts](docs/http.md#bound-output-and-query-time).
+
 **Starting fare policies.** The Rust [fare builder](docs/advanced.md#start-with-no-transfer-discounts)
 keeps names containing `&` and accepts crowded name buckets.
 Generating all initial discounts now has a 64 MiB limit on

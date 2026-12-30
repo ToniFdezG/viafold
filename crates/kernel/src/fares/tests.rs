@@ -132,3 +132,30 @@ fn bound_uses_final_prices_and_active_type_fares() {
         fares.fares_per_type.truncate(1);
     }
 }
+
+#[test]
+fn an_expired_request_stops_before_preparing_prices_or_passenger_bounds() {
+    use super::incremental::FareModel;
+    use crate::{CancelToken, RouteError};
+
+    let net = paired();
+    let layer = net.transit().unwrap();
+    let mut fares = setup_fare_structure(layer, 2.50, "GENERIC").unwrap();
+    let cancel = CancelToken::with_deadline(std::time::Instant::now());
+    let calc = FareCalculator::new(&fares, layer).unwrap();
+    assert!(matches!(
+        FareModel::new(&calc, &cancel),
+        Err(RouteError::Cancelled)
+    ));
+    // A prior cancellation takes precedence over a later missing rule.
+    fares.fares_per_transfer[0].first_leg = None;
+    assert!(matches!(
+        FareCalculator::prepare(&fares, layer, &cancel),
+        Err(RouteError::Cancelled)
+    ));
+    assert!(matches!(
+        fares.validate_for(&net),
+        Err(RouteError::Invalid(_))
+    ));
+    assert!(matches!(fares.validate(), Err(RouteError::Invalid(_))));
+}

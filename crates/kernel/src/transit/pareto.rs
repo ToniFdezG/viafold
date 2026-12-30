@@ -108,7 +108,7 @@ pub(crate) fn pareto_frontier(
         }
         None => {
             // the fare structure is still read in and checked
-            fs.validate()?;
+            fs.validate_for_request(&p.cancel)?;
             crate::transit::matrix::check_percentiles(&p.percentiles)
                 .map_err(RouteError::Invalid)?;
             let rp = RouteParams {

@@ -26,6 +26,7 @@ pub(crate) mod incremental;
 mod routes;
 #[cfg(test)]
 mod tests;
+mod validate;
 pub(crate) mod zipio;
 
 pub(crate) use builder::setup_fare_structure;
@@ -34,8 +35,7 @@ pub use zipio::{read_fare_structure, write_fare_structure};
 
 pub(crate) use self::boarding::{FareBounds, FareProgress, FareState};
 use self::discounts::Discounts;
-use self::routes::RouteRules;
-use crate::{RouteError, TransitLayer};
+use crate::{CancelToken, RouteError, TransitLayer};
 
 /// One fare type of a [`FareStructure`] (a `fares_per_type` row).
 #[derive(Debug, Clone, PartialEq)]
@@ -310,7 +310,7 @@ impl FareStructure {
     /// naming one of the types. Route keys must be unique and each route
     /// needs at least one display name.
     pub fn validate(&self) -> Result<(), RouteError> {
-        self.check().map(|_| ()).map_err(RouteError::Invalid)
+        self.validate_for_request(&CancelToken::new())
     }
 
     /// [`FareStructure::validate`], then the checks made as soon as a
@@ -320,90 +320,12 @@ impl FareStructure {
     /// `fares_per_route` for the `agency_id` and `route_id` of every
     /// route the network's trip patterns run on. Scoped rows must name
     /// a known feed and cover every pattern of that pair in its own
-    /// feed. For a network without
-    /// public transport, the same as [`FareStructure::validate`].
+    /// feed. For a network without public transport, the same as [`FareStructure::validate`].
     pub fn validate_for(&self, network: &crate::Network) -> Result<(), RouteError> {
         match network.transit() {
             Some(layer) => FareCalculator::new(self, layer).map(|_| ()),
             None => self.validate(),
         }
-    }
-
-    fn check(&self) -> Result<RouteRules<'_>, String> {
-        let number = |name: &str, x: f64| {
-            if x.is_nan() || x < 0.0 {
-                Err(format!(
-                    "fare_structure${name} must be a number >= 0, got {x}"
-                ))
-            } else {
-                Ok(())
-            }
-        };
-        number("max_discounted_transfers", self.max_discounted_transfers)?;
-        number("transfer_time_allowance", self.transfer_time_allowance)?;
-        number("fare_cap", self.fare_cap)?;
-        let fare = |table: &str, k: usize, x: f64| {
-            if !x.is_finite() || x < 0.0 {
-                Err(format!(
-                    "fare_structure${table} row {}: fares must be finite and >= 0, got {x}",
-                    k + 1
-                ))
-            } else {
-                Ok(())
-            }
-        };
-        let mut seen = std::collections::HashSet::new();
-        for (k, t) in self.fares_per_type.iter().enumerate() {
-            let Some(name) = &t.fare_type else {
-                return Err(format!(
-                    "fare_structure$fares_per_type row {}: type is missing",
-                    k + 1
-                ));
-            };
-            if !seen.insert(name.as_str()) {
-                return Err(format!(
-                    "fare_structure$fares_per_type: type {name:?} is repeated"
-                ));
-            }
-            fare("fares_per_type", k, t.fare)?;
-        }
-        let known = |table: &str, col: &str, k: usize, v: &Option<String>| match v {
-            None => Err(format!(
-                "fare_structure${table} row {}: {col} is missing",
-                k + 1
-            )),
-            Some(s) if !seen.contains(s.as_str()) => Err(format!(
-                "fare_structure${table} row {}: {col} {s:?} is not a type of fares_per_type",
-                k + 1
-            )),
-            _ => Ok(()),
-        };
-        for (k, t) in self.fares_per_transfer.iter().enumerate() {
-            known("fares_per_transfer", "first_leg", k, &t.first_leg)?;
-            known("fares_per_transfer", "second_leg", k, &t.second_leg)?;
-            fare("fares_per_transfer", k, t.fare)?;
-        }
-        for (k, r) in self.fares_per_route.iter().enumerate() {
-            if r.route_short_name.as_deref().is_none_or(str::is_empty)
-                && r.route_long_name.as_deref().is_none_or(str::is_empty)
-            {
-                return Err(format!(
-                    "fare_structure$fares_per_route row {}: missing both route names",
-                    k + 1
-                ));
-            }
-            for (col, v) in [("agency_name", &r.agency_name), ("mode", &r.mode)] {
-                if v.is_none() {
-                    return Err(format!(
-                        "fare_structure$fares_per_route row {}: {col} is missing",
-                        k + 1
-                    ));
-                }
-            }
-            fare("fares_per_route", k, r.route_fare)?;
-            known("fares_per_route", "fare_type", k, &r.fare_type)?;
-        }
-        RouteRules::build(&self.fares_per_route)
     }
 }
 
@@ -439,8 +361,16 @@ impl FareCalculator {
     /// `loadFareInformation()`: the structure as Java reads it, every
     /// pattern's route resolved by its agency, route and optional feed.
     pub(crate) fn new(s: &FareStructure, layer: &TransitLayer) -> Result<Self, RouteError> {
-        let by_route = s.check().map_err(RouteError::Invalid)?;
-        by_route.check_feeds(layer)?;
+        Self::prepare(s, layer, &CancelToken::new())
+    }
+
+    pub(crate) fn prepare(
+        s: &FareStructure,
+        layer: &TransitLayer,
+        cancel: &CancelToken,
+    ) -> Result<Self, RouteError> {
+        let keys = s.check(cancel)?;
+        keys.routes.check_feeds(layer, cancel)?;
         let inv = RouteError::Invalid;
         // set_fare_structure(): Inf becomes -1, then JSON and Jackson
         let java_int = |x: f64, name: &str| -> Result<i32, RouteError> {
@@ -454,12 +384,10 @@ impl FareCalculator {
         } else {
             s.fare_cap
         });
-        let mut type_index = std::collections::HashMap::with_capacity(s.fares_per_type.len());
         let mut types = Vec::with_capacity(s.fares_per_type.len());
         let mut type_cents = Vec::with_capacity(s.fares_per_type.len());
         for (i, t) in s.fares_per_type.iter().enumerate() {
-            let id = u32::try_from(i).map_err(|_| inv("too many fare types".into()))?;
-            type_index.insert(t.fare_type.as_deref(), id);
+            cancel.check_every(i, 256)?;
             types.push(TypeRule {
                 unlimited: t.unlimited_transfers,
                 same_route: t.allow_same_route_transfer,
@@ -467,18 +395,22 @@ impl FareCalculator {
             type_cents.push(cents(as_float(t.fare)));
         }
         let lookup = |t: &Option<String>| -> Result<u32, RouteError> {
-            type_index.get(&t.as_deref()).copied().ok_or_else(|| {
-                RouteError::Invalid(format!(
-                    "fare type {:?} is not in fares_per_type",
-                    t.as_deref().unwrap_or("NA")
-                ))
-            })
+            t.as_deref()
+                .and_then(|name| keys.types.get(name))
+                .copied()
+                .ok_or_else(|| {
+                    RouteError::Invalid(format!(
+                        "fare type {:?} is not in fares_per_type",
+                        t.as_deref().unwrap_or("NA")
+                    ))
+                })
         };
         let mut route_rule: Vec<Option<(u32, i32)>> = vec![None; s.fares_per_route.len()];
         let mut patterns = Vec::with_capacity(layer.patterns.len());
         let mut full = 0i64;
         for pi in 0..layer.patterns.len() {
-            let k = by_route.row(layer, pi)?;
+            cancel.check_every(pi, 256)?;
+            let k = keys.routes.row(layer, pi)?;
             let rule = match route_rule[k as usize] {
                 Some(r) => r,
                 None => {
@@ -499,6 +431,7 @@ impl FareCalculator {
         }
         let transfers = Discounts::build(
             types.len(),
+            cancel,
             s.fares_per_transfer.iter().map(|t| {
                 Ok((
                     lookup(&t.first_leg)?,
@@ -509,16 +442,21 @@ impl FareCalculator {
         )?;
         // Compute both bounds from the resolved rules. Overwritten prices
         // and unused types must not change the overflow decision.
+        drop(keys);
+        drop(route_rule);
         let mut max_allowance = vec![0; types.len()];
         let mut transfer = 0i64;
         for (i, max) in max_allowance.iter_mut().enumerate() {
-            for (j, price) in transfers.outgoing(i) {
+            cancel.check_every(i, 256)?;
+            for (k, (j, price)) in transfers.outgoing(i).enumerate() {
+                cancel.check_every(k + 1, 256)?;
                 let (a, b) = (type_cents[i], type_cents[j]);
                 *max = (*max).max(a.wrapping_add(b).wrapping_sub(price));
                 full = full.max(i64::from(a).abs()).max(i64::from(b).abs());
                 transfer = transfer.max(i64::from(price).abs());
             }
         }
+        cancel.check()?;
         Ok(FareCalculator {
             max_allowance,
             comparison_scale: 2 * full + transfer,
