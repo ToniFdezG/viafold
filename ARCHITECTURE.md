@@ -1024,13 +1024,25 @@ the vehicle selection is unchanged.
 - [Sampled matrices](src/matrix.rs) turn a cell budget into whole origin chunks
   and move the engine's result vector into the row producer. Live result
   size scales with a chunk, independent of the number of departure times.
-  [Transit workers](crates/kernel/src/transit/matrix/rows.rs) borrow
-  disjoint rows of the final allocation for travel times and accessibility.
-  A multi-worker queue assigns each slice once and releases its lock
-  before routing. The first failing origin in input order wins. A
-  cancellation discards the whole chunk. The size of each worker's
-  routing scratch still depends on the network. The walking search
-  avoids retaining contraction hierarchies for multiple speed choices.
+  The [row allocator](crates/kernel/src/rows.rs) serves street and
+  transit searches. It checks the row width and total size, reserves
+  once and checks cancellation during initialization every 64 KiB.
+  Each worker borrows disjoint slices of the final allocation and
+  reuses its own scratch space. For variable-length results the
+  slice holds one vector per origin. A single worker needs no queue.
+  A multi-worker queue releases its lock before routing. An error
+  closes the queue. Earlier rows can still report errors, so the first
+  failing origin in input order wins. Cancellation discards the
+  whole chunk.
+- [Street searches](crates/kernel/src/street/router/rows.rs) use a
+  scenario for the origin and base links for destinations. They
+  deliver reachable times to the reducer in destination order.
+  Street matrices apply the trip limit to whole minutes. Surfaces
+  and accessibility use a finite second value below `i32::MAX`.
+  Unreachable destinations keep their initial value. The search
+  allocates per-worker street labels only for a linked origin.
+  The walking search avoids retaining contraction hierarchies
+  for multiple speed choices.
 - A [transit batch](crates/kernel/src/transit/matrix/batch.rs) fixes
   the graph, calendar, modes, speed, policy, seed, and both ordered
   point axes. It links destinations once. With repeated departures it

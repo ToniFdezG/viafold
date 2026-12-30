@@ -30,11 +30,10 @@ use super::raptor::{self, Filtered, Leg, PathArena, RaptorRequest, NO_PATH, UNRE
 use super::TransitLayer;
 use crate::jcompat::TroveIntKeys;
 use crate::street::link::{link_points, Split};
-use crate::street::router::{worker_threads, Mode};
+use crate::street::router::Mode;
 use crate::street::StreetNetwork;
-use crate::{CancelToken, RouteError};
+use crate::RouteError;
 use std::cmp::Ordering;
-use std::sync::atomic::{AtomicUsize, Ordering as AtomicOrdering};
 use std::sync::Arc;
 
 /// R5 refuses path results for more destinations than this
@@ -810,41 +809,6 @@ fn validate(
     Ok(())
 }
 
-/// Run `f` for every origin on `n_threads` threads, results in origin
-/// order; `Cancelled` when `cancel` is, and then the workers stop before
-/// their next origin.
-fn per_origin<T: Send>(
-    origins: &[(f64, f64)],
-    n_threads: usize,
-    cancel: &CancelToken,
-    f: impl Fn(f64, f64, &mut OriginScratch) -> Result<T, RouteError> + Sync,
-) -> Result<Vec<T>, RouteError> {
-    let n_threads = worker_threads(n_threads, origins.len());
-    let next = AtomicUsize::new(0);
-    let done: Vec<Vec<(usize, Result<T, RouteError>)>> = crate::sys::scoped(0..n_threads, |_| {
-        let mut done = Vec::new();
-        let mut scratch = OriginScratch::default();
-        while !cancel.is_cancelled() {
-            let i = next.fetch_add(1, AtomicOrdering::Relaxed);
-            if i >= origins.len() {
-                break;
-            }
-            let (lat, lon) = origins[i];
-            done.push((i, f(lat, lon, &mut scratch)));
-        }
-        done
-    });
-    cancel.check()?;
-    let mut out: Vec<Option<T>> = (0..origins.len()).map(|_| None).collect();
-    for (i, r) in done.into_iter().flatten() {
-        out[i] = Some(r?);
-    }
-    Ok(out
-        .into_iter()
-        .map(|r| r.expect("every origin routed"))
-        .collect())
-}
-
 /// The work of [`crate::expanded_travel_time_matrix`].
 pub(crate) fn expanded_travel_time_matrix(
     net: &StreetNetwork,
@@ -857,54 +821,56 @@ pub(crate) fn expanded_travel_time_matrix(
     let ctx = Context::new(net, layer, data, destinations, p)?;
     let dpm = ctx.draws_per_minute;
     let m = p.max_trip_duration;
-    per_origin(origins, p.n_threads, &p.cancel, |lat, lon, scratch| {
-        let mut rows = Vec::new();
-        ctx.origin_paths(
-            lat,
-            lon,
-            scratch,
-            |_| true,
-            |j, dp| {
-                if dp.is_empty() {
-                    return Ok(());
-                }
-                let walk_first = dp.walk().first().cloned();
-                for k in 0..p.time_window as usize {
-                    let departure = p.departure_time + 60 * k as i32;
-                    let mut draw = 0;
-                    for pb in dp.minute(k)? {
-                        draw += 1;
-                        rows.push(ExpandedRow {
-                            to: j as u32,
-                            departure,
-                            draw,
-                            trip: pb.report(m),
-                        });
+    p.rows(origins.len())
+        .map(|index, scratch| {
+            let (lat, lon) = origins[index];
+            let mut rows = Vec::new();
+            ctx.origin_paths(
+                lat,
+                lon,
+                scratch,
+                |_| true,
+                |j, dp| {
+                    if dp.is_empty() {
+                        return Ok(());
                     }
-                    if (draw as usize) < dpm {
-                        let filler = walk_first
-                            .clone()
-                            .unwrap_or_else(|| PathBreakdown::unreachable(&ctx.walk_routes));
-                        let trip = filler.report(m);
-                        for d in draw as usize + 1..=dpm {
+                    let walk_first = dp.walk().first().cloned();
+                    for k in 0..p.time_window as usize {
+                        let departure = p.departure_time + 60 * k as i32;
+                        let mut draw = 0;
+                        for pb in dp.minute(k)? {
+                            draw += 1;
                             rows.push(ExpandedRow {
                                 to: j as u32,
                                 departure,
-                                draw: d as u32,
-                                trip: trip.clone(),
+                                draw,
+                                trip: pb.report(m),
                             });
                         }
+                        if (draw as usize) < dpm {
+                            let filler = walk_first
+                                .clone()
+                                .unwrap_or_else(|| PathBreakdown::unreachable(&ctx.walk_routes));
+                            let trip = filler.report(m);
+                            for d in draw as usize + 1..=dpm {
+                                rows.push(ExpandedRow {
+                                    to: j as u32,
+                                    departure,
+                                    draw: d as u32,
+                                    trip: trip.clone(),
+                                });
+                            }
+                        }
                     }
-                }
-                Ok(())
-            },
-        )?;
-        Ok(rows)
-    })
-    .map(|rows| ExpandedMatrix {
-        rows,
-        destinations: destinations.len(),
-    })
+                    Ok(())
+                },
+            )?;
+            Ok(rows)
+        })
+        .map(|rows| ExpandedMatrix {
+            rows,
+            destinations: destinations.len(),
+        })
 }
 
 /// The service date and departure of an arrival search: the departure is
@@ -960,55 +926,57 @@ pub(crate) fn arrival_travel_time_matrix(
     let arrival = i64::from(arrival);
     let arrives =
         |dep: i32, pb: &PathBreakdown| i64::from(dep) + java_round(pb.total * 60.0) as i64;
-    per_origin(origins, p.n_threads, &p.cancel, |lat, lon, scratch| {
-        let mut rows = Vec::new();
-        ctx.origin_paths(
-            lat,
-            lon,
-            scratch,
-            |_| true,
-            |j, dp| {
-                if dp.is_empty() {
-                    return Ok(());
-                }
-                for k in (0..p.time_window as usize).rev() {
-                    let departure = p.departure_time + 60 * k as i32;
-                    let mut count = 0;
-                    for pb in dp.minute(k)? {
-                        count += 1;
-                        if arrives(departure, pb) <= arrival {
-                            rows.push(ExpandedRow {
-                                to: j as u32,
-                                departure,
-                                draw: count,
-                                trip: pb.report(m),
-                            });
-                            return Ok(());
-                        }
+    p.rows(origins.len())
+        .map(|index, scratch| {
+            let (lat, lon) = origins[index];
+            let mut rows = Vec::new();
+            ctx.origin_paths(
+                lat,
+                lon,
+                scratch,
+                |_| true,
+                |j, dp| {
+                    if dp.is_empty() {
+                        return Ok(());
                     }
-                    if (count as usize) < dpm {
-                        if let Some(pb) = dp.walk().first() {
+                    for k in (0..p.time_window as usize).rev() {
+                        let departure = p.departure_time + 60 * k as i32;
+                        let mut count = 0;
+                        for pb in dp.minute(k)? {
+                            count += 1;
                             if arrives(departure, pb) <= arrival {
                                 rows.push(ExpandedRow {
                                     to: j as u32,
                                     departure,
-                                    draw: 1,
+                                    draw: count,
                                     trip: pb.report(m),
                                 });
                                 return Ok(());
                             }
                         }
+                        if (count as usize) < dpm {
+                            if let Some(pb) = dp.walk().first() {
+                                if arrives(departure, pb) <= arrival {
+                                    rows.push(ExpandedRow {
+                                        to: j as u32,
+                                        departure,
+                                        draw: 1,
+                                        trip: pb.report(m),
+                                    });
+                                    return Ok(());
+                                }
+                            }
+                        }
                     }
-                }
-                Ok(())
-            },
-        )?;
-        Ok(rows)
-    })
-    .map(|rows| ExpandedMatrix {
-        rows,
-        destinations: destinations.len(),
-    })
+                    Ok(())
+                },
+            )?;
+            Ok(rows)
+        })
+        .map(|rows| ExpandedMatrix {
+            rows,
+            destinations: destinations.len(),
+        })
 }
 
 #[cfg(test)]

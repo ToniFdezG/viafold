@@ -265,9 +265,14 @@ cover connectors, transfer replay, arrival deadlines and graph reloads.
 
 [Sampled travel times](crates/kernel/src/transit/matrix.rs) and
 [accessibility](crates/kernel/src/transit/accessibility.rs) send workers
-disjoint slices of one final vector. The [row allocator and tests](crates/kernel/src/transit/matrix/rows.rs)
-replace the temporary rows and concatenation in the port. The two
-reducers keep their own rounding and opportunity rules.
+disjoint slices of one final vector. Viafold's [row allocator and tests](crates/kernel/src/rows.rs)
+now serve street and transit matrices, accessibility, grid surfaces
+and variable-length transit results. The [street reducer](crates/kernel/src/street/router/rows.rs)
+extracts origin linkage and destination evaluation from the adapted
+`street/router.rs` at `a20884e`. It keeps 64-bit totals for the minute
+matrix and the previous 32-bit bound for surface and opportunity
+reductions. [Street tests](tests/streets/rows.rs) compare independent
+point matrices, weighted sums and grid cells after reload.
 
 [Timetable selection](crates/kernel/src/transit/matrix/timetable.rs)
 extracts preparation and transit calls from `transit/matrix.rs`.

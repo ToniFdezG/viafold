@@ -12,8 +12,10 @@ use std::time::Instant;
 /// [`cancel`](CancelToken::cancel) from any thread. The workers notice
 /// between origins (between batches of eight in a street matrix computed
 /// by contraction hierarchy, and between the rounds of the contraction)
-/// and during walking access to transit after each group of 1,024 street
-/// edges, stops or destination splits. Transit searches also check at
+/// and while preparing the output rows. Street point searches check
+/// every 1,024 destination links during reduction. Walking access to
+/// transit checks after each group of 1,024 street edges, stops or
+/// destination splits. Transit searches also check at
 /// each departure minute and Monte Carlo draw. Transit matrices check
 /// between destinations and after the last one, including direct paths.
 /// Transit surfaces also check between cells during output. A single

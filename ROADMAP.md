@@ -269,9 +269,13 @@ See [where to resume](#where-to-resume) for the first experiments.
   Run the [same input](examples/surfaces.json) at 1, 2, 4 and 8
   workers. Verify [street opportunities](tests/streets/rows.rs) and
   [reference time grids](tests/reference.rs) before tracing contours.
-- [ ] Check memory while collecting surfaces and compare each cell
-  across worker counts. Share the allocation and row assignment
-  mechanism between street and transit searches.
+- [x] [Share origin rows](crates/kernel/src/rows.rs) between street
+  and transit searches. Check cancellation during output allocation.
+  [Reduce street times](crates/kernel/src/street/router/rows.rs)
+  without holding an intermediate second for each destination.
+- [ ] Measure surface memory and CPU with the same linked cells.
+  Check redundant percentile layers, mixed readers and cold grid
+  preparation separately.
 - [x] [Cancel a walk inside a matrix origin](crates/kernel/src/transit/walk/frontier.rs).
   Clear the pending queue before reuse. [Reject an interrupted
   access row](crates/kernel/src/transit/matrix/batch.rs) without

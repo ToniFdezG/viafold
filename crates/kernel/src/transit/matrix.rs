@@ -15,16 +15,14 @@ use crate::isochrone::linkage::{grid_links, Links};
 use crate::shared::Shared;
 
 use crate::street::link::link_points;
-use crate::street::router::{check_speed, worker_threads, Mode};
+use crate::street::router::{check_speed, Mode};
 use crate::street::StreetNetwork;
 use crate::{CancelToken, RouteError};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 mod access;
 pub(super) use access::{Access, AccessScratch, AccessTimes};
 mod batch;
 pub use batch::TransitBatch;
-pub(super) mod rows;
 mod timetable;
 use timetable::Timetable;
 
@@ -155,6 +153,11 @@ impl TransitParams {
     /// it first; [`RouteError::Invalid`] says what is wrong.
     pub fn validate(&self) -> Result<(), RouteError> {
         self.check().map_err(RouteError::Invalid)
+    }
+
+    /// Split one origin range over the workers admitted for this call.
+    pub(crate) fn rows(&self, count: usize) -> crate::rows::Rows<'_> {
+        crate::rows::Rows::new(count, self.n_threads, &self.cancel)
     }
 
     /// [`TransitParams::validate`] with the message alone.
@@ -817,41 +820,6 @@ impl<'a> Query<'a> {
         p.cancel.check()?;
         Ok(true)
     }
-}
-
-/// Run `f(origin_index, scratch)` for every origin on `n_threads` threads
-/// (0 = all cores; capped at the cores and the origins), results in origin
-/// order; `Cancelled` when `cancel` is, and then the workers stop before
-/// their next origin.
-pub(crate) fn par_origins<T: Send>(
-    n_threads: usize,
-    n_origins: usize,
-    cancel: &CancelToken,
-    f: impl Fn(usize, &mut Scratch) -> T + Sync,
-) -> Result<Vec<T>, RouteError> {
-    let n_threads = worker_threads(n_threads, n_origins);
-    let next = AtomicUsize::new(0);
-    let chunks: Vec<Vec<(usize, T)>> = crate::sys::scoped(0..n_threads, |_| {
-        let mut done = Vec::new();
-        let mut scratch = Scratch::default();
-        while !cancel.is_cancelled() {
-            let i = next.fetch_add(1, Ordering::Relaxed);
-            if i >= n_origins {
-                break;
-            }
-            done.push((i, f(i, &mut scratch)));
-        }
-        done
-    });
-    cancel.check()?;
-    let mut slots: Vec<Option<T>> = (0..n_origins).map(|_| None).collect();
-    for (i, r) in chunks.into_iter().flatten() {
-        slots[i] = Some(r);
-    }
-    Ok(slots
-        .into_iter()
-        .map(|r| r.expect("every origin is routed"))
-        .collect())
 }
 
 /// A public transport travel-time matrix: for each origin and destination,

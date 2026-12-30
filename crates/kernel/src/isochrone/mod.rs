@@ -33,10 +33,10 @@ pub use grid::WebMercatorGrid;
 pub use isoband::CxxLibrary;
 pub use separate::Polygon;
 
-use crate::street::router::{travel_time_seconds_linked, Mode, RouteParams};
+use crate::street::router::{Mode, RouteParams, StreetRows};
 use crate::street::StreetNetwork;
 use crate::transit::matrix::TransitData;
-use crate::transit::matrix::{check_percentiles, par_origins, percentile_index, Query};
+use crate::transit::matrix::{check_percentiles, percentile_index, Query};
 use crate::transit::raptor::UNREACHED;
 use crate::{RouteError, TransitLayer, TransitParams};
 
@@ -85,6 +85,12 @@ impl TravelTimeSurface {
     }
 }
 
+fn surface_width(cells: usize, percentiles: usize) -> Result<usize, RouteError> {
+    cells
+        .checked_mul(percentiles)
+        .ok_or_else(|| RouteError::Invalid("surface row exceeds available memory".into()))
+}
+
 /// The work of [`crate::street_travel_time_surface`].
 pub(crate) fn street_travel_time_surface(
     net: &StreetNetwork,
@@ -103,24 +109,24 @@ pub(crate) fn street_travel_time_surface(
     let np = percentiles.len();
     let n = grid.n_cells();
     let links = linkage::grid_links(net, &grid, mode, params.n_threads, &params.cancel)?;
-    let rows = travel_time_seconds_linked(net, origins, &links, mode, params, |_, times| {
-        let mut row = vec![UNREACHED; np * n];
-        if let Some(times) = times {
-            // TravelTimeReducer.recordUnvaryingTravelTimeAtTarget
-            for (j, &t) in times.iter().enumerate() {
-                let m = if t == UNREACHED { UNREACHED } else { t / 60 };
-                for k in 0..np {
-                    row[k * n + j] = m;
-                }
+    let width = surface_width(n, np)?;
+    let minutes = StreetRows::new(net, mode, params)?.seconds(
+        origins,
+        &links,
+        width,
+        UNREACHED,
+        |row, j, seconds| {
+            let minutes = seconds / 60;
+            for k in 0..np {
+                row[k * n + j] = minutes;
             }
-        }
-        row
-    })?;
+        },
+    )?;
     Ok(TravelTimeSurface {
         grid,
         percentiles,
         n_origins: origins.len(),
-        minutes: rows.concat(),
+        minutes,
     })
 }
 
@@ -154,25 +160,26 @@ pub(crate) fn transit_travel_time_surface(
     percentiles.sort_unstable();
     let np = percentiles.len();
     let n = grid.n_cells();
-    let rows = par_origins(p.n_threads, origins.len(), &p.cancel, |i, scratch| {
-        let mut row = vec![UNREACHED; np * n];
-        q.route_origin(origins[i], scratch, |j, tt| {
-            // TravelTimeReducer.extractTravelTimePercentilesAndRecord
-            tt.sort_unstable();
-            let len = tt.len();
-            for (k, &pc) in percentiles.iter().enumerate() {
-                let v = tt[percentile_index(pc, len).min(len - 1)];
-                row[k * n + j] = if v == UNREACHED { UNREACHED } else { v / 60 };
-            }
+    let width = surface_width(n, np)?;
+    let minutes = p
+        .rows(origins.len())
+        .fill(width, UNREACHED, |i, scratch, row| {
+            q.route_origin(origins[i], scratch, |j, tt| {
+                // TravelTimeReducer.extractTravelTimePercentilesAndRecord
+                tt.sort_unstable();
+                let len = tt.len();
+                for (k, &pc) in percentiles.iter().enumerate() {
+                    let v = tt[percentile_index(pc, len).min(len - 1)];
+                    row[k * n + j] = if v == UNREACHED { UNREACHED } else { v / 60 };
+                }
+            })?;
+            Ok(())
         })?;
-        Ok(row)
-    })?;
-    let rows = rows.into_iter().collect::<Result<Vec<_>, RouteError>>()?;
     Ok(TravelTimeSurface {
         grid,
         percentiles,
         n_origins: origins.len(),
-        minutes: rows.concat(),
+        minutes,
     })
 }
 

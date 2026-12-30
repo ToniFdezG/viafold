@@ -27,6 +27,7 @@ mod output;
 mod patterns;
 mod publication;
 pub use publication::write_new;
+mod rows;
 mod saved;
 pub use saved::{GraphFile, GraphRevision};
 mod shared;

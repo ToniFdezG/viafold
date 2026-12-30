@@ -9,8 +9,8 @@ use super::labels::cms_to_ms;
 use super::link::{find_split, link_points, Split};
 use super::StreetNetwork;
 use crate::{CancelToken, RouteError};
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Mutex;
+mod rows;
+pub(crate) use rows::StreetRows;
 
 /// Street mode, for street-only routing. Non-exhaustive: a later version
 /// may add further street modes (bike or car rental and parking).
@@ -1177,7 +1177,7 @@ impl ModeGraph {
 }
 
 /// The access search of R5's `TravelTimeComputer` for public transport:
-/// [`search_from`] by `g`, carried on on foot by `foot` when given (a
+/// [`route`] by `g`, carried on on foot by `foot` when given (a
 /// bicycle or car access, see [`continue_on_foot`]) before the direct
 /// times to `destinations` are read, as R5 reads them after
 /// `keepRoutingOnFoot`.
@@ -1196,26 +1196,6 @@ pub(crate) fn access_search_from(
     if let Some(foot) = foot {
         continue_on_foot(net, g, foot, limit, search);
     }
-    direct.clear();
-    direct.extend(destinations.iter().map(|d| {
-        d.and_then(|d| time_to_point(net, g, origin, &d, search))
-            .map_or(i32::MAX, |t| t.min(i64::from(i32::MAX - 1)) as i32)
-    }));
-}
-
-/// [`street_vertex_times`] reusing a search: afterwards
-/// `search.vertex_time()` holds the vertex times and `direct` the time to
-/// each destination.
-pub(crate) fn search_from(
-    net: &StreetNetwork,
-    g: &ModeGraph,
-    origin: &Split,
-    destinations: &[Option<Split>],
-    limit: i32,
-    search: &mut Search,
-    direct: &mut Vec<i32>,
-) {
-    route(net, g, origin, limit, search);
     direct.clear();
     direct.extend(destinations.iter().map(|d| {
         d.and_then(|d| time_to_point(net, g, origin, &d, search))
@@ -1306,156 +1286,10 @@ pub(crate) fn street_travel_time_matrix(
     mode: Mode,
     params: &RouteParams,
 ) -> Result<StreetMatrix, RouteError> {
-    let minutes = matrix_minutes(net, origins, destinations, mode, params)?;
+    let minutes = StreetRows::new(net, mode, params)?.minutes(origins, destinations)?;
     Ok(StreetMatrix::new(
         origins.len(),
         destinations.len(),
         minutes,
     ))
-}
-
-/// The minutes of [`street_travel_time_matrix`], row by row.
-fn matrix_minutes(
-    net: &StreetNetwork,
-    origins: &[(f64, f64)],
-    destinations: &[(f64, f64)],
-    mode: Mode,
-    params: &RouteParams,
-) -> Result<Vec<Option<u32>>, RouteError> {
-    params.validate()?;
-    // a scenario: the searches and the origins' links on its network, the
-    // destinations linked on `net` (R5 copies the base linkage)
-    let scen = super::scenario::scenario_network(net, &params.scenario, mode == Mode::Car)?;
-    let street = scen.as_ref().unwrap_or(net);
-    let g = ModeGraph::new(street, mode, Speeds::new(params, mode), params.max_lts);
-    let m = params.max_trip_duration;
-    if scen.is_none() {
-        if let Some(m) = super::ch::travel_time_matrix(net, &g, origins, destinations, params) {
-            return m;
-        }
-    }
-    let limit = m * 60;
-    let dest_splits = link_points(
-        net,
-        destinations.len(),
-        |j| destinations[j],
-        mode,
-        params.n_threads,
-        &params.cancel,
-    )
-    .ok_or(RouteError::Cancelled)?;
-    let nd = destinations.len();
-    let mut out = vec![None; origins.len() * nd];
-    if out.is_empty() {
-        params.cancel.check()?;
-        return Ok(out);
-    }
-    let cancel = &params.cancel;
-    let n_threads = worker_threads(params.n_threads, origins.len());
-    // Each worker takes the next origin's row of `out` and writes it in
-    // place: the rows are disjoint, so the matrix is never held twice.
-    let rows = Mutex::new(out.chunks_mut(nd).enumerate());
-    crate::sys::scoped(0..n_threads, |_| {
-        let mut search = Search::new(street);
-        let mut scratch = Vec::new();
-        while !cancel.is_cancelled() {
-            let next = rows.lock().expect("row queue").next();
-            let Some((i, row)) = next else { break };
-            let (lat, lon) = origins[i];
-            if let Some(o) = find_split(street, lat, lon, mode, &mut scratch) {
-                route(street, &g, &o, limit, &mut search);
-                for (j, d) in dest_splits.iter().enumerate() {
-                    let Some(d) = d else { continue };
-                    if let Some(secs) = time_to_point(street, &g, &o, d, &search) {
-                        let minutes = secs / 60;
-                        if minutes <= i64::from(m) {
-                            row[j] = Some(minutes as u32);
-                        }
-                    }
-                }
-            }
-        }
-    });
-    cancel.check()?;
-    Ok(out)
-}
-
-/// Street-only travel times in seconds, before any rounding, reduced per
-/// origin: `reduce(i, Some(times))` gets origin `i`'s time to every
-/// destination (`i32::MAX` where the destination is unlinked or
-/// unreachable), and `reduce(i, None)` an origin that cannot be linked.
-/// The search is the one behind [`street_travel_time_matrix`], so a time can
-/// exceed `max_trip_duration` by the partial edges at both ends, as in
-/// R5's `LinkedPointSet.eval`. Results are in origin order;
-/// [`RouteError::Cancelled`] when `params.cancel` is cancelled before every
-/// origin is done.
-pub(crate) fn travel_time_seconds<T: Send>(
-    net: &StreetNetwork,
-    origins: &[(f64, f64)],
-    destinations: &[(f64, f64)],
-    mode: Mode,
-    params: &RouteParams,
-    reduce: impl Fn(usize, Option<&[i32]>) -> T + Sync,
-) -> Result<Vec<T>, RouteError> {
-    params.validate()?;
-    let dest_splits = link_points(
-        net,
-        destinations.len(),
-        |j| destinations[j],
-        mode,
-        params.n_threads,
-        &params.cancel,
-    )
-    .ok_or(RouteError::Cancelled)?;
-    travel_time_seconds_linked(net, origins, &dest_splits, mode, params, reduce)
-}
-
-/// [`travel_time_seconds`] to destinations already linked by `mode`
-/// (`dest_splits`, `None` for one that cannot be linked) on `net`; with a
-/// scenario, the searches run on the scenario's network.
-pub(crate) fn travel_time_seconds_linked<T: Send>(
-    net: &StreetNetwork,
-    origins: &[(f64, f64)],
-    dest_splits: &[Option<Split>],
-    mode: Mode,
-    params: &RouteParams,
-    reduce: impl Fn(usize, Option<&[i32]>) -> T + Sync,
-) -> Result<Vec<T>, RouteError> {
-    params.validate()?;
-    let scen = super::scenario::scenario_network(net, &params.scenario, mode == Mode::Car)?;
-    let net = scen.as_ref().unwrap_or(net);
-    let g = ModeGraph::new(net, mode, Speeds::new(params, mode), params.max_lts);
-    let limit = params.max_trip_duration * 60;
-    let n_threads = worker_threads(params.n_threads, origins.len());
-    let cancel = &params.cancel;
-    let next = AtomicUsize::new(0);
-    let chunks: Vec<Vec<(usize, T)>> = crate::sys::scoped(0..n_threads, |_| {
-        let mut search = Search::new(net);
-        let mut scratch = Vec::new();
-        let mut times = Vec::with_capacity(dest_splits.len());
-        let mut rows = Vec::new();
-        while !cancel.is_cancelled() {
-            let i = next.fetch_add(1, Ordering::Relaxed);
-            if i >= origins.len() {
-                break;
-            }
-            let (lat, lon) = origins[i];
-            let Some(o) = find_split(net, lat, lon, mode, &mut scratch) else {
-                rows.push((i, reduce(i, None)));
-                continue;
-            };
-            search_from(net, &g, &o, dest_splits, limit, &mut search, &mut times);
-            rows.push((i, reduce(i, Some(&times))));
-        }
-        rows
-    });
-    cancel.check()?;
-    let mut slots: Vec<Option<T>> = (0..origins.len()).map(|_| None).collect();
-    for (i, r) in chunks.into_iter().flatten() {
-        slots[i] = Some(r);
-    }
-    Ok(slots
-        .into_iter()
-        .map(|r| r.expect("every origin is routed"))
-        .collect())
 }

@@ -1,6 +1,6 @@
 //! Fixed street inputs and a changing service clock. Indices refer to the
 //! original immutable axes for the entire lifetime of this batch.
-use super::{rows, Query, Scratch, TransitMatrix, TransitParams};
+use super::{Query, Scratch, TransitMatrix, TransitParams};
 use crate::{Network, RouteError};
 use std::ops::Range;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -187,7 +187,7 @@ impl<'a> TransitBatch<'a> {
         let width = nd
             .checked_mul(np)
             .ok_or_else(|| RouteError::Invalid("matrix row is too wide".into()))?;
-        let minutes = rows::fill(p, origins.len(), width, None, |i, scratch, row| {
+        let minutes = p.rows(origins.len()).fill(width, None, |i, scratch, row| {
             self.route(origins.start + i, scratch, |j, tt| {
                 tt.sort_unstable();
                 let n = tt.len();

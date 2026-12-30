@@ -2,6 +2,21 @@
 
 ## 2026-12-30
 
+### Fill matrix and surface rows in place
+
+Give [street and transit workers](crates/kernel/src/rows.rs) one
+queue of disjoint rows. Initialize the output in blocks. A test
+that cancels during initialization used to touch all 2,097,152
+cells. It now stops after 16,384 four-byte cells. Keep the earliest
+row error, stop assigning work and discard cancelled results.
+
+[Street queries](crates/kernel/src/street/router/rows.rs) share
+the search and reduce reachable times in place. All 291 kernel
+tests and 63 focused integration tests passed with Clippy. The
+surface example matched the earlier executable at 1, 2, 4 and
+8 workers. A single worker still owns its routing scratch.
+Measure preparation, search and retained memory separately.
+
 ### Verify the minute grids before timing surface queries
 
 Add a [repeatable native example](docs/measurements/surface-rows.md).
@@ -3102,7 +3117,7 @@ byte-identical results across 96 processes.
 
 ### Fill analytical result rows in place
 
-[Row workers](crates/kernel/src/transit/matrix/rows.rs) now write into
+[Row workers](crates/kernel/src/rows.rs) now write into
 one result allocation, including accessibility. Checked empty axes,
 overflow, output order, concurrent errors and cancellation. All 213
 Rust tests and demo passed.

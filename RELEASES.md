@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+**Matrix and surface memory.** Street and transit workers now fill
+[disjoint output rows](crates/kernel/src/rows.rs) without joining
+a second copy of the complete surface. While preparing the result,
+the worker checks cancellation every 64 KiB. Graphs and public
+result ordering are unchanged.
+
 **Transit cancellation.** A cancelled [matrix or surface](docs/http.md#bound-output-and-query-time)
 stops delivering destinations to the reducer within the current
 row, including direct walks and the final cell. Clients should
