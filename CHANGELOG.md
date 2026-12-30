@@ -2,6 +2,21 @@
 
 ## 2026-12-30
 
+### Check for an existing Python project before initialization
+
+In a second fresh session at `a831337`, the cache option and route
+filter worked immediately. The client still tried to initialize an
+existing project before completing the example. Put the file check
+inside the [shell example](python/PYPI.md) and give Windows users
+separate instructions. [Reject](scripts/test_project_page.py) a
+missing check or offline option.
+
+On macOS arm64, run the block twice with a local wheel and an empty
+cache. Verify the second run preserves the project file. Check both
+matrices and the closure again from the saved graph. Run workspace
+and package checks, the demo and the local rendering. Windows
+shell instructions still need a separate first-use check.
+
 ### Test the rendered page in an existing project
 
 A fresh Codex session with the rendered [Python description](python/PYPI.md),

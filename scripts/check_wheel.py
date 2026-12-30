@@ -21,6 +21,12 @@ WINDOWS = os.name == "nt"
 CLI = "viafold.exe" if WINDOWS else "viafold"
 PYTHON = Path("Scripts/python.exe" if WINDOWS else "bin/python")
 EXPECTED = ["[15, 35]", "[null, null]", "28738 30601 False"]
+PREVIEW_INSTALL = """\
+if [ ! -f pyproject.toml ]; then
+  uv init --bare --offline
+fi
+uv add --offline ./dist/*.whl
+"""
 
 
 def checksum(path: Path) -> str:
@@ -67,8 +73,8 @@ def demonstration(page: str) -> list[tuple[str, str]]:
         raise ValueError(
             "Expected install command, two examples with output and local build"
         )
-    if blocks[0][1] != "uv add --offline ./dist/*.whl\n":
-        raise ValueError("Expected the offline wheel installation command")
+    if blocks[0][1] != PREVIEW_INSTALL:
+        raise ValueError("Expected guarded initialization and offline installation")
     return blocks
 
 

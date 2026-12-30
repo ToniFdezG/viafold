@@ -16,21 +16,24 @@ Match the wheel to your OS and CPU. If you have no matching file,
 The preview is distributed as a local file.
 
 Use [uv](https://docs.astral.sh/uv/) with a local Python interpreter.
-If you already have a project with `pyproject.toml`, **skip initialization**.
-Otherwise open an empty folder called `trips` and run
+Open an existing project or create an empty folder called `trips`.
+Place one verified wheel in `dist/` inside that folder. Existing
+projects need their other dependencies available offline. If your
+cache is read-only, start each command with `uv --no-cache`.
 
-`uv init --bare --offline`
-
-Place one verified wheel in `dist/` inside the project and run
+On macOS and Linux this checks for `pyproject.toml` before
+initializing a project. Run the whole block.
 
 ```sh
+if [ ! -f pyproject.toml ]; then
+  uv init --bare --offline
+fi
 uv add --offline ./dist/*.whl
 ```
 
-If your shell leaves `*.whl` unchanged, replace it with the wheel
-filename. If the cache is read-only, start each command with
-`uv --no-cache`. Existing projects need their other dependencies
-available offline.
+On Windows, check the project folder for `pyproject.toml`. Run
+`uv init --bare --offline` only if that file is missing. Then run
+`uv add --offline` followed by the path to the wheel in `dist/`.
 
 The wheel includes the Python API, a native executable and the
 [synthetic inputs with notices](https://github.com/ToniFdezG/viafold/blob/94975c9f55fef7f7f0861d9632860724f3745328/python/viafold/_example_data/NOTICE.txt).
