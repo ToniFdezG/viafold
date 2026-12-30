@@ -281,6 +281,13 @@ the validated draw count for both allocation and rank selection.
 [Tests](crates/kernel/src/isochrone/surface_tests.rs) compare
 individual calls, repeated ranks, headways, fares and contour order.
 
+Viafold coordinates [grid linkage](crates/kernel/src/isochrone/linkage.rs)
+from `isochrone/linkage.rs` at `a20884e` with the same
+[completion signal](crates/kernel/src/completion.rs) used by
+the service index and destination bounds. The kernel checks a
+reader's token on hits and during preparation. [Tests](crates/kernel/src/isochrone/linkage/tests.rs)
+cover failure recovery and results larger than the retention budget.
+
 [Timetable selection](crates/kernel/src/transit/matrix/timetable.rs)
 extracts preparation and transit calls from `transit/matrix.rs`.
 It builds either the range or the fare timetable. The latter reuses

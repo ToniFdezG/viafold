@@ -1,7 +1,7 @@
 //! Share a cold build only with readers asking for the same service
 //! and walking policy. The cache and pending work never own a token.
 use super::{CancelToken, Index, Network, RouteError, Service, WalkKey};
-use crate::options::completion::Completion;
+use crate::completion::Completion;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 const INDEX_BYTES: usize = 16 * 1024 * 1024;

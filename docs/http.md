@@ -369,6 +369,14 @@ Cancellation during the last destination still invalidates the
 row. Processing one destination or walking from one stop can
 finish before the next check.
 
+Several [reach](protocol.md#reach) requests can share the work
+of linking a grid to a street layer. This requires the same grid
+and street mode. Each reader keeps its own deadline. A waiter
+can cancel without interrupting the builder. If the builder
+stops, another reader can take over. When sizing the service,
+[allow for active arrays](../ARCHITECTURE.md#walking-to-thousands-of-cells)
+in addition to the cached bytes.
+
 On a network with timed station paths, a new walking speed can require
 a [transfer table](../ARCHITECTURE.md#stations-with-fixed-traversal-times).
 A client can cancel while waiting for that table or between stop searches.

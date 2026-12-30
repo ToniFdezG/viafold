@@ -2,6 +2,20 @@
 
 ## 2026-12-30
 
+### Prepare a missing grid once for overlapping readers
+
+A cancelled token could take a cached array. [Check it](crates/kernel/src/isochrone/linkage.rs)
+on every lookup. Keep the existing nine-entry and 64 MiB
+retention bounds. Wait for a matching builder without holding
+the directory lock or assuming its deadline. A failed builder
+releases its place.
+
+Reproduced both the stale-token read and a lock held during
+diagnostic formatting. The [eight tests](crates/kernel/src/isochrone/linkage/tests.rs)
+passed 100 times with concurrent readers. All 309 kernel tests,
+64 focused integration tests and kernel Clippy passed. An active
+reader may hold an evicted array past the retention limit.
+
 ### Separate grid memory from repeated work
 
 Compare [the release surface example](docs/measurements/surface-rows.md#measure-the-effect-of-worker-and-result-storage)
@@ -1161,7 +1175,7 @@ journeys. Keep the access and exit clocks separate from the transfer.
 [Holding the first search open](crates/kernel/src/options/bounds/destinations/tests.rs)
 showed two computations for the same key. Allow another caller to
 use the finished entry or stop on its own deadline. Share the
-[completion signal](crates/kernel/src/options/completion.rs) with
+[completion signal](crates/kernel/src/completion.rs) with
 the service index. Keep eight pending keys per index. Bypass the
 directory when the smallest entry would exceed the payload limit.
 
