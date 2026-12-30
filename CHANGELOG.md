@@ -2,6 +2,26 @@
 
 ## 2026-12-30
 
+### Compare scheduled fare batches under concurrent load
+
+Add a [repeatable crossing timetable](scripts/make_schedules.py),
+a [Rust reader](examples/measure_schedules.rs) and a CI check against
+individual calls. The [comparison](docs/measurements/scheduled-fares.md)
+verified 1,310,256 synthetic and 4,432,320 priced network cells across
+both revisions, including repeats. Also compare 23,328 unpriced cells,
+three native strategies, worker and chunk changes and 5,184 journeys.
+
+Eight readers running nine priced queries saved 12.1–16.6 MiB of
+peak RSS on the three networks. The one-reader median on C rose
+by 0.06 ms over longer batches. Rechecking p95 on A and rotating
+price caps on the synthetic grid changed the direction of some
+differences. Keep those checks open for a second host.
+
+Local checks passed with 721 Rust tests, 105 script tests, Python
+type and style checks, 38 installed tests, 25 reader tests, HTTP
+and CLI agreement, offline upgrade and rollback, coverage and
+the demo. LLVM reported eight profile mismatches as before.
+
 ### Keep scheduled fare offers in worker-local rows
 
 A [trip index](crates/kernel/src/transit/mcraptor/scheduled/offers.rs)

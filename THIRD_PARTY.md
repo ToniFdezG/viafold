@@ -31,6 +31,13 @@ and the original license and attribution under `licenses/journeys/`.
 [Source checks](scripts/provenance) and [package checks](scripts/package.py)
 compare the two inputs byte for byte with the regenerated test files.
 
+The [scheduled workload](scripts/make_schedules.py) reuses the
+agency, calendar, table headers and first route from that generator.
+Viafold generates new stops, trips and calls. [Tests](scripts/test_schedules.py)
+verify the departure reversals and reproducible archives. The
+[reader example](examples/measure_schedules.rs) checks concurrent
+results against individual calls in CI.
+
 The [scoped worker helper](crates/kernel/src/sys.rs) runs one job
 on its caller. Its tests check participation, ordered results and
 joining the remaining workers when a job panics.

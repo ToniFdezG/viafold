@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 exec uv run --no-project --python 3.13 --with mypy==1.19.1 --with ruff==0.14.10 sh -ec '
     set -- scripts/render_examples.py examples/*.py scripts/measure*.py scripts/test_*.py \
         scripts/audit_rides.py scripts/compare_journeys.py scripts/compare_routes.py \
-        scripts/make_areas.py scripts/make_spaced_grid.py scripts/make_station_streets.py \
+        scripts/make_areas.py scripts/make_schedules.py scripts/make_spaced_grid.py scripts/make_station_streets.py \
         scripts/compare_http.py scripts/http_limits.py scripts/http_rate.py scripts/http_recovery.py scripts/http_work.py \
         scripts/check_shutdown.py scripts/check_http.py scripts/check_graphs.py scripts/compare_kernels.py \
         scripts/check_cli.py scripts/check_crates.py scripts/package_cli.py scripts/check_wheel.py scripts/check_project_page.py scripts/package.py \
