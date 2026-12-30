@@ -57,6 +57,9 @@ viafold --help
 
 In a shell without wildcard expansion, substitute the wheel filename.
 Run `uv add` in your application, outside the Viafold source tree.
+If you already have a `pyproject.toml`, skip `uv init`. For an offline
+install, run `uv add --offline ./dist/*.whl` with the other dependencies
+available locally. Use `--no-cache` if the cache is read-only.
 For a first check without a project, use the offline command with
 an installed Python 3.13.
 [Try the matrix](python.md#try-a-matrix-offline) with the same wheel.
@@ -345,6 +348,8 @@ viafold stream "$D/demo.viafold" < examples/transfer.ndjson
 
 For a new dataset create a separate directory with a single OSM PBF
 and optional GTFS ZIPs. Every feed needs an unambiguous file stem.
+For example, a route filter for `service.zip` uses `"feed": "service"`.
+If you rename the ZIP before importing it, update your filters too.
 Use trusted files, record their checksums and keep inputs outside
 version control. A street-only graph supports walk, bike and drive.
 For transit, verify the service calendar, agency time zone and

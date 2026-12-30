@@ -67,6 +67,8 @@ def demonstration(page: str) -> list[tuple[str, str]]:
         raise ValueError(
             "Expected install command, two examples with output and local build"
         )
+    if blocks[0][1] != "uv add --offline ./dist/*.whl\n":
+        raise ValueError("Expected the offline wheel installation command")
     return blocks
 
 

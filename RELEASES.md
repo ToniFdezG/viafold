@@ -37,8 +37,8 @@ inputs and interface guides. The [Viafold skill](docs/agents.md)
 includes the same matrix, an arrival deadline, a route closure,
 isochrones and a local graph build. Use a verified preview wheel
 or CLI archive, or build from source. The [Python project page](python/PYPI.md)
-now includes steps for an empty uv project, a saved example script
-and a second run with local files.
+now covers offline installation in new and existing uv projects,
+a saved example script and [route filters for renamed feeds](docs/installation.md#your-first-network).
 
 - Plain cycling matrices, surface grids and opportunity scores now
   use [vertex labels](ARCHITECTURE.md#walking-from-each-origin).

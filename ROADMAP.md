@@ -145,8 +145,12 @@ use format 8. Format 7 stays readable and retains its version on save.
 - [x] Check the [rendered Python project page](docs/installation.md#check-the-python-project-page)
   locally with versioned diagrams, public links and a narrow viewport.
   Test light and dark colors, with and without images.
-- [ ] Ask a first-time reader to reproduce the example, explain the
-  missed connection and [switch to local files](docs/installation.md#your-first-network).
+- [x] Test the [rendered page](python/PYPI.md) in a fresh Codex project
+  with a supplied wheel. Compare the example and the saved graph.
+  [Check installation offline](scripts/test_project_page.py) and explain
+  how the ZIP name affects a [route filter](docs/installation.md#your-first-network).
+- [ ] Ask a first-time human reader to reproduce the example, explain
+  the missed connection and [switch to local files](docs/installation.md#your-first-network).
   Record where the reader gets stuck.
 - [ ] Keep preview upload guards until publication is approved.
   Verify package ownership before publishing. Install the approved

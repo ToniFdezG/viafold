@@ -54,6 +54,11 @@ class ProjectPage(unittest.TestCase):
             with self.subTest(image=image), self.assertRaises(ValueError):
                 Page().feed(image)
 
+    def test_preview_install_must_work_offline(self) -> None:
+        source = (ROOT / "python/PYPI.md").read_text(encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "offline"):
+            demonstration(source.replace("uv add --offline ", "uv add "))
+
     def test_demo_fields_and_drift(self) -> None:
         source = (ROOT / "python/PYPI.md").read_text(encoding="utf-8")
         blocks = demonstration(source)

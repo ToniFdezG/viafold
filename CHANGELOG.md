@@ -2,6 +2,23 @@
 
 ## 2026-12-30
 
+### Test the rendered page in an existing project
+
+A fresh Codex session with the rendered [Python description](python/PYPI.md),
+a local wheel at `e0a4bd6` and two synthetic files ran both departures,
+checked the final second and reopened the saved graph. Closing R2
+reduced the reachable jobs from eight to three on both graphs.
+The session tried to initialize an existing project, could not write
+its default cache and had to infer the new feed name.
+
+Skip initialization for existing projects, explain the cache option
+and use [the ZIP stem](docs/installation.md#your-first-network) in
+the route filter. Reproduce the unknown feed error with the old ID.
+Reject a missing offline option in the [install block](scripts/test_project_page.py).
+Run the workspace checks, demo, Python checks, wheel and CLI tests.
+This exercise covers local installation. A human review and a public
+installation remain open.
+
 ### Take the Python example from an empty directory to a saved graph
 
 Pin the examples, diagrams and [assistant guide](docs/agents.md)

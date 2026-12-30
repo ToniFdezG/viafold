@@ -15,19 +15,24 @@ Match the wheel to your OS and CPU. If you have no matching file,
 [build one from source](https://github.com/ToniFdezG/viafold/blob/94975c9f55fef7f7f0861d9632860724f3745328/docs/installation.md#build-from-source).
 The preview is distributed as a local file.
 
-Use an existing [uv](https://docs.astral.sh/uv/) project. To start
-one from scratch, open an empty folder called `trips` and run
+Use [uv](https://docs.astral.sh/uv/) with a local Python interpreter.
+If you already have a project with `pyproject.toml`, **skip initialization**.
+Otherwise open an empty folder called `trips` and run
 
 `uv init --bare --offline`
 
 Place one verified wheel in `dist/` inside the project and run
 
 ```sh
-uv add ./dist/*.whl
+uv add --offline ./dist/*.whl
 ```
 
 If your shell leaves `*.whl` unchanged, replace it with the wheel
-filename. The wheel includes the Python API, a native executable and the
+filename. If the cache is read-only, start each command with
+`uv --no-cache`. Existing projects need their other dependencies
+available offline.
+
+The wheel includes the Python API, a native executable and the
 [synthetic inputs with notices](https://github.com/ToniFdezG/viafold/blob/94975c9f55fef7f7f0861d9632860724f3745328/python/viafold/_example_data/NOTICE.txt).
 You can run the example offline without a compiler or a source checkout.
 
@@ -211,8 +216,13 @@ with vf.Network(file) as net:
     )
 ```
 
-Run the matrix and route inside the new `with` block. Choose a
-`YYYYMMDD` date with service in your feed, including calendar exceptions.
+To query the saved graph, replace both calls to `vf.example_network()`
+in `trip.py` with `vf.Network("network.viafold")`. The GTFS ZIP name
+without `.zip` identifies the feed. If you reuse the example timetable
+as `service.zip`, change `"feed": "fixture"` to `"feed": "service"`
+in the R2 filter. For other feeds use their own route IDs.
+
+Choose a `YYYYMMDD` date with service in your feed, including calendar exceptions.
 Replace each point with **(longitude, latitude)** in degrees.
 [Convert local times](https://github.com/ToniFdezG/viafold/blob/94975c9f55fef7f7f0861d9632860724f3745328/docs/python.md#convert-a-local-time) with
 `net.clock()` before querying, especially on clock-change days.
