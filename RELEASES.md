@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+**Frequency service in fare matrices.** The
+[frequency search](crates/kernel/src/transit/mcraptor/frequency.rs)
+can skip a boarding when every possible alighting is too late,
+too expensive or covered by an earlier rider. The same seeds,
+transfer rules and boarding order apply.
+
 **Fare matrices.** Preparing [scheduled trips](crates/kernel/src/transit/mcraptor/timetable.rs)
 now scans stop positions twice to find repeated stops, even on long
 loops. Cancelled requests can stop while reading the clock columns.

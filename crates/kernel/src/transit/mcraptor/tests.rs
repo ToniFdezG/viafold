@@ -1,6 +1,6 @@
 //! The fare matrix samples an inclusive last departure. Check every
 //! boarding boundary against a literal expansion of short periods.
-use super::next_departure;
+use super::frequency::next_departure;
 
 #[test]
 fn match_individual_departures_before_at_and_after_each_clock() {

@@ -149,3 +149,45 @@ fn visits_match_each_prefix_and_suffix_with_reused_marks() {
     );
     assert!(seen.ones().next().is_none());
 }
+
+#[test]
+fn template_bounds_cover_every_shift_and_fall_back_on_wrap() {
+    use crate::transit::layer::FrequencyEntry;
+    let net = crate::build_from_bytes(
+        include_bytes!("../../../../../../tests/fixtures/grid.osm.pbf"),
+        &[(
+            "city.zip",
+            include_bytes!("../../../../../../tests/fixtures/headways.zip"),
+        )],
+        &crate::BuildOptions::default(),
+    )
+    .unwrap();
+    let (layer, _) = net.transit_parts().unwrap();
+    let mut trip = layer.patterns[0].trips[0].clone();
+    trip.frequencies = vec![
+        FrequencyEntry {
+            start: 50,
+            end: 120,
+            headway: 60,
+            exact: false,
+        },
+        FrequencyEntry {
+            start: -5,
+            end: 5,
+            headway: 2,
+            exact: true,
+        },
+    ];
+    let mut bounds = |arrivals: Vec<i32>, departures: Vec<i32>| {
+        trip.times = EventTimes::new(arrivals, departures);
+        let t = Template::new(0, &trip, &CancelToken::new()).unwrap();
+        (t.earliest_arrival, t.latest_departure)
+    };
+    assert_eq!(bounds(vec![-2, 7], vec![0, 12]), (2, 132));
+    assert_eq!(bounds(vec![0, 12, 10], vec![0, 23, 11]), (i32::MIN, 143));
+    assert_eq!(bounds(vec![0, i32::MIN], vec![0, 1]), (i32::MIN, 121));
+    assert_eq!(
+        bounds(vec![0, 1, i32::MAX], vec![0, 1, i32::MAX]),
+        (i32::MIN, i32::MAX)
+    );
+}

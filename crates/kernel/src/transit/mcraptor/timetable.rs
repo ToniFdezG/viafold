@@ -4,7 +4,7 @@
 
 use crate::transit::bitset::BitSet;
 use crate::transit::events::EventTimes;
-use crate::transit::layer::{Pattern, TransitLayer};
+use crate::transit::layer::{Pattern, TransitLayer, TripSchedule};
 use crate::transit::links::Runs;
 use crate::transit::raptor::DrawPlan;
 use crate::transit::{PATTERNS_PER_CHECK, RECORDS_PER_CHECK};
@@ -14,8 +14,61 @@ use std::sync::Arc;
 pub(crate) struct Schedules {
     /// Every worker draws its own offsets in this shared order.
     pub(super) draw_plan: Arc<DrawPlan>,
-    pub(super) tables: Vec<Option<Timetable>>,
+    pub(super) tables: Vec<Service>,
     pub(super) links: Runs,
+}
+
+pub(super) enum Service {
+    Scheduled(Timetable),
+    Frequency(Box<[Template]>),
+    Direct,
+}
+
+/// Preserve the original index for the Monte Carlo draw, even when
+/// some templates are inactive on the requested date.
+#[derive(Copy, Clone)]
+pub(super) struct Template {
+    pub(super) index: u32,
+    pub(super) settled: u32,
+    /// Bounds include inactive periods of this template and all offsets.
+    pub(super) earliest_arrival: i32,
+    pub(super) latest_departure: i32,
+}
+
+impl Template {
+    fn new(index: u32, t: &TripSchedule, cancel: &CancelToken) -> Result<Self, RouteError> {
+        let settled = settled_from(t.arrivals(), cancel)?;
+        // The first possible drop-off is at position 1. Its template
+        // clock is a lower bound only on a nondecreasing suffix. Check
+        // that both extremes stay representable for all drawn offsets.
+        let mut start = i32::MAX;
+        let mut end = i32::MIN;
+        for (i, f) in t.frequencies.iter().enumerate() {
+            cancel.check_every(i, RECORDS_PER_CHECK)?;
+            start = start.min(f.start);
+            end = end.max(f.end);
+        }
+        let arrivals = t.arrivals();
+        let earliest_arrival = match (arrivals.get(1), arrivals.last()) {
+            (Some(a), Some(b)) if settled <= 1 && b.checked_add(end).is_some() => {
+                a.checked_add(start).unwrap_or(i32::MIN)
+            }
+            _ => i32::MIN,
+        };
+        let mut latest = i32::MIN;
+        for block in t.departures().chunks(RECORDS_PER_CHECK) {
+            cancel.check()?;
+            if let Some(&clock) = block.iter().max() {
+                latest = latest.max(clock);
+            }
+        }
+        Ok(Self {
+            index,
+            settled,
+            earliest_arrival,
+            latest_departure: latest.saturating_add(end),
+        })
+    }
 }
 
 pub(super) struct Timetable {
@@ -48,12 +101,25 @@ impl Schedules {
         let mut seen = None;
         for (pi, p) in layer.patterns.iter().enumerate() {
             cancel.check_every(pi, PATTERNS_PER_CHECK)?;
-            tables.push(if allowed[pi] && p.has_schedules && !p.has_frequencies {
-                let marks = seen.get_or_insert_with(|| BitSet::new(layer.stop_ids.len()));
-                Timetable::for_pattern(p, active, marks, cancel)?
-            } else {
-                None
-            });
+            let table = match (allowed[pi], p.has_schedules, p.has_frequencies) {
+                (true, true, false) => {
+                    let marks = seen.get_or_insert_with(|| BitSet::new(layer.stop_ids.len()));
+                    Timetable::for_pattern(p, active, marks, cancel)?
+                        .map_or(Service::Direct, Service::Scheduled)
+                }
+                (true, false, true) => {
+                    let mut templates = Vec::new();
+                    for (i, t) in p.trips.iter().enumerate() {
+                        cancel.check_every(i, RECORDS_PER_CHECK)?;
+                        if active[t.service as usize] {
+                            templates.push(Template::new(i as u32, t, cancel)?);
+                        }
+                    }
+                    Service::Frequency(templates.into_boxed_slice())
+                }
+                _ => Service::Direct,
+            };
+            tables.push(table);
         }
         cancel.check()?;
         Ok(Self {

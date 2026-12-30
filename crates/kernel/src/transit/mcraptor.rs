@@ -22,17 +22,20 @@
 //! keeps only the last entry of the last trip and so does not ride those
 //! trips before their last period of the day.
 
+mod frequency;
 #[cfg(test)]
 mod tests;
 mod through;
 mod timetable;
+
 use super::layer::TransitLayer;
 use super::raptor::{Offsets, UNREACHED};
 use crate::fares::{FareBounds, FareCalculator, FareProgress};
 use crate::jcompat::{double_hash, objects_hash, MersenneTwister};
 use crate::CancelToken;
+use frequency::FrequencyScan;
 pub(crate) use timetable::Schedules;
-use timetable::Timetable;
+use timetable::{Service, Timetable};
 
 /// `McRaptorSuboptimalPathProfileRouter.BOARD_SLACK`.
 const BOARD_SLACK: i32 = 60;
@@ -109,34 +112,6 @@ struct Rider {
     /// its own stop, offers states no worse than this one's at every stop
     /// (see [`McRaptor::ride_timetable`]).
     shadowed: bool,
-    memo: Memo,
-}
-
-/// First offset departure at or after the boarding limit. The fare
-/// matrix includes a departure exactly at the end of the period.
-/// The caller has validated the headway and generated the offset.
-#[inline]
-fn next_departure(first: i64, last: i64, headway: i32, earliest: i64) -> Option<i32> {
-    let next = if first < earliest {
-        let step = i64::from(headway);
-        first + ((earliest - first + step - 1) / step) * step
-    } else {
-        first
-    };
-    if next > last {
-        return None;
-    }
-    i32::try_from(next).ok()
-}
-
-/// A sampled vehicle and the time shift from its frequency template.
-#[derive(Debug, Clone, Copy)]
-struct FreqRider {
-    s: u32,
-    s_time: i32,
-    trip: u32,
-    shift: i32,
-    board_time: i32,
     memo: Memo,
 }
 
@@ -314,7 +289,7 @@ pub(crate) struct McRaptor<'a> {
     /// The same along a pattern with a timetable.
     riders: Vec<Rider>,
     /// The same along a pattern of frequency-based trips.
-    freq_riders: Vec<FreqRider>,
+    frequency: FrequencyScan,
     /// With the fare list, [`FareCalculator::exact_within`] the rides of
     /// a search: `ride_timetable` may then leave shadowed states behind.
     exact_fares: bool,
@@ -370,7 +345,7 @@ impl<'a> McRaptor<'a> {
             by_transfer: Bits::new(n_stops),
             on_board: Vec::new(),
             riders: Vec::new(),
-            freq_riders: Vec::new(),
+            frequency: FrequencyScan::default(),
             exact_fares,
             shadow: Vec::new(),
             shadow_trips: Vec::new(),
@@ -566,19 +541,22 @@ impl<'a> McRaptor<'a> {
             let pattern = &layer.patterns[pat];
             states.clear();
             self.ride_through(pat, before)?;
-            if let Some(table) = &self.schedules.tables[pat] {
-                let mut riders = std::mem::take(&mut self.riders);
-                let done = self.ride_timetable(pat, table, before, &mut riders);
-                self.riders = riders;
-                done?;
-                continue;
-            }
-            if pattern.has_frequencies && !pattern.has_schedules {
-                let mut riders = std::mem::take(&mut self.freq_riders);
-                let done = self.ride_frequencies(pat, before, &mut riders);
-                self.freq_riders = riders;
-                done?;
-                continue;
+            match &self.schedules.tables[pat] {
+                Service::Scheduled(table) => {
+                    let mut riders = std::mem::take(&mut self.riders);
+                    let done = self.ride_timetable(pat, table, before, &mut riders);
+                    self.riders = riders;
+                    done?;
+                    continue;
+                }
+                Service::Frequency(templates) => {
+                    let mut scan = std::mem::take(&mut self.frequency);
+                    let done = self.ride_frequencies(pat, templates, before, &mut scan);
+                    self.frequency = scan;
+                    done?;
+                    continue;
+                }
+                Service::Direct => {}
             }
             for (pos, &stop) in pattern.stops.iter().enumerate() {
                 // Pass through closed calls without losing riders already on board.
@@ -640,96 +618,6 @@ impl<'a> McRaptor<'a> {
                                 break;
                             }
                         }
-                    }
-                }
-            }
-        }
-        Ok(())
-    }
-
-    /// One pattern of [`McRaptor::ride_patterns`] whose trips all run by
-    /// frequency (GTFS `frequencies.txt`).
-    ///
-    /// A state boards every trip of the pattern that runs on the date, each
-    /// at its earliest departure from the state's stop over all the
-    /// trip's frequency entries: entry `e` has vehicles leaving the stop at
-    /// `start + offset + k * headway + departures[pos]` (`offset` the
-    /// draw's Monte Carlo offset of the entry, `k >= 0`) up to
-    /// `end + departures[pos]`, and the state takes the first of them at or
-    /// after its time plus the board slack. Each such boarding is its own
-    /// state on board ([`FreqRider`]). Apply the same shift to every
-    /// subsequent arrival. Several trips of one pattern can have different running
-    /// times, so the one that leaves first need not arrive first: every
-    /// one is ridden, and the dominating lists keep what is worth keeping.
-    /// A state that boards again where the pattern comes back to its stop
-    /// adds a new state on board and keeps the earlier one.
-    ///
-    /// R5 keeps a single boarding per state in maps where a later one
-    /// replaces an earlier one, entry after entry and trip after trip, so
-    /// that only the last entry of the last trip with a departure was
-    /// ridden: a trip was not ridden before the start of its last period.
-    fn ride_frequencies(
-        &mut self,
-        pat: usize,
-        before: &[(u32, i32)],
-        riders: &mut Vec<FreqRider>,
-    ) -> Result<(), String> {
-        let layer = self.layer;
-        let pattern = &layer.patterns[pat];
-        riders.clear();
-        for (pos, &stop) in pattern.stops.iter().enumerate() {
-            // Pass through closed calls without losing riders already on board.
-            if pattern.dropoffs[pos] {
-                for r in riders.iter_mut() {
-                    let t = &pattern.trips[r.trip as usize];
-                    let added = self.add_state(
-                        stop,
-                        t.arrivals()[pos].wrapping_add(r.shift),
-                        FareFrom::Ride {
-                            prior: (r.s, r.s_time),
-                            pattern: pat as i32,
-                            board_time: r.board_time,
-                            memo: &mut r.memo,
-                        },
-                    );
-                    if added? {
-                        self.touched_stops.set(stop as usize);
-                    }
-                }
-            }
-            if !pattern.pickups[pos] {
-                continue;
-            }
-            let (from, to) = self.before_range[stop as usize];
-            for &(s, s_time) in &before[from as usize..to as usize] {
-                let earliest = i64::from(s_time) + i64::from(BOARD_SLACK);
-                for (ti, t) in pattern.trips.iter().enumerate() {
-                    if !self.active[t.service as usize] {
-                        continue;
-                    }
-                    let local = t.departures()[pos];
-                    let mut first: Option<i32> = None;
-                    for (e, f) in t.frequencies.iter().enumerate() {
-                        let last = i64::from(f.end) + i64::from(local);
-                        if earliest > last {
-                            continue;
-                        }
-                        let start = i64::from(f.start)
-                            + i64::from(local)
-                            + i64::from(self.offsets.get(pat, ti, e));
-                        if let Some(dep) = next_departure(start, last, f.headway, earliest) {
-                            first = Some(first.map_or(dep, |prior| prior.min(dep)));
-                        }
-                    }
-                    if let Some(board_time) = first {
-                        riders.push(FreqRider {
-                            s,
-                            s_time,
-                            trip: ti as u32,
-                            shift: board_time.wrapping_sub(local),
-                            board_time,
-                            memo: None,
-                        });
                     }
                 }
             }

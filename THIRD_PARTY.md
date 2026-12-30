@@ -321,6 +321,14 @@ clocks. [Tests](crates/kernel/src/transit/mcraptor/timetable/tests.rs)
 compare each position with a full search of the preceding and
 following stops and verify every clock against its source trip.
 
+The [frequency scan](crates/kernel/src/transit/mcraptor/frequency.rs)
+extracts boarding and alighting from `transit/mcraptor.rs` at
+`a20884e`. Viafold checks clock bounds before skipping a period
+and compares one earlier fare on the same template. The
+[reference scan](crates/kernel/src/transit/mcraptor/frequency/tests.rs)
+enumerates vehicles and keeps every boarding through the last
+stop. It compares both fare lists and chronology errors.
+
 The [matrix access step](crates/kernel/src/transit/matrix/access.rs)
 extracts origin linkage, vehicle selection and stop collection from
 `transit/matrix.rs` at `a20884e`. Both matrix views reuse per-worker

@@ -196,10 +196,12 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [x] [Compare repeated stops and active clocks](docs/measurements/fare-tables.md)
   with one and eight readers. Include long paths, service masks
   and deadlines while copying both columns.
-- [ ] Reduce the cost of [fare searches on frequency patterns](crates/kernel/src/transit/mcraptor.rs).
-  Retain independent template speeds, signed shifts, intermediate
-  boardings and allowance expiry. Check every offer against an
-  enumeration with no pruning.
+- [x] [Skip frequency rides that cannot improve a fare list](crates/kernel/src/transit/mcraptor/frequency.rs).
+  Preserve the seeded draw order and compare riders only on their
+  own template. [Enumerate vehicles](crates/kernel/src/transit/mcraptor/frequency/tests.rs)
+  on loops and check clock order, dwell, expiry and inactive trips.
+- [ ] Check the last draw for cancellation. Reuse the fare round's
+  buffers and account for temporary storage under concurrent reads.
 - [ ] Interrupt [destination delivery](crates/kernel/src/transit/expanded.rs)
   within a row. Check memory while collecting surfaces and compare
   each cell across worker counts.

@@ -2,6 +2,16 @@
 
 ## 2026-12-30
 
+### Check frequency boardings against earlier riders
+
+The [fare search](crates/kernel/src/transit/mcraptor/frequency.rs)
+checks each template's own periods. Keep the general scan for
+unsafe clock comparisons and skip dominance when fare arithmetic
+could wrap. [Tests](crates/kernel/src/transit/mcraptor/frequency/tests.rs)
+compare 960 combinations with individual vehicles and each stop
+of each draw on three synthetic networks. The extra template
+bounds cost memory, especially across simultaneous readers.
+
 ### Measure fare preparation separately from routing
 
 [Compare the same fare matrices](docs/measurements/fare-tables.md)
