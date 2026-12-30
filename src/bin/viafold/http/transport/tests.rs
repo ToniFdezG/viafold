@@ -1,4 +1,4 @@
-//! Use a paused clock and an in-memory stream for transport deadlines.
+//! Check accepted TCP sockets and use a paused clock for transport deadlines.
 use super::*;
 use axum::response::IntoResponse;
 use hyper::service::service_fn;
@@ -6,6 +6,19 @@ use std::convert::Infallible;
 use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream, duplex};
 use tokio::task::JoinHandle;
 use tokio::time::{Instant, timeout};
+
+#[tokio::test]
+async fn accepted_sockets_use_the_requested_no_delay_policy() {
+    let mut listener = TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0))
+        .await
+        .unwrap();
+    let address = listener.local_addr().unwrap();
+    for enabled in [false, true, true, false] {
+        let _client = TcpStream::connect(address).await.unwrap();
+        let server = accept_socket(&mut listener, enabled).await;
+        assert_eq!(server.nodelay().unwrap(), enabled);
+    }
+}
 
 const SECOND: Duration = Duration::from_secs(1);
 
@@ -25,6 +38,7 @@ fn run(future: impl Future<Output = ()>) {
 fn connect(delay: Duration, body: String) -> (DuplexStream, JoinHandle<hyper::Result<()>>) {
     let limits = Limits {
         connections: 1,
+        tcp_nodelay: false,
         timeout: SECOND,
         shutdown: SECOND,
     };
@@ -128,6 +142,7 @@ fn the_http_driver_stops_writing_a_response_when_the_peer_never_reads() {
 fn start_request(delay: Duration) -> (DuplexStream, watch::Sender<()>, Arc<tokio::sync::Notify>) {
     let limits = Limits {
         connections: 1,
+        tcp_nodelay: false,
         timeout: SECOND * 20,
         shutdown: SECOND,
     };

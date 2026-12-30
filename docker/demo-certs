@@ -1,0 +1,51 @@
+#!/bin/sh
+# Make a separate short-lived CA for this disposable demonstration only.
+set -eu
+if [ "$(id -u)" -eq 0 ]; then
+    echo "Use a non-root account for the demonstration." >&2
+    exit 1
+fi
+umask 077
+dir=$(mktemp -d "${TMPDIR:-/tmp}/viafold-demo.XXXXXXXX")
+cd "$dir"
+# These are temporary files created in this fresh, private directory.
+trap 'rm -f ca.key ca.conf client.csr server.csr client.ext server.ext' 0
+cat > ca.conf <<'EOF'
+[req]
+distinguished_name=subject
+x509_extensions=authority
+[subject]
+[authority]
+basicConstraints=critical,CA:TRUE,pathlen:0
+keyUsage=critical,keyCertSign,cRLSign
+subjectKeyIdentifier=hash
+EOF
+openssl req -config ca.conf -new -x509 -newkey rsa:2048 -nodes -days 1 -sha256 \
+    -subj '/CN=Viafold local demo CA' -keyout ca.key -out ca.crt
+issue_certificate() {
+    name=$1
+    openssl req -new -newkey rsa:2048 -nodes -sha256 \
+        -subj "/CN=$2" -keyout "$name.key" -out "$name.csr"
+    openssl x509 -req -in "$name.csr" -CA ca.crt -CAkey ca.key \
+        -set_serial "$3" -days 1 -sha256 -extfile "$name.ext" -out "$name.crt"
+}
+cat > server.ext <<'EOF'
+basicConstraints=critical,CA:FALSE
+keyUsage=critical,digitalSignature,keyEncipherment
+subjectKeyIdentifier=hash
+authorityKeyIdentifier=keyid:always
+extendedKeyUsage=serverAuth
+subjectAltName=DNS:viafold
+EOF
+cat > client.ext <<'EOF'
+basicConstraints=critical,CA:FALSE
+keyUsage=critical,digitalSignature
+subjectKeyIdentifier=hash
+authorityKeyIdentifier=keyid:always
+extendedKeyUsage=clientAuth
+EOF
+issue_certificate server viafold 2
+issue_certificate client client 3
+openssl verify -x509_strict -purpose sslserver -CAfile ca.crt server.crt >&2
+openssl verify -x509_strict -purpose sslclient -CAfile ca.crt client.crt >&2
+pwd -P

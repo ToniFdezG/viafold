@@ -9,6 +9,7 @@
 /THIRD_PARTY.md text eol=lf
 /examples/transfer.ndjson text eol=lf
 /scripts/with_release_tools text eol=lf
+/docker/demo-certs text eol=lf
 /python/viafold/*.py text eol=lf
 /python/viafold/py.typed text eol=lf
 /python/viafold/_example_data/*.txt text eol=lf

@@ -48,6 +48,7 @@ impl Config {
         let mut max_queued = None;
         let mut query_timeout = None;
         let mut connections = None;
+        let mut tcp_nodelay = None;
         let mut connection_timeout = None;
         let mut shutdown_timeout = None;
         for pair in flags.chunks(2) {
@@ -60,6 +61,13 @@ impl Config {
                 }
                 Some("--max-connections") if connections.is_none() => {
                     connections = Some(positive_count(value, "use 1 to 65535 connections")?);
+                }
+                Some("--tcp-nodelay") if tcp_nodelay.is_none() => {
+                    tcp_nodelay = Some(match value {
+                        "on" => true,
+                        "off" => false,
+                        _ => return Err("use on or off for --tcp-nodelay".into()),
+                    });
                 }
                 Some("--connection-timeout-s") if connection_timeout.is_none() => {
                     connection_timeout = Some(seconds(
@@ -137,6 +145,7 @@ impl Config {
             query_timeout,
             transport: transport::Limits {
                 connections: connections.unwrap_or(128),
+                tcp_nodelay: tcp_nodelay.unwrap_or(false),
                 timeout: Duration::from_secs(connection_timeout.unwrap_or(120)),
                 shutdown: Duration::from_secs(shutdown_timeout.unwrap_or(30)),
             },

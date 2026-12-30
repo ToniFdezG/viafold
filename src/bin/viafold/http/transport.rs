@@ -17,13 +17,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::task::{Context, Poll};
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
-use tokio::net::TcpListener;
+use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{Semaphore, watch};
 use tokio::time::{Sleep, sleep};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) struct Limits {
     pub(super) connections: u16,
+    pub(super) tcp_nodelay: bool,
     pub(super) timeout: Duration,
     pub(super) shutdown: Duration,
 }
@@ -62,6 +63,17 @@ async fn finish(closing: watch::Sender<()>, limit: Duration) -> Result<(), Strin
         .map_err(|_| "HTTP shutdown deadline reached".to_owned())
 }
 
+async fn accept_socket(listener: &mut TcpListener, tcp_nodelay: bool) -> TcpStream {
+    let (socket, _) = Listener::accept(listener).await;
+    if tcp_nodelay {
+        // Headers, a short row and the final chunk can be separate writes.
+        // Avoid waiting for a delayed ACK. Keep the connection usable if
+        // the platform rejects this hint.
+        let _ = socket.set_nodelay(true);
+    }
+    socket
+}
+
 async fn accept(
     mut listener: TcpListener,
     app: Router,
@@ -79,7 +91,7 @@ async fn accept(
             .acquire_owned()
             .await
             .map_err(|_| "HTTP listener closed")?;
-        let (socket, _) = Listener::accept(&mut listener).await;
+        let socket = accept_socket(&mut listener, limits.tcp_nodelay).await;
         let router = app.clone();
         let http = http.clone();
         let closing = closing.subscribe();

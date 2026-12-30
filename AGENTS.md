@@ -41,6 +41,7 @@ independent reference calls and structurally different networks.
 | Storage and performance | [Measurement procedure](docs/measurements.md) | Separate compilation, loading, first request and warm queries. Report CPU, wall time, peak RSS and disk together with answer comparisons. |
 | Shared HTTP graphs | [Operator guide](docs/graphs.md), [graph tests](src/bin/viafold/http/graphs/tests), [loopback](scripts/check_graphs.py) | Check independent clocks, cancellation, selectors, temporary and overlapping reservations, idle eviction, rejected loads and failed refresh. Compare each reply with the isolated server and CLI. |
 | Python and HTTP | [Python](docs/python.md), [HTTP](docs/http.md), [installation](docs/installation.md) | Run `./scripts/check_python`, exercise the installed wheel and verify the actual loopback service. Check cancellations and limits with no data or paths in logs. |
+| Containers | [Docker guide](docs/docker.md), [security](SECURITY.md), [container CI](.github/workflows/containers.yml) | Run `scripts/check_container.py` and `scripts/check_compose.py` on a trusted build. Compare all records, verify access controls, restart, limits, graph replacement and shutdown. Keep keys outside Git and images. |
 | Distribution | [Security](SECURITY.md), [provenance](THIRD_PARTY.md), [CI](.github/workflows/ci.yml) | Input provenance, notices, changed dependencies, clean checkout, reproducible fixtures and least-privilege CI. |
 
 ## Change policy

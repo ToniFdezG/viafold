@@ -26,6 +26,7 @@ Server options:
            [--routing-threads N] [--queue-timeout-ms MS [--max-queued N]]
            [--query-timeout-s SECONDS]
            [--max-connections N] [--connection-timeout-s SECONDS]
+           [--tcp-nodelay on|off]
            [--shutdown-timeout-s SECONDS] [--refresh-s SECONDS]
 
 Serve listens on 127.0.0.1 only. The port defaults to 8787. Use 0 for an available port.
@@ -37,6 +38,7 @@ Allow 1 to 65535 waiting requests in total (default one per worker).
 A query timeout of 1 to 86400 seconds limits routing work (default off).
 Set 1 to 65535 accepted connections (default 128). Each complete request header
 and stalled socket write has 1 to 86400 seconds (default 120).
+Request immediate TCP writes for small responses with --tcp-nodelay on (default off).
 On shutdown allow 1 to 86400 seconds for active requests (default 30).
 Use --refresh-s with --updates or --graphs to reload every 1 to 86400 seconds."
     } else {
@@ -210,6 +212,7 @@ mod tests {
             "--queue-timeout-ms",
             "--max-queued",
             "--connection-timeout-s",
+            "--tcp-nodelay",
             "--shutdown-timeout-s",
             "--refresh-s",
         ] {

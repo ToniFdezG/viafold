@@ -2,6 +2,30 @@
 
 ## 2026-12-30
 
+### Serve saved graphs on a private Compose network
+
+Keep the [builder](docker/compose.yaml) offline and the graph volume
+read-only in the server. Add a [gateway](docker/nginx.conf) with
+mutual TLS and no published port. [Check both examples](docs/docker.md#check-the-deployment)
+against the command from `b6d00b5`. Verify five matching records
+across restart, two service clocks, graph replacement and eviction,
+denied requests, saturation, recovery and orderly shutdown. Run the
+workspace, Python and diagram checks. Extend the native Linux CI
+jobs to exercise Compose. All admitted clients can query every graph.
+Certificates are temporary and no image was uploaded.
+
+### Isolate a wait on reused HTTP connections in Docker
+
+Reproduce the wait after the headers with the bundled matrix on
+Linux ARM64. Add a [socket test](src/bin/viafold/http/transport/tests.rs)
+and a `--tcp-nodelay on|off` server option. Record it in the HTTP
+driver and reject mismatched comparison settings. Check the
+[three networks](docs/measurements/container-http.md), CLI and
+installed wheel, loopback limits, graph replacement, workspace and
+Python tests. Short replies benefit in some workloads. Keep the
+default because CPU and tail latency can rise. Routing, matrix
+sampling, graph files and the published 0.1.0 packages are unchanged.
+
 ### Build and check the Linux command image
 
 [Build the CLI](Dockerfile) on ARM64 and emulated AMD64 with a

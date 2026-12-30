@@ -78,6 +78,7 @@ fn serve_flags_are_bounded_and_unambiguous() {
             routing_threads: None,
             transport: transport::Limits {
                 connections: 128,
+                tcp_nodelay: false,
                 timeout: Duration::from_secs(120),
                 shutdown: Duration::from_secs(30)
             },
@@ -94,6 +95,7 @@ fn serve_flags_are_bounded_and_unambiguous() {
             routing_threads: None,
             transport: transport::Limits {
                 connections: 128,
+                tcp_nodelay: false,
                 timeout: Duration::from_secs(120),
                 shutdown: Duration::from_secs(30)
             },
@@ -144,7 +146,14 @@ fn serve_flags_are_bounded_and_unambiguous() {
         assert_eq!(config.transport.connections, n);
         assert_eq!(config.transport.timeout, Duration::from_secs(86400));
     }
+    for value in ["on", "off"] {
+        let config = parse(&format!("--tcp-nodelay {value}")).unwrap();
+        assert_eq!(config.transport.tcp_nodelay, value == "on");
+    }
     for input in [
+        "--tcp-nodelay",
+        "--tcp-nodelay invalid",
+        "--tcp-nodelay off --tcp-nodelay on",
         "--max-connections",
         "--max-connections 0",
         "--max-connections 65536",

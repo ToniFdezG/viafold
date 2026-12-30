@@ -18,6 +18,12 @@ logs. Keep sensitive details out of issues and pull requests.
   Use process limits and bound the combined size of client pools.
   Never expose it via port forwarding. Use standard I/O or direct library
   calls when other users on the machine cannot be trusted.
+- In the [private Compose example](docs/docker.md#serve-on-a-private-compose-network)
+  only the gateway shares the server's network namespace. It checks the
+  client certificate and host. Keep ports unpublished, trust the Docker
+  host and restrict access to the CA and keys. Use the temporary
+  certificates only for the demonstration. Every admitted client can
+  access every graph.
 - A [graph manifest](docs/graphs.md) grants every local client access
   to every configured network. Use private directories and immutable
   regular files. Apply external resource limits and include simultaneous

@@ -10,7 +10,8 @@ exec uv run --no-project --python 3.13 --with mypy==1.19.1 --with ruff==0.14.10 
         scripts/check_shutdown.py scripts/check_http.py scripts/check_graphs.py scripts/compare_kernels.py \
         scripts/check_cli.py scripts/check_notices.py scripts/check_population.py scripts/check_crates.py scripts/package_cli.py scripts/check_wheel.py scripts/check_project_page.py scripts/package.py scripts/prepare_candidate.py \
         scripts/compare_builds.py scripts/compare_clocks.py scripts/release_metadata.py scripts/collect_release.py \
-        scripts/check_published.py scripts/check_container.py
+        scripts/check_published.py scripts/check_container.py \
+        scripts/check_compose.py scripts/check_compose_client.py
     ruff check python/ scripts/*.py examples/*.py
     ruff format --check python/ "$@" scripts/check_install.py scripts/check_readers.py scripts/make_population.py \
         scripts/compare_tables.py scripts/coverage.py

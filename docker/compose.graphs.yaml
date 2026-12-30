@@ -1,0 +1,31 @@
+services:
+  viafold:
+    volumes:
+      - type: bind
+        source: ${VIAFOLD_MANIFEST:-./graphs.json}
+        target: /run/viafold/graphs.json
+        read_only: true
+        bind:
+          create_host_path: false
+    command:
+      - serve
+      - --graphs
+      - /run/viafold/graphs.json
+      - --refresh-s
+      - "5"
+      - --workers
+      - "2"
+      - --routing-threads
+      - "2"
+      - --max-connections
+      - "16"
+      - --tcp-nodelay
+      - "${VIAFOLD_TCP_NODELAY:-off}"
+      - --queue-timeout-ms
+      - "100"
+      - --max-queued
+      - "4"
+      - --query-timeout-s
+      - "20"
+      - --shutdown-timeout-s
+      - "25"

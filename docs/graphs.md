@@ -15,6 +15,9 @@ trust domains.
 
 ## Start with two networks
 
+For the same example with a private gateway and persistent volume,
+see [two graphs in Compose](docker.md#select-one-of-two-graphs).
+
 From the repository root, build two small networks with different
 clocks. The example uses the same feed key on purpose. It requires a
 [CLI with HTTP support](installation.md).

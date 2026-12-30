@@ -6,6 +6,11 @@
 *.viafold.*.part
 .env
 .env.*
+viafold-demo.*/
+*.key
+*.pem
+*.csr
+*.crt
 .DS_Store
 *.log
 __pycache__/

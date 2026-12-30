@@ -1,0 +1,5 @@
+# Test the connection cap without reducing the two worker slots.
+services:
+  viafold:
+    command: [serve, demo.viafold, --workers, "2", --routing-threads, "2",
+              --max-connections, "1", --connection-timeout-s, "1"]
