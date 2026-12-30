@@ -79,10 +79,11 @@ before sending another request through the same synchronous reader.
 - For a deadline, use `route` or `journey_matrix` with `arrive_by=True`.
   Preserve seconds, journey status and estimate flags. Do not infer the
   last feasible departure from a whole-minute matrix.
-- For a fixed departure, check [overtaking and exact frequencies](https://github.com/ToniFdezG/viafold/blob/main/docs/accuracy.md#choose-between-sampled-and-scheduled-times).
-  A sampled matrix can miss a faster trip or draw an offset on a published
-  timetable. For fixed-time counts, use `journey_durations`, compare
-  seconds with the cutoff and sum the qualifying destination weights.
+- For a fixed departure, check [the limits of sampled times](https://github.com/ToniFdezG/viafold/blob/main/docs/accuracy.md#choose-between-sampled-and-scheduled-times).
+  A sampled matrix can miss a faster trip, draw an offset on a published
+  timetable or allow a prohibited transfer. For fixed-time counts,
+  use `journey_durations`, compare seconds with the cutoff and sum the
+  qualifying destination weights.
 - For jobs or services use `accessibility` with weights in destination
   order. For an area use `reach`. [Check the trip, closure and isochrones](references/analysis.md)
   on the synthetic graph. Contours approximate the sampled surface.

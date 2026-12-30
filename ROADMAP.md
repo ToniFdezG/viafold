@@ -302,6 +302,11 @@ from the [rail approach investigation](docs/reference-checks.md#differences-that
   with expanded departures in sampled matrices. Test exclusive ends,
   mixed exact and estimated periods, repeated seeds, percentiles and
   chunk invariance. Document any change to the sampling model.
+- [ ] Check [transfer minima and prohibitions](docs/accuracy.md#a-transfer-takes-exactly-five-minutes)
+  against the detailed search. Test the interval one second below,
+  at and above the minimum, including rules on parent stations.
+  Measure the impact on reachability and document how to reproduce
+  earlier studies that used physical connections.
 
 1. **Trace street linkage and preferences.** The [entrance controls](docs/reference-checks.md#check-the-order-of-entrance-linking)
    account for five large gaps on C. The sixth depends on

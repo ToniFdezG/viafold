@@ -241,8 +241,10 @@ Replace each point with **(longitude, latitude)** in degrees.
 For a fixed departure, use `route()` or `journey_matrix()`.
 The sampled `matrix()` can miss a later vehicle that arrives first
 on the same pattern. It also samples frequencies marked `exact_times=1`.
-Both can change `accessibility()` counts. For a cutoff at a specific
-departure, compare `journey_durations()` with the limit in seconds.
+It can count a transfer that GTFS forbids or whose minimum time
+exceeds the available interval. These limits affect `accessibility()` counts.
+For a cutoff at a specific departure, compare `journey_durations()`
+with the limit in seconds.
 
 | Question | Python example | Result |
 | --- | --- | --- |

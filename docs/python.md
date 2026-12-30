@@ -761,7 +761,8 @@ as keyword arguments. Use `arrive_by=True` for an arrival deadline.
 For a particular departure, prefer `route`, `journey_matrix` or
 `journey_durations`. The sampled `matrix` can miss a faster trip
 when vehicles overtake and draws offsets even for `exact_times=1`.
-This can change `accessibility` counts. See [the two examples and how
+It can also count transfers that violate a GTFS prohibition or minimum
+wait. This can change `accessibility` counts. See [the examples and how
 to count destinations at a fixed time](accuracy.md#choose-between-sampled-and-scheduled-times).
 
 | Method | Result |

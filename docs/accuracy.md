@@ -152,8 +152,8 @@ and sum the weights of destinations within the chosen limit. Check
 missing results and estimates separately. Taking a percentile across
 departure times answers a different question.
 
-The following two synthetic checks use the macOS arm64 command from
-`f1c900b`. Both start at 07:55 on 15 July 2026 on the
+The synthetic checks below use the macOS arm64 command from
+`9869020`. Each starts at 07:55 on 15 July 2026 on the
 [example grid](../tests/fixtures/grid.osm.pbf), with up to five minutes
 of walking per leg, a 60-minute trip limit, one departure and one draw.
 The differences exceed minute rounding.
@@ -202,6 +202,24 @@ the exact flag. The sampled matrix still draws offsets. Under a
 Both journey searches use the published departures for every seed.
 Repeating a seed makes the draw reproducible. It cannot turn a draw
 into a timetable lookup.
+
+### A transfer takes exactly five minutes
+
+Use the [station timetable](../tests/fixtures/station_minimum.zip)
+from A to B with two boardings. At H the first bus arrives at 08:10
+and the next one leaves at 08:15. Compare the 301-second minimum in
+`transfers.txt` with 299 and 300 seconds, then try the [prohibited
+transfer](../tests/fixtures/station_closed.zip).
+
+| GTFS rule at H | Matrix minutes | Arrival with `route` and `journey_matrix` |
+| --- | --- | --- |
+| Minimum of 299 or 300 seconds | 35 | 08:30:01 |
+| Minimum of 301 seconds | 35 | 08:40:01 |
+| Transfer prohibited | 35 | Unreachable |
+
+The sampled matrix uses physical connections. Only the detailed
+searches apply these [GTFS transfer rules](protocol.md#calendars-and-transfer-rules).
+At 301 seconds the passenger has to wait for the 08:25 bus.
 
 ## Investigating differences with OpenTripPlanner
 

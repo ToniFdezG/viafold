@@ -26,9 +26,11 @@ crates remain available from the source tree.
 
 **Known matrix limits.** A scheduled vehicle that leaves later and
 arrives earlier can be missed by `matrix` on a shared pattern. Entries
-with `exact_times=1` still use sampled offsets. Both can change
-`accessibility` counts. For a fixed departure, use `journey_matrix`
-or check `journey_durations` in seconds. See [both examples](docs/accuracy.md#choose-between-sampled-and-scheduled-times).
+with `exact_times=1` still use sampled offsets. Physical transfers
+can include a change forbidden by GTFS or miss a minimum wait.
+All three can affect `accessibility` counts. For a fixed departure,
+use `journey_matrix` or check `journey_durations` in seconds.
+See [the three examples](docs/accuracy.md#choose-between-sampled-and-scheduled-times).
 
 **Routing comparisons.** [Compare the bundled r5r examples](docs/reference-checks.md#reproduce-the-r5r-examples)
 with the standalone command. In the Porto Alegre sample, the

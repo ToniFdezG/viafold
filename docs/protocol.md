@@ -198,7 +198,8 @@ The [Rust itinerary adapters](advanced.md#choose-the-rust-itinerary-search)
 retain passenger-specific rules on scheduled graphs with a positive
 minimum or prohibition. Sampled time, fare and opportunity matrices
 keep their physical transfer model. Check a proposed connection with
-a detailed query before offering it to a passenger.
+a detailed query before offering it to a passenger. See the [five-minute
+transfer](accuracy.md#a-transfer-takes-exactly-five-minutes) at the boundary.
 
 ### Staying on board
 
@@ -281,7 +282,7 @@ request. A sink can abort library execution by returning an error.
 For a fixed departure, the matrix can miss a later vehicle that
 overtakes an earlier one on the same pattern. Frequency entries
 are sampled even for `exact_times=1`. Both choices affect
-`accessibility`. See [the two schedule checks](accuracy.md#choose-between-sampled-and-scheduled-times)
+`accessibility`. See [the schedule checks](accuracy.md#choose-between-sampled-and-scheduled-times)
 and use [journey rows](#journey-matrix) for specific trips.
 
 #### Departure windows

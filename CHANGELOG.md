@@ -2,6 +2,16 @@
 
 ## 2026-12-30
 
+### Show when a physical connection violates a GTFS transfer rule
+
+Verify the [five-minute transfer](docs/accuracy.md#a-transfer-takes-exactly-five-minutes)
+with the packaged `9869020` command on macOS arm64. Test 299, 300
+and 301 seconds and a prohibited change. Compare the sampled matrix
+and accessibility count with the detailed route and journey matrix.
+Add the result to the Python page, skill and API guidance. Repeat the
+package, example and documentation checks. The two searches still
+apply different transfer rules.
+
 ### Explain two limits of sampled travel times
 
 Repeat the [scheduled and frequency examples](docs/accuracy.md#choose-between-sampled-and-scheduled-times)
