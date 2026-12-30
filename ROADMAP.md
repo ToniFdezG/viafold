@@ -310,9 +310,22 @@ See [where to resume](#where-to-resume) for the first experiments.
   Count responses on time, late, refused and never sent. Check
   [which calls benefit](docs/measurements/graph-admission.md#check-which-calls-benefit)
   and [repeat overload and idle cycles](docs/measurements/graph-admission.md#check-idle-resources-over-repeated-bursts).
+- [x] [Verify two hours of burst and idle cycles](docs/measurements/graph-admission.md#check-recovery-for-two-hours).
+  Rotate three graphs and verify replies, replacement slots, idle
+  threads and sockets after each burst. Measure peak RSS separately.
 - [ ] Reduce the [extra CPU and wait on smaller jobs](docs/measurements/independent-graphs.md#check-each-graphs-wait)
   when sharing capacity. Recheck fairness and deadlines during
   graph churn and longer periods of uneven demand.
+- [x] [Finish routing jobs after thread creation fails](ARCHITECTURE.md#parallel-jobs).
+  [Check borrowed input and job order](crates/kernel/src/sys/tests.rs)
+  with zero through four available extra threads. Preserve errors and
+  avoid retrying jobs that already started.
+- [x] [Compare simultaneous calls under thread pressure](docs/measurements/worker-availability.md).
+  Exercise the shared budget with 32 clients. Check both immediate and
+  partial refusals separately from normal operation.
+- [ ] Profile the [repeated increases on B](docs/measurements/worker-availability.md#repeat-the-increases).
+  Separate one-origin journeys from four-worker matrices. Repeat
+  on a second host before changing dispatch.
 - [x] [Share auxiliary routing threads](docs/installation.md#share-capacity-across-networks)
   between independent Rust engines and their realtime revisions.
   [Check concurrent reservations](tests/support/parallelism.rs) and

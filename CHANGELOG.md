@@ -2,6 +2,47 @@
 
 ## 2026-12-30
 
+### Compare worker availability and normal operation
+
+[Four HTTP workers and 32 clients](docs/measurements/worker-availability.md)
+returned 31,344 matching responses on three graphs, including the
+reversed comparison and two simulated resource limits. Check a
+further 2,340 replies on a public example. Compare 8,256 journeys,
+1,152 streamed matrices and three native strategies. With all extra
+thread starts refused, the paired p95 increased by 44–69%. The
+normal path still needs investigation on B. In two comparisons
+both the p95 for individual journeys and the CPU cost of parallel
+time windows increased. The change in HTTP p95 on A did not repeat.
+
+Local checks passed with 724 Rust tests, 105 script tests, Python
+type and style checks, 38 installed tests, 25 reader tests, HTTP
+and CLI agreement, offline upgrade and rollback, coverage and
+the demo. The eight LLVM profile warnings remain.
+
+### Finish independent jobs on a refused thread start
+
+Reproduced a panic on a refused auxiliary thread. Retain each state
+until a thread claims it. [Stop spawning](crates/kernel/src/sys.rs)
+on the first refusal, collect the started jobs and finish the
+remainder in order. Never replay a failed job. Decouple concurrent
+calendar readers from the number of auxiliary workers.
+
+The kernel passed 286 tests and Clippy. In two private builds the
+thread factory returned a temporary error either immediately or
+after one successful start per group. Both passed 281 kernel and
+54 integration tests. Each matched 46,872 positions in three worker
+and chunk configurations across three graphs, including 16,740
+missing values and 729 zeros. These are simulated refusals.
+HTTP worker creation is a separate operation.
+
+### Check recovery across 120 cycles on three graphs
+
+[Two runs](docs/measurements/graph-admission.md#check-recovery-for-two-hours)
+covered two hours of burst and idle cycles each. Both returned 22,080 matching
+replies and 720 successful probes, with 1,080 expected refusals. Each reused
+7,680 waiting places. Every idle sample had a single thread and one listening
+socket. Other work, sleep and deliberate pauses limit timing comparisons.
+
 ### Compare scheduled fare batches under concurrent load
 
 Add a [repeatable crossing timetable](scripts/make_schedules.py),

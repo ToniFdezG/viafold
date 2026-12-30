@@ -476,6 +476,12 @@ short and give each caller a deadline. Resource checks still use the
 requested maximum. A busy service cannot bypass a memory check.
 The budget excludes graph construction and calls to the raw kernel.
 
+If the operating system refuses an extra thread, the [kernel](../ARCHITECTURE.md#parallel-jobs)
+finishes the unstarted jobs on the caller. A refusal can make
+the call slower. It preserves input order and sampling. The
+reservation still lasts until the prepared query ends. A later
+batch can try to start workers again.
+
 ### Share capacity across networks
 
 Use one `RoutingBudget` for several engines. Bound the total number of

@@ -39,8 +39,12 @@ verify the departure reversals and reproducible archives. The
 results against individual calls in CI.
 
 The [scoped worker helper](crates/kernel/src/sys.rs) runs one job
-on its caller. Its tests check participation, ordered results and
-joining the remaining workers when a job panics.
+on its caller and retains unclaimed inputs through a refused thread
+start. [Failure tests](crates/kernel/src/sys/tests.rs) check partial
+starts, caller participation, ordered results and joining started
+workers when a job panics. The [calendar reader test](crates/kernel/src/transit/raptor/preparation.rs)
+uses independent threads so that no batch needs all its jobs to start
+simultaneously.
 
 The [station clock](crates/kernel/src/transit/station/clock.rs) is a
 Viafold implementation. The [comparison procedure](docs/reference-checks.md#compare-station-walking-times)

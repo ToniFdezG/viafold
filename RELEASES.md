@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+**Worker availability.** If the operating system refuses an extra
+[routing thread](ARCHITECTURE.md#parallel-jobs), the kernel finishes
+the unstarted jobs on the calling thread. This can take longer.
+The same limits and cancellation rules apply.
+
 **Scheduled fares.** Matrix workers now share [departure bounds](ARCHITECTURE.md#arrival-and-departure-storage)
 and read the original trip clocks from the graph. The selected
 vehicle, boarding slack, dwell times and saved graph format

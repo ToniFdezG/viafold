@@ -354,3 +354,52 @@ direction depends on how the trials are paired. Inventory p95 to
 admission changed by less than 0.03 ms. These trials do not isolate
 a consistent source for the [earlier increase](#return-a-waiting-place-during-assignment).
 Keep tracking admission separately on new workloads.
+
+## Check recovery for two hours
+
+On 29–30 December 2026 run two more checks on the [same host and
+three networks](#match-the-requests-and-resources). Each check uses
+one process for 120 cycles. Test `92b1998` and `16cdc15`. The latter
+includes [atomic worker assignment](#return-a-waiting-place-during-assignment)
+and other changes. Reuse the same graph files. Disable refresh.
+Keep the six workers, six routing threads and 192 connections.
+Allow 136 waiting requests and an eight-second queue deadline. Set
+two workers and 128 waiting requests per ID.
+
+1. Warm all three inventories. Rotate the target graph each cycle.
+   Stop two uploads after HTTP 100. Open 136 more connections to that
+   ID and check eight busy replies. Keep querying a second graph.
+2. Disconnect alternate waiters. Open another 65 connections. Expect
+   one busy reply. Complete one active upload and drop the other.
+   Match the remaining replies against single-process stream calls.
+   Across the burst, count 129 inventories, six queries to the second
+   graph, a final query to the first graph and six health or readiness
+   probes.
+3. Start four clients per graph and issue four calls per client.
+   Alternate direct and confirmed uploads. Draw from the 512 saved
+   queries per graph in Python 3.13 permutation order with seeds
+   121123, 121124 and 121125. Verify every response.
+4. Sample RSS, thread count and open TCP sockets immediately after
+   the mixed requests and just before the next cycle, roughly one
+   minute after the burst started. After the last idle reading,
+   terminate cleanly and check that the server logged no messages.
+
+Both checks returned 16,320 matching burst responses, 5,760 matching
+mixed responses and 720 successful probes. Each refused the expected
+1,080 excess requests. All 7,680 replacement places were available.
+Every idle sample showed one thread and the listening socket.
+
+| Revision | CLI bytes | Elapsed s | Paused s | Server CPU s | Peak MiB | First 20 MiB | Last 20 MiB | Final idle MiB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `92b1998` | 9,912,608 | 11,482.80 | 4,260 | 137.58 | 549.16 | 326.18 | 325.39 | 323.95 |
+| `16cdc15` | 9,947,168 | 8,236.55 | 1,022 | 139.88 | 548.44 | 327.06 | 314.85 | 317.55 |
+
+The first and last 20 columns give median post-burst RSS. Peak
+and CPU cover the server's lifetime, including loading. Elapsed
+uses a monotonic clock after warmup and includes pauses between
+cycles while profiling other work. Each run covered just over two
+hours outside those pauses. The host also slept and ran other builds.
+Use these results to check recovery. They cannot establish a memory
+bound, uninterrupted throughput or the effect of a single change.
+The [public fixture](#exercise-a-full-queue) exercises queue reuse
+without the external networks.
