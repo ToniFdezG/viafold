@@ -219,8 +219,34 @@ See [where to resume](#where-to-resume) for the first experiments.
   separately from peak resident memory.
 - [ ] Recheck [preparation for short-lived fare queries](docs/measurements/fare-rounds.md#check-setup-and-unpriced-queries)
   on another host. Keep early and repeated calls separate.
-- [ ] Test generated fare rules across feeds with identical
-  agency and route IDs. Preserve explicit policy validation.
+- [x] [Resolve repeated fare keys by feed](docs/advanced.md#set-fares-across-feeds).
+  Check [shared prices, distinct charges, reload and concurrent readers](tests/native/fare_feeds.rs)
+  and [the identity used for transfer discounts](crates/kernel/src/fares/tests.rs).
+- [x] [Store discounts by the number of rules](crates/kernel/src/fares/discounts.rs).
+  Preserve zero prices, repeated pairs, directed transfers and
+  [the overflow bound](crates/kernel/src/fares/tests.rs).
+- [x] [Compare repeated validation, matrices and journeys](docs/measurements/fare-policies.md)
+  with one and eight readers. Include [a runnable workload](examples/measure_fares.rs)
+  with sparse and complete price tables.
+- [ ] Reduce [schedule construction time](docs/measurements/fare-policies.md#separate-validation-from-schedule-construction)
+  for short queries. Check peak memory, boarding costs and long
+  repeated runs before changing the layout.
+- [ ] Recheck [single journey p95](docs/measurements/fare-policies.md#check-the-other-routing-paths)
+  on another host, including the first reply and both run orders.
+- [x] [Use the same boarding calculation](crates/kernel/src/fares/boarding.rs)
+  for cumulative journey prices and matrix labels. [Compare each prefix](crates/kernel/src/fares/tests/replay.rs)
+  before, on and after a discount deadline.
+- [x] [Generate joint prices without splitting fare type names](crates/kernel/src/fares/builder.rs).
+  [Test the budget and row order](crates/kernel/src/fares/tests/builder.rs)
+  and [start with no transfers](docs/advanced.md#start-with-no-transfer-discounts)
+  on large policies.
+- [x] [Interrupt fare preparation](crates/kernel/src/fares/validate.rs)
+  and [the conversion of dense and sparse rules](crates/kernel/src/fares/discounts.rs).
+  Check cancellation at both sides of the sparse sort. A sort can
+  still finish before cancellation takes effect.
+- [x] [Convert policy prices without formatting each common value](crates/kernel/src/fares/numbers.rs).
+  Compare the exact float and paid cents with the previous decimal
+  representation at, below and above each tie.
 - [ ] Interrupt [destination delivery](crates/kernel/src/transit/expanded.rs)
   within a row. Check memory while collecting surfaces and compare
   each cell across worker counts.

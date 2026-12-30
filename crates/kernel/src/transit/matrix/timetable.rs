@@ -24,7 +24,7 @@ impl FareSetup {
         allowed: Vec<bool>,
         cancel: &CancelToken,
     ) -> Result<Self, RouteError> {
-        let calc = FareCalculator::new(fs, layer)?;
+        let calc = FareCalculator::prepare(fs, layer, cancel)?;
         Ok(FareSetup {
             calc,
             schedules: mcraptor::Schedules::new(layer, allowed, active, cancel)?,

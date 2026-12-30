@@ -2,6 +2,84 @@
 
 ## 2026-12-30
 
+### Compare sparse and complete price tables under load
+
+Run the [new example](examples/measure_fares.rs) against both
+revisions in [isolated build directories](docs/measurements/fare-policies.md).
+All 235,008 synthetic matrix entries and 14,688 journey checks
+matched. Check one and eight readers, reversed rule order and
+missing results. For a single price on three larger graphs, all
+139,968 matrix entries and 5,184 route replies matched. Total
+setup took longer even though the measured price conversion
+and lookup took less time. Recheck timetable costs and the
+higher journey p95 on B.
+
+### Prepare fixed decimal fares without temporary text
+
+Separate [pattern resolution and bounds](crates/kernel/src/fares/prepare.rs)
+from [policy number conversion](crates/kernel/src/fares/numbers.rs).
+The tests compare float bits and cents at all 10,000 decimal
+ties and both adjacent doubles at six scales. An additional
+local replay against `6ffe01f` matched 6,999,524 finite inputs,
+including count errors. Very small and large magnitudes keep
+the general-format text path.
+
+### Interrupt fare preparation before the first origin
+
+Pass the caller's token through [validation](crates/kernel/src/fares/validate.rs),
+route lookup, conversion and passenger bounds. Reuse the type
+index from validation. A regression consumed all 768 discount
+rows after cancellation on row two. Both layouts now return
+`Cancelled` in the first 256 rows. Check a deadline before
+reading the rules and repeat with a fresh request. Sorting
+sparse rows is still a single operation between two checks.
+
+### Generate transfer prices without splitting names
+
+Three regressions covered an ampersand in a type name and
+two policies that failed in crowded buckets. Keep identity
+separate from [display order](crates/kernel/src/jcompat.rs)
+and [support starting without discounts](docs/advanced.md#start-with-no-transfer-discounts).
+Compare 18 sizes with literal bucket growth and round-trip
+names through the archive. Check the exact byte limit and
+4,096 types without a square. The default 64 MiB generation
+limit covers rows and their name bytes only. The caller can
+supply a different budget.
+
+### Apply the same charge during routing and reconstruction
+
+Move three copies of the boarding logic into [one calculation](crates/kernel/src/fares/boarding.rs).
+Update the cumulative price once per boarding and avoid collecting
+the preceding rides for every leg. [Replay 92,160 prefixes](crates/kernel/src/fares/tests/replay.rs)
+against independent integer charges before and after the change.
+Check caps, unlimited transfers, direction, same-route restrictions
+and the second on either side of expiry. Linked, native, reference
+and service tests passed. The sampler still treats the first
+boarding specially when comparing transfer allowances.
+
+### Size the transfer table from the supplied fare rules
+
+A regression with 256 types and one discount used 1,048,576
+bytes for cells alone. The prepared sparse [table](crates/kernel/src/fares/discounts.rs)
+uses 2,064 bytes on a 64-bit target. Compute the overflow bound
+once per calculator. Check both layouts against literal assignments
+and 66,001 types with just two directed pairs. The kernel suite,
+[cent boundaries](tests/native/fare_feeds.rs) and independent
+matrix tests passed. These sizes exclude temporary allocations
+and the starting policy, which still lists every pair by default.
+
+### Resolve identical route keys in more than one GTFS feed
+
+Two regression fixtures reproduced a generated price table that
+failed its own validation. [Match repeated keys by feed](docs/advanced.md#set-fares-across-feeds)
+and keep one shared row for older policies. Check both discount
+calculations, archive columns, two-way transfers at the cent
+boundary, reload, cancellation and eight concurrent readers.
+[Native examples](tests/native/fare_feeds.rs), service and reference
+tests, kernel doc tests and Clippy passed. A reader must understand
+the feed column to preserve scoped prices. The starting policy
+still assumes a generic discount across operators.
+
 ### Compare the first and repeated fare windows
 
 [Repeat the same panel](docs/measurements/fare-rounds.md) on

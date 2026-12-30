@@ -1512,6 +1512,17 @@ sequence of restriction edges in traversal order. The
 uses the selected vehicle positions, transfer paths and boundary
 times directly. Failure to recover a selected leg fails the batch.
 
+The [boarding calculation](crates/kernel/src/fares/boarding.rs)
+updates four values per traveler. They are the uncapped amount
+in cents, last pattern, start of the discount window and number
+of discounts used. Report the capped price at each leg without
+replacing the running amount. The leg builder advances the state
+once per boarding. A walk or a continuation on board keeps it
+unchanged. For allowance comparisons a matrix also stores the
+latest boarding time, with the original sentinel until a second
+boarding. [Independent tests](crates/kernel/src/fares/tests/replay.rs)
+check the price and the remaining allowance at every step.
+
 [Sampled fare matrices](crates/kernel/src/transit/mcraptor.rs)
 retain two lists per reached stop. One includes transfer walks for
 the next boarding. The other keeps only alightings for transfers

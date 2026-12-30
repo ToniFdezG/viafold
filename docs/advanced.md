@@ -293,10 +293,9 @@ improvements across distinct fare cutoffs.
 
 Fare searches apply the same boarding and alighting prohibitions as
 unpriced searches. A traveler may remain on board through a closed
-call. The lookup key is the pair of agency and route IDs. Both may
-contain punctuation. Supply one row per key and a short or long name.
-Identical keys in two feeds share one policy. If the operators charge
-different fares, namespace the input IDs before building the graph.
+call. Give each route a short or long name. The lookup key uses
+the agency and route IDs, with a [feed ID](#set-fares-across-feeds)
+when that pair has different prices in different feeds.
 
 For [through services](protocol.md#staying-on-board) the fare model
 charges the route at boarding. A linked route can appear in the expanded
@@ -326,6 +325,98 @@ origins. Start a new batch for a different fare cap, or use
 the same draws across worker counts and repeated windows. The
 percentiles are sorted with duplicates preserved. A missing result
 stays missing even if a different fare cap reaches the destination.
+
+Policy costs are expressed in currency units. For amounts
+strictly between `0.00001` and `2147483647`, [fare preparation](../crates/kernel/src/fares/numbers.rs)
+rounds the fractional part to four decimal places with ties
+to even. It then narrows the decimal value to a 32-bit float,
+multiplies by 100 at that precision and rounds to cents with
+ties toward positive infinity. For example, 1.004949 yields
+100 cents and 1.004951 yields 101. Zero stays zero. Other
+magnitudes use the general-format conversion before narrowing.
+
+A row of `fares_per_transfer` gives the combined price for
+an ordered pair of types. A price of zero is a rule. An
+absent rule charges the next full fare unless an unlimited
+transfer applies. If a pair occurs more than once, the last
+row wins. A policy with only a few rules can contain many
+types without allocating a square of empty cells. The
+[discount table](../crates/kernel/src/fares/discounts.rs)
+uses a flat array when four bytes per possible pair fit
+within eight bytes per supplied rule. Otherwise it stores
+one row offset per type, a final offset and eight bytes per
+distinct rule. These counts describe the prepared table.
+They exclude input strings and temporary storage.
+
+### Start with no transfer discounts
+
+For a sparse tariff, pass `InitialTransfers::None` to
+`setup_fare_structure_with_transfers`. The [Rust example](../tests/native/fare_feeds.rs)
+builds a two-feed policy with a 2.50 base price and no discounts.
+Two rides cost 5.00. Adding one rule for the ordered pair
+`GENERIC` to `GENERIC` changes the cost of the same journey to
+3.25. For two distinct types, add the reverse direction
+separately. Check the example at 3.24 and 3.25 with
+
+```sh
+cargo test --locked --test native add_only_the_transfer_prices_needed_by_a_network
+```
+
+With `n` types, the original `setup_fare_structure` helper creates
+`n × n` joint prices. The initial transfer rows have a 64 MiB
+budget. To set your own limit, use `InitialTransfers::AllPairs { max_bytes }`.
+Count the row structures and both UTF-8 names in each row. This
+excludes allocator overhead, temporary indices and the rest of the
+policy. The builder checks the size before generating pairs and
+returns an error if it would exceed the budget. It never returns
+a partial list. A loaded or manually edited policy is independent
+of this builder limit.
+
+Names such as `A&B` stay intact. The [builder](../crates/kernel/src/fares/builder.rs)
+uses the original bucket order, then insertion order within each
+bucket. A crowded bucket that previously failed to build follows
+the same tie rule. The display order affects neither identity nor
+the selected price.
+
+### Set fares across feeds
+
+Start with `setup_fare_structure(&net, 2.50, "GENERIC")`. When the same
+agency and route IDs occur in several feeds, the builder sets
+`FarePerRoute::feed_id` on those rows. Unique pairs keep a shared
+row. Use distinct, nonempty feed IDs without colons. Local agency
+and route IDs may contain colons.
+
+For a pair of local IDs, choose one of two policies.
+
+| Rows for the pair | Fare lookup | Transfer between the two feeds |
+| --- | --- | --- |
+| One row with `feed_id = None` | Apply that price in both feeds | Same route |
+| One row per feed with `feed_id = Some(id)` | Use each feed's own row | Different routes |
+
+To charge 2.50 on the first feed and 4.00 on the second, enable
+`use_route_fare` for the generic type and set each row's `route_fare`.
+With `max_discounted_transfers = 0.0`, two boardings cost 5.00
+or 8.00 within each feed. Crossing between them costs 6.50.
+By default the starting policy allows one discounted transfer.
+Keep that discount only if it represents the agreement between
+operators. To set separate discount rules, assign separate fare
+types and edit `fares_per_transfer` too.
+
+Call `validate_for` after edits. It rejects duplicate prices,
+a mixture of shared and scoped rows for one pair, unknown feeds
+and uncovered patterns. Rows can appear in any order. Legacy
+archives keep their shared prices. A scoped policy adds a
+`feed_id` column to `fares_per_route.csv` in the policy archive.
+An unquoted empty field or unquoted `NA` means shared. The
+writer quotes a literal `"NA"` ID. Use a reader that understands
+this column to preserve feed identity. The graph needs no rebuild.
+
+Run the [matrix and itinerary example](../tests/native/fare_feeds.rs)
+on the bundled two-feed fixture.
+
+```sh
+cargo test --locked --test native fare_feeds
+```
 
 ## Inspect individual samples
 

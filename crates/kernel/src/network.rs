@@ -824,13 +824,39 @@ pub fn transit_service_dates(network: &Network) -> Result<Vec<u32>, RouteError> 
 /// route, type and transfer between two types costs `base_fare`, read as a
 /// 32-bit float. The routes are in the network's route order (none
 /// without public transport), the types and transfers in a fixed order
-/// (that of a hash set of their names, not alphabetical).
+/// (bucket order, then insertion order for ties). Generating all
+/// transfer rows has a 64 MiB payload limit. Use
+/// [`setup_fare_structure_with_transfers`] to select a different
+/// budget or start with no transfers.
+///
+/// When two feeds reuse an agency and route ID, the builder sets
+/// [`crate::FarePerRoute::feed_id`] on each affected row. All other rows
+/// remain shared. Ambiguous feed IDs return [`RouteError::Invalid`].
+/// Call [`FareStructure::validate_for`] after editing the policy.
 pub fn setup_fare_structure(
     network: &Network,
     base_fare: f64,
     by: &str,
 ) -> Result<FareStructure, RouteError> {
     crate::fares::setup_fare_structure(network.layer(), base_fare, by)
+}
+
+/// Build the same route and type prices as [`setup_fare_structure`]
+/// and choose the initial transfer rules. A full table exceeding its
+/// byte budget or the index range returns [`RouteError::Invalid`]
+/// without generating partial prices.
+///
+/// For an operator with a few discounted pairs, start with
+/// [`crate::InitialTransfers::None`] and add one
+/// [`crate::FarePerTransfer`] per direction to the returned structure.
+/// Validate the edited policy with [`FareStructure::validate_for`].
+pub fn setup_fare_structure_with_transfers(
+    network: &Network,
+    base_fare: f64,
+    by: &str,
+    transfers: crate::InitialTransfers,
+) -> Result<FareStructure, RouteError> {
+    crate::fares::builder::build(network.layer(), base_fare, by, transfers)
 }
 
 /// A public transport scenario: a network derived from `network` by

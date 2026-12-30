@@ -131,80 +131,37 @@ pub(crate) fn string_hash(s: Option<&str>) -> i32 {
     })
 }
 
-/// The bucket layout of a `java.util.HashMap` (or `HashSet`) built by
-/// insertions only, enough to reproduce its iteration order: buckets in
-/// table order, each in insertion order (a resize splits a bucket keeping
-/// that order). Java turns a bucket of more than 8 keys into a tree in a
-/// table of 64 or more buckets, whose order this does not follow: such an
-/// insertion is an error.
-pub(crate) struct JavaHashMap<K> {
-    table: Vec<Vec<usize>>,
-    entries: Vec<(i32, K)>,
-}
-
-impl<K: PartialEq> JavaHashMap<K> {
-    pub(crate) fn new() -> Self {
-        JavaHashMap {
-            table: Vec::new(),
-            entries: Vec::new(),
-        }
-    }
-
-    fn spread(h: i32) -> usize {
-        (h ^ ((h as u32) >> 16) as i32) as u32 as usize
-    }
-
-    /// The index of `key` (hashing to `hash`), inserting it if absent.
-    pub(crate) fn insert(&mut self, key: K, hash: i32) -> Result<usize, String> {
-        if self.table.is_empty() {
-            self.table = vec![Vec::new(); 16];
-        }
-        let n = self.table.len();
-        let b = Self::spread(hash) & (n - 1);
-        if let Some(&i) = self.table[b]
-            .iter()
-            .find(|&&i| self.entries[i].0 == hash && self.entries[i].1 == key)
-        {
-            return Ok(i);
-        }
-        let i = self.entries.len();
-        self.entries.push((hash, key));
-        self.table[b].push(i);
-        if self.table[b].len() > 8 {
-            if n < 64 {
-                self.resize();
-            } else {
-                return Err("more than 8 names fall in the same hash bucket, and the order of the entries cannot \
-                            be determined".into());
+/// Final bucket order for distinct keys inserted into a default Java
+/// hash set. Keep insertion order within a bucket, even when a large
+/// bucket would become a tree. Callers use this for display order only.
+pub(crate) fn bucket_order(count: usize, hash: impl Fn(usize) -> i32) -> Result<Vec<u32>, String> {
+    let len = u32::try_from(count).map_err(|_| "too many entries for a fare table")?;
+    let spread = |i| {
+        let h = hash(i) as u32;
+        (h ^ (h >> 16)) as usize
+    };
+    let mut width = 16;
+    // Below 64 buckets, nine entries in a bucket can grow the table
+    // earlier than the 3/4 load threshold. Above 24 keys the normal
+    // threshold already guarantees at least 64 buckets.
+    if count <= 24 {
+        for i in 8..count {
+            let bucket = spread(i) % width;
+            if i + 1 > width / 4 * 3 || (0..i).filter(|&j| spread(j) % width == bucket).count() >= 8
+            {
+                width *= 2;
+                if width == 64 {
+                    break;
+                }
             }
         }
-        // `++size > threshold` (0.75 of the table)
-        if self.entries.len() > self.table.len() * 3 / 4 {
-            self.resize();
-        }
-        Ok(i)
     }
-
-    fn resize(&mut self) {
-        let n = self.table.len() * 2;
-        let mut table = vec![Vec::new(); n];
-        for bucket in &self.table {
-            for &i in bucket {
-                table[Self::spread(self.entries[i].0) & (n - 1)].push(i);
-            }
-        }
-        self.table = table;
+    while count > width / 4 * 3 {
+        width *= 2;
     }
-
-    /// The indices of the keys in iteration order.
-    pub(crate) fn order(&self) -> impl Iterator<Item = usize> + '_ {
-        self.table.iter().flatten().copied()
-    }
-
-    /// The key of an index.
-    pub(crate) fn key(&self, i: usize) -> &K {
-        &self.entries[i].1
-    }
+    let mut order: Vec<_> = (0..len).collect();
+    order.sort_unstable_by_key(|&i| (spread(i as usize) & (width - 1), i));
+    Ok(order)
 }
 
 /// `java.util.Objects.hash(Integer seed, Double a, Double b)`.

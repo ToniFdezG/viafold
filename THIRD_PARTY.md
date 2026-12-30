@@ -359,6 +359,46 @@ transfer scan only with a safe clock bound. [Round tests](crates/kernel/src/tran
 and [station tests](crates/kernel/src/transit/speed/tests.rs) check
 the largest ride count, clock overflow and cold transfer rows.
 
+The [fare table](crates/kernel/src/fares/mod.rs) and [policy archive](crates/kernel/src/fares/zipio.rs)
+adapt `fares/mod.rs` and `fares/zipio.rs` at `a20884e`.
+Viafold resolves [feed and route keys](crates/kernel/src/fares/routes.rs)
+once per policy, keeps shared prices and adds the optional feed
+column. The street case in `transit/pareto.rs` calls public
+validation. [Matrix and journey tests](tests/native/fare_feeds.rs)
+check the same local IDs across feeds. [Transfer tests](crates/kernel/src/fares/tests.rs)
+check the two discount calculations and original archive columns.
+
+[Fare preparation](crates/kernel/src/fares/prepare.rs) and
+[number conversion](crates/kernel/src/fares/numbers.rs) extract the
+corresponding parts of `fares/mod.rs` at `a20884e`. Viafold gives
+each pattern a named price and route identity shared with
+`fares/incremental.rs`. Convert fixed decimals directly through
+an exact integer numerator. The tests compare the previous
+writer at ties, carries, large amounts and the adjacent doubles.
+
+The [discount table](crates/kernel/src/fares/discounts.rs) replaces
+the square of optional transfer records in `fares/mod.rs` at
+`a20884e`. Viafold chooses a flat price array or a row index by
+input size. The [journey comparison](crates/kernel/src/fares/incremental.rs)
+from `fares/incremental.rs` scans only defined discounts in a
+sparse policy. Tests compare all directed pairs with literal updates
+and [check the cached arithmetic bound](crates/kernel/src/fares/tests.rs).
+
+The [initial price builder](crates/kernel/src/fares/builder.rs)
+extracts the starting policy from `fares/mod.rs` at `a20884e`.
+Viafold uses two type indices instead of a delimited string.
+The [ordering helper](crates/kernel/src/jcompat.rs) adapted from
+`jcompat.rs` retains insertion order inside crowded buckets.
+[Builder tests](crates/kernel/src/fares/tests/builder.rs)
+compare literal bucket growth, punctuation, sparse setup and
+the byte limit of a full table.
+
+Viafold extracts [validation](crates/kernel/src/fares/validate.rs)
+from `fares/mod.rs` at `a20884e`. Matrix and passenger preparation
+reuse the checked names and pass the request token through the
+rule table and `fares/incremental.rs`. [Cancellation tests](crates/kernel/src/fares/discounts.rs)
+interrupt input during a single dense or sparse table build.
+
 The [matrix access step](crates/kernel/src/transit/matrix/access.rs)
 extracts origin linkage, vehicle selection and stop collection from
 `transit/matrix.rs` at `a20884e`. Both matrix views reuse per-worker
@@ -412,7 +452,7 @@ each earlier pickup at most once per pattern. The previous Dijkstra
 criterion provides a reference for both stop states.
 
 The [passenger leg builder](crates/kernel/src/itinerary/options/reconstruct.rs)
-retains the geometry, street links and cumulative fare logic from the
+retains the geometry and street links from the
 kernel revision above, originally in `itinerary/mc.rs` and
 `itinerary/options.rs`. It reads the passenger path directly and
 preserves the selected vehicle identity. Viafold removed the parallel
@@ -420,6 +460,14 @@ scheduled planner, fallback and simulation of mutable turn restrictions.
 [Paired tests](tests/service/itineraries.rs) cover timing, restrictions
 and feed identity. [Street tests](crates/kernel/src/street/p2p/tests.rs)
 check both traversal directions under concurrent access.
+
+The [boarding calculation](crates/kernel/src/fares/boarding.rs)
+combines the rules from `fares/mod.rs` and `fares/incremental.rs`
+at `a20884e`. Passenger search, the matrix and reconstruction
+apply the same transition. Viafold iterates the actual boardings
+in `itinerary/options.rs` and updates the price once per boarding
+in the leg builder. [An independent calculation](crates/kernel/src/fares/tests/replay.rs)
+checks each partial trip and its remaining discount.
 
 The [fare matrix search](crates/kernel/src/transit/mcraptor.rs) retains
 the fare lists and draw order of `transit/mcraptor.rs` from the same

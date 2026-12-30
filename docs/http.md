@@ -325,6 +325,12 @@ selecting a new departure window. Journeys and fleet reports also
 check when matching [linked trips](protocol.md#staying-on-board).
 A cancelled request cannot publish an incomplete service index.
 
+The Rust matrix and passenger APIs also check during
+[fare validation](../crates/kernel/src/fares/validate.rs),
+conversion of transfer rows and preparation of price bounds.
+A sparse table sort can finish before the next check.
+The standalone validation helpers have no request token.
+
 While routing a [fare matrix](../crates/kernel/src/transit/mcraptor.rs),
 a worker can stop during a round. This includes long departure
 lists, frequency periods and transfers. During a single boarding

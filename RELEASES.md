@@ -2,6 +2,32 @@
 
 ## Unreleased
 
+**Cancellation during fare preparation.** Rust matrices and
+passenger searches can stop during validation, rule conversion
+and price comparisons. Cancellation remains cooperative.
+See [query timeouts](docs/http.md#bound-output-and-query-time).
+
+**Starting fare policies.** The Rust [fare builder](docs/advanced.md#start-with-no-transfer-discounts)
+keeps names containing `&` and accepts crowded name buckets.
+Generating all initial discounts now has a 64 MiB limit on
+row data. Use `setup_fare_structure_with_transfers` with
+`InitialTransfers::None` to add just the rules you need, or
+`InitialTransfers::AllPairs { max_bytes }` for a custom budget.
+
+**Large fare policies.** [Discount preparation](docs/advanced.md#compare-time-and-fare)
+can now store just the defined prices and row offsets for sparse
+policies. Full tables keep a direct lookup. Both preserve zero
+prices, direction and the last rule for a repeated pair.
+Fixed decimal prices now skip temporary text while preserving
+the same rounding to cents.
+
+**Fare rules across feeds.** The Rust [fare builder](docs/advanced.md#set-fares-across-feeds)
+sets `FarePerRoute::feed_id` when agency and route IDs repeat across
+feeds. Previously the generated rows failed validation. Older
+policies still share prices across feeds. A policy with scoped rows
+needs a reader that understands the new column. No saved graph
+migration is required.
+
 **Ride limits in fare matrices.** The [fare search](docs/advanced.md#compare-time-and-fare)
 now honors the largest accepted ride count. That value could
 overflow in checked builds or end a search after one ride.

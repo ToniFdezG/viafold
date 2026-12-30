@@ -6,6 +6,9 @@ use viafold::kernel::{
     TransitParams,
 };
 
+#[path = "native/fare_feeds.rs"]
+mod fare_feeds;
+
 const DAY: u32 = 20260715;
 const A: (f64, f64) = (38.900, -77.050);
 const X: (f64, f64) = (38.905, -77.040);

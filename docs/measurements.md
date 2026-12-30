@@ -2946,7 +2946,8 @@ The fixed-speed comparison does not cover frequent changes of speed.
 See [repeated stops in the fare table](measurements/fare-tables.md)
 for long loops and cancellation. The [fare round comparison](measurements/fare-rounds.md)
 covers the first and repeated windows, peak memory and allocation
-requests with up to eight readers.
+requests with up to eight readers. Use the [shared policy example](measurements/fare-policies.md)
+to separate the cost of price rules from timetable construction.
 
 On 29 December 2026 compare `eac1a16` with [one timetable per
 query](../crates/kernel/src/transit/matrix/timetable.rs). Use the

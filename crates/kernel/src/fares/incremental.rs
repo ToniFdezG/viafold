@@ -1,14 +1,6 @@
 // Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
-//! The fare rules ([`FareCalculator::fare`]) one ride at a time, with
-//! what a multi-criteria search needs to compare partial trips soundly.
-//!
-//! [`FareCalculator::fare`] walks the rides of a trip in order, keeping the
-//! fare paid so far (before the cap), the previous ride's pattern, the time
-//! it was boarded and the number of discounted transfers used. That state
-//! is all the rest of the trip depends on: [`FareState`] holds it and
-//! [`FareModel::step`] adds one ride exactly as the loop of `fare` does, so
-//! that the fare of a trip built ride by ride is the calculator's
-//! (`fare(rides).paid`, see the tests).
+//! Compare partial journeys using the shared boarding rules.
+//! A price comparison must hold for every possible continuation.
 //!
 //! Two partial trips can then be compared on fare without knowing how they
 //! continue ([`FareModel::dominates`]): one is at least as cheap as the
@@ -31,33 +23,8 @@
 //! the previous ride change what a transfer costs, and the cap is applied to
 //! the total. The rules here make no assumption about the structure.
 
-use super::FareCalculator;
-
-/// The fare state of a partial trip: [`FareCalculator::fare`]'s loop
-/// variables after its rides.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct FareState {
-    /// Paid so far, cents, before the cap.
-    pub(crate) paid: i32,
-    /// Pattern of the previous ride (`prev`), -1 before the first ride.
-    pub(crate) last: i32,
-    /// When `prev` was boarded (not updated by a free ride of an
-    /// unlimited type, as in the calculator).
-    pub(crate) prev_board: i32,
-    /// Discounted transfers used.
-    pub(crate) discounts: i32,
-}
-
-impl Default for FareState {
-    fn default() -> Self {
-        FareState {
-            paid: 0,
-            last: -1,
-            prev_board: 0,
-            discounts: 0,
-        }
-    }
-}
+use super::{FareCalculator, FareState};
+use crate::{CancelToken, RouteError};
 
 /// A calculator with the bounds the comparisons need.
 pub(crate) struct FareModel<'a> {
@@ -85,26 +52,29 @@ pub(crate) struct FareModel<'a> {
 }
 
 impl<'a> FareModel<'a> {
-    pub(crate) fn new(calc: &'a FareCalculator) -> Self {
+    pub(crate) fn new(calc: &'a FareCalculator, cancel: &CancelToken) -> Result<Self, RouteError> {
+        cancel.check()?;
         let n_types = calc.types.len();
         let mut lo = vec![i64::MAX; n_types];
         let mut hi = vec![i64::MIN; n_types];
-        for &(t, cents, _) in &calc.patterns {
-            let t = t as usize;
-            lo[t] = lo[t].min(i64::from(cents));
-            hi[t] = hi[t].max(i64::from(cents));
+        for (i, pattern) in calc.patterns.iter().enumerate() {
+            cancel.check_every(i, 256)?;
+            let t = pattern.type_id as usize;
+            let price = i64::from(pattern.cents);
+            lo[t] = lo[t].min(price);
+            hi[t] = hi[t].max(price);
         }
         let mut gain = 0i64;
+        let mut max_from = vec![0i64; n_types];
         let mut loss = 0i64;
         let mut min_step = 0i64;
         let mut rule_from = vec![false; n_types];
         let mut same_route_matters = vec![false; n_types];
         let mut any_rule = false;
         for a in 0..n_types {
-            for b in 0..n_types {
-                let Some(r) = calc.transfers[a][b] else {
-                    continue;
-                };
+            cancel.check_every(a, 256)?;
+            for (i, (b, price)) in calc.transfers.outgoing(a).enumerate() {
+                cancel.check_every(i + 1, 256)?;
                 rule_from[a] = true;
                 any_rule = true;
                 if a == b && !calc.types[a].same_route {
@@ -114,42 +84,32 @@ impl<'a> FareModel<'a> {
                     continue; // no pattern of one of the types
                 }
                 // the second ride costs fare - full(prev) instead of full(cur)
-                let f = i64::from(r.fare);
-                gain = gain.max(hi[b] + hi[a] - f);
+                let f = i64::from(price);
+                let saving = hi[b] + hi[a] - f;
+                gain = gain.max(saving);
+                max_from[a] = max_from[a].max(saving);
                 loss = loss.max(f - lo[a] - lo[b]);
                 min_step = min_step.min(f - hi[a]);
             }
         }
         let never = !any_rule || calc.max_discounted <= 0 || calc.allowance_s < 0;
-        // the largest saving of a discounted transfer from each type
-        let saving = |_a: usize, b: usize, f: i32, hi_a: i64| hi[b] + hi_a - i64::from(f);
-        let mut max_from = vec![0i64; n_types];
-        for a in 0..n_types {
-            for b in 0..n_types {
-                if let (Some(r), true) =
-                    (calc.transfers[a][b], lo[a] != i64::MAX && lo[b] != i64::MAX)
-                {
-                    max_from[a] = max_from[a].max(saving(a, b, r.fare, hi[a]));
-                }
-            }
-        }
         let mut later_extra = vec![[0i64; 3]; n_types];
         for t in 0..n_types {
-            for x in 0..n_types {
-                let Some(r) = calc.transfers[t][x] else {
-                    continue;
-                };
+            cancel.check_every(t, 256)?;
+            for (i, (x, price)) in calc.transfers.outgoing(t).enumerate() {
+                cancel.check_every(i + 1, 256)?;
                 if lo[t] == i64::MAX || lo[x] == i64::MAX {
                     continue;
                 }
                 // the least saving of a discount from t to x
-                let s1 = lo[x] + lo[t] - i64::from(r.fare);
+                let s1 = lo[x] + lo[t] - i64::from(price);
                 for (k, later) in [0, max_from[x], gain].into_iter().enumerate() {
                     later_extra[t][k] = later_extra[t][k].max((later - s1).max(0));
                 }
             }
         }
-        FareModel {
+        cancel.check()?;
+        Ok(FareModel {
             calc,
             never,
             rule_from,
@@ -158,7 +118,7 @@ impl<'a> FareModel<'a> {
             loss,
             min_step,
             later_extra,
-        }
+        })
     }
 
     /// How much more a trip in a state with a later discount deadline can
@@ -178,48 +138,12 @@ impl<'a> FareModel<'a> {
         self.later_extra[t_type as usize][k]
     }
 
-    /// The state after riding `pattern`, boarded at `board`: one turn of
-    /// [`FareCalculator::fare`]'s loop (its first ride when `s` has none).
     pub(crate) fn step(&self, s: &FareState, pattern: i32, board: i32) -> FareState {
-        let c = self.calc;
-        if s.last < 0 {
-            return FareState {
-                paid: c.full(pattern),
-                last: pattern,
-                prev_board: board,
-                discounts: 0,
-            };
-        }
-        let mut n = *s;
-        let (ta, tb) = (c.type_of(s.last), c.type_of(pattern));
-        if ta == tb && c.types[ta as usize].unlimited {
-            n.last = pattern;
-            return n;
-        }
-        if s.discounts >= c.max_discounted {
-            n.paid = n.paid.wrapping_add(c.full(pattern));
-        } else {
-            let gap = board.wrapping_sub(s.prev_board);
-            match c.transfers[ta as usize][tb as usize] {
-                Some(t) if c.transfer_allowed(s.last, pattern) && gap <= c.allowance_s => {
-                    n.paid = n.paid.wrapping_add(t.fare.wrapping_sub(c.full(s.last)));
-                    n.discounts += 1;
-                }
-                _ => n.paid = n.paid.wrapping_add(c.full(pattern)),
-            }
-        }
-        n.last = pattern;
-        n.prev_board = board;
-        n
+        self.calc.board(s, pattern, board)
     }
 
-    /// The fare of a whole trip in state `s`: the cap applied.
     pub(crate) fn total(&self, s: &FareState) -> i32 {
-        if self.calc.cap_positive {
-            s.paid.min(self.calc.cap)
-        } else {
-            s.paid
-        }
+        self.calc.total(s)
     }
 
     /// Fare type of the last ride, or `u32::MAX` before the first.
@@ -317,8 +241,7 @@ impl<'a> FareModel<'a> {
             && a.discounts == b.discounts
             && self.rule_from[tt]
             && c.full(a.last) == c.full(b.last)
-            && (!self.same_route_matters[tt]
-                || self.calc.patterns[a.last as usize].2 == self.calc.patterns[b.last as usize].2)
+            && (!self.same_route_matters[tt] || c.same_route(a.last, b.last))
     }
 
     /// The two states give the same fare increments on every continuation.
@@ -359,9 +282,7 @@ impl<'a> FareModel<'a> {
         if c.full(a.last) != c.full(b.last) {
             return false;
         }
-        if self.same_route_matters[tt]
-            && self.calc.patterns[a.last as usize].2 != self.calc.patterns[b.last as usize].2
-        {
+        if self.same_route_matters[tt] && !c.same_route(a.last, b.last) {
             return false;
         }
         self.canonical_deadline(a, t, horizon) == self.canonical_deadline(b, t, horizon)

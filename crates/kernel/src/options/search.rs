@@ -58,7 +58,7 @@ pub(crate) use reverse::DepartureTable;
 mod sweep;
 use super::bounds::{Bounds, INF};
 use super::Criteria;
-use crate::fares::incremental::{FareModel, FareState};
+use crate::fares::{incremental::FareModel, FareState};
 use crate::transit::bitset::BitSet;
 use crate::transit::layer::TransitLayer;
 use crate::transit::links::Runs;
