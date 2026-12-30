@@ -352,6 +352,13 @@ each insertion against literal removal, including wrapped costs.
 [Timetable tests](crates/kernel/src/transit/mcraptor/timetable/tests.rs)
 check the original draw indices of active templates.
 
+The [fare round](crates/kernel/src/transit/mcraptor.rs) adapted
+from `transit/mcraptor.rs` at `a20884e` compares the current
+round directly with the ride limit. Viafold skips the final
+transfer scan only with a safe clock bound. [Round tests](crates/kernel/src/transit/mcraptor/tests.rs)
+and [station tests](crates/kernel/src/transit/speed/tests.rs) check
+the largest ride count, clock overflow and cold transfer rows.
+
 The [matrix access step](crates/kernel/src/transit/matrix/access.rs)
 extracts origin linkage, vehicle selection and stop collection from
 `transit/matrix.rs` at `a20884e`. Both matrix views reuse per-worker

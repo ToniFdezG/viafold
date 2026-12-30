@@ -276,6 +276,7 @@ impl McRaptor<'_> {
         Ok(())
     }
 }
+
 #[test]
 fn the_first_later_trip_keeps_pattern_order_across_blocks() {
     let mut row = vec![70; RECORDS_PER_CHECK * 3 + 1];

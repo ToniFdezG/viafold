@@ -2,6 +2,17 @@
 
 ## 2026-12-30
 
+### Stop a fare search at the last allowed boarding
+
+[Two regressions](crates/kernel/src/transit/mcraptor/tests.rs)
+cover the maximum ride count and the last valid clock second.
+Adding one to the ride count overflowed. A [one-ride query](crates/kernel/src/transit/speed/tests.rs)
+also prepared one of eight station rows unnecessarily. Compare
+the current round directly and skip the last transfer pass when
+clock arithmetic permits. All 253 kernel tests and seven
+examples passed. Multi-feed fare policy generation still needs
+a separate check for duplicate keys.
+
 ### Allocate fare lists only for reached stops
 
 Keep the original trip index and an arrival bound per active

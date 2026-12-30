@@ -311,6 +311,13 @@ cutoffs. Even a one-minute window can differ from a fixed-second query.
 The fixture checks the 2.49 and 2.50 boundaries, enables and removes a
 transfer discount, and tests serialization.
 
+With a fare policy, `max_rides` counts boardings. Even the
+largest accepted value (`i32::MAX`) allows a second boarding
+if the timetable, transfer and fare rules permit it. The
+[fare router](../crates/kernel/src/transit/mcraptor.rs) can skip
+transfers after the last ride. The final walk to the destination
+still counts toward the travel time limit.
+
 A fare matrix builds one [timetable](../ARCHITECTURE.md#arrival-and-departure-storage) for all
 origins. Use `TransitBatch` with the same graph, date, endpoints and
 fare policy to change the departure window or process a range of

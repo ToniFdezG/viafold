@@ -64,6 +64,18 @@ pub(crate) struct McRequest {
     pub(crate) origin: (f64, f64),
 }
 
+impl McRequest {
+    /// Transfer costs are nonnegative i32 millimetres. Use the same
+    /// conversion as do_transfers and the outermost arrival cutoff.
+    fn walks_fit_clock(&self) -> bool {
+        let longest = (f64::from(i32::MAX) / self.walk_mms) as i32;
+        self.to_time
+            .checked_add(self.max_trip_s)
+            .and_then(|limit| limit.checked_add(longest))
+            .is_some()
+    }
+}
+
 /// Comparisons use the fare at this stop. Consumed fare excludes
 /// transferable credit that may still reduce the final cost.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -281,9 +293,7 @@ impl<'a> McRaptor<'a> {
             }
             self.mark_patterns(&mut scratch.patterns, cancel)?;
             self.round += 1;
-            while self.do_one_round(&mut scratch, cancel)?
-                && self.round < self.req.max_rides as i32 + 1
-            {
+            while self.do_one_round(&mut scratch, cancel)? {
                 cancel.check()?;
             }
             cancel.check()?;
@@ -402,6 +412,15 @@ impl<'a> McRaptor<'a> {
             self.before_range[s as usize] = (start, before.len() as u32);
         }
         self.ride_patterns(scratch, cancel)?;
+        if self.round as usize >= self.req.max_rides {
+            // A transfer can improve only the list for the next boarding.
+            // Final durations use alightings. Keep the original error path
+            // if adding a walk can wrap the clock and violate chronology.
+            if !self.req.walks_fit_clock() {
+                self.do_transfers(&mut scratch.transfer_origins, cancel)?;
+            }
+            return Ok(false);
+        }
         self.do_transfers(&mut scratch.transfer_origins, cancel)?;
         self.mark_patterns(&mut scratch.patterns, cancel)?;
         self.round += 1;

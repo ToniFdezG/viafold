@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+**Ride limits in fare matrices.** The [fare search](docs/advanced.md#compare-time-and-fare)
+now honors the largest accepted ride count. That value could
+overflow in checked builds or end a search after one ride.
+Workers can skip unused transfers after the last boarding
+without changing the final walk to the destination.
+
 **Cancellation in fare matrices.** The
 [fare router](crates/kernel/src/transit/mcraptor.rs) can stop
 during a round and checks the token after handing off the last

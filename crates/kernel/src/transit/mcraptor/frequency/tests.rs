@@ -1,33 +1,10 @@
 //! Compare every active template and fare state with enumerated vehicles.
+use super::super::tests::{calculator, graph, request};
 use super::*;
-use crate::fares::{FareCalculator, FareProgress};
+use crate::fares::FareProgress;
 use crate::transit::events::EventTimes;
 use crate::transit::layer::{FrequencyEntry, TransitLayer};
 use crate::transit::mcraptor::{Bags, McRequest, Schedules, Service};
-use crate::{build_from_bytes, BuildOptions, CancelToken, Network};
-
-fn graph(feed: &[u8]) -> Network {
-    build_from_bytes(
-        include_bytes!("../../../../../../tests/fixtures/grid.osm.pbf"),
-        &[("city.zip", feed)],
-        &BuildOptions::default(),
-    )
-    .unwrap()
-}
-
-fn request(seed: i32, max_fare: i32) -> McRequest {
-    McRequest {
-        from_time: 28_500,
-        to_time: 28_620,
-        max_trip_s: 3600,
-        max_rides: 3,
-        max_fare,
-        monte_carlo_draws: 6,
-        walk_mms: 1000.,
-        seed: Some(seed),
-        origin: (0., 0.),
-    }
-}
 
 #[test]
 fn cancellation_during_the_final_draw_cannot_return_success() {
@@ -95,14 +72,6 @@ fn the_horizon_needs_an_ordered_suffix_and_checked_shifted_clocks() {
         first_arrival(&[0, -1, 3], 0, true, i32::MIN, i32::MIN),
         None
     );
-}
-
-fn calculator(layer: &TransitLayer, base: f64, transfers: bool) -> FareCalculator {
-    let mut fares = crate::fares::setup_fare_structure(layer, base, "GENERIC").unwrap();
-    fares.max_discounted_transfers = if transfers { 2. } else { 0. };
-    fares.transfer_time_allowance = 2.;
-    fares.fares_per_type[0].allow_same_route_transfer = true;
-    FareCalculator::new(&fares, layer).unwrap()
 }
 
 #[test]

@@ -1544,6 +1544,14 @@ of stops reached on board. A newly reached stop can contribute
 to the next boarding round but cannot start a second walk in
 the current one.
 
+After the last permitted boarding, only the alighting list
+contributes to the result. A transfer walk can change only the
+list for a future boarding. Skip those walks if even the largest
+representable transfer cost at the requested speed fits after
+the latest allowed arrival. Otherwise run the original checks so
+a clock overflow still reports a [chronology error](crates/kernel/src/transit/mcraptor/tests.rs).
+The final walk to each destination is computed separately.
+
 On a [frequency pattern](crates/kernel/src/transit/mcraptor/frequency.rs)
 the fare search keeps the original draw slot for every period,
 including periods on inactive trips. Each boarding uses the first

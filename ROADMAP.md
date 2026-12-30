@@ -211,8 +211,9 @@ See [where to resume](#where-to-resume) for the first experiments.
   [Reuse fare lists](crates/kernel/src/transit/mcraptor/bags.rs) within one
   worker. Check [large lists during a draw](crates/kernel/src/transit/mcraptor/bags/tests.rs)
   and release large allocations before the next draw.
-- [ ] Skip transfers after the last ride when the clocks allow it.
-  Check the largest accepted ride count and station row reuse.
+- [x] Skip [transfers after the final ride](crates/kernel/src/transit/mcraptor.rs)
+  when walking cannot wrap the clock. [Test the largest ride limit](crates/kernel/src/transit/mcraptor/tests.rs)
+  and [station rows after one or two rides](crates/kernel/src/transit/speed/tests.rs).
 - [ ] Compare allocation requests separately from peak resident
   memory with eight readers on the same fare matrices.
 - [ ] Test generated fare rules across feeds with identical
