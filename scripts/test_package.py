@@ -1,6 +1,7 @@
 """Verify the bundled command independently of the packaging host."""
 
 import io
+import subprocess
 import tempfile
 import unittest
 import zipfile
@@ -9,7 +10,43 @@ from unittest.mock import patch
 
 from check_wheel import check_bindings
 
-from package import binding_entries, check_cli
+from package import ROOT, binding_entries, check_cli
+from package_cli import notice_paths
+
+
+class PackageInputs(unittest.TestCase):
+    @staticmethod
+    def git(*args: str) -> bytes:
+        return subprocess.check_output(["git", *args], cwd=ROOT)
+
+    def test_checkout_preserves_bytes_on_all_packaging_hosts(self) -> None:
+        tracked = self.git("ls-files", "-z", "--", "python/viafold")
+        paths = tracked.decode().removesuffix("\0").split("\0")
+        self.assertIn("python/viafold/py.typed", paths)
+        paths.extend(notice_paths())
+        paths += [
+            "examples/transfer.ndjson",
+            "tests/fixtures/fixture.zip",
+            "tests/fixtures/grid.osm.pbf",
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            lf, crlf = Path(tmp, "lf"), Path(tmp, "crlf")
+            for folder, mode in [(lf, "false"), (crlf, "true")]:
+                self.git(
+                    "-c",
+                    f"core.autocrlf={mode}",
+                    "-c",
+                    "core.eol=lf",
+                    "checkout-index",
+                    f"--prefix={folder.as_posix()}/",
+                    "--",
+                    *paths,
+                )
+            for name in paths:
+                with self.subTest(path=name):
+                    self.assertEqual(
+                        (lf / name).read_bytes(), (crlf / name).read_bytes()
+                    )
 
 
 class NativeCommand(unittest.TestCase):

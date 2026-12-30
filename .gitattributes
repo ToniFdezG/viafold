@@ -10,6 +10,7 @@
 /examples/transfer.ndjson text eol=lf
 /scripts/with_release_tools text eol=lf
 /python/viafold/*.py text eol=lf
+/python/viafold/py.typed text eol=lf
 /python/viafold/_example_data/*.txt text eol=lf
 /python/viafold/_example_data/transfer.ndjson text eol=lf
 # Keep upstream notices byte-for-byte, including the final empty line.
