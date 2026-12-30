@@ -1,3 +1,5 @@
+mod replay;
+
 use super::{setup_fare_structure, FareCalculator, FareProgress};
 use crate::{build_from_bytes, Network};
 
@@ -22,7 +24,7 @@ fn same_route_discounts_follow_the_resolved_price_row() {
         let start = calc.ride(&FareProgress::default(), a, 300);
         let end = calc.ride(&start, second, 600);
         assert_eq!(calc.bounds(&end).paid, expected);
-        assert_eq!(calc.fare(&[(a, 300), (second, 600)]).paid, expected);
+        assert_eq!(calc.fare([(a, 300), (second, 600)]).paid, expected);
     };
     let scoped = FareCalculator::new(&policy, layer).unwrap();
     check(&scoped, a, 500);
@@ -95,7 +97,7 @@ fn few_discount_rules_do_not_require_a_square_of_empty_cells() {
         table_bytes <= linear,
         "{table_bytes} bytes for {n} types and one discount"
     );
-    assert_eq!(calc.fare(&[(0, 100), (1, 200)]).paid, 250);
+    assert_eq!(calc.fare([(0, 100), (1, 200)]).paid, 250);
 }
 
 #[test]
@@ -120,11 +122,11 @@ fn bound_uses_final_prices_and_active_type_fares() {
         let limit = ((1 << 30) - 1) / 750 - 2;
         assert!(calc.exact_within(limit));
         assert!(!calc.exact_within(limit + 1));
-        assert_eq!(calc.fare(&[(0, 123)]).value, 250);
+        assert_eq!(calc.fare([(0, 123)]).value, 250);
         fares.fares_per_transfer.reverse();
         let costly = FareCalculator::new(&fares, layer).unwrap();
         assert!(!costly.exact_within(1));
-        assert_eq!(costly.fare(&[(0, 123)]).value, 0);
+        assert_eq!(costly.fare([(0, 123)]).value, 0);
         fares.fares_per_transfer.reverse();
         fares.fares_per_type.truncate(1);
     }

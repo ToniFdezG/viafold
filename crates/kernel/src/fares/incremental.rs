@@ -1,14 +1,6 @@
 // Adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
-//! The fare rules ([`FareCalculator::fare`]) one ride at a time, with
-//! what a multi-criteria search needs to compare partial trips soundly.
-//!
-//! [`FareCalculator::fare`] walks the rides of a trip in order, keeping the
-//! fare paid so far (before the cap), the previous ride's pattern, the time
-//! it was boarded and the number of discounted transfers used. That state
-//! is all the rest of the trip depends on: [`FareState`] holds it and
-//! [`FareModel::step`] adds one ride exactly as the loop of `fare` does, so
-//! that the fare of a trip built ride by ride is the calculator's
-//! (`fare(rides).paid`, see the tests).
+//! Compare partial journeys using the shared boarding rules.
+//! A price comparison must hold for every possible continuation.
 //!
 //! Two partial trips can then be compared on fare without knowing how they
 //! continue ([`FareModel::dominates`]): one is at least as cheap as the
@@ -31,33 +23,7 @@
 //! the previous ride change what a transfer costs, and the cap is applied to
 //! the total. The rules here make no assumption about the structure.
 
-use super::FareCalculator;
-
-/// The fare state of a partial trip: [`FareCalculator::fare`]'s loop
-/// variables after its rides.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct FareState {
-    /// Paid so far, cents, before the cap.
-    pub(crate) paid: i32,
-    /// Pattern of the previous ride (`prev`), -1 before the first ride.
-    pub(crate) last: i32,
-    /// When `prev` was boarded (not updated by a free ride of an
-    /// unlimited type, as in the calculator).
-    pub(crate) prev_board: i32,
-    /// Discounted transfers used.
-    pub(crate) discounts: i32,
-}
-
-impl Default for FareState {
-    fn default() -> Self {
-        FareState {
-            paid: 0,
-            last: -1,
-            prev_board: 0,
-            discounts: 0,
-        }
-    }
-}
+use super::{FareCalculator, FareState};
 
 /// A calculator with the bounds the comparisons need.
 pub(crate) struct FareModel<'a> {
@@ -163,48 +129,12 @@ impl<'a> FareModel<'a> {
         self.later_extra[t_type as usize][k]
     }
 
-    /// The state after riding `pattern`, boarded at `board`: one turn of
-    /// [`FareCalculator::fare`]'s loop (its first ride when `s` has none).
     pub(crate) fn step(&self, s: &FareState, pattern: i32, board: i32) -> FareState {
-        let c = self.calc;
-        if s.last < 0 {
-            return FareState {
-                paid: c.full(pattern),
-                last: pattern,
-                prev_board: board,
-                discounts: 0,
-            };
-        }
-        let mut n = *s;
-        let (ta, tb) = (c.type_of(s.last), c.type_of(pattern));
-        if ta == tb && c.types[ta as usize].unlimited {
-            n.last = pattern;
-            return n;
-        }
-        if s.discounts >= c.max_discounted {
-            n.paid = n.paid.wrapping_add(c.full(pattern));
-        } else {
-            let gap = board.wrapping_sub(s.prev_board);
-            match c.transfers.price(ta, tb) {
-                Some(price) if c.transfer_allowed(s.last, pattern) && gap <= c.allowance_s => {
-                    n.paid = n.paid.wrapping_add(price.wrapping_sub(c.full(s.last)));
-                    n.discounts += 1;
-                }
-                _ => n.paid = n.paid.wrapping_add(c.full(pattern)),
-            }
-        }
-        n.last = pattern;
-        n.prev_board = board;
-        n
+        self.calc.board(s, pattern, board)
     }
 
-    /// The fare of a whole trip in state `s`: the cap applied.
     pub(crate) fn total(&self, s: &FareState) -> i32 {
-        if self.calc.cap_positive {
-            s.paid.min(self.calc.cap)
-        } else {
-            s.paid
-        }
+        self.calc.total(s)
     }
 
     /// Fare type of the last ride, or `u32::MAX` before the first.

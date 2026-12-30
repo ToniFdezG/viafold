@@ -28,7 +28,7 @@ pub(super) fn build_trip(
         charges.push(0);
         charges
     });
-    let mut boardings = Vec::new();
+    let mut fare = crate::fares::FareState::default();
     let mut paid = 0;
     for step in &path.legs {
         let leg = match *step {
@@ -51,8 +51,8 @@ pub(super) fn build_trip(
                 expected,
             } => {
                 if let Some(calc) = sh.calc.filter(|_| !stay_seated) {
-                    boardings.push((pattern as i32, board_time));
-                    paid = calc.fare(&boardings).paid;
+                    fare = calc.board(&fare, pattern as i32, board_time);
+                    paid = calc.total(&fare);
                 }
                 let (pattern, board, alight) =
                     (pattern as usize, board_pos as usize, alight_pos as usize);

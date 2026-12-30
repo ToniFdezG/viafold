@@ -19,6 +19,7 @@
 //! (Copyright (c) 2020 r5r contributors, MIT licence); see
 //! `LICENSE-THIRD-PARTY`.
 
+mod boarding;
 mod discounts;
 pub(crate) mod incremental;
 mod routes;
@@ -28,6 +29,7 @@ pub(crate) mod zipio;
 
 pub use zipio::{read_fare_structure, write_fare_structure};
 
+pub(crate) use self::boarding::{FareBounds, FareProgress, FareState};
 use self::discounts::Discounts;
 use self::routes::RouteRules;
 use crate::jcompat::{string_hash, JavaHashMap};
@@ -533,54 +535,10 @@ pub(crate) struct FareCalculator {
     max_allowance: Vec<i32>,
 }
 
-/// [`FareCalculator::fare`]'s loop variables after the rides of a trip:
-/// all that the fare of a longer trip depends on. `Default` is the trip
-/// without rides.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct FareProgress {
-    /// `paid`, before the cap.
-    paid: i32,
-    /// `prev` (which, after a ride, is also `current`): the pattern of the
-    /// last ride, -1 without rides.
-    last: i32,
-    /// `prev_board`: when the last ride that was not a free ride of an
-    /// unlimited type was boarded.
-    prev_board: i32,
-    /// `discounts`.
-    discounts: i32,
-    /// `current_board`: -1 after a single ride (as in the calculator, whose
-    /// loop starts at the second ride), the last ride's boarding otherwise.
-    current_board: i32,
-}
-
-impl Default for FareProgress {
-    fn default() -> Self {
-        FareProgress {
-            paid: 0,
-            last: -1,
-            prev_board: 0,
-            discounts: 0,
-            current_board: -1,
-        }
-    }
-}
-
-/// What a state has paid and the transfer allowance it holds (R5's
-/// `FareBounds` with the calculator's transfer allowance). R5 compares
-/// allowances by value, number and expiration only: the overload that
-/// also compares the fare type is never called.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct FareBounds {
-    pub(crate) paid: i32,
-    pub(crate) value: i32,
-    pub(crate) number: i32,
-    pub(crate) expiration: i32,
-}
-
 impl FareCalculator {
     /// `RuleBasedInRoutingFareCalculator(transitLayer, json)` with
     /// `loadFareInformation()`: the structure as Java reads it, every
-    /// pattern's route looked up by the pair of agency and route IDs.
+    /// pattern's route resolved by its agency, route and optional feed.
     pub(crate) fn new(s: &FareStructure, layer: &TransitLayer) -> Result<Self, RouteError> {
         let by_route = s.check().map_err(RouteError::Invalid)?;
         by_route.check_feeds(layer)?;
@@ -705,143 +663,5 @@ impl FareCalculator {
     /// `big` here; so `|paid| + |value| <= (rides + 2) * big`.
     pub(crate) fn exact_within(&self, rides: usize) -> bool {
         (rides as i64 + 2).saturating_mul(self.comparison_scale) < 1 << 30
-    }
-
-    /// One more ride, `pattern` boarded at `board`, after the rides behind
-    /// `s`: the first ride's setup of [`FareCalculator::fare`] when `s` has
-    /// no ride, one turn of its loop otherwise. The statements are those of
-    /// `fare`, in its order, on the same variables, so folding the rides of
-    /// a trip from `FareProgress::default()` leaves the variables as `fare`
-    /// has them after its loop (`prev == current` there, hence one `last`).
-    pub(crate) fn ride(&self, s: &FareProgress, pattern: i32, board: i32) -> FareProgress {
-        if s.last < 0 {
-            // paid = full(first); prev = current = first; discounts = 0;
-            // prev_board = first_board; current_board = -1
-            return FareProgress {
-                paid: self.full(pattern),
-                last: pattern,
-                prev_board: board,
-                discounts: 0,
-                current_board: -1,
-            };
-        }
-        let mut n = *s;
-        // current = pattern; current_board = board
-        n.last = pattern;
-        n.current_board = board;
-        let (ta, tb) = (self.type_of(s.last), self.type_of(pattern));
-        if ta == tb && self.types[ta as usize].unlimited {
-            // prev = current; continue (prev_board stays)
-            return n;
-        }
-        if s.discounts >= self.max_discounted {
-            n.paid = s.paid.wrapping_add(self.full(pattern));
-        } else {
-            let gap = board.wrapping_sub(s.prev_board);
-            match self.transfers.price(ta, tb) {
-                Some(price)
-                    if self.transfer_allowed(s.last, pattern) && gap <= self.allowance_s =>
-                {
-                    n.paid = s.paid.wrapping_add(price.wrapping_sub(self.full(s.last)));
-                    n.discounts = s.discounts + 1;
-                }
-                _ => n.paid = s.paid.wrapping_add(self.full(pattern)),
-            }
-        }
-        n.prev_board = board;
-        n
-    }
-
-    /// What [`FareCalculator::fare`] returns for the rides behind `s`: its
-    /// statements after the loop.
-    pub(crate) fn bounds(&self, s: &FareProgress) -> FareBounds {
-        let empty = |paid| FareBounds {
-            paid,
-            value: 0,
-            number: 0,
-            expiration: 0,
-        };
-        if s.last < 0 {
-            return empty(0);
-        }
-        let mut paid = s.paid;
-        if self.cap_positive {
-            paid = paid.min(self.cap);
-        }
-        let remaining = self.max_discounted.wrapping_sub(s.discounts);
-        if remaining <= 0 {
-            return empty(paid);
-        }
-        let full = self.full(s.last);
-        let mut max_allowance = self.max_allowance[self.type_of(s.last) as usize];
-        if self.cap_positive && paid > self.cap {
-            max_allowance = max_allowance.max(full);
-        }
-        FareBounds {
-            paid,
-            value: max_allowance,
-            number: remaining,
-            expiration: s.current_board.wrapping_add(self.allowance_s),
-        }
-    }
-
-    /// `calculateFare` for the rides of a state, `(pattern, board time)`
-    /// in travel order.
-    pub(crate) fn fare(&self, rides: &[(i32, i32)]) -> FareBounds {
-        let empty = |paid| FareBounds {
-            paid,
-            value: 0,
-            number: 0,
-            expiration: 0,
-        };
-        let Some(&(first, first_board)) = rides.first() else {
-            return empty(0);
-        };
-        let mut paid = self.full(first);
-        let mut prev = first;
-        let mut discounts = 0i32;
-        let mut prev_board = first_board;
-        let mut current_board = -1;
-        let mut last_type = self.type_of(first);
-        for &(current, board) in &rides[1..] {
-            current_board = board;
-            let (ta, tb) = (self.type_of(prev), self.type_of(current));
-            last_type = tb;
-            if ta == tb && self.types[ta as usize].unlimited {
-                prev = current;
-                continue;
-            }
-            if discounts >= self.max_discounted {
-                paid = paid.wrapping_add(self.full(current));
-            } else {
-                // getIntegrationFare
-                let gap = current_board.wrapping_sub(prev_board);
-                match self.transfers.price(ta, tb) {
-                    Some(price)
-                        if self.transfer_allowed(prev, current) && gap <= self.allowance_s =>
-                    {
-                        paid = paid.wrapping_add(price.wrapping_sub(self.full(prev)));
-                        discounts += 1;
-                    }
-                    _ => paid = paid.wrapping_add(self.full(current)),
-                }
-            }
-            prev = current;
-            prev_board = current_board;
-        }
-        if self.cap_positive {
-            paid = paid.min(self.cap);
-        }
-        let remaining = self.max_discounted.wrapping_sub(discounts);
-        if remaining <= 0 {
-            return empty(paid);
-        }
-        let max_allowance = self.max_allowance[last_type as usize];
-        FareBounds {
-            paid,
-            value: max_allowance,
-            number: remaining,
-            expiration: current_board.wrapping_add(self.allowance_s),
-        }
     }
 }

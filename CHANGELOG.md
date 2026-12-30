@@ -2,6 +2,17 @@
 
 ## 2026-12-30
 
+### Apply the same charge during routing and reconstruction
+
+Move three copies of the boarding logic into [one calculation](crates/kernel/src/fares/boarding.rs).
+Update the cumulative price once per boarding and avoid collecting
+the preceding rides for every leg. [Replay 92,160 prefixes](crates/kernel/src/fares/tests/replay.rs)
+against independent integer charges before and after the change.
+Check caps, unlimited transfers, direction, same-route restrictions
+and the second on either side of expiry. Linked, native, reference
+and service tests passed. The sampler still treats the first
+boarding specially when comparing transfer allowances.
+
 ### Size the transfer table from the supplied fare rules
 
 A regression with 256 types and one discount used 1,048,576

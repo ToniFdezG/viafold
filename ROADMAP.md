@@ -227,8 +227,11 @@ See [where to resume](#where-to-resume) for the first experiments.
   [the overflow bound](crates/kernel/src/fares/tests.rs).
 - [ ] Check the cost of validation, matrix calls and individual
   journeys with mixed policies and concurrent readers.
-- [ ] Reuse one boarding calculation across fare searches and
-  cumulative journey prices. Test transfer names with punctuation.
+- [x] [Use the same boarding calculation](crates/kernel/src/fares/boarding.rs)
+  for cumulative journey prices and matrix labels. [Compare each prefix](crates/kernel/src/fares/tests/replay.rs)
+  before, on and after a discount deadline.
+- [ ] Keep fare type names intact when generating transfer rules.
+  Check names with punctuation and the order of large tables.
 - [ ] Interrupt [destination delivery](crates/kernel/src/transit/expanded.rs)
   within a row. Check memory while collecting surfaces and compare
   each cell across worker counts.

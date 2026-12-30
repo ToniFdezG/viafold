@@ -123,22 +123,19 @@ pub(crate) fn path_of(s: &Search, a: &Arrival, egress: &[StopLeg], departure: i3
 
 impl Path {
     /// `(pattern, board time)` of the rides.
-    pub(crate) fn rides(&self) -> Vec<(i32, i32)> {
-        self.legs
-            .iter()
-            .filter_map(|l| match l {
-                PathLeg::Ride {
-                    stay_seated: false,
-                    pattern,
-                    board_time,
-                    ..
-                } => Some((*pattern as i32, *board_time)),
-                PathLeg::Walk { .. }
-                | PathLeg::Ride {
-                    stay_seated: true, ..
-                } => None,
-            })
-            .collect()
+    fn rides(&self) -> impl Iterator<Item = (i32, i32)> + '_ {
+        self.legs.iter().filter_map(|l| match l {
+            PathLeg::Ride {
+                stay_seated: false,
+                pattern,
+                board_time,
+                ..
+            } => Some((*pattern as i32, *board_time)),
+            PathLeg::Walk { .. }
+            | PathLeg::Ride {
+                stay_seated: true, ..
+            } => None,
+        })
     }
 }
 
@@ -614,7 +611,7 @@ fn plan_pair(
                     }
                     let path = path_of(search, &a, &ss.egress_legs, dep);
                     let fare = match sh.calc {
-                        Some(c) => c.fare(&path.rides()).paid,
+                        Some(c) => c.fare(path.rides()).paid,
                         None => -1,
                     };
                     groups.add(

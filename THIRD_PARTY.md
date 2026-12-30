@@ -429,7 +429,7 @@ each earlier pickup at most once per pattern. The previous Dijkstra
 criterion provides a reference for both stop states.
 
 The [passenger leg builder](crates/kernel/src/itinerary/options/reconstruct.rs)
-retains the geometry, street links and cumulative fare logic from the
+retains the geometry and street links from the
 kernel revision above, originally in `itinerary/mc.rs` and
 `itinerary/options.rs`. It reads the passenger path directly and
 preserves the selected vehicle identity. Viafold removed the parallel
@@ -437,6 +437,14 @@ scheduled planner, fallback and simulation of mutable turn restrictions.
 [Paired tests](tests/service/itineraries.rs) cover timing, restrictions
 and feed identity. [Street tests](crates/kernel/src/street/p2p/tests.rs)
 check both traversal directions under concurrent access.
+
+The [boarding calculation](crates/kernel/src/fares/boarding.rs)
+combines the rules from `fares/mod.rs` and `fares/incremental.rs`
+at `a20884e`. Passenger search, the matrix and reconstruction
+apply the same transition. Viafold iterates the actual boardings
+in `itinerary/options.rs` and updates the price once per boarding
+in the leg builder. [An independent calculation](crates/kernel/src/fares/tests/replay.rs)
+checks each partial trip and its remaining discount.
 
 The [fare matrix search](crates/kernel/src/transit/mcraptor.rs) retains
 the fare lists and draw order of `transit/mcraptor.rs` from the same
