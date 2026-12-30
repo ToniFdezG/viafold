@@ -368,6 +368,14 @@ validation. [Matrix and journey tests](tests/native/fare_feeds.rs)
 check the same local IDs across feeds. [Transfer tests](crates/kernel/src/fares/tests.rs)
 check the two discount calculations and original archive columns.
 
+[Fare preparation](crates/kernel/src/fares/prepare.rs) and
+[number conversion](crates/kernel/src/fares/numbers.rs) extract the
+corresponding parts of `fares/mod.rs` at `a20884e`. Viafold gives
+each pattern a named price and route identity shared with
+`fares/incremental.rs`. Convert fixed decimals directly through
+an exact integer numerator. The tests compare the previous
+writer at ties, carries, large amounts and the adjacent doubles.
+
 The [discount table](crates/kernel/src/fares/discounts.rs) replaces
 the square of optional transfer records in `fares/mod.rs` at
 `a20884e`. Viafold chooses a flat price array or a row index by

@@ -18,6 +18,8 @@ row data. Use `setup_fare_structure_with_transfers` with
 can now store just the defined prices and row offsets for sparse
 policies. Full tables keep a direct lookup. Both preserve zero
 prices, direction and the last rule for a repeated pair.
+Fixed decimal prices now skip temporary text while preserving
+the same rounding to cents.
 
 **Fare rules across feeds.** The Rust [fare builder](docs/advanced.md#set-fares-across-feeds)
 sets `FarePerRoute::feed_id` when agency and route IDs repeat across

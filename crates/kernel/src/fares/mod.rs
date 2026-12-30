@@ -23,6 +23,8 @@ mod boarding;
 pub(crate) mod builder;
 mod discounts;
 pub(crate) mod incremental;
+mod numbers;
+mod prepare;
 mod routes;
 #[cfg(test)]
 mod tests;
@@ -35,7 +37,7 @@ pub use zipio::{read_fare_structure, write_fare_structure};
 
 pub(crate) use self::boarding::{FareBounds, FareProgress, FareState};
 use self::discounts::Discounts;
-use crate::{CancelToken, RouteError, TransitLayer};
+use crate::{CancelToken, RouteError};
 
 /// One fare type of a [`FareStructure`] (a `fares_per_type` row).
 #[derive(Debug, Clone, PartialEq)]
@@ -189,120 +191,6 @@ impl Default for FarePerRoute {
     }
 }
 
-/// The value of a Java `float` as R reads it back from Jackson's JSON
-/// (`Float.toString`, then a double): `4.8f` gives `4.8`.
-pub(crate) fn float_to_r(f: f32) -> f64 {
-    // Rust prints the shortest decimal that reads back as the same float,
-    // as Java's `Float.toString` does (JDK 19 and later)
-    format!("{f}").parse().unwrap_or(f64::from(f))
-}
-
-/// The text `jsonlite::toJSON(x, digits = 4)` writes for a number
-/// (`num_to_char`: `modp_dtoa2` with four decimals for magnitudes between
-/// 1e-5 and 2^31 - 1, `%.*g` otherwise).
-pub(crate) fn jsonlite_number(x: f64) -> String {
-    const PREC: i32 = 4;
-    if x.is_nan() {
-        return "NaN".into();
-    }
-    if x.is_infinite() {
-        return if x > 0.0 { "Inf".into() } else { "-Inf".into() };
-    }
-    if x.abs() < 2_147_483_647.0 && x.abs() > 1e-5 {
-        return modp_dtoa2(x, PREC);
-    }
-    let decimals = (15f64.min(1f64.max(x.log10()) + f64::from(PREC))).ceil() as usize;
-    c_format_g(x, decimals.max(1))
-}
-
-/// `modp_dtoa2` of stringencoders, as jsonlite uses it.
-fn modp_dtoa2(value: f64, prec: i32) -> String {
-    const POW10: [f64; 10] = [1., 10., 100., 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9];
-    let neg = value < 0.0;
-    let value = value.abs();
-    let mut whole = value as i32;
-    let tmp = (value - f64::from(whole)) * POW10[prec as usize];
-    let mut frac = tmp as u32;
-    let diff = tmp - f64::from(frac);
-    if diff > 0.5 {
-        frac += 1;
-        if f64::from(frac) >= POW10[prec as usize] {
-            frac = 0;
-            whole += 1;
-        }
-    } else if diff == 0.5 && frac & 1 == 1 {
-        // a tie goes to the even last digit (jsonlite 2.0's modp_dtoa2)
-        frac += 1;
-        if f64::from(frac) >= POW10[prec as usize] {
-            frac = 0;
-            whole += 1;
-        }
-    }
-    let mut s = String::new();
-    if neg {
-        s.push('-');
-    }
-    s.push_str(&whole.to_string());
-    if frac != 0 {
-        let mut count = prec;
-        while frac.is_multiple_of(10) {
-            count -= 1;
-            frac /= 10;
-        }
-        let digits = frac.to_string();
-        s.push('.');
-        for _ in digits.len() as i32..count {
-            s.push('0');
-        }
-        s.push_str(&digits);
-    }
-    s
-}
-
-/// C's `%.*g` with `p` significant digits (only its value matters here,
-/// which `parse` reads back).
-fn c_format_g(x: f64, p: usize) -> String {
-    format!("{:.*e}", p - 1, x)
-}
-
-/// Jackson reading a JSON number into a Java `float`: the double the text
-/// stands for, rounded to a float (Jackson 2.10 `getFloatValue`).
-fn jackson_float(text: &str) -> f32 {
-    text.parse::<f64>().map_or(f32::NAN, |d| d as f32)
-}
-
-/// Jackson reading a JSON number into a Java `int`: an integer literal
-/// that must fit, or a decimal truncated toward zero
-/// (`ACCEPT_FLOAT_AS_INT`) when within range.
-fn jackson_int(text: &str, name: &str) -> Result<i32, String> {
-    let out_of_range = || format!("{name} ({text}) is out of the range of a 32-bit integer");
-    if text.contains(['.', 'e', 'E']) {
-        let d: f64 = text.parse().map_err(|_| out_of_range())?;
-        if d < f64::from(i32::MIN) || d > f64::from(i32::MAX) {
-            return Err(out_of_range());
-        }
-        Ok(d as i32)
-    } else {
-        text.parse::<i32>().map_err(|_| out_of_range())
-    }
-}
-
-/// Java `Math.round(float)`.
-fn java_round(f: f32) -> i32 {
-    // floor(f + 0.5) is exact in f64 for any float; `as` saturates, NaN -> 0
-    (f64::from(f) + 0.5).floor() as i32
-}
-
-/// Integer cents of a fare: `Math.round(fare * 100.0f)`.
-fn cents(f: f32) -> i32 {
-    java_round(f * 100.0f32)
-}
-
-/// A number of the structure as Java reads it from the JSON.
-fn as_float(x: f64) -> f32 {
-    jackson_float(&jsonlite_number(x))
-}
-
 impl FareStructure {
     /// The checks on the values of a fare structure: counts,
     /// minutes and cap not negative (nor `NA`), fare types present and
@@ -336,6 +224,14 @@ struct TypeRule {
     same_route: bool,
 }
 
+/// A pattern inherits the price and the transfer identity of its route.
+#[derive(Clone, Copy, Debug)]
+struct PatternPrice {
+    type_id: u32,
+    cents: i32,
+    row: u32,
+}
+
 /// The `RuleBasedInRoutingFareCalculator` set up for a network: per
 /// pattern its route's fare type, fare in cents and fare row.
 #[derive(Debug, Clone)]
@@ -348,8 +244,7 @@ pub(crate) struct FareCalculator {
     transfers: Discounts,
     /// Largest possible change used by the comparison overflow check.
     comparison_scale: i64,
-    /// Per pattern: (type index, cents, index of its `FarePerRoute`).
-    patterns: Vec<(u32, i32, u32)>,
+    patterns: Vec<PatternPrice>,
     /// Per fare type: the largest `first_full + second_full - fare` of the
     /// discounted transfers from it, at least 0 (the allowance value
     /// `fare` gives a trip whose last ride is of the type).
@@ -357,125 +252,17 @@ pub(crate) struct FareCalculator {
 }
 
 impl FareCalculator {
-    /// `RuleBasedInRoutingFareCalculator(transitLayer, json)` with
-    /// `loadFareInformation()`: the structure as Java reads it, every
-    /// pattern's route resolved by its agency, route and optional feed.
-    pub(crate) fn new(s: &FareStructure, layer: &TransitLayer) -> Result<Self, RouteError> {
-        Self::prepare(s, layer, &CancelToken::new())
-    }
-
-    pub(crate) fn prepare(
-        s: &FareStructure,
-        layer: &TransitLayer,
-        cancel: &CancelToken,
-    ) -> Result<Self, RouteError> {
-        let keys = s.check(cancel)?;
-        keys.routes.check_feeds(layer, cancel)?;
-        let inv = RouteError::Invalid;
-        // set_fare_structure(): Inf becomes -1, then JSON and Jackson
-        let java_int = |x: f64, name: &str| -> Result<i32, RouteError> {
-            let x = if x == f64::INFINITY { -1.0 } else { x };
-            jackson_int(&jsonlite_number(x), name).map_err(inv)
-        };
-        let max_discounted = java_int(s.max_discounted_transfers, "max_discounted_transfers")?;
-        let allowance_min = java_int(s.transfer_time_allowance, "transfer_time_allowance")?;
-        let cap_f = as_float(if s.fare_cap == f64::INFINITY {
-            -1.0
-        } else {
-            s.fare_cap
-        });
-        let mut types = Vec::with_capacity(s.fares_per_type.len());
-        let mut type_cents = Vec::with_capacity(s.fares_per_type.len());
-        for (i, t) in s.fares_per_type.iter().enumerate() {
-            cancel.check_every(i, 256)?;
-            types.push(TypeRule {
-                unlimited: t.unlimited_transfers,
-                same_route: t.allow_same_route_transfer,
-            });
-            type_cents.push(cents(as_float(t.fare)));
-        }
-        let lookup = |t: &Option<String>| -> Result<u32, RouteError> {
-            t.as_deref()
-                .and_then(|name| keys.types.get(name))
-                .copied()
-                .ok_or_else(|| {
-                    RouteError::Invalid(format!(
-                        "fare type {:?} is not in fares_per_type",
-                        t.as_deref().unwrap_or("NA")
-                    ))
-                })
-        };
-        let mut route_rule: Vec<Option<(u32, i32)>> = vec![None; s.fares_per_route.len()];
-        let mut patterns = Vec::with_capacity(layer.patterns.len());
-        let mut full = 0i64;
-        for pi in 0..layer.patterns.len() {
-            cancel.check_every(pi, 256)?;
-            let k = keys.routes.row(layer, pi)?;
-            let rule = match route_rule[k as usize] {
-                Some(r) => r,
-                None => {
-                    let r = &s.fares_per_route[k as usize];
-                    let ti = lookup(&r.fare_type)?;
-                    let t = &s.fares_per_type[ti as usize];
-                    let c = if t.use_route_fare {
-                        cents(as_float(r.route_fare))
-                    } else {
-                        type_cents[ti as usize]
-                    };
-                    route_rule[k as usize] = Some((ti, c));
-                    (ti, c)
-                }
-            };
-            full = full.max(i64::from(rule.1).abs());
-            patterns.push((rule.0, rule.1, k));
-        }
-        let transfers = Discounts::build(
-            types.len(),
-            cancel,
-            s.fares_per_transfer.iter().map(|t| {
-                Ok((
-                    lookup(&t.first_leg)?,
-                    lookup(&t.second_leg)?,
-                    cents(as_float(t.fare)),
-                ))
-            }),
-        )?;
-        // Compute both bounds from the resolved rules. Overwritten prices
-        // and unused types must not change the overflow decision.
-        drop(keys);
-        drop(route_rule);
-        let mut max_allowance = vec![0; types.len()];
-        let mut transfer = 0i64;
-        for (i, max) in max_allowance.iter_mut().enumerate() {
-            cancel.check_every(i, 256)?;
-            for (k, (j, price)) in transfers.outgoing(i).enumerate() {
-                cancel.check_every(k + 1, 256)?;
-                let (a, b) = (type_cents[i], type_cents[j]);
-                *max = (*max).max(a.wrapping_add(b).wrapping_sub(price));
-                full = full.max(i64::from(a).abs()).max(i64::from(b).abs());
-                transfer = transfer.max(i64::from(price).abs());
-            }
-        }
-        cancel.check()?;
-        Ok(FareCalculator {
-            max_allowance,
-            comparison_scale: 2 * full + transfer,
-            max_discounted,
-            allowance_s: allowance_min.wrapping_mul(60),
-            cap_positive: cap_f > 0.0,
-            cap: cents(cap_f),
-            types,
-            transfers,
-            patterns,
-        })
-    }
-
     fn full(&self, pattern: i32) -> i32 {
-        self.patterns[pattern as usize].1
+        self.patterns[pattern as usize].cents
     }
 
     fn type_of(&self, pattern: i32) -> u32 {
-        self.patterns[pattern as usize].0
+        self.patterns[pattern as usize].type_id
+    }
+
+    /// Shared price rows keep one route identity. Scoped rows distinguish feeds.
+    fn same_route(&self, a: i32, b: i32) -> bool {
+        self.patterns[a as usize].row == self.patterns[b as usize].row
     }
 
     /// `isTransferAllowed`.
@@ -487,8 +274,7 @@ impl FareCalculator {
         if self.types[ta as usize].same_route {
             return true;
         }
-        // Shared rows keep one route identity. Scoped rows distinguish feeds.
-        self.patterns[a as usize].2 != self.patterns[b as usize].2
+        !self.same_route(a, b)
     }
 
     /// Whether the fares of trips of at most `rides` rides are far from the

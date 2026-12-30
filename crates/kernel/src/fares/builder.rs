@@ -1,7 +1,9 @@
 // Starting prices adapted for Viafold. See THIRD_PARTY.md and licenses/kernel.
 //! Keep names separate from their display order and charge every
 //! requested pair to the caller's budget before allocating the rows.
-use super::{float_to_r, routes, FarePerRoute, FarePerTransfer, FarePerType, FareStructure};
+use super::{
+    numbers::float_to_r, routes, FarePerRoute, FarePerTransfer, FarePerType, FareStructure,
+};
 use crate::jcompat::{bucket_order, string_hash};
 use crate::transit::raptor::route_type_mode;
 use crate::{RouteError, TransitLayer};

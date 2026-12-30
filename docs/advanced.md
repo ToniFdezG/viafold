@@ -326,6 +326,15 @@ the same draws across worker counts and repeated windows. The
 percentiles are sorted with duplicates preserved. A missing result
 stays missing even if a different fare cap reaches the destination.
 
+Policy costs are expressed in currency units. For amounts
+strictly between `0.00001` and `2147483647`, [fare preparation](../crates/kernel/src/fares/numbers.rs)
+rounds the fractional part to four decimal places with ties
+to even. It then narrows the decimal value to a 32-bit float,
+multiplies by 100 at that precision and rounds to cents with
+ties toward positive infinity. For example, 1.004949 yields
+100 cents and 1.004951 yields 101. Zero stays zero. Other
+magnitudes use the general-format conversion before narrowing.
+
 A row of `fares_per_transfer` gives the combined price for
 an ordered pair of types. A price of zero is a rule. An
 absent rule charges the next full fare unless an unlimited

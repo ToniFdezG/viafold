@@ -57,11 +57,12 @@ impl<'a> FareModel<'a> {
         let n_types = calc.types.len();
         let mut lo = vec![i64::MAX; n_types];
         let mut hi = vec![i64::MIN; n_types];
-        for (i, &(t, cents, _)) in calc.patterns.iter().enumerate() {
+        for (i, pattern) in calc.patterns.iter().enumerate() {
             cancel.check_every(i, 256)?;
-            let t = t as usize;
-            lo[t] = lo[t].min(i64::from(cents));
-            hi[t] = hi[t].max(i64::from(cents));
+            let t = pattern.type_id as usize;
+            let price = i64::from(pattern.cents);
+            lo[t] = lo[t].min(price);
+            hi[t] = hi[t].max(price);
         }
         let mut gain = 0i64;
         let mut max_from = vec![0i64; n_types];
@@ -240,8 +241,7 @@ impl<'a> FareModel<'a> {
             && a.discounts == b.discounts
             && self.rule_from[tt]
             && c.full(a.last) == c.full(b.last)
-            && (!self.same_route_matters[tt]
-                || self.calc.patterns[a.last as usize].2 == self.calc.patterns[b.last as usize].2)
+            && (!self.same_route_matters[tt] || c.same_route(a.last, b.last))
     }
 
     /// The two states give the same fare increments on every continuation.
@@ -282,9 +282,7 @@ impl<'a> FareModel<'a> {
         if c.full(a.last) != c.full(b.last) {
             return false;
         }
-        if self.same_route_matters[tt]
-            && self.calc.patterns[a.last as usize].2 != self.calc.patterns[b.last as usize].2
-        {
+        if self.same_route_matters[tt] && !c.same_route(a.last, b.last) {
             return false;
         }
         self.canonical_deadline(a, t, horizon) == self.canonical_deadline(b, t, horizon)

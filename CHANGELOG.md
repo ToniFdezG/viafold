@@ -2,6 +2,16 @@
 
 ## 2026-12-30
 
+### Prepare fixed decimal fares without temporary text
+
+Separate [pattern resolution and bounds](crates/kernel/src/fares/prepare.rs)
+from [policy number conversion](crates/kernel/src/fares/numbers.rs).
+The tests compare float bits and cents at all 10,000 decimal
+ties and both adjacent doubles at six scales. An additional
+local replay against `6ffe01f` matched 6,999,524 finite inputs,
+including count errors. Very small and large magnitudes keep
+the general-format text path.
+
 ### Interrupt fare preparation before the first origin
 
 Pass the caller's token through [validation](crates/kernel/src/fares/validate.rs),

@@ -238,6 +238,9 @@ See [where to resume](#where-to-resume) for the first experiments.
   and [the conversion of dense and sparse rules](crates/kernel/src/fares/discounts.rs).
   Check cancellation at both sides of the sparse sort. A sort can
   still finish before cancellation takes effect.
+- [x] [Convert policy prices without formatting each common value](crates/kernel/src/fares/numbers.rs).
+  Compare the exact float and paid cents with the previous decimal
+  representation at, below and above each tie.
 - [ ] Interrupt [destination delivery](crates/kernel/src/transit/expanded.rs)
   within a row. Check memory while collecting surfaces and compare
   each cell across worker counts.

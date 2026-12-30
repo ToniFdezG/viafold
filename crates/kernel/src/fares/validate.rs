@@ -5,8 +5,22 @@ use crate::{CancelToken, RouteError};
 use std::collections::HashMap;
 
 pub(super) struct Keys<'a> {
-    pub(super) types: HashMap<&'a str, u32>,
+    types: HashMap<&'a str, u32>,
     pub(super) routes: RouteRules<'a>,
+}
+
+impl Keys<'_> {
+    pub(super) fn type_id(&self, t: &Option<String>) -> Result<u32, RouteError> {
+        t.as_deref()
+            .and_then(|name| self.types.get(name))
+            .copied()
+            .ok_or_else(|| {
+                RouteError::Invalid(format!(
+                    "fare type {:?} is not in fares_per_type",
+                    t.as_deref().unwrap_or("NA")
+                ))
+            })
+    }
 }
 
 fn invalid(message: String) -> RouteError {
