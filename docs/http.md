@@ -151,6 +151,14 @@ the search found no journey under the supplied limits.
   with `Expect: 100-continue`. Viafold sends permission only when
   it starts reading the admitted request body. An error after that
   point cannot be used as evidence of refusal.
+- If an admitted request needs a new worker and that thread cannot
+  start, the server releases the permit and returns 503 with
+  `{"error":"request worker unavailable"}`. This can happen after
+  HTTP 100. Check the host's available resources before submitting
+  more work. The [Python client](python.md#share-one-graph-across-threads)
+  raises `WorkerUnavailableError` for that complete 503 reply.
+  A worker that fails after starting but before sending a
+  status returns 500 with the same body.
 - After decoding, the response can already have started. The HTTP status
   is 200 even if validation or routing produces an error record. Inspect
   the records before accepting the result. A connection failure can
@@ -187,7 +195,9 @@ An active request never waits for a spare thread. If the system
 refuses an extra [routing thread](../ARCHITECTURE.md#parallel-jobs),
 the existing worker finishes the unstarted work. Its deadline
 still applies. This fallback covers parallel routing inside an
-admitted call. The HTTP runtime must still start its own workers.
+admitted call. The [HTTP workers](../ARCHITECTURE.md#dispatch-admitted-requests)
+start as needed and retire after ten idle seconds. Refusal to start
+one of those workers is a [service error](#handle-failures).
 Current and previous realtime views [share the same budget](installation.md#share-routing-threads).
 
 If omitted, the total uses the parallelism available to the process,

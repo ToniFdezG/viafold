@@ -2,6 +2,60 @@
 
 ## 2026-12-30
 
+### Check worker recovery and the cost of HTTP dispatch
+
+[Compare the service](docs/measurements/http-workers.md) at
+`980f483` with `6f8e3c8`. All 59,280 replies across three graphs
+and all 2,340 replies on the small fixture matched. The initial
+increases in matrix and arrival p95 on A with eight clients
+changed direction in ten additional pairs. Synchronized callers
+on A still took slightly longer. Measure queue delay separately
+before changing admission or routing limits.
+
+The scripts, demo and coverage gates passed with 732 Rust tests,
+106 Python script tests, 38 installation checks and 25 reader
+tests. LLVM reported eight functions with mismatched profile data.
+Offline installation, replacement and rollback also passed. Both the
+source and installed clients recovered after three injected thread
+refusals in each of 64 service launches. With ordinary starts,
+each upload mode completed 8,192 requests of 1 MiB from 32 clients.
+The measurements cover one host.
+
+### Distinguish a worker start failure in Python
+
+The [HTTP client](docs/python.md#share-one-graph-across-threads)
+reports `WorkerUnavailableError` on a complete worker refusal. A
+503 for a full queue still has its own error. The new
+[regression test](scripts/test_python_upload.py) failed before the
+exception existed. All 11 upload tests passed after the change,
+including partial messages and a 500 with the same body.
+
+In a local service that refused its first three worker starts,
+a one-connection pool saw three worker errors, five matching
+inventories and eight successful readiness probes. Both upload
+modes passed independently. With 32 simultaneous clients across
+64 launches, 192 failures were reported, 3,904 replies matched
+and all 128 readiness probes succeeded. No requests were retried.
+The simulation covers refused starts on an otherwise healthy server.
+
+### Return a service error when an HTTP worker cannot start
+
+Injected three temporary start failures in a disposable build.
+The former server disconnected those clients. With the new
+[worker pool](src/bin/viafold/http/workers.rs) they received 503.
+The next five inventory requests and all eight health probes
+succeeded on both builds. A separate [handoff test](src/bin/viafold/http/workers/tests.rs)
+reproduced a pending refresh taking a query's place in an early
+prototype. Reserve its own slot and take admitted queries first.
+
+All 71 HTTP binary tests and Clippy passed. The seven worker
+tests also passed in 100 consecutive runs. Loopback replies
+agreed during graph replacements on a three-graph service.
+In 24 bursts of 512 clients, 6,144 waiting places were reused.
+All 512 matrix streams completed during 32 shutdowns on macOS.
+Refusal was simulated at the thread factory without exhausting
+system resources.
+
 ### Compare worker availability and normal operation
 
 [Four HTTP workers and 32 clients](docs/measurements/worker-availability.md)

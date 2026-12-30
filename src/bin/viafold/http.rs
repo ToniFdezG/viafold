@@ -12,8 +12,10 @@ mod selection;
 use selection::{Networks, Selection};
 mod shutdown;
 mod transport;
+mod workers;
 use admission::{Admission, Permit};
 pub(super) use config::Config;
+use workers::Workers;
 
 use super::live::{Graph, Sources};
 use super::wire;
@@ -37,6 +39,7 @@ const READ_TIMEOUT: Duration = Duration::from_secs(10);
 
 struct Service {
     networks: Networks,
+    workers: Workers,
     admission: Admission,
     query_timeout: Option<Duration>,
 }
@@ -61,12 +64,12 @@ fn run(networks: Networks, config: Config) -> Result<(), String> {
     let extra = matches!(networks, Networks::Single(_)) && config.refresh_s.is_some();
     let service = Arc::new(Service {
         networks,
+        workers: Workers::new(config.workers + usize::from(extra)),
         admission: Admission::new(config.workers, config.queue),
         query_timeout: config.query_timeout,
     });
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
-        .max_blocking_threads(config.workers + usize::from(extra))
         .build()
         .map_err(|e| e.to_string())?;
     let result = runtime.block_on(async {
@@ -193,7 +196,7 @@ async fn info(State(service): State<Shared>, request: Request) -> Response {
     let Some(slot) = service.admission.enter(selected.group()).await else {
         return busy();
     };
-    respond(selected, service.query_timeout, slot, Input::Info).await
+    service.respond(selected, slot, Input::Info).await
 }
 
 async fn query(State(service): State<Shared>, mut request: Request) -> Response {
@@ -249,7 +252,7 @@ async fn query(State(service): State<Shared>, mut request: Request) -> Response 
             ));
         }
     };
-    respond(selected, service.query_timeout, slot, Input::Query(bytes)).await
+    service.respond(selected, slot, Input::Query(bytes)).await
 }
 
 enum Input {
@@ -266,22 +269,24 @@ impl Input {
     }
 }
 
-/// Keep decoding, graph selection and production on one admitted worker.
-/// The status travels separately so malformed requests still receive 400.
-async fn respond(
-    selected: Selection,
-    timeout: Option<Duration>,
-    slot: Permit,
-    input: Input,
-) -> Response {
-    let (reply, response) = oneshot::channel();
-    tokio::task::spawn_blocking(move || produce(selected, timeout, slot, input, reply));
-    response.await.unwrap_or_else(|_| {
-        json(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            r#"{"error":"request worker unavailable"}"#,
-        )
-    })
+impl Service {
+    /// Keep decoding, graph selection and production on one admitted worker.
+    /// The status travels separately so malformed requests still receive 400.
+    async fn respond(&self, selected: Selection, slot: Permit, input: Input) -> Response {
+        const ERROR: &str = r#"{"error":"request worker unavailable"}"#;
+        let (reply, response) = oneshot::channel();
+        let timeout = self.query_timeout;
+        if self
+            .workers
+            .submit(move || produce(selected, timeout, slot, input, reply))
+            .is_err()
+        {
+            return json(StatusCode::SERVICE_UNAVAILABLE, ERROR);
+        }
+        response
+            .await
+            .unwrap_or_else(|_| json(StatusCode::INTERNAL_SERVER_ERROR, ERROR))
+    }
 }
 
 fn produce(

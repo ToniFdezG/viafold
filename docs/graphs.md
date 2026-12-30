@@ -216,7 +216,11 @@ With `--refresh-s`, one background pass checks resident graphs after
 each interval. The pass skips IDs at their own limit, releases the
 worker between graphs and stops at the first ID that cannot get a
 shared worker. The next pass resumes there. Continuous saturation can
-delay a refresh. Without the option a resident graph retains its files
+delay a refresh. The [dispatcher](../ARCHITECTURE.md#dispatch-admitted-requests)
+gives admitted queries priority over a pending refresh. If a
+worker cannot start, the current graph remains available under its
+existing age policy. The next interval can try again.
+Without the option a resident graph retains its files
 until eviction or restart. Replacing a file does not change the path
 configured in the manifest.
 

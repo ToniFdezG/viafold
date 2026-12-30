@@ -326,6 +326,19 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [ ] Profile the [repeated increases on B](docs/measurements/worker-availability.md#repeat-the-increases).
   Separate one-origin journeys from four-worker matrices. Repeat
   on a second host before changing dispatch.
+- [x] [Report a refused HTTP worker start](ARCHITECTURE.md#dispatch-admitted-requests).
+  [Test the handoff](src/bin/viafold/http/workers/tests.rs) during
+  refresh, timeout, failure and shutdown. Keep a refused thread
+  distinct from queue exhaustion and an unreachable journey.
+- [x] [Distinguish unavailable workers in Python](docs/python.md#share-one-graph-across-threads).
+  Check direct and confirmed uploads with [partial replies](scripts/test_python_upload.py)
+  and a one-connection pool. Never retry a failed request automatically.
+- [x] [Verify HTTP worker recovery under load](docs/measurements/http-workers.md).
+  Return each permit on refusal. Verify the following burst and
+  [repeat the higher p95 readings](docs/measurements/http-workers.md#recheck-the-larger-changes).
+- [ ] Measure the wait and handling time of short requests
+  separately in [synchronized bursts](docs/measurements/http-workers.md#recheck-the-larger-changes).
+  Recheck the higher wall time with 32 callers on A.
 - [x] [Share auxiliary routing threads](docs/installation.md#share-capacity-across-networks)
   between independent Rust engines and their realtime revisions.
   [Check concurrent reservations](tests/support/parallelism.rs) and

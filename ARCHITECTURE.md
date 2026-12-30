@@ -121,6 +121,31 @@ before the caller resumed, dropping the permit passes the worker on.
 The [linear reference](tests/support/http_admission_model.rs) checks
 the order by scanning the entire list of pending calls.
 
+### Dispatch admitted requests
+
+The event loop handles sockets, uploads, admission and probes.
+[Blocking workers](src/bin/viafold/http/workers.rs) decode the
+body, acquire the selected graph, search and write the response.
+Start a thread only when assigned work outnumbers existing workers.
+Include a thread still starting in the count. If the system refuses
+the start, drop that job and its permit before returning HTTP 503.
+Worker threads exit after ten idle seconds. The decision to exit
+and the assignment of work share one lock.
+
+An admitted query owns a permit through its last write. It may
+briefly wait for a worker finishing the previous job to return
+to the loop. This handoff is bounded by the worker count. It
+does not add admission places or extend the queue deadline. One
+background pass can be pending separately. Workers pick admitted
+queries first. Single-graph refresh has an extra thread available.
+A multi-graph pass shares the worker limit and still checks each
+graph's admission before reading it.
+
+No graph access, search or output holds the dispatch lock. A
+failed job drops its channel. The worker can accept the next job.
+[Tests](src/bin/viafold/http/workers/tests.rs) check failed starts,
+the last handoff on shutdown, worker expiry and refresh order.
+
 ## Timetable rows
 
 The [GTFS reader](crates/kernel/src/gtfs/feed/sequences.rs) stores calls

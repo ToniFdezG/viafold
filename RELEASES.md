@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+**Python error handling.** The [HTTP client](docs/python.md#share-one-graph-across-threads)
+raises `WorkerUnavailableError` when the service cannot start a
+worker for an admitted request. Existing `ViafoldError` handlers
+catch the new exception. `BusyError` still covers admission limits.
+
+**HTTP worker failures.** If the server cannot start a worker
+for an admitted request, it now releases the permit and returns
+[a specific 503 response](docs/http.md#handle-failures). A
+refresh that cannot start leaves the current snapshot in place.
+Health probes continue on the event loop.
+
 **Worker availability.** If the operating system refuses an extra
 [routing thread](ARCHITECTURE.md#parallel-jobs), the kernel finishes
 the unstarted jobs on the calling thread. This can take longer.

@@ -167,7 +167,12 @@ class ClientLimits(unittest.TestCase):
                 b'{"error":"snapshot unavailable"}',
                 viafold.SnapshotUnavailableError,
             ),
-            (503, b'{"error":"request worker unavailable"}', viafold.ViafoldError),
+            (
+                503,
+                b'{"error":"request worker unavailable"}',
+                viafold.WorkerUnavailableError,
+            ),
+            (500, b'{"error":"request worker unavailable"}', viafold.ViafoldError),
             (503, b'{"error":"all query slots busy"}', viafold.BusyError),
             (503, b'{"error":"all query slots busy"} extra', viafold.ViafoldError),
             (400, b'{"error":"sensitive"}', viafold.QueryError),

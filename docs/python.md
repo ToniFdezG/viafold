@@ -311,6 +311,12 @@ between independent graphs.
   for the request. `SnapshotUnavailableError` means the graph or
   its configured inputs are unavailable or expired. Neither error
   represents an unreachable destination.
+- `WorkerUnavailableError` means the server could not start a
+  worker after admitting the request. This is a separate
+  [503 response](http.md#handle-failures) from `BusyError`.
+  It may arrive after permission to upload. Check server resources.
+  A partial reply or a worker failure with status 500 raises
+  `ViafoldError`. The client never resends the request.
 - `QueryError` covers rejected queries. Its subclass `UnknownGraphError`
   identifies an unknown graph ID. All these service exceptions inherit
   from `ViafoldError`. A malformed reply, timeout or transport failure

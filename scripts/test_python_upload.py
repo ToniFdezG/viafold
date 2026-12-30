@@ -116,6 +116,45 @@ class UploadAdmission(unittest.TestCase):
             conn.send.assert_not_called()
             conn.close.assert_called_once()
 
+    def test_worker_failure_is_distinct_from_explicit_queue_refusal(self) -> None:
+        failure = b'{"error":"request worker unavailable"}'
+        for status, data, remaining in (
+            (503, failure, 0),
+            (503, failure, 1),
+            (503, failure[:-1], 0),
+            (503, failure + b"sensitive", 0),
+            (500, failure, 0),
+        ):
+            for confirmed in (False, True):
+                conn = connection(status, data)
+                conn.sock.makefile.return_value = io.BytesIO(
+                    b"HTTP/1.1 100 Continue\r\n\r\n"
+                )
+                response = conn.getresponse.return_value.__enter__.return_value
+                response.length = remaining
+                response.headers.replace_header(
+                    "Content-Length", str(len(data) + remaining)
+                )
+                with (
+                    self.subTest(
+                        status=status, remaining=remaining, confirmed=confirmed
+                    ),
+                    patch("http.client.HTTPConnection", return_value=conn) as create,
+                    viafold.HttpNetwork(wait_for_admission=confirmed) as client,
+                    self.assertRaises(viafold.ViafoldError) as error,
+                ):
+                    client.info()
+                expected = (
+                    viafold.WorkerUnavailableError
+                    if status == 503 and data == failure and remaining == 0
+                    else viafold.ViafoldError
+                )
+                self.assertIs(type(error.exception), expected)
+                self.assertNotIn("sensitive", str(error.exception))
+                create.assert_called_once()
+                conn.getresponse.assert_called_once()
+                conn.close.assert_called_once()
+
     def test_graph_capacity_is_distinct_from_queue_pressure(self) -> None:
         conn = connection(503, b'{"error":"graph capacity unavailable"}')
         with (
