@@ -3,6 +3,7 @@
 //! transfers survive graph compilation. See last_mile.rs for point egress.
 
 mod frontier;
+mod grid;
 mod labels;
 mod pending;
 mod transfers;
@@ -15,6 +16,7 @@ use crate::street::router::RadixHeap;
 use crate::street::StreetNetwork;
 use frontier::Frontier;
 pub(super) use frontier::{AccessLimits, PointAccess, CHECK_INTERVAL};
+pub(super) use grid::WalkGrid;
 use labels::Labels;
 pub(super) use labels::Pages;
 pub(super) use transfers::TransferBuilder;
@@ -489,119 +491,6 @@ pub(crate) fn transfer_costs<E>(
     Ok((transfers, timed))
 }
 
-/// Walking from stops to grid cells for a single origin. Propagate
-/// only after the schedule search has settled the minimum at each stop.
-pub(super) struct GridPropagation<'a> {
-    pub layer: &'a TransitLayer,
-    pub net: &'a StreetNetwork,
-    pub grid: &'a crate::WebMercatorGrid,
-    pub splits: &'a [Option<Split>],
-    pub times: &'a super::raptor::StopTimes,
-    pub walk_mms: i32,
-    pub max_walk_s: i32,
-    pub max_trip_s: i32,
-    pub cancel: &'a crate::CancelToken,
-}
-
-impl GridPropagation<'_> {
-    /// Hold at most 32 MiB of sample durations per worker, or one
-    /// cell for unusually large sample counts in native queries.
-    pub fn run(
-        &self,
-        direct: &[i32],
-        mut emit: impl FnMut(usize, &mut [i32]),
-    ) -> Result<(), crate::RouteError> {
-        self.run_blocks(direct, 8_388_608, &mut emit)
-    }
-
-    fn run_blocks(
-        &self,
-        direct: &[i32],
-        budget: usize,
-        emit: &mut impl FnMut(usize, &mut [i32]),
-    ) -> Result<(), crate::RouteError> {
-        let n = self.times.n_iterations();
-        self.cancel.check()?;
-        if n == 0 {
-            return Ok(());
-        }
-        let width = self.grid.width() as usize;
-        let block = (budget / n).max(1);
-        let mut values = Vec::with_capacity(direct.len().min(block) * n);
-        let mut scratch = WalkScratch::new(self.net);
-        for (i, cells) in direct.chunks(block).enumerate() {
-            let start = i * block;
-            let end = start + cells.len();
-            values.clear();
-            for (index, &d) in cells.iter().enumerate() {
-                self.cancel.check_every(index, 1024)?;
-                values.resize(values.len() + n, d);
-            }
-            for (s, &v) in self.layer.stop_vertex.iter().enumerate() {
-                self.cancel.check()?;
-                let first = self.times.min(s);
-                if v < 0 || first >= self.max_trip_s {
-                    continue;
-                }
-                let Some(((y0, y1), (x0, x1))) = self
-                    .grid
-                    .cells_in_envelope(stop_envelope(self.layer, self.net, s))
-                else {
-                    continue;
-                };
-                if y0 * width + x0 >= end || y1 * width + x1 < start {
-                    continue;
-                }
-                // Every iteration is at least 'first'. Even the earliest arrival
-                // cannot use an egress at or above either strict time bound.
-                let seconds = self.max_walk_s.min(self.max_trip_s - first);
-                let radius = seconds.saturating_mul(self.walk_mms);
-                scratch.walk_cost::<false>(
-                    self.net,
-                    &[(v as u32, 0)],
-                    EGRESS_LIMIT_MM,
-                    radius,
-                    self.walk_mms,
-                );
-                let times = self.times.get(s);
-                for y in y0.max(start / width)..=y1.min((end - 1) / width) {
-                    self.cancel.check()?;
-                    let left = (y * width + x0).max(start);
-                    let right = (y * width + x1 + 1).min(end);
-                    for j in left..right {
-                        let Some(sp) = self.splits[j].as_ref() else {
-                            continue;
-                        };
-                        let Some(mm) = egress_cost(
-                            scratch.distance(sp.vertex0),
-                            scratch.distance(sp.vertex1),
-                            sp,
-                        ) else {
-                            continue;
-                        };
-                        let e = mm / self.walk_mms;
-                        if e >= seconds {
-                            continue;
-                        }
-                        let k = (j - start) * n;
-                        for (dst, &t) in values[k..k + n].iter_mut().zip(times) {
-                            let candidate = t.saturating_add(e);
-                            if candidate < self.max_trip_s && candidate < *dst {
-                                *dst = candidate;
-                            }
-                        }
-                    }
-                }
-            }
-            for (j, tt) in values.chunks_exact_mut(n).enumerate() {
-                self.cancel.check()?;
-                emit(start + j, tt);
-            }
-        }
-        self.cancel.check()
-    }
-}
-
 /// `(south, north, west, east)` in floating degrees.
 pub(crate) type Envelope = (f64, f64, f64, f64);
 
@@ -660,7 +549,7 @@ mod station_tests;
 
 #[cfg(test)]
 mod tests {
-    use super::GridPropagation;
+    use super::WalkGrid;
     use crate::isochrone::linkage::grid_links;
     use crate::transit::raptor::{StopTimes, UNREACHED};
     use crate::{CancelToken, Mode, WebMercatorGrid};
@@ -725,21 +614,17 @@ mod tests {
         times.reset(layer.n_stops(), 3);
         times.set_iteration(0, &vec![89; layer.n_stops()]);
         times.set_iteration(2, &vec![599; layer.n_stops()]);
-        let propagation = GridPropagation {
-            layer,
-            net: network.street(),
-            grid: &grid,
-            splits: &links,
-            times: &times,
-            walk_mms: 1000,
-            max_walk_s: 300,
-            max_trip_s: 600,
-            cancel: &cancel,
+        let policy = crate::TransitParams {
+            cancel: cancel.clone(),
+            max_walk_time: 5,
+            max_trip_duration: 10,
+            ..Default::default()
         };
+        let propagation = WalkGrid::new(network.street(), layer, grid, links, 1, 1000, &policy);
         let direct = vec![UNREACHED; grid.n_cells()];
         let run = |budget| {
             let mut rows = Vec::new();
-            propagation.run_blocks(&direct, budget, &mut |i, tt| {
+            propagation.run_blocks(&times, &direct, budget, &mut |i, tt| {
                 assert_eq!(i, rows.len());
                 rows.push(tt.to_vec());
             })?;
@@ -754,7 +639,7 @@ mod tests {
         assert_eq!(run(2).unwrap(), whole);
         assert!(whole.len() > 1);
         let mut delivered = 0;
-        let interrupted = propagation.run_blocks(&direct, usize::MAX, &mut |_, _| {
+        let interrupted = propagation.run_blocks(&times, &direct, usize::MAX, &mut |_, _| {
             delivered += 1;
             cancel.cancel();
         });

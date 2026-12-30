@@ -444,11 +444,18 @@ check cancellation after selecting an origin and before storing a row.
 In [ordinary](crates/kernel/src/transit/matrix.rs) and
 [expanded](crates/kernel/src/transit/expanded.rs) matrices,
 Viafold propagates cancellation during destination delivery.
-[Grid propagation](crates/kernel/src/transit/walk.rs) also checks
+[Grid propagation](crates/kernel/src/transit/walk/grid.rs) also checks
 while filling and emitting a tile. These changes extend the
 adapted `transit` sources at `a20884e`. Tests in those modules and
 [batch tests](crates/kernel/src/transit/matrix/batch.rs) interrupt
 the first or only destination, including rows with no reachable stop.
+
+Viafold extracts surface propagation from `transit/walk.rs` at
+`a20884e`. A [query-local table](crates/kernel/src/transit/walk/grid/rows.rs)
+reuses complete, full-budget walks across origins. [Tile tests](crates/kernel/src/transit/walk/grid/tests.rs)
+check clipping, time boundaries and distinct stop arrivals.
+[Concurrent queries](tests/reference/surfaces.rs) compare with
+one-origin calls on a network with three feeds.
 
 The [walking search](crates/kernel/src/transit/walk/frontier.rs)
 extracts edge relaxation from the kernel's `transit/walk.rs` at

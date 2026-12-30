@@ -2,6 +2,21 @@
 
 ## 2026-12-30
 
+### Reuse full-budget walks across surface origins
+
+Keep one [table of stop walks](crates/kernel/src/transit/walk/grid/rows.rs)
+per multi-origin query. Reserve at most 8 MiB for the slots and
+reachable cells. The [propagator](crates/kernel/src/transit/walk/grid.rs)
+keeps each origin's direct journeys, arrivals and transfer times
+separate. Release all rows when the query ends.
+
+All 301 kernel tests, 64 focused integration tests and kernel Clippy
+passed. [Eight concurrent readers](tests/reference/surfaces.rs)
+on a reloaded graph with three feeds gave 2,400 matching batches
+and 800 expected cancellations in 100 rounds. The saved graph was
+unchanged. Twelve readers also obtained one row from one search.
+A waiting reader can still wait for one stop search to finish.
+
 ### Trace one set of contours per selected sample rank
 
 Keep sorted percentile labels separate from the [stored grids](crates/kernel/src/isochrone/layers.rs).

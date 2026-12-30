@@ -749,10 +749,30 @@ The final egress and journey cutoffs still apply to every draw.
 A worker writes minima directly into a block of at most 8,388,608 integer
 seconds (32 MiB), or a single cell for larger native sample counts.
 Discard each stop tree after the update. A search crossing a block
-boundary can run twice. No complete stop-by-cell table is retained for
-walking. Cell links depend on mode and grid, with at most nine cached
-entries and 64 MiB of retained linkage payload per graph. Geometry,
-grid values, worker arrays and live references count separately.
+boundary can run more than once. On a [multi-origin surface](crates/kernel/src/transit/walk/grid.rs),
+workers start at different stops and visit the entire stop list.
+Only the minimum duration per draw matters. Rotating that order
+cannot affect ties.
+
+Two origins can reuse a walk from a given stop when both have the
+full walking budget left and the block contains the stop's complete
+rectangle. The immutable query fixes the grid, links, speed, time
+limits and station costs. Each [shared row](crates/kernel/src/transit/walk/grid/rows.rs)
+holds only the reachable cell indices and walking seconds. Each
+origin still adds its own arrival at the stop and applies its own
+strict trip limit per draw.
+
+A worker can initialize one stop while other workers fill different
+stops. Readers of the same stop wait for that initializer and share
+its cancellation token. The slots and walks have an 8 MiB payload
+budget per query. Reserve space for the whole rectangle before a
+search and return the unused space afterwards. A short horizon,
+partial block or refused reservation uses the ordinary search.
+One origin needs no table. All rows expire with the query.
+
+Cell links depend on mode and grid, with at most nine cached entries
+and 64 MiB of retained linkage payload per graph. Geometry, grid
+values, worker arrays and live references count separately.
 
 The compiler and surface reducer share a forward version of the
 two-label walk search used for point egress. Tests compare both

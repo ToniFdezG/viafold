@@ -159,7 +159,7 @@ pub(crate) fn transit_travel_time_surface(
 ) -> Result<TravelTimeSurface, RouteError> {
     no_scenario(&p.scenario)?;
     let grid = WebMercatorGrid::for_street(net, zoom)?;
-    let q = Query::new_grid(net, layer, data, &grid, p)?;
+    let q = Query::new_grid(net, layer, data, &grid, origins.len(), p)?;
     let layers = Layers::new(&p.percentiles, p.samples(layer));
     let n = grid.n_cells();
     let width = layers.width(n)?;

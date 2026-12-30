@@ -275,6 +275,9 @@ See [where to resume](#where-to-resume) for the first experiments.
   without holding an intermediate second for each destination.
 - [x] [Store each selected rank once](crates/kernel/src/isochrone/layers.rs).
   Compare each label, grid and polygon with [separate calls](crates/kernel/src/isochrone/surface_tests.rs).
+- [x] [Reuse complete egress walks](crates/kernel/src/transit/walk/grid.rs)
+  within a multi-origin surface. [Check simultaneous calls](tests/reference/surfaces.rs)
+  with different limits, cancellation and three feeds after reload.
 - [ ] Measure surface memory and CPU with the same linked cells.
   Check mixed readers and cold grid preparation separately.
 - [x] [Cancel a walk inside a matrix origin](crates/kernel/src/transit/walk/frontier.rs).

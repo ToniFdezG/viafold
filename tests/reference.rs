@@ -1,6 +1,8 @@
 //! Differential tests against independent snapshots of the same synthetic inputs.
 #[path = "support/baselines.rs"]
 mod baselines;
+#[path = "reference/surfaces.rs"]
+mod surfaces;
 use baselines::Rows;
 use viafold_kernel as compact;
 const GRID: &[u8] = include_bytes!("fixtures/grid.osm.pbf");

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+**Walking from stops.** A transit surface with several origins can
+reuse [stop-to-cell walks](ARCHITECTURE.md#walking-to-thousands-of-cells)
+within that request. The additional payload is limited to 8 MiB
+per request. Shorter horizons, partial blocks and rows that do
+not fit still use the full search.
+
 **Surface percentiles.** Labels that select the same sample share a
 [minute grid](crates/kernel/src/isochrone/mod.rs) and contour trace.
 All labels, cutoff orders and empty polygons remain visible. Street

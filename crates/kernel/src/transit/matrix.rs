@@ -531,7 +531,7 @@ pub(crate) struct Query<'a> {
     /// the egress walk limit, in increasing stop order.
     egress: Vec<Vec<(u32, i32)>>,
     /// For walk grids the schedule is settled before any tree is built.
-    walk_grid: Option<(crate::WebMercatorGrid, Links)>,
+    walk_grid: Option<walk::WalkGrid<'a>>,
     /// `max_trip_duration` in seconds.
     max_t: i32,
     /// `(int)(walkSpeed * 1000)`, mm/s.
@@ -548,7 +548,7 @@ enum Dests<'p> {
     Points(&'p [(f64, f64)]),
     /// The cells of a grid, whose egress tables R5 builds from the cells
     /// each stop's envelope overlaps.
-    Grid(&'p crate::WebMercatorGrid),
+    Grid(&'p crate::WebMercatorGrid, usize),
 }
 
 /// Per-thread buffers reused across origins.
@@ -579,9 +579,10 @@ impl<'a> Query<'a> {
         layer: &'a TransitLayer,
         data: &TransitData,
         grid: &crate::WebMercatorGrid,
+        origins: usize,
         p: &'a TransitParams,
     ) -> Result<Self, RouteError> {
-        Self::build(net, layer, data, Dests::Grid(grid), p)
+        Self::build(net, layer, data, Dests::Grid(grid, origins), p)
     }
 
     fn build(
@@ -615,7 +616,7 @@ impl<'a> Query<'a> {
                     )
                     .ok_or(RouteError::Cancelled)?,
                 ),
-                Dests::Grid(g) => grid_links(net, g, mode, p.n_threads, &p.cancel)?,
+                Dests::Grid(g, _) => grid_links(net, g, mode, p.n_threads, &p.cancel)?,
             })
         };
         // the destinations by the egress mode (walking) and, for the
@@ -652,14 +653,22 @@ impl<'a> Query<'a> {
                         .collect()
                 })
                 .collect(),
-            (Mode::Walk, Dests::Grid(g)) => {
-                walk_grid = Some((*g, egress_splits));
+            (Mode::Walk, Dests::Grid(g, origins)) => {
+                walk_grid = Some(walk::WalkGrid::new(
+                    net,
+                    layer,
+                    *g,
+                    egress_splits,
+                    origins,
+                    walk_mms,
+                    p,
+                ));
                 Vec::new()
             }
             (mode, dests) => {
                 let targets = match dests {
                     Dests::Points(points) => Targets::Points(points),
-                    Dests::Grid(g) => Targets::Grid(g),
+                    Dests::Grid(g, _) => Targets::Grid(g),
                 };
                 mode_egress_tables(
                     net,
@@ -769,22 +778,11 @@ impl<'a> Query<'a> {
         if transit {
             self.route_transit((lat, lon), access, max_fare, stop_times, fare_lists)?;
         }
-        if let (true, Some((grid, splits))) = (transit, &self.walk_grid) {
+        if let (true, Some(grid)) = (transit, &self.walk_grid) {
             // Surface workers do not need street search labels while
             // propagating egress. Free their graph-sized buffers first.
             *search = AccessScratch::default();
-            walk::GridPropagation {
-                layer,
-                net,
-                grid,
-                splits,
-                times: stop_times,
-                walk_mms: self.walk_mms,
-                max_walk_s: p.max_walk_time * 60,
-                max_trip_s: self.max_t,
-                cancel: &p.cancel,
-            }
-            .run(direct, per_destination)?;
+            grid.run(stop_times, direct, per_destination)?;
             return Ok(true);
         }
         let max_t = self.max_t;
