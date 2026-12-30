@@ -169,9 +169,21 @@ See [where to resume](#where-to-resume) for the first experiments.
 - [x] [Count static boarding bounds by stop](docs/measurements.md#count-boardings-by-stop).
   Compare both stop states with an expanded shortest path search.
   Verify transfers, through vehicles, loops and resource use.
-- [ ] Investigate [wide walks and mixed p95](docs/measurements/matrix-walks.md#compare-the-ordinary-binaries).
-  Compare large and local walks separately. Check the cost of recording
-  every reached vertex for point access. Recheck CPU, peak RSS and p95.
+- [x] [Compare wide walks in native batches](docs/measurements.md#compare-native-routers).
+  Check [the last reachable second](crates/kernel/src/transit/walk/access_tests.rs)
+  against the exclusive limit. Keep the two origin costs even for
+  endpoints beyond that limit.
+- [x] [Keep exact walking seconds in smaller blocks](ARCHITECTURE.md#walking-from-each-origin).
+  Use a [stack per second](crates/kernel/src/transit/walk/pending.rs)
+  with one pool for pending edges. Reuse blocks across origins and
+  [widen on either initial cost](crates/kernel/src/transit/walk/access_tests.rs).
+  Preserve both link states without recording every visited vertex.
+- [x] [Compare mixed and simultaneous point searches](docs/measurements/point-access.md).
+  Measure temporary memory, peak RSS, CPU and p95. Check large and
+  local walks separately across one to 32 simultaneous clients.
+- [ ] Recheck [mixed p95](docs/measurements/point-access.md#repeat-with-eight-clients)
+  on another host. Separate the two journey directions from matrices.
+  On one network the longer mixed run still showed a 3.1% increase.
 - [x] [Serve independent saved graphs](docs/graphs.md) through one
   loopback listener. Check [selection and cold loads](src/bin/viafold/http/graphs/tests/mod.rs)
   and compare [three isolated servers](scripts/check_graphs.py) with

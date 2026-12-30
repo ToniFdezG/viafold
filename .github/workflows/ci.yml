@@ -84,6 +84,7 @@ jobs:
           cargo build --locked --example compare_kernels
           python3 -IB scripts/compare_kernels.py "$RUNNER_TEMP/transfer" examples/kernels.json --binary target/debug/examples/compare_kernels --repeats 1
           python3 -IB scripts/compare_kernels.py "$RUNNER_TEMP/transfer" examples/fare-matrices.json --binary target/debug/examples/compare_kernels --repeats 1
+          python3 -IB scripts/compare_kernels.py "$RUNNER_TEMP/transfer" examples/wide-walks.json --binary target/debug/examples/compare_kernels --repeats 1
           python3 -B -m unittest discover -s scripts -p 'test_*.py'
           python3 -IB scripts/compare_routes.py "$RUNNER_TEMP/demo.viafold" examples/routes.ndjson --binary target/debug/viafold --baseline target/debug/viafold --passes 2 --repeats 2
           python3 scripts/measure.py "$RUNNER_TEMP/demo.viafold" examples/transfer.ndjson --binary target/debug/viafold --repeats 2

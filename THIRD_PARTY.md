@@ -302,8 +302,17 @@ The point searches in [transit/matrix.rs](crates/kernel/src/transit/matrix.rs)
 and [transit/last_mile.rs](crates/kernel/src/transit/last_mile.rs)
 use Viafold's [block storage](crates/kernel/src/transit/walk/labels.rs)
 for the two connector states in the adapted walking search. The
-[walking checks](crates/kernel/src/transit/walk.rs) compare vertices,
+[walking checks](crates/kernel/src/transit/walk/access_tests.rs) compare vertices,
 partial streets and times against the edge-based search.
+
+The [walking search](crates/kernel/src/transit/walk/frontier.rs)
+extracts edge relaxation from the kernel's `transit/walk.rs` at
+`a20884e`. Viafold keeps separate connector costs and records first
+visits only when the caller uses them. Its
+[queue for whole seconds](crates/kernel/src/transit/walk/pending.rs)
+uses a stack per second with a shared pool of pending entries.
+[Boundary tests](crates/kernel/src/transit/walk/access_tests.rs) cover
+initial costs outside the walk limit and the switch to full labels.
 
 Viafold extracts the [street radix heap](crates/kernel/src/street/router/radix.rs)
 from the street router and carries physical length with a station label.

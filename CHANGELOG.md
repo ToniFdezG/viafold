@@ -2,6 +2,40 @@
 
 ## 2026-12-30
 
+### Measure concurrent point searches
+
+[Compare origin walks](docs/measurements/point-access.md) between
+`ae35f1d` and `e599bae`. Check 66,764 native percentile positions,
+432 stream matrices and 60,660 HTTP replies on three networks.
+Measure temporary allocations separately from CPU, peak RSS and
+latency. For simultaneous wide walks the peak fell by 15–21% and
+p95 by 10–11%. Under mixed traffic one network still had a higher
+p95 with eight clients. Repeat on another host before generalizing.
+
+### Reduce temporary storage and queue work during point access
+
+Share [street relaxation](crates/kernel/src/transit/walk/frontier.rs)
+with the distance search. Store exact walking seconds in 256-byte
+blocks when all costs fit below the unreachable marker. Keep full
+costs for wider limits and outlying endpoints. Reuse pending slots
+in [one queue per worker](crates/kernel/src/transit/walk/pending.rs).
+Check the transition in either direction of a split, connector states,
+stale entries, tied keys, repeated blocks, clearing pending edges and
+the last possible second. Cross-check native runs, 46,872 positions
+under changing thread and chunk limits, workspace tests, documentation,
+demo and the installed client. This changes temporary state only.
+Retain timing and process memory comparisons separately.
+
+### Exercise walking limits in the native comparison
+
+Add [a four-thread workload](examples/wide-walks.json) to the
+[comparison procedure](docs/measurements.md#compare-native-routers)
+and CI. Check the original defaults, fares and 120-minute walks on
+the scheduled and frequency fixtures. Compare walking times with
+the edge search on both sides of 65,535 seconds. Test the exclusive
+horizon and repeated origins before changing label storage. These
+fixtures measure correctness. Time larger graphs separately.
+
 ### Check large matrices under changing demand
 
 [Compare the shared queue and three caller limits](docs/measurements/work-admission.md)
