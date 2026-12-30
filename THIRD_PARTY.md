@@ -631,10 +631,58 @@ rules out impossible direct trips without keeping a search tree.
 Street-only results serve as an independent reference at the walking
 limit, on split edges and when the direct budget is larger.
 
-The GTFS stop validator uses the compressed quarter-degree population
-mask from the upstream core. Attribution to CIESIN, Columbia University
-and the GPWv3 source is retained in
-[population.rs](crates/kernel/src/gtfs/population.rs) and the notices.
+## Population screening for GTFS stops
+
+[Standalone validation](docs/installation.md#check-one-feed-before-building)
+uses a [packed mask](crates/kernel/src/gtfs/gpw411.bits.deflate)
+derived by Viafold contributors from the Center for International Earth
+Science Information Network (CIESIN), Columbia University, 2018.
+*Gridded Population of the World, Version 4 (GPWv4): Population Density
+Adjusted to Match 2015 Revision UN WPP Country Totals, Revision 11*.
+Palisades, NY. NASA SEDAC.
+[DOI 10.7927/H4F47M65](https://doi.org/10.7927/H4F47M65).
+We use the global 2015 raster at 30 arc-seconds, retrieved on 30 December
+2026. See the [NASA collection terms](https://cmr.earthdata.nasa.gov/search/concepts/C3540929692-ESDIS.umm_json)
+and [source file record](https://cmr.earthdata.nasa.gov/search/concepts/G3553462385-ESDIS.umm_json).
+The source and this derived mask are distributed under
+[Creative Commons Attribution 4.0 International](licenses/population/CC-BY-4.0.txt).
+Keep this credit, the description of changes and the
+[license](https://creativecommons.org/licenses/by/4.0/) with copies.
+The archived kernel notice about GPWv3 refers to an earlier distribution.
+This package contains no GPWv3 data.
+
+The [generator](scripts/make_population.py) takes the arithmetic mean
+of available densities in each 30 by 30 block. A cell with data is
+marked populated if its own mean or any of its eight neighbors' means
+exceeds five people per square kilometer. Longitude wraps. Latitude
+does not. Blocks with no estimate remain unknown. This heuristic
+does not weight samples by area and cannot measure local population
+or determine whether a stop exists.
+
+### Reproduce the mask
+
+Obtain the 2015 UN-adjusted 30 arc-second GeoTIFF ZIP from the DOI or
+[the matching archive](https://zenodo.org/records/10474571). Keep it
+outside the checkout. The [verifier](scripts/check_population.py)
+requires source SHA-256
+`c66c9989b13d24e2c3c39db0ddddc146819c065b4e0aa8fd8a4d528e59b09d5f`.
+Only regeneration needs NumPy and Rasterio. The second command checks
+the embedded values with Python's standard library.
+
+```sh
+uv run --python 3.13 scripts/make_population.py --source "$SOURCE_ZIP"
+uv run --no-project --python 3.13 python -IB scripts/check_population.py
+```
+
+Add `--output "$NEW_MASK"` to the first command to write a new file.
+Each row runs west to east, starting at the northern edge. Four cells
+form a byte, first cell in the low two bits. Sparse, populated and
+unknown use codes 0, 1 and 2. Compare the 259,200 packed bytes before
+DEFLATE compression, which may vary with the compressor. Both commands
+verify SHA-256
+`ed553e73f30c15218baa89580bb47bdc43ce4d3a359f8f78d0c7b522882cb62a`.
+The [reader tests](crates/kernel/src/gtfs/population.rs) cover all
+1,036,800 centers, the poles, the antimeridian and cell edges.
 
 ## Notices
 

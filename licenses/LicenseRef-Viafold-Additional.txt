@@ -9,8 +9,12 @@ code, which remains under the MIT license.
   See licenses/kernel/LICENSE-THIRD-PARTY, section 3.
 - The fdlibm translation retains the Sun Microsystems notice.
   See licenses/kernel/LICENSE-THIRD-PARTY, section 9.
-- See THIRD_PARTY.md and licenses/kernel/LICENSE-THIRD-PARTY,
-  section 8, for the origin of the population check.
+- The population mask is a Viafold adaptation of CIESIN, Columbia
+  University, GPWv4.11, UN-adjusted density for 2015 (2018).
+  Attribution, transformation and source https://doi.org/10.7927/H4F47M65
+  are in THIRD_PARTY.md. Keep licenses/population/CC-BY-4.0.txt.
+  Section 8 of licenses/kernel/LICENSE-THIRD-PARTY describes an
+  earlier mask that is absent from this distribution.
 - The standard library report in licenses/rust/COPYRIGHT-library.html
   and registry notices in licenses/rust/DEPENDENCIES.txt include
   platform-specific terms and additional permissions for individual

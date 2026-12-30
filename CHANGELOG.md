@@ -2,6 +2,34 @@
 
 ## 2026-12-30
 
+### Include the offline GTFS location check in both distributions
+
+The previous executable embedded a legacy mask and could not distinguish
+an unassessed stop. A regression test failed before the change.
+Rebuilt the [GPWv4.11 mask](THIRD_PARTY.md#reproduce-the-mask) from the
+reviewed raster and verified every cell. Across the common extent,
+10,962 cells moved from sparse to populated and 6,245 moved the other
+way. A cell without an estimate no longer raises a density advisory.
+The [new synthetic report](tests/validate.rs) has one warning instead
+of two. Compiling a graph skips the mask.
+
+Relative to `0c6af47`, the existing diagnostics matched for all 67
+earlier fixtures and eight external feeds with 35,854 valid stop
+positions. On three graphs, 1,536 mixed replies matched byte for byte
+with one and eight threads. Separately, 46,872 matrix cells matched at
+one, four and eight threads. These checks do not imply identical
+warnings in other regions.
+
+Checked eight concurrent validators, 115 script tests, Python types,
+30 matching notices, the inventory and the native payload in both
+archives. Installed offline on macOS arm64, replaced the previous
+command and wheel, and rolled back. Ran 39 installation tests, 26
+reader tests and the local HTTP check. No registry upload.
+
+Recorded the earlier [two-hour recovery run](docs/measurements/graph-admission.md#check-recovery-for-two-hours)
+at `980f483`. All 7,680 replacement places became available. The host
+also ran unrelated builds. Repeat with the selected release binary.
+
 ### Verify the notices and dependency graph of native packages
 
 Two tests reproduced missing [binary notices](THIRD_PARTY.md#binary-distribution-terms).

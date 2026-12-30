@@ -17,6 +17,7 @@ if [ -e .git ]; then
         fi
     fi
 fi
+test ! -e crates/kernel/src/gtfs/gpwv3-quarter-buffer-boolean.bits.deflate
 # Keep the offline Python example identical to the regenerated test inputs.
 for fixture in grid.osm.pbf fixture.zip; do
     cmp "tests/fixtures/$fixture" "python/viafold/_example_data/$fixture"
@@ -28,11 +29,13 @@ test "$(sed -n '5,$p' LICENSE)" = "$(sed -n '5,$p' licenses/kernel/LICENSE-MIT)"
 for manifest in Cargo.toml crates/kernel/Cargo.toml; do
     grep -Fxq 'license = "MIT"' "$manifest"
 done
-grep -Fxq 'license = "MIT AND Apache-2.0 AND BSD-3-Clause AND Unicode-3.0 AND Zlib AND LicenseRef-Viafold-Additional"' pyproject.toml
+grep -Fxq 'license = "MIT AND Apache-2.0 AND BSD-3-Clause AND CC-BY-4.0 AND Unicode-3.0 AND Zlib AND LicenseRef-Viafold-Additional"' pyproject.toml
 if [ -n "${GITHUB_ACTIONS:-}" ]; then
     python3 -IB scripts/check_notices.py
+    python3 -IB scripts/check_population.py
 else
     uv run --no-project --python 3.13 python -IB scripts/check_notices.py
+    uv run --no-project --python 3.13 python -IB scripts/check_population.py
 fi
 for notice in LICENSE THIRD_PARTY.md; do
     grep -Fq "\"$notice\"" pyproject.toml

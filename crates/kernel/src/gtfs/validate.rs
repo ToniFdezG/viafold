@@ -2,7 +2,8 @@
 //! The errors conveyal gtfs-lib (as bundled in R5 7.6) records while it
 //! loads a GTFS feed: `GTFSFeed.loadFromFile` with the table loaders of
 //! `com.conveyal.gtfs.model` and `PostLoadValidator`. A network is not
-//! built when any has priority `HIGH`; `get_gtfs_errors()` lists them.
+//! built when any issue has priority `HIGH`. Standalone validation
+//! uses GPWv4.11 for the advisory check of stop locations.
 //!
 //! The loaders are ported field by field, in gtfs-lib's order, with its
 //! quirks: a value missing from a required column is an `EmptyFieldError`
@@ -656,12 +657,12 @@ fn load_table(
 pub(crate) fn validate(bytes: &[u8], target: Option<&mut schedule::Feed>) -> Outcome {
     // Graph compilation builds the station paths immediately after
     // validation. Only standalone diagnostics need a separate check.
-    validate_archive(bytes, false, target)
+    validate_archive(bytes, None, target)
 }
 
 fn validate_archive(
     bytes: &[u8],
-    check_paths: bool,
+    diagnostics: Option<&mut GtfsReport>,
     target: Option<&mut schedule::Feed>,
 ) -> Outcome {
     let a = match Archive::with_limits(bytes, Limits::default()) {
@@ -669,30 +670,29 @@ fn validate_archive(
         Err(e) => return Outcome::Fails(e.to_string()),
     };
     let mut f = Feed::default();
-    match load_all(&mut f, &a, target) {
-        Err(e) => Outcome::Fails(e),
-        Ok(()) => match f.fail.take() {
-            Some(why) => Outcome::Fails(why),
-            None => {
-                if check_paths && a.find("pathways.txt").is_some() {
-                    let mut nodes = super::feed::Feed::default();
-                    if nodes.station_tables(&a).is_err()
-                        || !crate::transit::station::Paths::valid_feed(&nodes)
-                    {
-                        f.push(
-                            "pathways",
-                            0,
-                            "InvalidStationPaths",
-                            None,
-                            None,
-                            GtfsErrorPriority::High,
-                        );
-                    }
-                }
-                Outcome::Errors(f.errors)
-            }
-        },
+    if let Err(e) = load_all(&mut f, &a, target) {
+        return Outcome::Fails(e);
     }
+    let standalone = diagnostics.is_some();
+    post_load(&mut f, diagnostics);
+    if let Some(why) = f.fail {
+        return Outcome::Fails(why);
+    }
+    if standalone && a.find("pathways.txt").is_some() {
+        let mut nodes = super::feed::Feed::default();
+        if nodes.station_tables(&a).is_err() || !crate::transit::station::Paths::valid_feed(&nodes)
+        {
+            f.push(
+                "pathways",
+                0,
+                "InvalidStationPaths",
+                None,
+                None,
+                GtfsErrorPriority::High,
+            );
+        }
+    }
+    Outcome::Errors(f.errors)
 }
 
 fn load_all(
@@ -1336,12 +1336,45 @@ fn load_all(
     if let Some(why) = find_patterns_failure(f) {
         fails(f, why);
     }
-    post_load(f);
     Ok(())
 }
 
+fn validate_positions(f: &mut Feed, report: &mut GtfsReport) {
+    use super::population::{Cell, Grid};
+    let grid = Grid::earth();
+    let mut suspect = Vec::new();
+    for (id, s) in &f.stops {
+        // Generic indoor nodes and boarding areas need not have a
+        // position. An absent optional field cannot be in a sparse area.
+        if s.location_type >= 3 && s.lon.is_nan() && s.lat.is_nan() {
+            continue;
+        }
+        match grid.cell(s.lon, s.lat) {
+            Cell::Unknown => report.uncovered += 1,
+            Cell::Populated => report.checked += 1,
+            Cell::Sparse => {
+                report.checked += 1;
+                report.flagged += 1;
+                suspect.push((id.clone(), s.line));
+            }
+            // Invalid positions keep their own diagnostics outside these counts.
+            Cell::InvalidPosition => suspect.push((id.clone(), s.line)),
+        }
+    }
+    for (id, line) in suspect {
+        f.push(
+            "stops",
+            line,
+            "SuspectStopLocationError",
+            Some("stop_id"),
+            Some(&id),
+            GtfsErrorPriority::Medium,
+        );
+    }
+}
+
 /// `PostLoadValidator.validate`.
-fn post_load(f: &mut Feed) {
+fn post_load(f: &mut Feed, diagnostics: Option<&mut GtfsReport>) {
     // validateCalendarServices
     if f.services.is_empty() {
         f.push(
@@ -1388,28 +1421,10 @@ fn post_load(f: &mut Feed) {
     for (line, kind, p) in found {
         f.push("stops", line, kind, Some("parent_station"), None, p);
     }
-    // validateStopPopulationDensity
-    let grid = super::population::Grid::earth();
-    let mut suspect = Vec::new();
-    for (id, s) in &f.stops {
-        // Generic indoor nodes and boarding areas need not have a
-        // position. An absent optional field cannot be in a sparse area.
-        if s.location_type >= 3 && s.lon.is_nan() && s.lat.is_nan() {
-            continue;
-        }
-        if !grid.populated(s.lon, s.lat) {
-            suspect.push((id.clone(), s.line));
-        }
-    }
-    for (id, line) in suspect {
-        f.push(
-            "stops",
-            line,
-            "SuspectStopLocationError",
-            Some("stop_id"),
-            Some(&id),
-            GtfsErrorPriority::Medium,
-        );
+    // Compilation consumes only high-priority errors. Never load the
+    // advisory grid to build a graph.
+    if let Some(report) = diagnostics {
+        validate_positions(f, report);
     }
     // validateFlex
     let flex: Vec<Option<String>> = f.flex_trips.keys().cloned().collect();
@@ -1562,15 +1577,36 @@ fn find_patterns_failure(f: &Feed) -> Option<String> {
 /// GTFS feed whose `.zip` is `zip` (one feed; call it once per feed).
 /// `name` names the feed in errors.
 ///
-/// Every check of gtfs-lib's table loaders and of its `PostLoadValidator`
-/// is made, and the errors are listed by table, in gtfs-lib's loading
-/// order, then by line. An error when the zip
+/// Uses the same checks as [`gtfs_report`]. Location advisories use
+/// an offline GPWv4.11 mask and may differ from earlier loaders.
+/// An error when the zip
 /// cannot be read, when gtfs-lib would fail on the feed instead of listing
 /// its errors, and for a `locations.geojson` (GTFS-Flex zones)
 /// that is not in UTF-8.
 pub fn gtfs_errors(name: &str, zip: &[u8]) -> Result<Vec<GtfsFeedError>, crate::NetworkError> {
-    match validate_archive(zip, true, None) {
-        Outcome::Errors(e) => Ok(e),
+    gtfs_report(name, zip).map(|report| report.errors)
+}
+
+/// Standalone validation results for one feed. Counts apply to unique
+/// stops with a valid position. Missing indoor positions are skipped.
+#[derive(Debug, Default)]
+pub struct GtfsReport {
+    /// Diagnostics in the same order as [`gtfs_errors`].
+    pub errors: Vec<GtfsFeedError>,
+    /// Positions in cells with a population estimate.
+    pub checked: usize,
+    /// Checked positions that raised an advisory for low density.
+    pub flagged: usize,
+    /// Positions in cells without an estimate. These raise no advisory.
+    pub uncovered: usize,
+}
+
+/// Run [`gtfs_errors`] and count the coverage of the population mask.
+/// The name is used in errors. Unreadable archives fail as in [`gtfs_errors`].
+pub fn gtfs_report(name: &str, zip: &[u8]) -> Result<GtfsReport, crate::NetworkError> {
+    let mut report = GtfsReport::default();
+    match validate_archive(zip, Some(&mut report), None) {
+        Outcome::Errors(errors) => Ok(GtfsReport { errors, ..report }),
         Outcome::Fails(why) => Err(crate::NetworkError::gtfs(super::GtfsError::in_feed(
             std::path::Path::new(name),
             super::GtfsError::GtfsLibFails(why),

@@ -77,3 +77,74 @@ fn linked_trips_need_trip_ids_and_consistent_optional_stops() {
         assert!(!report.to_string().contains("A:2"));
     }
 }
+
+#[test]
+fn the_bundled_stop_check_reports_coverage_offline() {
+    let checked = validate("tests/fixtures/fixture.zip");
+    assert!(checked.status.success());
+    assert!(checked.stderr.is_empty());
+    let report: serde_json::Value = serde_json::from_slice(&checked.stdout).unwrap();
+    assert_eq!(
+        report["population"],
+        serde_json::json!({"checked": 3, "flagged": 0, "uncovered": 0})
+    );
+    assert_eq!(report["medium"], 0);
+}
+
+#[test]
+fn separate_missing_density_from_sparse_stops_and_indoor_nodes() {
+    let archive = include_bytes!("fixtures/population.zip");
+    let summary = viafold::validate_gtfs(archive).unwrap();
+    assert_eq!(
+        summary.population,
+        viafold::PopulationCoverage {
+            checked: 5,
+            flagged: 1,
+            uncovered: 1
+        }
+    );
+    assert_eq!(summary.medium, 1);
+    assert_eq!(summary.high, 0);
+    assert_eq!(summary.issues.len(), 1);
+    let issue = &summary.issues[0];
+    assert_eq!(issue.kind, "SuspectStopLocationError");
+    assert_eq!(issue.line, 6);
+    let json = serde_json::to_string(&summary).unwrap();
+    for word in [
+        "Sparse", "Unknown", "Indoor", "Offshore", "1.375", "-91.875",
+    ] {
+        assert!(!json.contains(word));
+    }
+}
+
+#[test]
+fn concurrent_inspections_keep_counts_local_to_each_archive() {
+    let inputs = [
+        (include_bytes!("fixtures/fixture.zip").as_slice(), (3, 0, 0)),
+        (
+            include_bytes!("fixtures/population.zip").as_slice(),
+            (5, 1, 1),
+        ),
+        (
+            include_bytes!("fixtures/invalid_records.zip").as_slice(),
+            (4, 0, 0),
+        ),
+    ];
+    let barrier = std::sync::Barrier::new(8);
+    std::thread::scope(|scope| {
+        for i in 0..8 {
+            let start = &barrier;
+            scope.spawn(move || {
+                start.wait();
+                for turn in 0..12 {
+                    let (data, counts) = inputs[(i + turn) % inputs.len()];
+                    let coverage = viafold::validate_gtfs(data).unwrap().population;
+                    assert_eq!(
+                        (coverage.checked, coverage.flagged, coverage.uncovered),
+                        counts
+                    );
+                }
+            });
+        }
+    });
+}

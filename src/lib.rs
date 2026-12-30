@@ -5,7 +5,7 @@ mod build_cache;
 mod fingerprint;
 pub use build_cache::BuildStatus;
 mod validate;
-pub use validate::{FeedCheck, FeedIssue, validate_gtfs};
+pub use validate::{FeedCheck, FeedIssue, PopulationCoverage, validate_gtfs};
 mod catalogue;
 pub use catalogue::{
     CatalogueCursor, CatalogueRoute, CatalogueStop, Near, Routes, RoutesRequest, Stops,

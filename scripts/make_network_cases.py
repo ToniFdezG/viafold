@@ -289,6 +289,14 @@ slow,08:00:00,09:00:00,100,0
 def generate(folder: Path) -> None:
     base = network()
     write(folder, "weekday", base)
+    # Independent checks of a sparse cell, one missing estimate and a
+    # positionless indoor node. These stops are only for feed diagnostics.
+    write(folder, "population", base | {
+        "stops": base["stops"]
+        + "Sparse,Remote,1.375,-91.875,0,\n"
+        + "Unknown,Offshore,0,0,0,\n"
+        + "Indoor,Concourse,,,3,H\n",
+    })
     # Feeder alternatives can share both their departure and onward trip.
     # A minute of extra running time must be inclusive at a stop and the door.
     tied = base.copy()

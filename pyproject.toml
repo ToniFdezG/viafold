@@ -13,7 +13,7 @@ keywords = [
 ]
 requires-python = ">=3.11"
 # The project is MIT. The wheel also carries compiled dependencies and data.
-license = "MIT AND Apache-2.0 AND BSD-3-Clause AND Unicode-3.0 AND Zlib AND LicenseRef-Viafold-Additional"
+license = "MIT AND Apache-2.0 AND BSD-3-Clause AND CC-BY-4.0 AND Unicode-3.0 AND Zlib AND LicenseRef-Viafold-Additional"
 # Prevent accidental registry uploads of local preview builds.
 classifiers = [
     "Private :: Do Not Upload",
@@ -30,6 +30,7 @@ license-files = [
     "LICENSE",
     "THIRD_PARTY.md",
     "licenses/LicenseRef-Viafold-Additional.txt",
+    "licenses/population/CC-BY-4.0.txt",
     "licenses/rust/BSD-2-Clause.txt",
     "licenses/rust/COPYRIGHT-library.html",
     "licenses/rust/DEPENDENCIES.txt",

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+**Stop checks.** `viafold validate` and both library interfaces now
+report [population coverage](docs/installation.md#check-one-feed-before-building).
+The bundled [GPWv4.11 estimate](THIRD_PARTY.md#population-screening-for-gtfs-stops)
+replaces the earlier grid. Sparse-area warnings may change. Missing
+estimates no longer trigger one. This check is advisory and needs no
+external files. Saved graphs and routing results are unaffected.
+
 **Native notices.** The wheel and CLI archive include [registry and
 runtime notices](THIRD_PARTY.md#binary-distribution-terms). The wheel
 describes the combined distribution in its license metadata. Viafold's

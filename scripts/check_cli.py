@@ -28,6 +28,7 @@ def previous_notices() -> set[str]:
         for name in notice_paths()
         if not name.startswith("licenses/rust/")
         and name != "licenses/LicenseRef-Viafold-Additional.txt"
+        and name != "licenses/population/CC-BY-4.0.txt"
     }
     actual = hashlib.sha256("\n".join(sorted(earlier)).encode()).hexdigest()
     if actual != PREVIOUS_NOTICE_SET:
