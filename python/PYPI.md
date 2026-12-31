@@ -239,7 +239,7 @@ Replace each point with **(longitude, latitude)** in degrees.
 ## Choose a calculation
 
 For a fixed departure, use `route()` or `journey_matrix()`.
-The sampled `matrix()` can miss a later vehicle that arrives first
+In 0.1.0, `matrix()` can miss a later vehicle that arrives first
 on the same pattern. It also samples frequencies marked `exact_times=1`.
 It can count a transfer that GTFS forbids or whose minimum time
 exceeds the available interval. These limits affect `accessibility()` counts.

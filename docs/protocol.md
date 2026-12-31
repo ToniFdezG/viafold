@@ -279,10 +279,12 @@ applies to the whole network. Accept results only after an `end` with
 the expected row count. Discard all rows of an interrupted or failed
 request. A sink can abort library execution by returning an error.
 
-For a fixed departure, the matrix can miss a later vehicle that
-overtakes an earlier one on the same pattern. Frequency entries
-are sampled even for `exact_times=1`. Both choices affect
-`accessibility`. See [the schedule checks](accuracy.md#choose-between-sampled-and-scheduled-times)
+In this source tree, unpriced matrices compare scheduled trips on
+the same pattern for the earliest arrival at each stop. This can change
+`matrix` and `accessibility` when a later vehicle arrives first.
+The published 0.1.0 command can miss that vehicle. Frequency entries
+still use sampled offsets even for `exact_times=1`. See
+[the schedule checks](accuracy.md#choose-between-sampled-and-scheduled-times)
 and use [journey rows](#journey-matrix) for specific trips.
 
 #### Departure windows

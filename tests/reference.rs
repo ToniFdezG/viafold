@@ -1,6 +1,8 @@
 //! Differential tests against independent snapshots of the same synthetic inputs.
 #[path = "support/baselines.rs"]
 mod baselines;
+#[path = "reference/schedules.rs"]
+mod schedules;
 #[path = "reference/surfaces.rs"]
 mod surfaces;
 use baselines::Rows;

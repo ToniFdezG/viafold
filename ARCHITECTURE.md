@@ -197,11 +197,13 @@ chooses one timetable for every origin and fare cap.
 
 - Without fares, [range RAPTOR](crates/kernel/src/transit/raptor/scheduled.rs)
   borrows one block of clocks per active trip. It verifies the stop
-  count before reading the first and last `n` clocks. Ordered departures
-  allow a binary search at the first boarding. Once aboard, only earlier
-  trips in that order can improve the choice. If two trips can overtake,
-  look up the departure at the boarding stop and use the original
-  rank to break ties and identify the vehicle at subsequent stops.
+  count before reading the first and last `n` clocks. It scans one
+  vehicle per [ordered group](crates/kernel/src/transit/raptor/order.rs).
+  Within a group the first boardable run reaches every downstream stop
+  no later than its successors. A binary search finds that run. Another
+  pickup can move the rider to an earlier run in the group. Distinct
+  groups compete at every permitted drop-off. The winning group can
+  change between stops on the same pattern.
 - With fares, [McRAPTOR](crates/kernel/src/transit/mcraptor.rs)
   boards the first eligible active trip in the original order.
   At each stop position the [departure index](crates/kernel/src/transit/mcraptor/timetable/departures.rs)
@@ -227,29 +229,58 @@ both searches validate every frequency pattern, including those
 excluded by the caller. Their periods still consume seeded draws.
 The graph records which patterns have periods and [checks those
 flags on load](crates/kernel/src/transit/saved.rs). Scheduled-only
-patterns need no headway validation. The batch owns its selected
-window and draw plan. A cancelled batch cannot change another
-reader's window.
+patterns need no headway validation. With no frequency periods in
+the entire layer, origins also skip random generator setup. The batch
+owns its selected window and draw plan. A cancelled batch cannot change
+another reader's window.
 
-The [departure index](crates/kernel/src/transit/raptor/order.rs)
-retains one set of active services per transit layer. A route filter
-selects whole patterns. It never changes the active ranks within one.
-A different service mask replaces the entry. A derived timetable
-or a graph reload starts empty. A query already in progress can finish
-reading the old columns.
+The [scheduled scan plan](crates/kernel/src/transit/raptor/order.rs)
+belongs to one service mask on one immutable transit layer. A filter
+selects whole patterns. Predictions, scenarios and reloads start
+with an empty cache. A new mask replaces the entry without invalidating
+readers that still hold the previous plan.
 
-Only the active mask and the current entry change under the layer
-lock. Each pattern determines its order once. Only patterns with
-overtaking reserve columns. On the first boarding search at a stop,
-one reader sorts pairs of departure second and original rank.
-Other readers at that stop wait for the same column. A reader at a
-different stop can proceed independently. The 16 MiB payload limit
-includes the service mask, pattern slots and space for every possible
-column of admitted patterns. Allocation overhead, reference counts
-and old entries pinned by readers are additional. If the directory
-or a pattern does not fit, search every eligible run in order.
-[Tests](crates/kernel/src/transit/raptor/order/tests.rs) compare both
-methods against enumeration.
+If the trips stay in order at every arrival and departure, scan
+them once in that order. A long dwell can reverse departure order
+without changing arrival order. In that case check whether even and
+odd ranks each have ordered departures at every stop. If so, the
+latest departure through rank `i` is the maximum of its clock and
+the preceding one. The first prefix whose maximum clears the boarding
+margin ends at a trip the rider can actually board. It arrives no
+later than any subsequent trip. No index columns are needed.
+
+For other crossings, append each active trip in selection order to
+the first group whose last trip precedes it at all clocks. Start
+another group if none fits. Store the original ranks and group
+boundaries. Scan groups in creation order. On tied arrivals the
+earlier group wins. Within a group a tie keeps the first feasible
+rank.
+
+Allocate one block of borrowed clock references across the selection,
+with one range per pattern. Size the block from cached active counts
+or count the eligible trips where no plan is available. Reorder
+references once per selection. If every trip is active and scheduled,
+cached ranks index the immutable pattern directly. The graph's event
+arrays stay untouched. Each origin reuses one set of pattern marks
+across rounds, minutes and draws, clearing it before each use.
+An [example](docs/accuracy.md#a-later-vehicle-arrives-first) shows
+why the first boarding alone is insufficient.
+
+The layer lock protects the service mask and calendar reference.
+Each pattern has its own initialization lock. A completed plan needs
+no lock. The 16 MiB cache payload includes the mask, slots, plans,
+ranks and boundaries. Allocation overhead, reference counts and plans
+pinned by earlier readers are additional. If the directory or a plan
+does not fit, compute the same order locally. Mark a rejected plan
+so readers can do this independently. A split plan needs at
+most two 32-bit indices per active scheduled trip, plus headers.
+
+For `n` active trips, stop grouping after
+`n × (1 + floor(log2(n)))` pair comparisons. If that limit or the
+16 MiB bound for a single worst-case plan is exceeded, scan each
+trip independently. [Enumeration](crates/kernel/src/transit/raptor/scheduled/tests.rs)
+checks arrivals. [Cache tests](crates/kernel/src/transit/raptor/order/tests.rs)
+check cancellation, eviction, concurrent initialization and ties.
 
 A new window can change which frequency templates the range search
 visits. The whole feed still needs positive headways, even outside

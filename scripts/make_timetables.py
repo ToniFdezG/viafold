@@ -230,6 +230,18 @@ T2,08:18:00,08:18:00,X,1,0
 T2,08:30:00,08:30:00,B,2,1
 """,
     }
+    # The first vehicle wins at X. A later one wins at B without a transfer.
+    overtaking = TABLES | {
+        "trips": TABLES["trips"].replace("R2,WKD,T2", "R1,WKD,T2"),
+        "stop_times": """trip_id,arrival_time,departure_time,stop_id,stop_sequence
+T1,08:00:00,08:00:00,A,1
+T1,08:10:00,08:10:00,X,2
+T1,08:30:00,08:30:00,B,3
+T2,08:05:00,08:05:00,A,1
+T2,08:12:00,08:12:00,X,2
+T2,08:20:00,08:20:00,B,3
+""",
+    }
     interchange = TABLES | {
         "stops": TABLES["stops"] + "Y,South connection,38.906,-77.038\n",
         "trips": TABLES["trips"] + "R2,WKD,T4,0\n",
@@ -242,6 +254,7 @@ T4,08:35:00,08:35:00,B,2
         ("instant", instant), ("single_call", single_call),
         ("fleet", fleet), ("fixture", TABLES), ("headways", headways), ("dense", dense),
         ("loop_frequencies", loop_frequencies()),
+        ("overtaking", overtaking),
         ("ordered", ordered), ("shuffled", shuffled),
         ("evidence", evidence), ("interchange", interchange), ("night", night),
     ]:

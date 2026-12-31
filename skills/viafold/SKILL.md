@@ -95,8 +95,8 @@ one `origin` and one `destination`.
   `net.clock`. Check calendar exceptions, overnight service and clock
   changes. Never infer a feed's service dates from today's date.
 - Preserve seconds, journey status and estimate flags. A [sampled matrix](https://github.com/ToniFdezG/viafold/blob/main/docs/accuracy.md#choose-between-sampled-and-scheduled-times)
-  can miss a faster later trip or draw an offset on a published
-  timetable. For fixed-time counts,
+  in 0.1.0 can miss a faster later trip or draw an offset on a
+  published timetable. For fixed-time counts,
   use `journey_durations`, compare seconds with the cutoff and sum the
   qualifying destination weights.
 - For jobs or services use `accessibility` with weights in destination

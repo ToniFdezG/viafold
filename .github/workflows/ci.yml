@@ -105,8 +105,9 @@ jobs:
           target/debug/viafold build "$RUNNER_TEMP/spaced" "$RUNNER_TEMP/spaced.viafold"
           python3 -IB scripts/compare_http.py "$RUNNER_TEMP/spaced.viafold" "$RUNNER_TEMP/spaced/mixed.ndjson" --baseline target/debug/viafold --binary target/debug/viafold --repeats 2 --by-operation --synchronize-clients
           python3 scripts/compare_journeys.py "$RUNNER_TEMP/demo.viafold" examples/deadlines.ndjson --binary target/debug/viafold --repeats 2
-      - name: Compare scheduled fares with independent calls
+      - name: Compare scheduled arrivals and fares with independent controls
         run: |
+          python3 -IB scripts/check_schedules.py target/debug/viafold target/debug/viafold
           python3 -B scripts/make_schedules.py "$RUNNER_TEMP/scheduled" 1024 --overtake
           network="$RUNNER_TEMP/scheduled.viafold"
           target/debug/viafold build "$RUNNER_TEMP/scheduled" "$network"
