@@ -2,6 +2,20 @@
 
 ## 2026-12-31
 
+### Rehearse a partial Python release and a version withdrawal
+
+Use the [pinned 0.1.0 files](docs/releasing.md#rehearse-a-partial-upload)
+and the public version inventory. Restore only missing original wheels
+in eight local scenarios. Reject a changed file, a duplicate, a link
+or an incomplete starting inventory. Test version, repository, tag,
+digest and upload guards for both release workflows. Six offline
+resolutions demonstrate that an exact pin can still select a withdrawn
+version. Check the fallback lock, binary identity, example matrix and
+[shared contracts](scripts/check_contract.py) on macOS ARM64. Repeat the
+workspace checks, demo and [recovery tests](scripts/test_recovery.py).
+The simulation neither submits files nor changes registry state.
+A live recovery needs a separately reviewed handoff.
+
 ### Separate resident executable pages from the CLI memory peak
 
 The [four-build check](docs/performance.md#a-second-look-at-scheduled-arrivals)

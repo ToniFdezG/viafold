@@ -8,8 +8,8 @@ name, operator, host or benchmark.
 
 | When | Priorities |
 | --- | --- |
-| Now | Check [matrix accuracy and cost](#resume-routing-comparisons), review [memory signals](#track-performance-over-time) and [rehearse a partial release](#make-installation-and-upgrades-reliable). |
-| Next | Repeat [first use](#make-the-first-trip-easy-to-reproduce) with independent readers and review [dependency alerts](#make-installation-and-upgrades-reliable). |
+| Now | Check [matrix accuracy and cost](#resume-routing-comparisons), review [memory signals](#track-performance-over-time) and [review dependency alerts](#make-installation-and-upgrades-reliable). |
+| Next | Repeat [first use](#make-the-first-trip-easy-to-reproduce) with independent readers and [test contributor guidance](#support-contributors-and-researchers). |
 | Before wider adoption | [Support contributors and researchers](#support-contributors-and-researchers) and check [integration requirements](#conditions-for-adoption) before expanding the [client interfaces](#extend-integrations-and-independent-comparisons). |
 
 [Evidence and next checks](#evidence-and-next-checks) · [Engineering history](CHANGELOG.md)
@@ -122,11 +122,12 @@ use format 8. Format 7 stays readable and retains its version on save.
 2. **Check matrix accuracy.** Repeat the [scheduled checks](docs/measurements/matrix-schedules.md).
    Test [published frequency periods](#resume-routing-comparisons) separately and
    together with scheduled passing. Retain the current fast path if it slows down.
-3. **Test release recovery.** Rehearse a partial upload and withdrawal
-   locally. Keep the [public pair](docs/releasing.md#verify-the-rollback-pair)
-   separate from development builds. Repeat the [contract checks](CONTRIBUTING.md#check-routing-contracts)
-   on the recovered files. Continue the [clean-session
-   checks](docs/agents.md#measure-discovery-separately) with independent readers.
+3. **Review dependency alerts.** Rehearse a maintenance change
+   against the [public pair](docs/releasing.md#verify-the-rollback-pair).
+   Repeat the [recovery rehearsal](docs/releasing.md#rehearse-a-partial-upload)
+   when the rollback version or supported targets change. Continue the
+   [clean-session checks](docs/agents.md#measure-discovery-separately)
+   with independent readers.
 4. **Review the [performance history](#track-performance-over-time).**
    Check reachability before costs. Follow the [method](docs/performance.md)
    to confirm signals away from shared runners. Inspect the separate
@@ -1096,11 +1097,13 @@ still apply to p95, CPU and peak memory.
   rejection of unknown fields. Fail on [incomplete matrices](docs/protocol.md#check-a-complete-matrix-reply)
   in both Python transports, even with a matching end count. Extend
   the contract when adding an operation.
-- [ ] Rehearse a [partial upload](docs/releasing.md#publish-and-verify-python)
-  and withdrawal of a faulty version without publishing. Check version
-  guards together, recover missing files from the original verified
-  bytes and show how to select a safe version. Preserve published
-  files and tags.
+- [x] [Rehearse a partial release and withdrawal offline](docs/releasing.md#rehearse-a-partial-upload).
+  Check the [two workflow gates](scripts/test_recovery.py), the three
+  original wheels, eight GitHub assets and their approved digests.
+  [Reconstruct missing files](scripts/check_recovery.py) for all eight
+  subsets. Compare six offline resolutions before and after a simulated
+  withdrawal. Check the fallback lock, command and first results.
+  A live recovery still needs independent review and approval.
 - [ ] Automate advisory checks for direct and transitive dependencies
   and CI actions. Assign responsibility for triage and fixes, state
   which versions receive updates and rehearse a simulated alert through

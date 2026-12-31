@@ -165,6 +165,78 @@ builds for recovery. Never move a published tag, replace a published
 file, silently skip an existing file or retry a build under the same
 version to change its contents.
 
+## Rehearse a partial upload
+
+Keep the original three wheels, the eight GitHub assets and their
+approved provenance digest after publication. Save a snapshot of the
+[PyPI version endpoint](https://docs.pypi.org/api/json/#get-a-release).
+The [offline rehearsal](../scripts/check_recovery.py) targets the
+[pinned rollback release](../scripts/check_first_use.py). It has no
+upload, delete, tag or credential operation.
+
+Use `work` for a private directory outside the checkout with `cli/`
+and `python/` from the reviewed build. The following download only
+reads the inventory. Run it while all three files are available.
+
+```sh
+curl --disable --proto '=https' --fail --silent --show-error \
+  --max-time 60 --max-filesize 4194304 \
+  https://pypi.org/pypi/viafold/0.1.0/json --output "$work/version.json"
+uv run --offline --no-project --python 3.13 python -IB \
+  scripts/check_recovery.py "$work/cli" "$work/python" "$work/version.json"
+```
+
+The check verifies the GitHub inventory, version, commit and hashes
+against the reviewed record. It rejects a missing, withdrawn, extra
+or changed wheel. It then hides each subset of the three files in
+turn. For each of the eight states it copies just the missing originals
+to a new temporary directory and compares the union to the approved set.
+If all files are present, that directory stays empty. The
+[guard tests](../scripts/test_recovery.py) check the Cargo versions,
+preview classifier, tag conditions of both workflows and the boundaries
+of the job that can upload. Review the external environment rule and
+Trusted Publisher separately before any real dispatch.
+
+During an incident, pause publication. Compare the public inventory and
+attestations with the approved record and retained originals. Check a
+fresh snapshot before any recovery. A failed request or a stale view
+cannot establish that a file is missing. The standard job submits the
+whole set. **Do not rerun it on a partial upload.** Recover missing
+originals through a separately approved, reviewed handoff limited to
+those names and hashes. If any evidence differs, the original is gone
+or this handoff is unavailable, stop and prepare a new version. Repeat
+the [public checks](#test-the-public-downloads) after recovery.
+
+### Withdraw a faulty version
+
+Record the affected builds and a verified fallback. For a security
+issue follow [private reporting](../SECURITY.md) before publishing
+details. With approval, [yank the release](https://docs.pypi.org/project-management/yanking/)
+on PyPI with the reason and fallback. Warn CLI users in the release
+notes. Preserve existing files, tags and checksums. Deliver the fix
+under a new version.
+
+A [yanked file](https://packaging.python.org/en/latest/specifications/file-yanking/)
+can still be selected by an exact pin or an existing lock. The rehearsal
+builds a temporary [Simple index](https://packaging.python.org/en/latest/specifications/simple-repository-api/)
+containing two metadata-only packages for a fictional project.
+Six offline `uv lock` runs produce the following results.
+
+| Example requirement | Before yanking 1.2.4 | After yanking 1.2.4 |
+| --- | --- | --- |
+| `>=1.2.3,<1.3` | 1.2.4 | 1.2.3 |
+| `==1.2.4` | 1.2.4 | 1.2.4 |
+| `==1.2.3` | 1.2.3 | 1.2.3 |
+
+For a Viafold incident, choose a version verified for that incident.
+If 0.1.0 is the known good version, use
+`uv add --no-sync "viafold==0.1.0"` in the consumer project. Review
+the registry and hashes in the regenerated lock before running
+`uv sync --frozen --no-build`. Restore the matching CLI and a compatible saved
+graph using the [rollback guide](upgrading.md#rehearse-a-switch).
+Check the first matrix, deadline and a representative local query
+before resuming service. A local rehearsal never changes PyPI state.
+
 ## Test the public downloads
 
 Check the three filenames, SHA-256 values and attestations on PyPI.
