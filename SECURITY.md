@@ -6,6 +6,63 @@ with a minimal synthetic reproduction and the affected revision.
 Exclude credentials, environment dumps, passenger data and raw request
 logs. Keep sensitive details out of issues and pull requests.
 
+## Supported releases and response
+
+The latest stable patch on the current minor line receives security
+fixes. The supported line is currently 0.1.x. Move older installs to
+the [latest applicable patch](RELEASES.md). Preview builds are for
+testing. Check container revisions separately. A patched command
+also needs a new, verified image before it reaches container users.
+
+1. The repository maintainers own private intake. A maintainer
+   acknowledges the report in the private thread, names a lead and
+   records affected versions, platforms, exposure and a minimal safe
+   example. Keep unconfirmed details and workarounds there.
+2. The lead checks whether the affected code is reachable in the CLI,
+   library, server or build. Inspect both the shipped dependency graph
+   and development tools. Pause an affected release or workflow while
+   investigating. Record any temporary mitigation and who will remove it.
+3. The release maintainer verifies the smallest effective fix with
+   regression tests, an independent review, [notice checks](docs/releasing.md#review-a-maintenance-change)
+   and the [upgrade and rollback tests](docs/upgrading.md#rehearse-a-switch).
+   Coordinate disclosure privately. Use a new patch and fresh digests.
+   A public pull request or CI log can reveal an unannounced issue.
+4. After coordinated disclosure, link the advisory, affected and fixed
+   versions, mitigation, recovery steps and verified downloads from the
+   release notes. Check the public files and follow up on failed upgrades.
+
+## Check public advisories
+
+The [verification workflow](.github/workflows/ci.yml) runs a
+[read-only inventory check](scripts/check_advisories.py) on changes.
+For a manual review, use an authenticated GitHub CLI with read access.
+
+```sh
+uv run --python 3.13 --no-project --no-build --with pyyaml==6.0.3 \
+    python -IB scripts/check_advisories.py
+```
+
+- Check **every registry package and version** in `Cargo.lock`, including
+  transitive, development and target-specific entries. Check the Python
+  build backend separately. Viafold currently has no Python runtime
+  dependencies. Adding one requires extending this inventory.
+- Read workflow jobs and steps. For each action, verify the release tag
+  in the comment resolves to the pinned commit. Query the release
+  version while keeping the full commit in the workflow. Review
+  [GitHub's coverage of SHA pins](https://docs.github.com/en/code-security/concepts/supply-chain-security/dependabot-alerts)
+  when assessing other alert sources.
+- Query [GitHub's public advisories](https://docs.github.com/en/rest/security-advisories/global-advisories#list-global-security-advisories)
+  for active reviewed and malware records. Only public package names,
+  repository references and versions enter those requests. Exit 0 means
+  no matches at that check, 1 means a match and 2 means the check was
+  incomplete. Review any match privately before drawing conclusions
+  about exposure. Resolve an incomplete check before releasing.
+
+This check runs with CI and on demand. It cannot detect unpublished
+issues, advisories added since the last run, or issues outside the
+queried database. Check base images, compilers, optional analysis tools
+and dependencies bundled by external actions separately.
+
 ## Operating boundary
 
 - Run without elevated privileges, with restricted filesystem access and
