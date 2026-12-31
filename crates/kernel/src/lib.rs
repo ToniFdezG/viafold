@@ -46,7 +46,7 @@ mod transit_scenario;
 
 pub use cancel::{CancelToken, RouteError};
 pub use elevation::Elevation;
-pub use error::NetworkError;
+pub use error::{NetworkError, NetworkErrorKind};
 pub use fares::{
     read_fare_structure, write_fare_structure, FarePerRoute, FarePerTransfer, FarePerType,
     FareStructure, InitialTransfers,

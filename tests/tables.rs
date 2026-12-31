@@ -246,6 +246,7 @@ fn stream_export_requires_an_explicit_directory_and_recovers_after_rejections() 
             writeln!(input, "{record}").unwrap();
         }
         writeln!(input, "{}", json!({"op":"info"})).unwrap();
+        writeln!(input, "{}", json!({"op":"info","private":true})).unwrap();
         drop(input);
         let result = child.wait_with_output().unwrap();
         assert!(result.status.success());
@@ -267,6 +268,8 @@ fn stream_export_requires_an_explicit_directory_and_recovers_after_rejections() 
     assert_eq!(allowed[4]["type"], "error");
     assert_eq!(allowed[5], rejected[5]);
     assert_eq!(allowed[5]["type"], "info");
+    assert_eq!(allowed[6], rejected[6]);
+    assert_eq!(allowed[6]["code"], "invalid_query");
     assert_eq!(fs::read_dir(&c.dir).unwrap().count(), 2);
 }
 

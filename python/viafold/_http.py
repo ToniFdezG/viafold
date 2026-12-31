@@ -20,7 +20,7 @@ from ._admission import (
 )
 from ._queries import Queries
 from ._types import Record
-from ._wire import QueryError, Reply, ViafoldError, encode
+from ._wire import GRAPH_EXITS, QueryError, Reply, ViafoldError, encode
 
 
 class BusyError(ViafoldError):
@@ -76,7 +76,14 @@ def _check(response: http.client.HTTPResponse, *, confirmed: bool) -> None:
     if response.status == 503:
         body = response.read(128)
         if response.length:
-            raise ViafoldError("Incomplete Viafold refusal")
+            # A bounded read that stops short of both the declared length
+            # and the read limit saw an early EOF. Retain the general error
+            # for a refusal longer than the client's limit.
+            if len(body) < 128:
+                raise ViafoldError(
+                    "Incomplete Viafold refusal", code="engine_interrupted"
+                )
+            raise ViafoldError("Unexpected Viafold refusal size")
         if (
             not confirmed
             and body == BUSY_RESPONSE
@@ -87,11 +94,16 @@ def _check(response: http.client.HTTPResponse, *, confirmed: bool) -> None:
         if body == b'{"error":"request worker unavailable"}' and response.length == 0:
             raise WorkerUnavailableError("Viafold could not start a request worker")
         if body == b'{"error":"snapshot unavailable"}':
+            code = response.getheader("Viafold-Error")
+            if response.length == 0 and code in GRAPH_EXITS.values():
+                raise SnapshotUnavailableError(
+                    "Could not open the saved graph", code=code
+                )
             raise SnapshotUnavailableError("Viafold graph or snapshot unavailable")
         if body == b'{"error":"graph capacity unavailable"}' and response.length == 0:
             raise GraphCapacityError("Viafold graph capacity unavailable")
     if response.status in (400, 413):
-        raise QueryError("Viafold rejected the request")
+        raise QueryError("Viafold rejected the request", code="invalid_query")
     raise ViafoldError(f"Unexpected Viafold HTTP status {response.status}")
 
 
@@ -225,7 +237,9 @@ class HttpGraphs:
                         self._idle.append(connection)
                         connection = None
         except (OSError, http.client.HTTPException):
-            raise ViafoldError("Cannot complete the local Viafold response") from None
+            raise ViafoldError(
+                "Cannot complete the local Viafold response", code="engine_interrupted"
+            ) from None
         finally:
             # An inherited lock might be held by a thread that only
             # exists in the parent. Close the local file descriptor.

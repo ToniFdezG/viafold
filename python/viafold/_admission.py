@@ -9,6 +9,8 @@ from ._wire import QueryError
 class UnknownGraphError(QueryError):
     """The service has no graph configured for the requested ID."""
 
+    code = "unknown_graph"
+
 
 UNKNOWN = b'{"error":"unknown graph"}'
 INVALID = b'{"error":"invalid graph selection"}'

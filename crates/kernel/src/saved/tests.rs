@@ -85,7 +85,7 @@ fn street_columns_keep_signed_ids_and_nonsequential_geometry() {
         }
     }
 }
-fn stream(data: &[u8], step: usize) -> Result<Vec<u8>, String> {
+fn stream(data: &[u8], step: usize) -> Result<Vec<u8>, super::SavedError> {
     let file = Chunks {
         remaining: data,
         step,
@@ -145,7 +145,7 @@ fn short_payload_cannot_consume_a_header_from_the_next_message() {
     // A stream with a valid-looking header past its declared boundary.
     let mut invalid = super::header(8, super::FORMAT).to_vec();
     invalid.extend(super::section_header(*b"STRT", 0));
-    assert_eq!(stream(&invalid, 3).unwrap_err(), super::cut_short());
+    assert_eq!(stream(&invalid, 3).unwrap_err(), super::cut_short().into());
 }
 
 #[test]
@@ -158,7 +158,7 @@ fn a_file_that_grows_or_shrinks_after_stat_is_still_refused() {
     graph.push(17);
     assert_eq!(
         from_reader(graph.as_slice(), known).unwrap().unwrap_err(),
-        super::cut_short()
+        super::cut_short().into()
     );
 }
 

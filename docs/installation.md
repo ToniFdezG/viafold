@@ -492,6 +492,46 @@ separate check. Never mix a preview and distribution in one directory.
 The filenames can be identical. Keep the `kind` field in
 `CANDIDATE.json` with the hashes.
 
+## Recover from a failed request
+
+These diagnostics are in the development build. The 0.1.0 downloads
+may only report a general failure. Use a matching command and Python
+package when testing recovery. In all versions, wait for the complete
+response before accepting a result.
+
+| Code | CLI exit if the command stops | How to recover |
+| --- | ---: | --- |
+| `graph_missing` | 10 | Verify the graph path and the working directory. For a named HTTP graph check the directory of the manifest. |
+| `graph_archive` | 11 | A ZIP signature appeared in place of a saved graph. For a GTFS feed, [check the ZIP](#check-one-feed-before-building) and [build with an OSM PBF](#your-first-network). Open the resulting `.viafold` file. |
+| `graph_version` | 12 | Use a compatible Viafold version or rebuild from the original inputs at a new path. Keep the existing graph for rollback. |
+| `graph_unreadable` | 13 | Check file permissions, graph limits and integrity. Restore a verified copy if needed. |
+| `engine_interrupted` | 14 | Discard partial results. Reconnect or open a fresh network. Check for side effects before repeating a command. |
+| `invalid_query` | 15 | Check the [operation, field names, types and size](protocol.md). Send a corrected request. |
+
+Graph codes describe opening an existing graph. Recognizing a ZIP
+signature does not validate the archive. A server can reject an
+oversized graph before reading the signature. Do not share real
+inputs, paths or query records in a public report.
+
+- **CLI** reports the code first on standard error when a command
+  stops with one of these statuses. The `stream` command keeps running
+  after a [rejected line](protocol.md#errors). Inspect each reply.
+  A killed process may leave just a signal or a truncated stream.
+- **Python** provides [`error.code` and `error.recovery`](python.md#streams-errors-and-cancellation).
+  A malformed request raises `QueryError`. A cold graph that fails
+  to load over HTTP raises `SnapshotUnavailableError`.
+- **HTTP** preserves the [status and response body](http.md#handle-failures).
+  Inspect `Viafold-Error` and `Viafold-Recovery` when present. An
+  [unknown ID](graphs.md) differs from a missing file for a known ID.
+- **Rust** exposes [`NetworkError::kind()`](../crates/kernel/src/error.rs)
+  on the kernel readers, including [`GraphFile::open`](#pin-an-open-graph).
+  Its display text can include a private path. Keep it local.
+
+In the [first example](first-journey.md), the 08:00 matrix row
+contains two unreachable destinations. Accept it only after the
+final row count agrees. A failed operation supplies no result,
+even if it produced rows before the error.
+
 ## Your first network
 
 Follow the [worked tutorial](first-journey.md) for expected results

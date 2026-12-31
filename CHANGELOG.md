@@ -2,6 +2,49 @@
 
 ## 2026-12-31
 
+### Identify recoverable failures without exposing a graph path
+
+Reproduce the path disclosure on a missing graph. Preserve the
+[reader's diagnosis](crates/kernel/src/error.rs) across byte, file
+and pinned reads. Distinguish ZIP input by its signature and require
+a complete graph header before reporting an unsupported version.
+Use fixed [command messages](src/bin/viafold/diagnostic.rs), HTTP
+headers and [client advice](docs/installation.md#recover-from-a-failed-request).
+Keep query failures distinct from incomplete replies and valid
+unreachable results. A lost connection may follow partial work.
+
+Exercise graph replacement, malformed input, a broken pipe and
+invalid HTTP advice. Check the [installed readers](scripts/check_readers.py)
+on macOS ARM64 with CPython 3.11, 3.13 and 3.15. Using Python 3.13,
+pair each Python client with both the 0.1.0 and development commands
+over streams and HTTP. Use a graph built by each command. Both clients
+opened both graphs and recovered after a rejected field. The first
+transfer and the two unreachable destinations matched. Graph bytes
+stayed unchanged. Earlier binaries may
+report only a general failure. The detailed Rust error can contain
+a path and should stay local.
+
+### Investigate the scheduled arrival memory signal
+
+Verify the [fourth report](https://tonifdezg.github.io/viafold/?run=52990521648-1&service=scheduled&operation=arrive&baseline=previous&metric=stream_peak_rss_mib)
+for `a26b677` and the three previous files against the permanent
+archive. Check the panel in Chromium and WebKit. All 18 comparison
+groups matched. Scheduled arrivals in the CLI used 2.90% more peak
+RSS than `dda76ed` on the shared Linux host.
+
+Repeat the same synthetic stream on macOS 26.6 arm64 using the two
+release builds, 32 alternating pairs and 32 self comparisons.
+All replies matched. The paired median increase was 0.46% (25 of
+32 pairs) and the self comparison was flat. With one shared graph
+file and 32 additional pairs, the median peak difference was zero
+on `info`, +56 KiB on arrivals, +80 KiB on departures and −96 KiB
+on matrices. These process measurements include resident code.
+In a separate native probe of the same 120 queries the largest
+sum of live allocation requests differed by four bytes on arrivals,
+with identical retained bytes at the end of each run. Requested sizes
+exclude allocator overhead, stacks and mapped pages. Repeat on Linux
+before attributing the difference to the engine.
+
 ### Preserve the earliest downstream arrival on crossing schedules
 
 Reproduce the 35-minute result in the [two-vehicle test](tests/reference/schedules.rs).

@@ -216,6 +216,7 @@ class ClientLimits(unittest.TestCase):
             with self.assertRaises(viafold.ViafoldError) as failure:
                 client.info()
             self.assertIs(type(failure.exception), viafold.ViafoldError)
+            self.assertEqual(failure.exception.code, "engine_interrupted")
             conn.request.assert_called_once()
             conn.close.assert_called_once()
 
@@ -256,6 +257,144 @@ class ClientLimits(unittest.TestCase):
                 self.assertNotIn("do not expose", str(failure.exception))
             self.assertEqual(create.call_count, 2)
             self.assertEqual(conn.close.call_count, 2)
+
+
+class Recovery(unittest.TestCase):
+    def test_diagnostics_preserve_runtime_error_arguments(self) -> None:
+        self.assertEqual(viafold.ViafoldError().args, ())
+        self.assertEqual(viafold.QueryError("message", 2).args, ("message", 2))
+        self.assertEqual(viafold.QueryError("message").code, "query_failed")
+
+    def test_graph_advice_is_local_and_requires_a_complete_known_refusal(self) -> None:
+        for code, expected in (
+            ("graph_archive", "graph_archive"),
+            ("engine_interrupted", "viafold_error"),
+            ("private", "viafold_error"),
+            ("graph_missing, graph_version", "viafold_error"),
+            (None, "viafold_error"),
+        ):
+            with (
+                self.subTest(code=code),
+                patch("http.client.HTTPConnection") as create,
+                viafold.HttpNetwork() as client,
+            ):
+                conn = create.return_value
+                response = conn.getresponse.return_value.__enter__.return_value
+                response.status = 503
+                response.read.return_value = b'{"error":"snapshot unavailable"}'
+                response.length = 0
+                response.getheader.side_effect = lambda name: (
+                    code if name == "Viafold-Error" else "private"
+                )
+                with self.assertRaises(viafold.SnapshotUnavailableError) as failure:
+                    client.info()
+                self.assertEqual(failure.exception.code, expected)
+                self.assertNotIn("private", failure.exception.recovery)
+                self.assertNotIn("private", str(failure.exception))
+                conn.request.assert_called_once()
+                conn.close.assert_called_once()
+
+    def test_graph_errors_on_all_readers_then_a_successful_replacement(self) -> None:
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work)
+            graph = folder / "private.viafold"
+            manifest = folder / "private.json"
+            manifest.write_text(
+                json.dumps(
+                    {
+                        "memory_bytes": 64 << 20,
+                        "graphs": [
+                            dict(
+                                id="demo",
+                                file=graph.name,
+                                resident_bytes=12 << 20,
+                                load_bytes=4 << 20,
+                                query_bytes=8 << 20,
+                            )
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            feed = (ROOT / "tests/fixtures/fixture.zip").read_bytes()
+            # Never include the untrusted producer string in a diagnostic.
+            future = (
+                b"\x89VIAFOLD" + bytes([255]) * 4 + bytes(4) + b"private" + bytes(41)
+            )
+            with viafold.serve_graphs(manifest) as pool:
+                view = pool.network("demo")
+                for data, code, hint in [
+                    (None, "graph_missing", "path"),
+                    (feed, "graph_archive", "build"),
+                    (future, "graph_version", "version"),
+                    (b"private", "graph_unreadable", "copy"),
+                ]:
+                    if data is not None:
+                        graph.write_bytes(data)
+                    for open_reader in (viafold.Network, viafold.serve):
+                        with (
+                            self.subTest(code=code, reader=open_reader),
+                            self.assertRaises(viafold.ViafoldError) as error,
+                        ):
+                            with open_reader(graph):
+                                self.fail("unexpectedly opened a graph")
+                        self.assertEqual(error.exception.code, code)
+                        self.assertIn(hint, error.exception.recovery)
+                        self.assertNotIn("private", str(error.exception))
+                    with self.assertRaises(viafold.SnapshotUnavailableError) as failure:
+                        view.info()
+                    self.assertEqual(failure.exception.code, code)
+                    self.assertIn(hint, failure.exception.recovery)
+                    self.assertNotIn("private", str(failure.exception))
+                    self.assertFalse(view.ready())
+
+                source = folder / "input"
+                source.mkdir()
+                shutil.copyfile(
+                    ROOT / "tests/fixtures/grid.osm.pbf", source / "grid.osm.pbf"
+                )
+                (source / "fixture.zip").write_bytes(feed)
+                replacement = folder / "new.viafold"
+                viafold.build(source, replacement)
+                replacement.replace(graph)
+                with viafold.Network(graph) as cli, viafold.serve(graph) as http:
+                    for client in (view, cli, http):
+                        with self.assertRaises(viafold.QueryError) as rejection:
+                            list(
+                                client.records(
+                                    {"op": "info", "private": [-77.049876, 38.909876]}
+                                )
+                            )
+                        self.assertEqual(rejection.exception.code, "invalid_query")
+                        self.assertIn("request", rejection.exception.recovery)
+                        self.assertNotIn("private", str(rejection.exception))
+                        self.assertNotIn("77.049876", str(rejection.exception))
+                        rows = list(client.matrix(**MATRIX))
+                        self.assertEqual(
+                            [r["minutes"] for r in rows], [[15, 35], [None, None]]
+                        )
+                self.assertTrue(view.ready())
+
+    def test_incomplete_stream_and_transport_errors_discard_all_rows(self) -> None:
+        reply = Reply("matrix")
+        reply.read(b'{"type":"row","minutes":[null]}\n')
+        with self.assertRaises(viafold.ViafoldError) as eof:
+            reply.read(b"")
+        self.assertEqual(eof.exception.code, "engine_interrupted")
+        self.assertIn("partial", eof.exception.recovery)
+        self.assertFalse(reply.complete)
+        with (
+            patch("http.client.HTTPConnection") as create,
+            viafold.HttpNetwork() as client,
+        ):
+            conn = create.return_value
+            conn.getresponse.side_effect = http.client.RemoteDisconnected("private")
+            with self.assertRaises(viafold.ViafoldError) as failure:
+                client.info()
+            self.assertEqual(failure.exception.code, "engine_interrupted")
+            self.assertNotIn("private", str(failure.exception))
+            self.assertEqual(conn.request.call_count, 1)
+            conn.close.assert_called_once()
 
 
 class Graphs(unittest.TestCase):

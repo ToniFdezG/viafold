@@ -9,7 +9,7 @@ from queue import Empty, Queue
 from threading import Thread
 from typing import TypedDict, TypeVar, Unpack
 
-from ._client import PathLike, _binary
+from ._client import PathLike, _binary, _check_startup
 from ._http import (
     HttpGraphs,
     HttpNetwork,
@@ -54,6 +54,7 @@ def _listen(
         except Empty:
             raise ViafoldError("Timed out starting Viafold") from None
         if not 1 <= number <= 65_535 or child.poll() is not None:
+            _check_startup(child)
             raise ViafoldError("Viafold could not open the graph or start the server")
         yield number
     finally:

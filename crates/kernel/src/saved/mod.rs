@@ -60,6 +60,7 @@ pub(crate) mod io;
 #[cfg(test)]
 mod tests;
 
+use crate::error::{NetworkErrorKind, SavedError};
 use crate::street::saved as street;
 use crate::transit::saved as transit;
 use crate::{Network, NetworkError};
@@ -170,11 +171,19 @@ fn write_sections(
 
 /// The header's fields, checked: the length of the sections and the
 /// checksum and whether the station tables have legacy precision.
-fn read_header(h: &[u8], file_len: Option<u64>) -> Result<(u64, u64, bool), Bad> {
+fn read_header(h: &[u8], file_len: Option<u64>) -> Result<(u64, u64, bool), SavedError> {
     if h.len() < HEADER || h[..8] != MAGIC {
+        if matches!(
+            h.get(..4),
+            Some(b"PK\x03\x04" | b"PK\x05\x06" | b"PK\x07\x08")
+        ) {
+            return Err(SavedError {
+                kind: NetworkErrorKind::GraphArchive,
+                detail: "expected a saved graph, found a ZIP signature".into(),
+            });
+        }
         return Err(
-            "not a Viafold network. Rebuild the graph from the original OSM and GTFS inputs"
-                .to_string(),
+            "not a Viafold network. Rebuild the graph from the original OSM and GTFS inputs".into(),
         );
     }
     let word = |at: usize| u64::from_le_bytes(h[at..at + 8].try_into().expect("8 bytes"));
@@ -186,18 +195,22 @@ fn read_header(h: &[u8], file_len: Option<u64>) -> Result<(u64, u64, bool), Bad>
             Ok(v) if !v.is_empty() && v.chars().all(|c| c.is_ascii_graphic()) => v,
             _ => "of an unknown version",
         };
-        return Err(format!(
+        let detail = format!(
             "the network was saved in format {format} by Viafold {by}, and this Viafold ({}) \
              reads formats {LEGACY} and {FORMAT}: build the network again and save it with this version",
             crate::VERSION
-        ));
+        );
+        return Err(SavedError {
+            kind: NetworkErrorKind::GraphVersion,
+            detail,
+        });
     }
     if word(8) >> 32 != 0 {
-        return Err(damaged());
+        return Err(damaged().into());
     }
     let payload = word(48);
     if payload % 8 != 0 || file_len.is_some_and(|n| n.checked_sub(HEADER as u64) != Some(payload)) {
-        return Err(cut_short());
+        return Err(cut_short().into());
     }
     Ok((payload, word(56), format == LEGACY))
 }
@@ -353,14 +366,14 @@ fn in_section(e: Bad) -> Bad {
     }
 }
 
-fn from_bytes(bytes: &[u8]) -> Result<Network, Bad> {
+fn from_bytes(bytes: &[u8]) -> Result<Network, SavedError> {
     let (_, checksum, legacy) = read_header(bytes, Some(bytes.len() as u64))?;
     let rest = &bytes[HEADER..];
     let mut sum = Checksum::new();
     sum.update(rest);
     sum.update(&bytes[..56]);
     if sum.value() != checksum {
-        return Err(damaged());
+        return Err(damaged().into());
     }
     let mut loader = Loader {
         legacy,
@@ -376,7 +389,7 @@ fn from_bytes(bytes: &[u8]) -> Result<Network, Bad> {
         loader.section(body).map_err(in_section)?;
         at = end;
     }
-    loader.finish()
+    loader.finish().map_err(Into::into)
 }
 
 /// A stream that keeps the checksum and the count of what is read from
@@ -418,7 +431,7 @@ impl<R: std::io::Read> std::io::Read for Summed<R> {
 fn from_reader(
     mut file: impl std::io::Read,
     file_len: Option<u64>,
-) -> Result<Result<Network, Bad>, std::io::Error> {
+) -> Result<Result<Network, SavedError>, std::io::Error> {
     let mut h = Vec::new();
     file.by_ref().take(HEADER as u64).read_to_end(&mut h)?;
     let (payload, checksum, legacy) = match read_header(&h, file_len) {
@@ -491,13 +504,13 @@ fn from_reader(
     let rest = (payload - file.read.min(payload)).saturating_add(1);
     std::io::copy(&mut file.by_ref().take(rest), &mut std::io::sink())?;
     if file.read != payload {
-        return Ok(Err(cut_short()));
+        return Ok(Err(cut_short().into()));
     }
     file.sum.update(&h[..56]);
     if file.sum.value() != checksum {
-        return Ok(Err(damaged()));
+        return Ok(Err(damaged().into()));
     }
-    Ok(read.and_then(|()| loader.finish()))
+    Ok(read.and_then(|()| loader.finish()).map_err(Into::into))
 }
 
 impl Network {

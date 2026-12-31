@@ -1,13 +1,15 @@
 //! Open and decode on admitted workers. Keep the last complete revision
 //! readable until both the graph and its configured updates are valid.
 use super::{Directory, Failure, Key, Layers, Outcome, Revision, memory::Charge};
+use crate::diagnostic;
 use std::sync::Arc;
 use viafold::{Engine, kernel::GraphFile};
 
 impl Directory {
     fn file(&self, key: Key) -> Result<GraphFile, Failure> {
         let profile = &self.specs[key.0];
-        GraphFile::open(&profile.file, profile.resident).map_err(|_| Failure::Unavailable)
+        GraphFile::open(&profile.file, profile.resident)
+            .map_err(|e| Failure::Open(diagnostic::graph(e)))
     }
 
     pub(super) fn load(&self, key: Key, charge: Charge) -> Outcome {
@@ -26,10 +28,12 @@ impl Directory {
         let base = match reuse {
             Some(base) => base,
             None => {
-                let net = file.load().map_err(|_| Failure::Unavailable)?;
+                let net = file
+                    .load()
+                    .map_err(|e| Failure::Open(diagnostic::graph(e)))?;
                 Arc::new(
                     Engine::new(net)
-                        .map_err(|_| Failure::Unavailable)?
+                        .map_err(|_| Failure::Open(diagnostic::UNREADABLE))?
                         .with_routing_budget(&self.budget),
                 )
             }

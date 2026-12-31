@@ -237,8 +237,11 @@ impl From<Engine> for Graph {
     }
 }
 impl Graph {
-    pub(super) fn load(path: &Path, sources: Sources) -> Result<Self, String> {
-        Self::with_sources(Engine::load(path)?, sources)
+    pub(super) fn load(
+        path: &Path,
+        sources: Sources,
+    ) -> Result<Self, crate::diagnostic::CommandError> {
+        Self::with_sources(crate::diagnostic::load(path)?, sources).map_err(Into::into)
     }
 
     pub(super) fn with_sources(engine: Engine, sources: Sources) -> Result<Self, String> {

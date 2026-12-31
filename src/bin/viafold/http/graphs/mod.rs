@@ -23,6 +23,7 @@ pub(super) struct Key(usize);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Failure {
+    Open(crate::diagnostic::Advice),
     Capacity,
     Unavailable,
     Closed,

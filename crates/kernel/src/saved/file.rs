@@ -1,6 +1,7 @@
 //! Pin a single saved graph between the size check and decoding.
 
 use super::{from_reader, read_header, HEADER};
+use crate::error::SavedError;
 use crate::{Network, NetworkError};
 use std::fs::{self, File};
 use std::io::{Cursor, Read};
@@ -47,8 +48,11 @@ impl GraphFile {
             return Err(invalid("saved graph exceeds the byte limit".into()));
         }
         let mut header = [0; HEADER];
-        file.read_exact(&mut header).map_err(NetworkError::io)?;
-        read_header(&header, Some(len)).map_err(invalid)?;
+        // A short file may still carry an archive signature. Inspect only
+        // bytes from this descriptor, without reopening or extracting it.
+        let prefix = &mut header[..len.min(HEADER as u64) as usize];
+        file.read_exact(prefix).map_err(NetworkError::io)?;
+        read_header(prefix, Some(len)).map_err(invalid)?;
         Ok(Self {
             file,
             revision: GraphRevision(header),
@@ -77,6 +81,6 @@ impl GraphFile {
     }
 }
 
-fn invalid(message: String) -> NetworkError {
+fn invalid(message: SavedError) -> NetworkError {
     NetworkError::saved(None, message)
 }

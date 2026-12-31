@@ -19,9 +19,21 @@ from ._types import (
     MatrixQuery,
     Record,
 )
-from ._wire import Reply, ViafoldError, encode
+from ._wire import GRAPH_EXITS, Reply, ViafoldError, encode
 
 PathLike = str | os.PathLike[str]
+
+
+def _check_startup(child: subprocess.Popen[bytes]) -> None:
+    """A pipe can close just before the process status becomes available."""
+    try:
+        status = child.wait(timeout=0.25)
+    except subprocess.TimeoutExpired:
+        return
+    if status in GRAPH_EXITS:
+        raise ViafoldError(
+            "Could not open the saved graph", code=GRAPH_EXITS[status]
+        ) from None
 
 
 def executable() -> Path:
@@ -204,11 +216,14 @@ class Network(Queries):
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
         )
+        self._starting = True
         try:
             self.info()
         except BaseException:
             self.close()
             raise
+        finally:
+            self._starting = False
 
     def _check_owner(self) -> None:
         if os.getpid() != self._owner:
@@ -271,8 +286,14 @@ class Network(Queries):
                 if record is not None:
                     yield record
                     self._check_owner()
-        except OSError:
-            raise ViafoldError("Cannot communicate with Viafold") from None
+        except (OSError, ViafoldError) as error:
+            if self._starting and not reply.complete:
+                _check_startup(self._child)
+            if isinstance(error, OSError):
+                raise ViafoldError(
+                    "Cannot communicate with Viafold", code="engine_interrupted"
+                ) from None
+            raise
         finally:
             # A fork can happen while user code owns a row. The child
             # must leave the parent process and its lock alone.
