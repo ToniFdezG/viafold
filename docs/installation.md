@@ -50,8 +50,10 @@ downloads, use `viafold --help` and the [ZIP example](#try-the-bundled-cli-examp
 ## Install from a wheel
 
 Use a verified wheel for your operating system and CPU with Python
-3.11 or later. CI tests 3.11 through 3.14, including a free-threaded
-3.14 interpreter on Linux. A wheel bundles the native
+3.11 or later. [Source checks](../.github/workflows/ci.yml) cover Python
+3.11 through 3.14, including a free-threaded 3.14 interpreter on Linux.
+The [published wheel checks](#platform-scope) cover the minimum and a
+recent Python version separately. A wheel bundles the native
 executable and a typed standard-library wrapper. A Rust compiler,
 Java and R are unnecessary on the destination machine. The
 [offline example](python.md#try-a-matrix-offline) includes a small
@@ -76,6 +78,52 @@ with `uv run --offline --no-sync python`. Check the first row for
 3.13 interpreter, add `--python 3.13` to both `uv init` and `uv add`.
 If there is no compatible wheel, use the [standalone command](#install-the-standalone-command)
 or [build from source](#build-from-source).
+
+### In an existing virtual environment
+
+Activate the environment and use its Python to install the
+[PyPI wheel](https://pypi.org/project/viafold/0.1.0/#files).
+The [binary-only option](https://pip.pypa.io/en/stable/cli/pip_install/#cmdoption-only-binary)
+stops if your CPU, system or interpreter has no matching build.
+
+```sh
+python -m pip install --only-binary=:all: "viafold==0.1.0"
+python -c "import sys, viafold; print(sys.executable, viafold.executable())"
+```
+
+Both paths should belong to the same environment. If the second
+command fails, compare `python -m pip --version` with `python -c "import sys; print(sys.executable)"`
+before reinstalling. See the [supported builds](#platform-scope).
+
+### Open the notebook
+
+Save [first-trip.ipynb](https://raw.githubusercontent.com/ToniFdezG/viafold/main/examples/first-trip.ipynb)
+in a new directory. You can [read the cells](../examples/first-trip.ipynb)
+before running them. From that directory, create a [JupyterLab project](https://docs.astral.sh/uv/guides/integration/jupyter/).
+Pin the interpreter on both `uv init` and `uv add` so the resolver
+keeps the same Python.
+
+```sh
+uv init --bare --python 3.13
+uv add --python 3.13 --no-build "viafold==0.1.0" jupyterlab matplotlib
+uv run --offline --no-sync python -c "import sys; print(sys.executable)"
+uv run --offline --no-sync jupyter lab first-trip.ipynb
+```
+
+Select Python 3 and run the first cell. Match its interpreter path to
+the path printed by the terminal and check for Viafold 0.1.0. If they
+differ, switch the kernel to the project environment before continuing.
+Use **Restart Kernel and Run All Cells**. Clear outputs before sharing
+the file to remove the local interpreter path.
+
+The two maps use the synthetic street grid and timetable bundled
+with the wheel. The 07:55 row includes a zero-minute trip to
+the origin and a 35-minute journey to Bravo. At 08:00 only the
+origin remains reachable. In the detailed search, requiring 301
+seconds to change buses rules out the five-minute connection.
+[Check the individual legs](first-journey.md#compare-a-departure-with-a-deadline).
+JupyterLab and Matplotlib are optional. [Run the matrix in a terminal](python.md#try-a-matrix-offline)
+with just Viafold.
 
 ### From a local file
 
@@ -232,9 +280,17 @@ unzip -q ./dist/*.zip -d "$install_dir"
 "$install_dir/viafold" --version
 ```
 
-On Windows use the matching `.exe` bundle, verify its digest with
-`Get-FileHash` and extract into an empty directory. Keep the notices
-with the command. Use the full path to `viafold` or `viafold.exe`
+On Windows, download `viafold-0.1.0-win_amd64.zip` and compare
+the first command's output with the verified [manifest](#platform-scope).
+Only after it matches, extract with PowerShell into a new directory.
+
+```powershell
+Get-FileHash -Algorithm SHA256 .\viafold-0.1.0-win_amd64.zip
+Expand-Archive -LiteralPath .\viafold-0.1.0-win_amd64.zip -DestinationPath .\viafold
+.\viafold\viafold.exe --version
+```
+
+Keep the notices with the command. Use the full path to `viafold` or `viafold.exe`
 when [building a graph](#your-first-network) or
 [starting the server](http.md#start-a-server). If you need to roll
 back, select the previous directory. Keep the previous graph too
@@ -253,7 +309,14 @@ cd "$install_dir"
 ./viafold stream demo.viafold < example/transfer.ndjson
 ```
 
-On Windows use the equivalents in `README.txt` from Command Prompt.
+On Windows open **Command Prompt** in the extracted folder.
+Use `cmd.exe` for the input redirection on the second line.
+
+```bat
+viafold.exe build example\input demo.viafold
+viafold.exe stream demo.viafold < example\transfer.ndjson
+```
+
 The first two rows contain `[15, 35]` and `[null, null]` minutes.
 The traveler starting at 08:00 cannot board the first bus in time.
 A missing journey is distinct from a trip taking zero minutes.
@@ -822,10 +885,17 @@ signature without an Apple Developer ID. The Windows executable has no
 Authenticode signature.
 
 On macOS 26.6 arm64, clean PyPI installs with CPython 3.11.17,
-3.13.16 and 3.14.8 reproduced both [matrix rows](python.md#try-a-matrix-offline)
+3.11.18, 3.13.16, 3.14.8 and 3.15.3 reproduced both [matrix rows](python.md#try-a-matrix-offline)
 and the 08:30:01 arrival. On 3.13.16, 39 [installation tests](../scripts/check_install.py)
 and 27 [reader tests](../scripts/check_readers.py) passed, including
 concurrent queries on loopback.
+
+The [first-use workflow](../.github/workflows/first-use.yml) tests the
+0.1.0 downloads independently of new source builds. It extracts the
+ZIP with `unzip` or `Expand-Archive`, runs the documented shell
+commands and compares the executable with PyPI installs on CPython
+3.11 and 3.15. It also executes [the notebook](#open-the-notebook)
+on Linux with Python 3.13. [Reproduce the checks](releasing.md#repeat-first-use-checks).
 
 ### Local installation and rollback
 
