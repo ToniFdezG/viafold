@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+Reading a graph uses fewer temporary allocations for
+[list boundaries](docs/measurements.md#read-list-offsets-in-place).
+Versions 7 and 8 remain readable. No rebuild or migration is needed
+for this change.
+
 The [station guide](docs/stations.md#keep-a-connected-entrance-or-exit)
 shows why a linked stop may only permit entry or exit and how the
 last walking second can change an accessibility count. The routing

@@ -180,6 +180,55 @@ from mappings of the binary. This observation is specific to these
 ARM64 builds. Inspect the measurements on the original architecture
 before attributing a signal to the same cause.
 
+#### Compare the CLI and the server separately
+
+The [x86-64 job on `e4bccda`](https://github.com/ToniFdezG/viafold/actions/runs/53014801336/job/164153225649)
+ran the extra CLI launches on Linux, AMD EPYC 7763, four CPUs.
+For scheduled arrivals the dashboard flagged both the command and
+the server against 0.1.0. Compare the CLI medians in the extra sample,
+all in KiB. Each row has four launches.
+
+| Build and scheduled request | Peak | Resident | Executable | Anonymous | Private dirty |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0.1.0, arrive | 10,234 | 10,200 | 7,628 | 1,554 | 1,554 |
+| `e4bccda`, arrive | 10,606 | 10,542 | 7,942 | 1,554 | 1,554 |
+| 0.1.0, depart | 10,298 | 10,292 | 7,658 | 1,580 | 1,580 |
+| `e4bccda`, depart | 10,542 | 10,598 | 7,994 | 1,580 | 1,580 |
+
+The larger resident samples coincide with more pages mapped from the
+executable. The two anonymous medians are unchanged for each request.
+Notice that the final resident sample can exceed the reported peak.
+Linux uses different accounting for the [high-water mark](https://man7.org/linux/man-pages/man2/getrusage.2.html)
+and the [per-mapping walk](https://docs.kernel.org/filesystems/proc.html).
+Do not subtract the two columns to estimate temporary storage.
+
+The [earlier HTTP signals](https://github.com/ToniFdezG/viafold/actions/runs/53011402837)
+need a separate server measurement. On the ARM64 host above we ran
+0.1.0 and `705adbe` with the same server and kernel sources as the
+corresponding builds in that run. Use the [two-client workload](../scripts/performance/sample.py)
+with 96 warm requests. Alternate order for 16 pairs of fresh processes.
+Check every reply against the CLI and compare graph bytes. The table
+gives the median paired difference, newer minus older. CPU covers
+the child lifetime and p95 is per warm request over loopback.
+
+| HTTP request | Graph bytes | Peak (KiB) | Higher peaks | CPU (ms) | Wall p95 (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Scheduled departure | 171,920 | +134 | 13/16 | −2.32 | −0.05 |
+| Frequency arrival | 26,752 | +30 | 8/16 | +0.67 | +0.12 |
+
+In eight further pairs per workload, the respective changes in
+resident size were +134 and +64 KiB after the last reply. Mappings
+from the executable grew by 128 and 64 KiB and anonymous memory by
+4 and 0 KiB. All responses matched. Frequency arrivals had a higher
+peak in only half of the timed pairs. These small workloads cannot
+predict the cost of more clients, larger graphs or another CPU.
+
+For example, the [later Linux run](https://github.com/ToniFdezG/viafold/actions/runs/53020575641/job/164172508657)
+on an AMD EPYC 9V74 flagged a 2.66% increase for the scheduled
+departure over HTTP against 0.1.0. Its extra **CLI** samples show
+252 KiB more executable pages and 4 KiB more anonymous pages.
+The CLI alone cannot explain a server peak.
+
 ## Follow a series
 
 The host description, current compiler, protocol, input and request

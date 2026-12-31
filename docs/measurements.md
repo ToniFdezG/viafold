@@ -155,6 +155,106 @@ matched, including managed files written by the previous version.
 Rebuilds still reached up to 65.5 MiB above plain builds. Budget for
 both phases of a refresh even though the old graph is dropped first.
 
+### Read list offsets in place
+
+A saved graph stores the boundaries of adjacent lists as
+little-endian 64-bit words. The [section reader](../crates/kernel/src/saved/io.rs)
+can inspect the words in its existing buffer. It checks the count,
+zero start, monotone order, representable total and padding before
+returning a view. Equal neighbors give an empty list. The view borrows
+byte arrays, so the input can start at any address. Dropping the
+section ends the borrow. No address or offset array is cached between
+loads.
+
+The [reader tests](../crates/kernel/src/saved/tests.rs) include graph
+formats 7 and 8, short reads, interrupted reads and damaged tables.
+A [unit test](../crates/kernel/src/saved/io.rs) also checks an empty
+table when the caller expects the maximum possible list count. Adding
+one to that count used to wrap and allow the empty table through to
+an indexing panic. This is a reader-level test. We did not reproduce
+the impossible count through a public graph load.
+
+#### Separate allocations from resident memory
+
+On 31 December 2026 use Rust 1.97.1, Python 3.13.16 and macOS 26.6
+arm64 on an Apple M5 with ten logical CPUs and 24 GiB. Compare the
+`705adbe` reader with the change above, in locked release builds
+without default features. Use the same three [saved networks](measurements/matrix-schedules.md#measure-the-cost)
+in each process. Disk and allocator measurements are in **bytes**.
+
+| Graph | File size | Requested before | Requested after | Live after loading, both | Maximum live, both |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A | 52,443,232 | 76,511,715 | 75,033,635 | 50,444,173 | 59,500,773 |
+| B | 176,487,328 | 273,340,399 | 264,301,143 | 169,437,614 | 228,681,006 |
+| C | 226,560,744 | 323,782,836 | 317,845,724 | 208,182,016 | 248,576,064 |
+
+Count allocation requests separately during `GraphFile::load` after
+opening the header. Each file used 45 fewer requests. These totals
+count the full requested sizes, including replacements. They measure
+allocator traffic. Live bytes and maximum live bytes did not change
+on these graphs. The file reader can allocate its largest buffers in
+another phase.
+
+Load each file twice per reader with this counter, compare the encoded
+bytes with the source, then repeat with `Network::from_bytes` and
+`Network::load`. Reject a byte limit one below the file size, a missing
+final byte and a flipped last byte. All seven files passed, including
+the original and expanded versions of two small timetable controls.
+
+#### Measure the whole process
+
+Use the uninstrumented CLI in a new process. Send one `{"op":"info"}`
+record over `stream`, close the pipe and verify the full reply and exit.
+Condition both binaries first. Rotate all three networks across 24
+blocks and alternate the order of the builds (ABBA, BAAB). Pair the
+first two and last two launches in each block. Also compare both
+launches of each build. These calls include startup, loading, one
+reply and shutdown. The OS may cache the file.
+
+| Graph | Wall ms | CPU ms | Peak RSS MiB | Paired peak change | Higher peak |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A | 25.419 → 25.397 | 23.880 → 23.817 | 68.266 → 66.875 | −2.07% | 0/48 |
+| B | 86.173 → 85.851 | 84.333 → 84.063 | 243.203 → 243.109 | −0.03% | 11/48 |
+| C | 106.960 → 106.847 | 105.533 → 105.354 | 265.781 → 261.000 | −1.82% | 0/48 |
+
+The first three columns are medians per build. The percentage is
+the median of within-pair differences relative to the earlier build.
+For C the median paired change was +0.54% for both CPU and wall time,
+despite the slightly lower separate medians. Repeated launches of the
+same build also differed. A drop in per-process peak on two graphs
+does not by itself establish an improvement on a [managed refresh](#verify-the-import-cache).
+
+#### Check warm calls after loading
+
+Repeat the [native schedule workload](measurements/matrix-schedules.md#measure-the-cost)
+with the same graphs, clocks, one-minute windows, 16 by 16 points and
+one thread. Rotate the graph order for 16 blocks of four launches per
+mode (ABBA, BAAB), pairing adjacent runs in either order. The table
+gives median changes within 32 pairs. For each process, separate graph
+load and the first call from the median and nearest-rank p95 of the
+other 32 calls. CPU, wall time and peak RSS cover the whole process.
+Both builds produced the same ordered digests for 25,344 cells per
+mode, including 825 missing results.
+
+| Input and strategy | Load | First | Warm p50 | Warm p95 | CPU | Wall | Peak |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A, single | −0.14% | −0.67% | −1.07% | +0.25% | −1.04% | −1.05% | −1.79% |
+| A, batch | −0.20% | −0.98% | −1.20% | +0.36% | −0.60% | −0.62% | −1.72% |
+| B, single | +0.24% | +0.32% | −0.20% | −0.65% | −0.21% | −0.31% | −0.03% |
+| B, batch | −0.47% | <0.01% | +0.30% | +0.23% | +0.27% | +0.25% | +0.03% |
+| C, single | −0.44% | −1.00% | −0.20% | −0.60% | −0.75% | −0.77% | −1.41% |
+| C, batch | −0.16% | −0.37% | −0.33% | −0.67% | −0.58% | −0.64% | −1.44% |
+
+The warm results vary in both directions. The three p95 increases
+occurred in 17, 18 and 17 of 32 pairs in table order. Comparing each
+binary to itself over the same blocks gave p95 changes between
+−6.12% and +1.47%. An earlier 16-pair run had a +3.25% p95 change
+in batch mode on C, which did not recur. Peak RSS on A and C fell
+in all 32 pairs per mode. On B in batch mode, p50, p95, CPU and peak
+moved up by at most 0.30%. We found no consistent change in warm
+speed. The improvement measured here concerns temporary allocation
+and the peak on two of these three inputs.
+
 ### Build with pedestrian boundaries
 
 On 29 December 2026 compare `0a997f8` with the
