@@ -53,6 +53,36 @@ pub(in crate::transit) fn check_mc_timetable(
     cancel.check()
 }
 
+/// Size the flat reference array without retaining unused capacity per pattern.
+/// Only a cold or uncached pattern needs to visit trips for this count.
+fn scheduled_count(
+    layer: &TransitLayer,
+    calendar: &super::order::Calendar,
+    active: &[bool],
+    allowed: &[bool],
+    cancel: &CancelToken,
+) -> Result<usize, RouteError> {
+    let mut total = 0;
+    for (pi, p) in layer.patterns.iter().enumerate() {
+        cancel.check_every(pi, PATTERNS_PER_CHECK)?;
+        if !allowed[pi] || !p.has_schedules {
+            continue;
+        }
+        if let Some(order) = calendar.ready(pi) {
+            total += order.len();
+        } else {
+            for group in p.trips.chunks(RECORDS_PER_CHECK) {
+                cancel.check()?;
+                total += group
+                    .iter()
+                    .filter(|t| active[t.service as usize] && !t.is_frequency())
+                    .count();
+            }
+        }
+    }
+    Ok(total)
+}
+
 impl<'a> Filtered<'a> {
     /// Select running trips only on patterns allowed for this request.
     pub fn new(
@@ -70,6 +100,9 @@ impl<'a> Filtered<'a> {
         let mut f = Filtered {
             draw_plan: Arc::new(DrawPlan::new(layer, cancel)?),
             patterns: Vec::with_capacity(layer.patterns.len()),
+            scheduled: Vec::with_capacity(scheduled_count(
+                layer, &calendar, active, allowed, cancel,
+            )?),
             selected: Vec::new(),
             groups: Vec::new(),
             links: Default::default(),
@@ -82,34 +115,39 @@ impl<'a> Filtered<'a> {
                 f.patterns.push(None);
                 continue;
             }
-            let mut sched = Vec::new();
+            let cached = calendar.ready(pi);
+            let begin = f.scheduled.len();
             let mut freq = Vec::new();
-            for (ti, t) in p.trips.iter().enumerate() {
-                cancel.check_every(ti, RECORDS_PER_CHECK)?;
-                if active[t.service as usize] {
-                    t.check_stop_count(p.stops.len())
-                        .map_err(RouteError::Invalid)?;
-                    if t.is_frequency() {
-                        freq.push(Template::new(ti, t));
-                    } else {
-                        sched.push(t.times.clocks());
+            let order = if let Some(order @ super::Order::Split(plan)) =
+                cached.filter(|o| o.len() == p.trips.len())
+            {
+                // Each trip is scheduled and active. The cached ranks are
+                // graph indices, and all stop counts were checked on admission.
+                for (ti, &rank) in plan.ranks.iter().enumerate() {
+                    cancel.check_every(ti, RECORDS_PER_CHECK)?;
+                    f.scheduled.push(p.trips[rank as usize].times.clocks());
+                }
+                order.clone()
+            } else {
+                for (ti, t) in p.trips.iter().enumerate() {
+                    cancel.check_every(ti, RECORDS_PER_CHECK)?;
+                    if active[t.service as usize] {
+                        t.check_stop_count(p.stops.len())
+                            .map_err(RouteError::Invalid)?;
+                        if t.is_frequency() {
+                            freq.push(Template::new(ti, t));
+                        } else {
+                            f.scheduled.push(t.times.clocks());
+                        }
                     }
                 }
-            }
-            let stops = p.stops.len();
-            let order = calendar.order(pi, stops, sched.len(), || {
-                sched.windows(2).any(|pair| {
-                    pair[0]
-                        .departures(stops)
-                        .iter()
-                        .zip(pair[1].departures(stops))
-                        .any(|(a, b)| a > b)
-                })
-            });
+                let stops = p.stops.len();
+                calendar.order(pi, stops, &mut f.scheduled[begin..], cancel)?
+            };
             let start = f.selected.len();
             f.selected.extend(0..freq.len() as u32);
             f.patterns.push(Some(RunningTrips {
-                scheduled: sched,
+                scheduled: begin..f.scheduled.len(),
                 order,
                 templates: freq,
                 selected: start..f.selected.len(),

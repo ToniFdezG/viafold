@@ -36,6 +36,7 @@ fn clean_and_partial_schedules_can_be_inspected_without_streets() {
         "weekday",
         "night",
         "fixture",
+        "overtaking",
         "sunday",
         "exact_frequency",
         "frequency_dwell",

@@ -13,6 +13,7 @@ fn the_two_readers_compile_identical_graphs_on_valid_feeds() {
         "ordered",
         "shuffled",
         "fixture",
+        "overtaking",
         "evidence",
         "headways",
         "loop_frequencies",

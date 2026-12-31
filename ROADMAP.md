@@ -119,8 +119,9 @@ use format 8. Format 7 stays readable and retains its version on save.
    and policies on both sides of any [new comparison](docs/measurements.md#before-replacing-a-reference-engine).
    Synthetic fixtures are in Git. Operational feeds and point sets are
    external.
-2. **Check matrix accuracy.** Measure each [proposed rule](#resume-routing-comparisons)
-   separately on three networks. Retain the current fast path if it slows down.
+2. **Check matrix accuracy.** Repeat the [scheduled checks](docs/measurements/matrix-schedules.md).
+   Test [published frequency periods](#resume-routing-comparisons) separately and
+   together with scheduled passing. Retain the current fast path if it slows down.
 3. **Test first use and recovery.** [Repeat the clean-session
    checks](docs/agents.md#measure-discovery-separately) with the other
    clients. Have a new reader try the first trip and their own data.
@@ -300,7 +301,10 @@ The [second run](https://github.com/ToniFdezG/viafold/actions/runs/52972953710)
 retained the earlier file. The [measurement procedure](docs/performance.md)
 separates CLI and HTTP in protocol 2. Linux protocol 1 memory readings
 are unreliable. [Standalone comparisons](docs/measurements.md) now use
-the same monitor. Hardware can vary across hosted runners.
+the same monitor. The [first protocol 2 run](https://github.com/ToniFdezG/viafold/actions/runs/52976743602)
+also matched all 18 groups. Its scheduled CLI CPU signal against
+0.1.0 did not repeat on [a second host](CHANGELOG.md#repeat-the-first-cli-cpu-signal).
+Keep checking on comparable hardware.
 Keep this work independent of release checks. [OpenTripPlanner's speed test](https://github.com/opentripplanner/OpenTripPlanner/tree/127720170ecc3486057053b4146a1c3be82bbdc0/test/performance)
 illustrates how to link historical results to individual changes.
 
@@ -374,15 +378,18 @@ at cutoff boundaries. Keep the current default if warm p50 or p95,
 CPU time or peak RSS regresses reproducibly. Keep the [rail approach
 investigation](docs/reference-checks.md#differences-that-affect-a-trip) separate.
 
-- [ ] **Keep the earliest arrival at each stop when vehicles overtake.**
-  Turn the [two scheduled trips](docs/accuracy.md#a-later-vehicle-arrives-first)
-  into a permanent regression test before changing the scan.
-  Expect 15 minutes to X and 25 to B from 07:55, with B inside the
-  28-minute cutoff. Group active trips only if they keep the same order
-  at every arrival and departure. Compare each downstream arrival with an
-  exhaustive timetable. Check the last boarding second and its neighbors,
-  ties, reordered input, predictions, cancellations and graph reload.
-  Investigate the seven remaining differences on the targeted panel.
+- [x] **Keep the earliest arrival at each stop when vehicles overtake.**
+  The [two scheduled trips](docs/accuracy.md#a-later-vehicle-arrives-first)
+  now give 15 minutes to X and 25 to B. B counts at 28 minutes.
+  [Enumerate every eligible trip](tests/reference/schedules.rs) and
+  check both sides of the boarding boundary, ties, reordered input,
+  cancellation, predictions and graph reload. The [targeted panel](docs/measurements/matrix-schedules.md#check-the-affected-trips)
+  found 159 shorter times per walking budget. The seven remaining
+  differences with a one-minute walk come from the last walk. The
+  original panel is unavailable for an identical replay. In the
+  [six native comparisons](docs/measurements/matrix-schedules.md#measure-the-cost),
+  median paired warm p95, CPU and peak RSS all fell. Recheck
+  the first call and profile patterns requiring individual scans.
 - [ ] **Use published departures for exact frequency periods.**
   For `exact_times=1`, group identical stop offsets and compute the next
   scheduled departure before the exclusive end. Turn the [two departures](docs/accuracy.md#an-exact-frequency-is-still-sampled)
@@ -430,7 +437,7 @@ investigation](docs/reference-checks.md#differences-that-affect-a-trip) separate
 - [ ] Profile individual routes in both directions. Improve pedestrian
   access indexes, reuse transfer calculations and reduce temporary
   allocations. Speed up reverse searches for the latest departure.
-- [ ] Evaluate the Connection Scan Algorithm (CSA) used by [VIGO](https://github.com/hytangs/vigo/blob/7fb74ef7fe55d4d34043577ba42434611452d43a/docs/reference/methodology.md#the-search)
+- [ ] Evaluate the [Connection Scan Algorithm](https://arxiv.org/abs/1703.05997) (CSA)
   against the [shared timetable scans](docs/measurements.md#share-identical-journey-inputs)
   on the same graph. Separate build time, index bytes and scan time.
   The earlier [global departure index](docs/measurements.md#cost-of-sorting-departures)
@@ -1004,8 +1011,8 @@ still apply to p95, CPU and peak memory.
   [Check every sample](docs/measurements.md#compare-journey-windows)
   against an individual query and replay each representative. Routes
   between samples can still differ.
-- [ ] Compare [VIGO's journey windows](https://github.com/hytangs/vigo/blob/7fb74ef7fe55d4d34043577ba42434611452d43a/docs/reference/methodology.md#several-journeys)
-  with the sampled results. Vary the interval and result limit.
+- [ ] Compare one search per whole minute with the [journey window](docs/protocol.md#sample-a-journey-window)
+  at different sampling intervals and result limits.
   Check which useful alternatives fall between samples and replay
   each distinct itinerary at its stated departure.
 - [ ] Support travel across time zones within one connected graph.

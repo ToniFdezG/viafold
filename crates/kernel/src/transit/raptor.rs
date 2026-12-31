@@ -346,9 +346,10 @@ fn stop_was_updated<const P: bool>(
 }
 
 /// One pattern on a service date. A window only changes the range
-/// of frequency templates. Scheduled trips always keep selection order.
-struct RunningTrips<'a> {
-    scheduled: Vec<super::events::TripClocks<'a>>,
+/// of frequency templates. Trips within each scheduled group keep their
+/// original selection order and never reverse arrival order.
+struct RunningTrips {
+    scheduled: std::ops::Range<usize>,
     order: Order,
     templates: Vec<Template>,
     selected: std::ops::Range<usize>,
@@ -382,7 +383,9 @@ pub struct Filtered<'a> {
     draw_plan: std::sync::Arc<DrawPlan>,
     /// Only allowed patterns contribute. Service dates select the
     /// active trips inside each pattern, independently of the route filter.
-    patterns: Vec<Option<RunningTrips<'a>>>,
+    patterns: Vec<Option<RunningTrips>>,
+    /// One block of borrowed clocks for all scheduled groups in this request.
+    scheduled: Vec<super::events::TripClocks<'a>>,
     /// Local template indices, grouped by pattern. Refilled for each
     /// independent window without rebuilding the scheduled selection.
     selected: Vec<u32>,
@@ -593,8 +596,9 @@ impl Worker<'_> {
         r: usize,
         running: &[bool],
         within_minute: bool,
-    ) -> BitSet {
-        let mut set = BitSet::new(self.layer.patterns.len());
+        set: &mut BitSet,
+    ) {
+        set.clear();
         let mut add = |stop: usize| {
             for &p in &self.layer.patterns_for_stop[stop] {
                 if running[p as usize] {
@@ -612,7 +616,6 @@ impl Worker<'_> {
                 }
             }
         }
-        set
     }
 
     fn frequency_round<const P: bool>(
@@ -621,14 +624,16 @@ impl Worker<'_> {
         r: usize,
         mode: FreqMode,
         offsets: &Offsets,
+        patterns: &mut BitSet,
     ) {
         let mut scan = grouped::Scan::default();
         let within_minute = mode != FreqMode::MonteCarlo;
-        let patterns = self.patterns_to_explore(
+        self.patterns_to_explore(
             states,
             r - 1,
             &self.filtered.running_frequency,
             within_minute,
+            patterns,
         );
         for pi in patterns.ones() {
             let Some(running) = &self.filtered.patterns[pi] else {
@@ -1151,14 +1156,19 @@ fn route_impl<const P: bool>(
     // without frequency-based trips the two searches are the same one
     let expected = expected && layer.has_frequencies;
     let per_minute = req.per_minute(layer.has_frequencies);
-    let mt = match req.seed {
-        Some(seed) => {
-            let h = objects_hash_int_double_double(seed, req.origin.0, req.origin.1);
-            MersenneTwister::from_long(i64::from(h))
-        }
-        None => MersenneTwister::from_long(crate::sys::clock_seed()),
-    };
-    let mut offsets = Offsets::with_plan(filtered.draw_plan.clone(), mt);
+    // A layer without frequency periods has no draws. Seed only when needed.
+    let mut offsets = layer.has_frequencies.then(|| {
+        let mt = match req.seed {
+            Some(seed) => {
+                let h = objects_hash_int_double_double(seed, req.origin.0, req.origin.1);
+                MersenneTwister::from_long(i64::from(h))
+            }
+            None => MersenneTwister::from_long(crate::sys::clock_seed()),
+        };
+        Offsets::with_plan(filtered.draw_plan.clone(), mt)
+    });
+    // Reuse one pattern set across all rounds and draws of this origin.
+    let mut patterns = BitSet::new(layer.patterns.len());
     let mut sched: Vec<State<P>> = Vec::new();
     // Monte Carlo copies of `sched`, reused from draw to draw.
     let mut draw: Vec<State<P>> = Vec::new();
@@ -1190,21 +1200,25 @@ fn route_impl<const P: bool>(
         if layer.has_schedules || expected {
             for r in 1..=req.max_rides {
                 min_merge_previous(&mut sched, r);
-                w.scheduled_round(&mut sched, r);
-                if layer.has_frequencies {
+                if w.scheduled_round(&mut sched, r, &mut patterns, cancel)
+                    .is_err()
+                {
+                    return;
+                }
+                if let Some(offsets) = &offsets {
                     let mode = if expected {
                         FreqMode::Expected
                     } else {
                         FreqMode::UpperBound
                     };
-                    w.frequency_round(&mut sched, r, mode, &offsets);
+                    w.frequency_round(&mut sched, r, mode, offsets, &mut patterns);
                 }
                 if r < req.max_rides && w.transfers_round(&mut sched[r]).is_none() {
                     return;
                 }
             }
         }
-        if layer.has_frequencies && !expected {
+        if let Some(offsets) = offsets.as_mut().filter(|_| !expected) {
             for _ in 0..per_minute {
                 if cancel.is_cancelled() {
                     return;
@@ -1222,8 +1236,10 @@ fn route_impl<const P: bool>(
                 }
                 for r in 1..=req.max_rides {
                     min_merge_previous(f, r);
-                    w.scheduled_round(f, r);
-                    w.frequency_round(f, r, FreqMode::MonteCarlo, &offsets);
+                    if w.scheduled_round(f, r, &mut patterns, cancel).is_err() {
+                        return;
+                    }
+                    w.frequency_round(f, r, FreqMode::MonteCarlo, offsets, &mut patterns);
                     if r < req.max_rides && w.transfers_round(&mut f[r]).is_none() {
                         return;
                     }

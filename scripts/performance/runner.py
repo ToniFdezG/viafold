@@ -6,6 +6,7 @@ import http.client
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
+from typing import TypeVar
 
 from compare_http import fingerprint
 
@@ -20,6 +21,7 @@ FAILURES = (
     http.client.HTTPException,
 )
 Batch = dict[str, Trial]
+_Result = TypeVar("_Result")
 
 
 def launch(binary: Path, folder: Path, queries: dict[str, list[bytes]]) -> Batch:
@@ -46,8 +48,8 @@ def launch(binary: Path, folder: Path, queries: dict[str, list[bytes]]) -> Batch
 
 
 def pairs(
-    baseline: Path, candidate: Path, repeats: int, run: Callable[[Path], Batch]
-) -> Iterator[tuple[Batch, Batch]]:
+    baseline: Path, candidate: Path, repeats: int, run: Callable[[Path], _Result]
+) -> Iterator[tuple[_Result, _Result]]:
     """Keep the two launches adjacent and return baseline first in each pair."""
     if repeats < 2 or repeats % 2:
         raise ValueError("use a positive even pair count")

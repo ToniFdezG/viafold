@@ -341,8 +341,10 @@ and [native CPU, memory and accuracy results](docs/measurements.md#native-result
 - Use `route` or `journey_matrix` for deadlines. For elapsed seconds
   alone use [`journey_durations`](docs/protocol.md#duration-only).
   All three exclude estimated events by default. `matrix` samples
-  travel times in whole minutes. It can miss a later vehicle that
-  arrives first, samples even exact frequency entries and can count
+  travel times in whole minutes. In 0.1.0 it can miss a later vehicle
+  that arrives first. Unpriced matrices in this source tree compare
+  scheduled arrivals at each stop. The sampled matrix still draws
+  offsets on exact periods and can count
   transfers forbidden by GTFS. See how each affects [accessibility
   counts](docs/accuracy.md#choose-between-sampled-and-scheduled-times).
 - One network has one agency time zone. For [overnight trips](docs/protocol.md#overnight-trips),

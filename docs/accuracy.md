@@ -152,37 +152,44 @@ and sum the weights of destinations within the chosen limit. Check
 missing results and estimates separately. Taking a percentile across
 departure times answers a different question.
 
-The synthetic checks below use the macOS arm64 command from
-`9869020`. Each starts at 07:55 on 15 July 2026 on the
+The original checks below used the macOS arm64 command from
+`9869020`. The source tests identify changes since 0.1.0.
+Each starts at 07:55 on 15 July 2026 on the
 [example grid](../tests/fixtures/grid.osm.pbf), with up to five minutes
 of walking per leg, a 60-minute trip limit, one departure and one draw.
 The differences exceed minute rounding.
 
 ### A later vehicle arrives first
 
-In a disposable copy of the [sample timetable](../tests/fixtures/fixture.zip),
-replace the trips with two weekday trips on R1 in direction 0. Both
-call at A, X and B, with identical arrival and departure at each call.
-Use one boarding and the coordinates of A and B as endpoints.
+The [overtaking fixture](../tests/fixtures/overtaking.zip)
+contains two weekday trips on R1 in direction 0. Both call at
+A, X and B, with identical arrival and departure at each call.
+Allow one boarding. Start at A and ask for both X and B.
 
 | Trip | A | X | B |
 | --- | --- | --- | --- |
 | Earlier departure | 08:00 | 08:10 | 08:30 |
 | Earlier arrival | 08:05 | 08:12 | 08:20 |
 
-The [scheduled matrix scan](../crates/kernel/src/transit/raptor/scheduled.rs)
-keeps one boarded vehicle per pattern. It can miss the second trip's
-earlier arrival. The cell reports 35 minutes. With one opportunity at
-B, `accessibility` counts zero within 28 minutes. Both `route` and
-`journey_matrix` arrive at 08:20:01 including the last walk.
-`journey_durations` returns 1,501 seconds, so the destination qualifies.
+| Calculation at 07:55 | To X | To B | One opportunity at B within 28 minutes |
+| --- | ---: | ---: | ---: |
+| Sampled matrix and accessibility in 0.1.0 | 15 min | 35 min | 0 |
+| Same calls in this source tree | 15 min | 25 min | 1 |
 
-Reversing the input rows preserves the gap. Keeping the second trip
-alone or putting it on R2 gives 25 minutes and one opportunity. These
-are diagnostic controls. Keep the published route identities in a real
-feed. At 07:58:58 the first trip is still boardable and the matrix
-reports 31 minutes. One second later it reports 21 minutes. The
-journey arrival remains 08:20:01 in both cases.
+The [scheduled scan](../crates/kernel/src/transit/raptor/scheduled.rs)
+keeps the first vehicle for X. A second group supplies the faster
+arrival at B. The [test](../tests/reference/schedules.rs) enumerates
+every eligible ride. It also checks the seconds around the last
+boarding opportunity, repeated requests, predictions, cancellation
+and graph reload. At both 07:58:58 and 07:58:59, B now takes 21
+whole minutes. Only the earlier request can still board the first bus.
+
+At 07:55, `route` and `journey_matrix` arrive at B at 08:20:01
+including the last walk. `journey_durations` returns 1,501 seconds.
+These detailed calls are unchanged. Keep the published route identities
+in a real feed. To repeat a study that used the earlier scan, use
+[0.1.0](../RELEASES.md) and its original inputs. See
+[the checks on three networks](measurements/matrix-schedules.md).
 
 ### An exact frequency is still sampled
 

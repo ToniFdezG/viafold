@@ -35,6 +35,16 @@ class ScheduleTests(unittest.TestCase):
                         seconds(first_departure) - seconds(first_arrival), 60
                     )
 
+    def test_control_only_changes_route_membership(self) -> None:
+        crossing = timetable(1025, True)
+        control = timetable(1025, True, split=True)
+        self.assertEqual(
+            {k for k in control if crossing[k] != control[k]}, {"routes", "trips"}
+        )
+        self.assertEqual(control["trips"].replace("R2,", "R1,"), crossing["trips"])
+        routes = [line.split(",")[0] for line in control["trips"].splitlines()[1:]]
+        self.assertEqual(routes, ["R1", "R2"] * 512 + ["R1"])
+
     def test_invalid_load_and_dwell(self) -> None:
         for trips, cross in [(0, False), (8193, False), (96, True), (976, True)]:
             with self.assertRaises(ValueError):

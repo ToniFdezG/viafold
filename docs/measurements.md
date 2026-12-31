@@ -1053,7 +1053,8 @@ The [executable](../examples/compare_kernels.rs) compares independent
 calls with a batch on the same saved graph. Separate child processes
 give each strategy its own peak memory measurement. See the [synthetic
 reference cases](../tests/reference/README.md) for cell-level tests
-against independent results.
+against independent results. See [scheduled overtaking](measurements/matrix-schedules.md)
+for paired runs on dense timetables and three independent networks.
 
 Run on Linux or macOS with the `D/transfer` directory from the first
 example. The small fixture verifies the setup and includes unreachable

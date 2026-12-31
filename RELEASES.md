@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+Scheduled trips that overtake one another now compete at each stop
+in unpriced matrices. [The same two buses](docs/accuracy.md#a-later-vehicle-arrives-first)
+give 15 minutes to the intermediate stop and 25 to the terminus,
+previously 35. This can change accessibility, reach and expanded
+time breakdowns. No graph rebuild or API change is required. Keep
+the original graph, inputs and 0.1.0 binary for exact replay of
+earlier results. Fare searches and transfer rules are unchanged.
+
 [Map the first trip in Jupyter](docs/installation.md#open-the-notebook)
 with the existing Python 0.1.0 wheel. Compare two departures, check
 the transfer at its exact limit and see which destinations are still

@@ -2,6 +2,38 @@
 
 ## 2026-12-31
 
+### Preserve the earliest downstream arrival on crossing schedules
+
+Reproduce the 35-minute result in the [two-vehicle test](tests/reference/schedules.rs).
+Group scheduled trips by their clocks in unpriced matrices. When a
+dwell changes only departure order, check whether two interleaved
+sequences can still share one scan. Compare the 25-minute arrival
+with all boardable trips. Check predictions, cancellation, competing
+readers, graph reload and [two dense controls](scripts/check_schedules.py).
+
+On [three networks](docs/measurements/matrix-schedules.md), 159 times
+shortened at each walking budget in a selected panel of 1,827 cells.
+All changed minutes matched detailed journeys. Differences remain
+from walking and frequency draws. Fares and transfer rules are
+unchanged. In ordinary requests all 25,344 cells per native mode
+and 24,576 CLI cells matched. Warm native p95 fell in 68 of 72
+pairs. Report CPU, wall time and peak memory with the
+[separate control](docs/measurements/matrix-schedules.md#separate-the-cost-of-the-new-scan)
+for the selection and scan. Check the workspace, generated
+timetables, demo, Python tools and diagrams.
+
+### Repeat the first CLI CPU signal
+
+Check the [third published report](https://tonifdezg.github.io/viafold/?run=52976743602-1&service=scheduled&operation=matrix&baseline=release&metric=stream_cpu_total_s)
+for `dda76ed` byte for byte against the archive. Recheck both
+earlier records and exercise the panel in Chromium and WebKit.
+All 18 response comparisons matched. On the hosted Linux runner,
+the median paired process CPU change for the scheduled matrix was
++3.24% against 0.1.0. On macOS 26.6 arm64, repeat the same CLI
+workload with 32 alternating pairs and 32 self comparisons. The
+median paired changes were −0.28% (14 increases) and −0.48%
+respectively. This does not resolve host-specific variation on Linux.
+
 ### Use the same process measurements in standalone tools
 
 Reproduce the inflated Linux high-water mark with the same small

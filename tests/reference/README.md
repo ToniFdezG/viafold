@@ -7,6 +7,11 @@ at revision `a20884e13de6a11b63ade3baabeee16213844ce5`. We ran both
 implementations on the same inputs before recording the reference rows.
 No external routing library is needed to run the tests.
 
+The [scheduled overtaking case](schedules.rs) separately enumerates
+eligible rides from the timetable for each destination. It checks
+arrival seconds, whole minutes and cutoff scores without a saved
+reference row. Keep this check independent of both routers.
+
 Each file contains a list of distinct `rows`. A case lists their
 zero-based indices in output order. Repetition and order matter. In
 a point matrix `null` means unreachable. Times are integer minutes.
