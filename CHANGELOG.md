@@ -2,6 +2,21 @@
 
 ## 2026-12-31
 
+### Read list boundaries directly from each saved section
+
+The [reader test](crates/kernel/src/saved/io.rs) reproduced an indexing
+panic on an impossible expected list count and an empty offsets table.
+The shared decoder now validates the stored count first and borrows
+eight-byte words. Verify empty rows, little-endian order, every truncated
+prefix, unaligned data and out-of-range counts. No format change.
+
+[Compare allocations, startup and warm calls](docs/measurements.md#read-list-offsets-in-place).
+Seven graph files round-tripped byte for byte. The three larger graphs
+avoided 45 allocations apiece. The [first x86-64 memory sample and
+separate HTTP check](docs/performance.md#compare-the-cli-and-the-server-separately)
+distinguish mapped executable pages from anonymous ones. The CLI
+load checks do not measure import-cache refresh.
+
 ### Wait for the shutdown sample without losing its signal
 
 The [Linux peak-memory test](scripts/test_performance_memory.py)

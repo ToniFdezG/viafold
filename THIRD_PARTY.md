@@ -233,6 +233,12 @@ also verifies one report per feed, all rejection counters and their
 sum. Its tests serialize internally inconsistent data with a valid
 checksum.
 
+The adapted [section reader](crates/kernel/src/saved/io.rs) now borrows
+little-endian list offsets from the checked source buffer. The change
+is original to Viafold. Tests cover unaligned inputs, truncated tables,
+order and counts. Check the [reader measurements](docs/measurements.md#read-list-offsets-in-place)
+and round trips on versions 7 and 8.
+
 The [projection search](crates/kernel/src/street/link.rs) evaluates
 unsorted cell members, bounds segment distances and probes nearby
 cells before a full query. [Tests](crates/kernel/src/street/link/tests.rs)

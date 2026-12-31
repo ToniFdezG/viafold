@@ -8,7 +8,7 @@ name, operator, host or benchmark.
 
 | When | Priorities |
 | --- | --- |
-| Now | Check [matrix accuracy and cost](#resume-routing-comparisons), review [memory signals](#track-performance-over-time) and [check graph loading](#extend-network-analysis-and-language-support). |
+| Now | Check [matrix accuracy and cost](#resume-routing-comparisons), review [memory signals](#track-performance-over-time) and [profile managed imports](#extend-network-analysis-and-language-support). |
 | Next | Repeat [first use](#make-the-first-trip-easy-to-reproduce) with independent readers and [compare public workloads](#extend-integrations-and-independent-comparisons). |
 | Before wider adoption | Review [integration requirements](#conditions-for-adoption) and the [support policy](SECURITY.md#supported-releases-and-response) before expanding the [client interfaces](#extend-network-analysis-and-language-support). |
 
@@ -133,7 +133,8 @@ use format 8. Format 7 stays readable and retains its version on save.
    Check reachability before costs. Follow the [method](docs/performance.md)
    to confirm signals away from shared runners. Inspect the separate
    [Linux samples](docs/performance.md#separate-the-executable-from-other-resident-pages)
-   before attributing a peak to the search. Verify the next stable
+   before attributing a peak to the search. Check [reader costs](docs/measurements.md#read-list-offsets-in-place)
+   separately from a managed refresh. Verify the next stable
    release marker on the live timeline.
 
 ## Current priorities
@@ -342,6 +343,9 @@ illustrates how to link historical results to individual changes.
   after the timed suite. Show the CLI's peak, resident, executable,
   anonymous and privately dirtied pages per build and workload. Keep
   addresses, process IDs and file names out of the report.
+  [Compare the first integrated x86-64 sample and a separate ARM64
+  HTTP replay](docs/performance.md#compare-the-cli-and-the-server-separately).
+  Keep short-lived allocations separate from the final page sample.
 - [ ] Check the first automatic release marker when the next stable
   version ships. Earlier runs tested merges on hosted runners.
 
@@ -984,6 +988,11 @@ still apply to p95, CPU and peak memory.
   Check the complete file across cache hits and refreshes.
 - [x] Reduce [source verification CPU](docs/measurements.md#check-unchanged-sources)
   while reading every byte. Check old and new graph identities.
+- [x] [Read checked list offsets in place](docs/measurements.md#read-list-offsets-in-place).
+  Verify unchanged graph bytes and invalid offsets, including empty
+  lists and unaligned data. Separate temporary allocation totals,
+  retained storage and the peak of a fresh process. Peak RSS fell
+  in every load pair on A and C and changed little on B.
 - [ ] Reduce peak memory when refreshing a managed graph. Compare
   against plain imports with the same source files.
 - [x] [Check Python clients under sustained load](docs/measurements/python-readers.md).

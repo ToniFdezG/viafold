@@ -333,36 +333,35 @@ impl<'a> Source<'a> {
     /// The offsets of `n` lists that together hold `total` items (see
     /// [`Sink::offsets`]): `n + 1` numbers from 0 to `total`, never
     /// decreasing.
-    pub(crate) fn offsets(&mut self, n: usize, what: &str) -> Read<Offsets> {
-        let v: Vec<u64> = self.vec()?;
-        if v.len() != n.wrapping_add(1) {
-            return Err(format!(
-                "{what}: offsets of {} lists for {n}",
-                v.len().max(1) - 1
-            ));
-        }
-        if v[0] != 0 || v.windows(2).any(|w| w[0] > w[1]) {
-            return Err(format!("{what}: offsets out of order"));
-        }
-        if usize::try_from(v[n]).is_err() {
-            return Err(truncated());
-        }
-        Ok(Offsets(v))
+    pub(crate) fn offsets(&mut self, n: usize, what: &str) -> Read<Offsets<'a>> {
+        self.read_offsets(Some(n), what)
     }
 
     /// The offsets of lists whose number is whatever the file says.
-    pub(crate) fn offsets_any(&mut self, what: &str) -> Read<Offsets> {
-        let v: Vec<u64> = self.vec()?;
-        if v.is_empty() {
-            return Err(format!("{what}: no offsets"));
+    pub(crate) fn offsets_any(&mut self, what: &str) -> Read<Offsets<'a>> {
+        self.read_offsets(None, what)
+    }
+
+    fn read_offsets(&mut self, expected: Option<usize>, what: &str) -> Read<Offsets<'a>> {
+        let count = self.count(u64::SIZE)?;
+        let n = count
+            .checked_sub(1)
+            .ok_or_else(|| format!("{what}: no offsets"))?;
+        if let Some(want) = expected {
+            if n != want {
+                return Err(format!("{what}: offsets of {n} lists for {want}"));
+            }
         }
-        if v[0] != 0 || v.windows(2).any(|w| w[0] > w[1]) {
+        // The size check above covers every word, including the final offset.
+        // Borrow byte arrays even if the caller's section is unaligned.
+        let (words, tail) = self.take(count * u64::SIZE)?.as_chunks::<8>();
+        debug_assert!(tail.is_empty());
+        self.skip_pad()?;
+        if words[0] != [0; 8] || !words.iter().copied().map(u64::from_le_bytes).is_sorted() {
             return Err(format!("{what}: offsets out of order"));
         }
-        if usize::try_from(v[v.len() - 1]).is_err() {
-            return Err(truncated());
-        }
-        Ok(Offsets(v))
+        usize::try_from(u64::from_le_bytes(words[n])).map_err(|_| truncated())?;
+        Ok(Offsets(words))
     }
 
     /// One UTF-8 column, validated before the first borrowed view escapes.
@@ -371,7 +370,7 @@ impl<'a> Source<'a> {
         self.texts_at(off, what)
     }
 
-    fn texts_at(&mut self, off: Offsets, what: &str) -> Read<Texts<'a>> {
+    fn texts_at(&mut self, off: Offsets<'a>, what: &str) -> Read<Texts<'a>> {
         let total = self.count(1)?;
         if total != off.total() {
             return Err(format!("{what}: {total} bytes of text for {}", off.total()));
@@ -432,7 +431,7 @@ impl<'a> Source<'a> {
 /// Checked offsets into one borrowed string. Offsets have the same
 /// lifetime as this view. The UTF-8 bytes live in the source section.
 pub(crate) struct Texts<'a> {
-    off: Offsets,
+    off: Offsets<'a>,
     text: &'a str,
 }
 
@@ -479,23 +478,28 @@ impl<'a, T: Le + 'a> Column<'a, T> {
     }
 }
 
-/// Checked offsets of lists laid end to end.
-pub(crate) struct Offsets(Vec<u64>);
+/// Checked little-endian list boundaries borrowed from one graph section.
+/// Every boundary fits in usize because the last one does and none is larger.
+pub(crate) struct Offsets<'a>(&'a [[u8; 8]]);
 
-impl Offsets {
+impl Offsets<'_> {
     /// Number of lists.
     pub(crate) fn n(&self) -> usize {
         self.0.len() - 1
     }
 
+    fn at(&self, i: usize) -> usize {
+        u64::from_le_bytes(self.0[i]) as usize
+    }
+
     /// Items in all the lists.
     pub(crate) fn total(&self) -> usize {
-        self.0[self.0.len() - 1] as usize
+        self.at(self.n())
     }
 
     /// The items of list `i`.
     pub(crate) fn range(&self, i: usize) -> std::ops::Range<usize> {
-        self.0[i] as usize..self.0[i + 1] as usize
+        self.at(i)..self.at(i + 1)
     }
 }
 
@@ -521,6 +525,52 @@ mod tests {
         put(&mut sink);
         sink.finish().unwrap();
         buf
+    }
+
+    #[test]
+    fn list_offsets_preserve_empty_rows_and_check_both_counts() {
+        let bytes = encode(|out| out.vec(&[0_u64, 0, 3, 5, 5]));
+        let mut source = Source::new(&bytes);
+        let got = source.offsets(4, "rows").unwrap();
+        source.end().unwrap();
+        assert_eq!(got.n(), 4);
+        assert_eq!(got.total(), 5);
+        assert_eq!(
+            (0..got.n()).map(|i| got.range(i)).collect::<Vec<_>>(),
+            [0..0, 0..3, 3..5, 5..5],
+        );
+        let single = encode(|out| out.vec(&[0_u64]));
+        assert_eq!(Source::new(&single).offsets_any("rows").unwrap().n(), 0);
+        for values in [&[][..], &[1_u64], &[0, 2, 1]] {
+            let bytes = encode(|out| out.vec(values));
+            assert!(Source::new(&bytes).offsets_any("rows").is_err());
+            let n = values.len().saturating_sub(1);
+            assert!(Source::new(&bytes).offsets(n, "rows").is_err());
+        }
+        let empty = encode(|out| out.vec(&[] as &[u64]));
+        assert!(Source::new(&empty).offsets(usize::MAX, "rows").is_err());
+        for actual in [0, 1, 3, 5, usize::MAX] {
+            assert!(Source::new(&bytes).offsets(actual, "rows").is_err());
+        }
+        for end in 0..bytes.len() {
+            assert!(Source::new(&bytes[..end]).offsets(4, "rows").is_err());
+            assert!(Source::new(&bytes[..end]).offsets_any("rows").is_err());
+        }
+    }
+
+    #[test]
+    fn offsets_borrow_unaligned_words_and_check_large_boundaries() {
+        let mut bytes = vec![255];
+        bytes.extend(encode(|out| {
+            out.vec(&[0_u64, 255, 256, 256, usize::MAX as u64])
+        }));
+        let rows = Source::new(&bytes[1..]).offsets_any("rows").unwrap();
+        assert_eq!(rows.0.as_flattened().as_ptr(), bytes[9..].as_ptr());
+        assert_eq!(rows.range(1), 255..256);
+        assert!(rows.range(2).is_empty());
+        assert_eq!(rows.total(), usize::MAX);
+        let descending = encode(|out| out.vec(&[0_u64, 256, 255]));
+        assert!(Source::new(&descending).offsets_any("rows").is_err());
     }
 
     #[test]
