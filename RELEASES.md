@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+On Linux the [performance check](docs/performance.md#separate-the-executable-from-other-resident-pages)
+can show which pages were resident after a separate CLI replay.
+Only the job log and summary include the breakdown. Dashboard results
+and archived measurements are unchanged.
+
 Use the [routing schema](docs/protocol.md#validate-a-routing-request-or-response)
 to validate individual matrix and journey requests, results and errors.
 The Python client now checks each matrix row against the request on

@@ -13,7 +13,7 @@ import tempfile
 
 from compare_http import fingerprint
 
-from . import runner
+from . import residency, runner
 from .result import Record
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -112,7 +112,9 @@ def series(report: Record) -> str:
     ).hexdigest()
 
 
-def experiment(tag: str, run: int, attempt: int) -> Record:
+def experiment(
+    tag: str, run: int, attempt: int, *, sample_memory: bool = False
+) -> tuple[Record, str]:
     versions = revisions(tag)
     with tempfile.TemporaryDirectory() as work:
         builds = {
@@ -136,4 +138,10 @@ def experiment(tag: str, run: int, attempt: int) -> Record:
             **samples,
         )
         report["series"] = series(report)
-        return report
+        # Reuse the builds only after the recorded suite has completed.
+        details = (
+            residency.summary(binaries)
+            if sample_memory and machine["system"] == "Linux"
+            else ""
+        )
+        return report, details

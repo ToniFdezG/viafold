@@ -8,7 +8,7 @@ name, operator, host or benchmark.
 
 | When | Priorities |
 | --- | --- |
-| Now | Check [matrix accuracy and cost](#resume-routing-comparisons), investigate [memory readings](#track-performance-over-time) and [rehearse a partial release](#make-installation-and-upgrades-reliable). |
+| Now | Check [matrix accuracy and cost](#resume-routing-comparisons), review [memory signals](#track-performance-over-time) and [rehearse a partial release](#make-installation-and-upgrades-reliable). |
 | Next | Repeat [first use](#make-the-first-trip-easy-to-reproduce) with independent readers and review [dependency alerts](#make-installation-and-upgrades-reliable). |
 | Before wider adoption | [Support contributors and researchers](#support-contributors-and-researchers) and check [integration requirements](#conditions-for-adoption) before expanding the [client interfaces](#extend-integrations-and-independent-comparisons). |
 
@@ -129,7 +129,9 @@ use format 8. Format 7 stays readable and retains its version on save.
    checks](docs/agents.md#measure-discovery-separately) with independent readers.
 4. **Review the [performance history](#track-performance-over-time).**
    Check reachability before costs. Follow the [method](docs/performance.md)
-   to confirm signals away from shared runners. Verify the next stable
+   to confirm signals away from shared runners. Inspect the separate
+   [Linux samples](docs/performance.md#separate-the-executable-from-other-resident-pages)
+   before attributing a peak to the search. Verify the next stable
    release marker on the live timeline.
 
 ## Current priorities
@@ -307,8 +309,13 @@ also matched all 18 groups. Its scheduled CLI CPU signal against
 0.1.0 did not repeat on [a second host](CHANGELOG.md#repeat-the-first-cli-cpu-signal).
 The [next report](https://github.com/ToniFdezG/viafold/actions/runs/52990521648)
 matched all answers and flagged more memory for scheduled arrivals.
-[Repeat that comparison](CHANGELOG.md#investigate-the-scheduled-arrival-memory-signal)
-on comparable Linux hardware. Keep this work independent of release checks. [OpenTripPlanner's speed test](https://github.com/opentripplanner/OpenTripPlanner/tree/127720170ecc3486057053b4146a1c3be82bbdc0/test/performance)
+The [following measurement](https://github.com/ToniFdezG/viafold/actions/runs/52998534887)
+also found a higher peak against 0.1.0. On [Linux ARM64](docs/performance.md#a-second-look-at-scheduled-arrivals)
+the increase coincided with more resident pages from the executable.
+The [next x86-64 run](https://github.com/ToniFdezG/viafold/actions/runs/53004893164)
+raised no new signals. Compare the separate samples on x86-64 before
+drawing conclusions across architectures. Keep this work independent
+of release checks. [OpenTripPlanner's speed test](https://github.com/opentripplanner/OpenTripPlanner/tree/127720170ecc3486057053b4146a1c3be82bbdc0/test/performance)
 illustrates how to link historical results to individual changes.
 
 - [x] Run the [paired checks](docs/measurements.md#detect-performance-regressions)
@@ -329,6 +336,10 @@ illustrates how to link historical results to individual changes.
   Keep [private requests and raw reports](SECURITY.md) out of public
   artifacts. Test that a slowdown and a missing journey raise distinct
   alerts and that earlier results survive CI artifact expiry.
+- [x] [Sample Linux memory maps](docs/performance.md#separate-the-executable-from-other-resident-pages)
+  after the timed suite. Show the CLI's peak, resident, executable,
+  anonymous and privately dirtied pages per build and workload. Keep
+  addresses, process IDs and file names out of the report.
 - [ ] Check the first automatic release marker when the next stable
   version ships. Earlier runs tested merges on hosted runners.
 

@@ -2,6 +2,23 @@
 
 ## 2026-12-31
 
+### Separate resident executable pages from the CLI memory peak
+
+The [four-build check](docs/performance.md#a-second-look-at-scheduled-arrivals)
+repeated 32 blocks on Linux ARM64. Scheduled arrivals at `705adbe`
+matched the 0.1.0 responses and used 256 KiB more at the median peak.
+In 12 separate samples per build, the median executable mapping grew
+by 320 KiB and private dirty pages grew by 6 KiB. These categories
+overlap. The samples do not locate the peak or explain a different
+host's results.
+
+Run the [new probe](scripts/performance/residency.py) only on request
+after the timed suite. Compare replies before reading the measured
+child's maps. Check identity, units, incomplete samples and redaction
+[with synthetic maps and a live Linux process](scripts/test_performance_residency.py).
+Verify all 18 combinations locally with separate launches, the
+workspace checks, Python tests and demo. Retain the previous JSON format.
+
 ### Preserve the upload benchmark's encoder contract
 
 The first installed-client run failed when the concurrent upload

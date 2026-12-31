@@ -62,7 +62,9 @@ def main() -> None:
         return
     if args.run < 0 or args.attempt < 1 or args.output.exists():
         parser.error("use a new output file and valid run numbers")
-    result = experiment(args.release, args.run, args.attempt)
+    result, memory = experiment(
+        args.release, args.run, args.attempt, sample_memory=args.summary is not None
+    )
     result["url"] = archive.run_link(args.run, args.attempt)
     text = archive.encode(result)
     with args.output.open("x", encoding="utf-8") as file:
@@ -70,6 +72,9 @@ def main() -> None:
     if args.summary:
         with args.summary.open("a", encoding="utf-8") as file:
             file.write(summary(result))
+            file.write(memory)
+        if memory:
+            print(memory, end="")
 
 
 if __name__ == "__main__":
