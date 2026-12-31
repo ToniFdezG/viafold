@@ -8,13 +8,18 @@ name, operator, host or benchmark.
 
 | When | Priorities |
 | --- | --- |
-| Now | Publish and verify the approved [Docker image](#ship-an-official-docker-image) for Linux AMD64 and ARM64. Continue [first-use checks](#2-help-people-and-agents-find-and-use-viafold) on the [published packages](RELEASES.md#010). |
-| Next | Set up [performance history](#track-performance-over-time). Focus maintenance on [matrix accuracy](#resume-routing-comparisons), [first use](#make-the-first-trip-easy-to-reproduce) and [safe upgrades](#make-installation-and-upgrades-reliable). |
+| Now | [Docker 0.1.0-r1](#ship-an-official-docker-image) is public on Linux AMD64 and ARM64. Start the [performance history](#track-performance-over-time) and continue [first-use checks](#2-help-people-and-agents-find-and-use-viafold). |
+| Next | Focus maintenance on [matrix accuracy](#resume-routing-comparisons), [first use](#make-the-first-trip-easy-to-reproduce) and [safe upgrades](#make-installation-and-upgrades-reliable). |
 | Before wider adoption | [Support contributors and researchers](#support-contributors-and-researchers) and check [integration requirements](#conditions-for-adoption) before expanding the [client interfaces](#extend-integrations-and-independent-comparisons). |
 
 [Evidence and next checks](#evidence-and-next-checks) · [Engineering history](CHANGELOG.md)
 
 ## Project checkpoint
+
+**31 December 2026 · Docker 0.1.0-r1 published.** [Run the offline demo](docs/docker.md)
+or [copy the Compose example](docs/docker.md#copy-the-examples-from-the-image)
+without a source checkout. Both Linux platforms passed the
+[anonymous pull checks](https://github.com/ToniFdezG/viafold/actions/runs/52959588619).
 
 **30 December 2026 · 0.1.0 published.** Install [Python from PyPI](https://pypi.org/project/viafold/0.1.0/)
 or [download the CLI](https://github.com/ToniFdezG/viafold/releases/tag/v0.1.0).
@@ -33,7 +38,7 @@ These limits cover different resources. Measure [timely replies](docs/measuremen
 and [recovery after disconnects](docs/measurements/disconnect.md)
 on the intended host. [Wide walks and mixed workloads](docs/measurements/point-access.md)
 have different memory and latency costs.
-See the [engineering log](CHANGELOG.md#2026-12-30) for the latest
+See the [engineering log](CHANGELOG.md#2026-12-31) for the latest
 checks and remaining limitations.
 
 Original work uses [MIT](LICENSE). Keep the [third-party notices](THIRD_PARTY.md).
@@ -108,15 +113,14 @@ use format 8. Format 7 stays readable and retains its version on save.
    and policies on both sides of any [new comparison](docs/measurements.md#before-replacing-a-reference-engine).
    Synthetic fixtures are in Git. Operational feeds and point sets are
    external.
-2. **Check the [container build](#ship-an-official-docker-image).**
-   Verify the [offline CLI and private Compose service](docs/docker.md)
-   with the same image on each platform. Check anonymous access and
-   [the deployment](docs/docker.md#check-the-deployment) from an empty directory.
+2. **Start the [performance history](#track-performance-over-time).**
+   Use the [verified Docker release](#ship-an-official-docker-image)
+   to check the example from an empty directory. Keep image pulls
+   separate from loading a graph or measuring a query.
 3. **Test discovery and first use.** [Repeat the clean-session
    checks](docs/agents.md#measure-discovery-separately) with the other
    clients. Have a new reader try the first trip and their own data.
-4. **Track performance.** Set up the [public history](#track-performance-over-time).
-   Measure each [proposed matrix rule](#resume-routing-comparisons)
+4. **Check matrix accuracy.** Measure each [proposed rule](#resume-routing-comparisons)
    separately. Retain the current fast path if it slows down.
 
 ## Current priorities
@@ -237,12 +241,10 @@ separate from the decision to release a package.
 
 ### Ship an official Docker image
 
-**Local builds available after 0.1.0.** The [first ARM64 trial](CHANGELOG.md#schedule-docker-after-the-first-release)
-ran the CLI and two graphs in one container. The
-[native image checks](https://github.com/ToniFdezG/viafold/actions/runs/52836062920)
-then passed on AMD64 and ARM64. The [private gateway](docker/nginx.conf)
+**[Docker 0.1.0-r1](https://github.com/ToniFdezG/viafold/pkgs/container/viafold) is public.** The [first ARM64 trial](CHANGELOG.md#schedule-docker-after-the-first-release)
+ran the CLI and two graphs in one container. The [private gateway](docker/nginx.conf)
 keeps the [Viafold listener](src/bin/viafold/http.rs) on loopback.
-Image publication and package releases are separate decisions.
+The published index contains both native architectures from [`825278d`](https://github.com/ToniFdezG/viafold/commit/825278dd4d6463476466ecdc983001991a3dd92b).
 
 - [x] [Build a non-root image](docs/docker.md) for `linux/amd64` and
   `linux/arm64` from the [standalone bundle](docs/installation.md#build-a-command-archive).
@@ -273,13 +275,17 @@ Image publication and package releases are separate decisions.
 - [x] [Prepare a versioned image for GitHub Container Registry](docs/releasing.md#publish-the-linux-image).
   Reload each native build before testing it. Require the reviewed OCI
   index digest and prevent the publisher from replacing a version.
-- [ ] Publish to GHCR, verify the multi-platform manifest, pull by
-  digest on each platform and test rollback. Assess a Docker Hub
-  mirror separately.
+- [x] [Build](https://github.com/ToniFdezG/viafold/actions/runs/52956765669), [rehearse](https://github.com/ToniFdezG/viafold/actions/runs/52957319464) and [publish](https://github.com/ToniFdezG/viafold/actions/runs/52959007069)
+  the same index to GHCR. [Verify public downloads](https://github.com/ToniFdezG/viafold/actions/runs/52959588619)
+  of the version, `latest` and [pinned digest](docs/docker.md#pin-the-image)
+  on both architectures. Test the upgrade and rollback on a read-only
+  graph against the previous local image. There is no older public tag.
+- [ ] Assess a Docker Hub mirror separately if GHCR access limits adoption.
+  Keep a single source of versioned digests.
 
 ### Track performance over time
 
-**After 0.1.0, with Docker first.** Keep this work independent of release
+**After the first Docker image.** Keep this work independent of release
 checks. Use [OpenTripPlanner's speed test](https://github.com/opentripplanner/OpenTripPlanner/tree/dev-2.x/test/performance)
 as a reference for linking historical results to individual changes.
 

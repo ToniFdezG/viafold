@@ -5,7 +5,8 @@
 [`viafold demo`](docs/installation.md#try-the-cli-without-any-files)
 runs the two-bus example in memory. Use `viafold COMMAND --help` or
 `-h` to see the syntax for an individual command. The original 0.1.0
-CLI and Python downloads still use the two-step example.
+CLI and Python downloads still use the two-step example. These new
+commands are already available in [Docker](docs/docker.md).
 
 The [README](README.md) links the CLI version directly to its GitHub
 Release. Use the badges to find supported platforms, the offline demo,
@@ -16,20 +17,26 @@ On reused local HTTP connections, try
 when short responses stall. The default socket behavior is unchanged.
 Check [latency and CPU together](docs/measurements/container-http.md).
 
-Build a [local Linux image](docs/docker.md) for AMD64 or ARM64.
-Run the CLI without root, build a saved graph in a fresh volume and
-open it read-only from other containers. The [Compose example](docs/docker.md#serve-on-a-private-compose-network)
-uses mutual TLS on a private network. Select [multiple independent graphs](docs/docker.md#select-one-of-two-graphs)
-by ID. [Copy the examples from the image](docs/docker.md#copy-the-examples-from-the-image)
-to use the CLI and Compose without a source tree. No image has been
-published. The Python wheels and standalone ZIPs for 0.1.0 are unchanged.
-
 The [Python guide](docs/first-journey.md#choose-a-python-method) and
 [agent skill](skills/viafold/SKILL.md#choose-the-time-argument) show
 when to use a departure window, a list of fixed times or a single
 clock. Compare the median with the actual scheduled journey in seconds.
 
 See the [roadmap](ROADMAP.md#current-priorities) for work in progress.
+
+## Docker 0.1.0-r1
+
+[Run the Linux image](docs/docker.md) on AMD64 or ARM64 with
+`docker run --rm ghcr.io/tonifdezg/viafold:0.1.0-r1 demo`. The image includes
+the complete CLI, demo inputs and [private Compose example](docs/docker.md#serve-on-a-private-compose-network).
+Keep a graph in a volume and mount it read-only for queries.
+[Choose independent graphs](docs/docker.md#select-one-of-two-graphs)
+by ID through a gateway with mutual TLS.
+
+This [container build](https://github.com/ToniFdezG/viafold/actions/runs/52956765669) uses [`825278d`](https://github.com/ToniFdezG/viafold/commit/825278dd4d6463476466ecdc983001991a3dd92b) and adds
+`demo`, command help and optional `--tcp-nodelay` to the 0.1.0 CLI.
+[Pin the index digest](docs/docker.md#pin-the-image) for reproducibility.
+The original Python wheels and standalone ZIPs are unchanged.
 
 ## 0.1.0
 

@@ -2,6 +2,17 @@
 
 ## 2026-12-31
 
+### Publish the first Linux image
+
+Release [`ghcr.io/tonifdezg/viafold:0.1.0-r1`](https://github.com/ToniFdezG/viafold/pkgs/container/viafold) from [`825278d`](https://github.com/ToniFdezG/viafold/commit/825278dd4d6463476466ecdc983001991a3dd92b).
+[Build both native images](https://github.com/ToniFdezG/viafold/actions/runs/52956765669), [rehearse the upload](https://github.com/ToniFdezG/viafold/actions/runs/52957319464)
+and [publish the same index](https://github.com/ToniFdezG/viafold/actions/runs/52959007069). [Check both public downloads](https://github.com/ToniFdezG/viafold/actions/runs/52959588619)
+without registry credentials. Verify the one-command demo, graph reuse
+and the extracted Compose example. Test rollback with the previous
+local images on ARM64 and emulated AMD64. No earlier public image exists.
+Update the [skill](skills/viafold/references/command.md#run-with-docker)
+and check the versioned demo command across the guides.
+
 ### Prepare a reviewed Linux image for GHCR
 
 Reload both native images from OCI before the CLI and Compose checks.

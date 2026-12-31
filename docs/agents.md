@@ -19,7 +19,8 @@ You can also follow these instructions yourself.
    test, supply one verified wheel under `dist/`. For the
    [standalone command](installation.md#install-the-standalone-command),
    verify the ZIP digest, extract it in an empty directory and follow
-   its `README.txt`.
+   its `README.txt`. With Docker, [run the CLI demo](docker.md) on
+   Linux AMD64 or ARM64 without a Python environment or checkout.
 3. Use synthetic data for this first run. Keep real inputs, locations
    and credentials out of prompts and logs.
 

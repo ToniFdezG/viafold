@@ -1,8 +1,8 @@
 # Installation
 
-Start with a verified [Python wheel](#install-from-a-wheel) or
-[standalone command](#install-the-standalone-command) for your system.
-Both include the same offline example. For 0.1.0, match the
+Choose the [Docker image](docker.md), [Python wheel](#install-from-a-wheel)
+or [standalone command](#install-the-standalone-command) for your system.
+Each includes the same offline example. For wheels and ZIPs, match the
 [platform tag](#platform-scope) on [PyPI](https://pypi.org/project/viafold/0.1.0/)
 or [GitHub Releases](https://github.com/ToniFdezG/viafold/releases/tag/v0.1.0).
 If your target is unavailable, [build from source](#build-from-source).
@@ -17,7 +17,7 @@ guard against uploading preview builds to package registries.
 | Local scripts and notebooks | [Python package](python.md) | One local child per open `Network` |
 | Concurrent Python queries | [`viafold.serve` or `HttpNetwork`](python.md#share-one-graph-across-threads) | One graph shared by the client threads |
 | Independent graphs from Python | [`serve_graphs` or `HttpGraphs`](python.md#select-independent-graphs) | One process with a shared pool of connections |
-| Linux containers | [Build the image locally](docker.md) | A graph volume shared with read-only consumers |
+| Linux containers | [Public image 0.1.0-r1](docker.md) | A graph volume shared with read-only consumers |
 | Batch jobs and clients in any language | [Command-line stream](protocol.md) | One process across requests |
 | Several trusted local programs | [HTTP service](http.md) | One process across clients |
 | A Rust application | [Library example](../examples/transfer.rs) | In your application, no child or HTTP |
@@ -27,6 +27,13 @@ processes also creates several graph copies. Use `HttpNetwork` to
 connect to an existing server. A `Network` opens its own process.
 
 ## Try the CLI without any files
+
+With Docker, run this command from any directory. The first run
+downloads the [Linux image](docker.md) without a registry login.
+
+```sh
+docker run --rm --network none --read-only ghcr.io/tonifdezg/viafold:0.1.0-r1 demo
+```
 
 In a [source build](#build-from-source) after 0.1.0, use `viafold demo`.
 It builds the synthetic grid and timetable in memory and runs the
@@ -788,6 +795,10 @@ A registry release will need separate resolution and installation checks
 against the published kernel, including the registry checksum.
 
 ## Platform scope
+
+The [Docker image](docker.md) supports Linux AMD64 and ARM64. Its
+container revision `0.1.0-r1` includes `demo` and per-command help.
+Use the [index digest](docker.md#pin-the-image) to identify the build.
 
 The [0.1.0 build](https://github.com/ToniFdezG/viafold/actions/runs/52825307756)
 used [`c2ab2f8`](https://github.com/ToniFdezG/viafold/commit/c2ab2f8f34dcde46a8bb3ff0281569eafc223333)
