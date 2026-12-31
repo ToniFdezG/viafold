@@ -1,7 +1,7 @@
 """Install a local Viafold wheel offline, with no toolchain on PATH.
 
-Run from a checkout. Only a wheel, two synthetic input files, this
-probe and the public example cross into the consumer directory.
+Run from a checkout. Only wheels, synthetic fixtures, the public
+example and the installation probes enter the consumer directory.
 """
 
 from __future__ import annotations
@@ -274,6 +274,22 @@ def add_to_project(
     )
 
 
+def command_digest(path: Path) -> str:
+    """Hash the one bundled command without extracting an untrusted path."""
+    with zipfile.ZipFile(path) as package:
+        if path.suffix == ".whl":
+            (name,) = (
+                n for n in package.namelist() if n.endswith(f".data/scripts/{CLI}")
+            )
+        else:
+            (name,) = (n for n in package.namelist() if n == CLI)
+        digest = hashlib.sha256()
+        with package.open(name) as stream:
+            while chunk := stream.read(65536):
+                digest.update(chunk)
+    return digest.hexdigest()
+
+
 def install(
     uv: str,
     folder: Path,
@@ -292,9 +308,7 @@ def install(
         shutil.copyfile(wheel, local)
     if checksum(local) != digest:
         raise RuntimeError("The wheel changed during the copy")
-    with zipfile.ZipFile(local) as package:
-        (name,) = (n for n in package.namelist() if n.endswith(f".data/scripts/{CLI}"))
-        expected = hashlib.sha256(package.read(name)).hexdigest()
+    expected = command_digest(local)
     # A rollback may switch two local builds that share their version.
     # Exercise name-based resolution on the clean install only.
     clean = not (folder / "pyproject.toml").exists()
@@ -317,6 +331,38 @@ def install(
         check_examples(page, folder / ".venv" / PYTHON, env, release=release)
         check_skill_examples(local, folder / ".venv" / PYTHON, env)
     return expected
+
+
+def keep_command(folder: Path, name: str, expected: str) -> Path:
+    """Keep the original bytes available while replacing the environment."""
+    command = folder / name / CLI
+    command.parent.mkdir()
+    shutil.copy2(folder / ".venv" / PYTHON.parent / CLI, command)
+    if checksum(command) != expected:
+        raise RuntimeError("The saved command differs from its wheel")
+    return command
+
+
+def compare_clients(
+    folder: Path, env: dict[str, str], other: Path, digest: str
+) -> None:
+    """Run the active client against both engines and both saved graphs."""
+    for name in ("saved.viafold", "candidate.viafold"):
+        subprocess.run(
+            [
+                folder / ".venv" / PYTHON,
+                "-IB",
+                "check_compatibility.py",
+                name,
+                "transfer.ndjson",
+                other,
+                digest,
+            ],
+            cwd=folder,
+            env=env,
+            check=True,
+            timeout=60,
+        )
 
 
 def check(
@@ -348,14 +394,30 @@ def check(
             print("Offline consumer install and synthetic results verified.")
             return
 
+        shutil.copyfile(
+            ROOT / "scripts/check_compatibility.py", folder / "check_compatibility.py"
+        )
+        shutil.copyfile(ROOT / "examples/transfer.ndjson", folder / "transfer.ndjson")
         original = install(uv, folder, env, previous)
+        prior = keep_command(folder, "previous command", original)
         before = checksum(graph)
-        if install(uv, folder, env, wheel, page=page, release=release) == original:
+        current = install(uv, folder, env, wheel, page=page, release=release)
+        if current == original:
             raise RuntimeError("Use two wheels with different executables")
         if checksum(graph) != before:
             raise RuntimeError("The upgrade modified the saved graph")
+        candidate = keep_command(folder, "new command", current)
+        subprocess.run(
+            [candidate, "build", "input", "candidate.viafold"],
+            cwd=folder,
+            env=env,
+            check=True,
+            timeout=60,
+        )
+        compare_clients(folder, env, prior, original)
         if install(uv, folder, env, previous) != original or checksum(graph) != before:
             raise RuntimeError("Rollback failed to restore the previous installation")
+        compare_clients(folder, env, candidate, current)
         print("Offline replacement, graph reuse and rollback verified.")
 
 

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+The [upgrade guide](docs/upgrading.md) defines patch and minor changes,
+a deprecation period and a way to restore an earlier client, command
+and graph. The [platform check](.github/workflows/platforms.yml) compares
+each candidate with the verified 0.1.0 downloads. It covers both
+client versions and both engines over the stream and HTTP. Development
+builds use graph format 8 and still read format 7.
+
 [Recovery codes](docs/installation.md#recover-from-a-failed-request)
 identify a missing graph, ZIP input, unsupported graph version, other
 unreadable graph, interrupted engine and malformed request. Python

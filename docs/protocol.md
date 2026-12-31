@@ -5,8 +5,8 @@ schema. The stream uses UTF-8 NDJSON over standard input and output. Send one
 JSON object per line, at most 1 MiB including the newline. Keep the process
 alive between requests. Read through the terminal response before writing
 the next request. Responses are ordered. There is no request multiplexing.
-Diagnostic output goes to standard error. The schema may change before a
-stable version.
+Diagnostic output goes to standard error. Review the [compatibility
+policy](upgrading.md#choose-a-version) before changing versions.
 
 For direct Parquet and CSV output see [file exports](export.md). Only
 a stream started with an explicit output directory accepts the additional

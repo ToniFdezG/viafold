@@ -2,6 +2,23 @@
 
 ## 2026-12-31
 
+### Rehearse an upgrade with the published client and command
+
+Use the [reviewed 0.1.0 files](scripts/check_previous.py) for rollback
+in the [platform check](.github/workflows/platforms.yml). Check the
+archive and wheel against the release manifest before using either.
+Reject an incomplete download, a different command, an unrecognized
+artifact or an existing destination.
+
+Exercise the old and new clients with [both commands](scripts/check_compatibility.py)
+and both graphs. Check stream and loopback responses, restored bytes
+and rejection of bad input. [The example](docs/upgrading.md#rehearse-a-switch)
+passed locally on macOS ARM64 with the published version and the
+wheel built at `02b0ab1`. Its three queries cover a small part of
+the interface. Document the patch, minor and deprecation policy
+separately from graph formats. Check the workspace, Python tools,
+offline install, standalone switch and demo.
+
 ### Identify recoverable failures without exposing a graph path
 
 Reproduce the path disclosure on a missing graph. Preserve the

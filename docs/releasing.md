@@ -7,7 +7,7 @@ original downloads, job links and checksums outside Git.
 
 ## Check the release scope
 
-- Review the [notes](../RELEASES.md), API stability, readable graph
+- Review the [notes](../RELEASES.md), [compatibility policy](upgrading.md), readable graph
   formats, rollback revision and [distribution terms](../THIRD_PARTY.md#binary-distribution-terms).
   Repeat the [offline install](installation.md#verify-an-offline-installation)
   and [project page checks](installation.md#check-the-python-project-page).
@@ -27,6 +27,37 @@ original downloads, job links and checksums outside Git.
 - Verify the pull request and the integrated revision in Actions.
   Check out that commit on a clean local `main`. Confirm that the
   remote still points to it.
+
+## Verify the rollback pair
+
+Compare with [the published version](upgrading.md#rehearse-a-switch).
+Run these steps from the checkout with a new directory for the files.
+The download step needs GitHub CLI access, curl and network access.
+Use `ubuntu-24.04` on Linux x86_64, `macos-15` on macOS ARM64 or
+`windows-2025` on Windows x86_64. The host name here selects the
+expected package tag and architecture. For example, on macOS ARM64
+run
+
+```sh
+gh release download v0.1.0 --repo ToniFdezG/viafold --dir dist/published
+uv run --no-project --python 3.13 python -IB scripts/check_previous.py \
+    dist/published dist/previous --host macos-15
+```
+
+The [verifier](../scripts/check_previous.py) checks all release
+assets against the [pinned provenance](../scripts/check_first_use.py).
+It downloads one wheel from a reviewed PyPI file location. The
+wheel digest and embedded command must match before the files enter
+`dist/previous`. Pass `--previous dist/previous` to the candidate preparation
+step. Consumer tests use only the local files and loopback. Keep the
+baseline when a download or a check fails and investigate before
+proceeding.
+
+To change the baseline, review the release revision, provenance
+digest, wheel locations and first-use examples together. Check the
+version in both download workflows and the [regression tests](../scripts/test_previous.py).
+Use a new location for the new pair. Keep the earlier files available
+until rollback has been verified.
 
 ## Rehearse without uploading
 

@@ -8,8 +8,8 @@ name, operator, host or benchmark.
 
 | When | Priorities |
 | --- | --- |
-| Now | Check [matrix accuracy and cost](#resume-routing-comparisons), investigate [memory readings](#track-performance-over-time) and verify [upgrades](#make-installation-and-upgrades-reliable). |
-| Next | Repeat [first use](#make-the-first-trip-easy-to-reproduce) with independent readers and test the [client contracts](#make-installation-and-upgrades-reliable). |
+| Now | Check [matrix accuracy and cost](#resume-routing-comparisons), investigate [memory readings](#track-performance-over-time) and test [client contracts](#make-installation-and-upgrades-reliable). |
+| Next | Repeat [first use](#make-the-first-trip-easy-to-reproduce) with independent readers and [rehearse a partial release](#make-installation-and-upgrades-reliable). |
 | Before wider adoption | [Support contributors and researchers](#support-contributors-and-researchers) and check [integration requirements](#conditions-for-adoption) before expanding the [client interfaces](#extend-integrations-and-independent-comparisons). |
 
 [Evidence and next checks](#evidence-and-next-checks) · [Engineering history](CHANGELOG.md)
@@ -122,11 +122,11 @@ use format 8. Format 7 stays readable and retains its version on save.
 2. **Check matrix accuracy.** Repeat the [scheduled checks](docs/measurements/matrix-schedules.md).
    Test [published frequency periods](#resume-routing-comparisons) separately and
    together with scheduled passing. Retain the current fast path if it slows down.
-3. **Verify upgrades and recovery.** Use the [new diagnostics](docs/installation.md#recover-from-a-failed-request)
-   with an older client and graph. Check [rollback](#make-installation-and-upgrades-reliable)
-   and the documented migration path. Continue the [clean-session
-   checks](docs/agents.md#measure-discovery-separately) and have a new
-   reader try the first trip and their own data.
+3. **Test client contracts.** Extend the [upgrade checks](docs/upgrading.md#rehearse-a-switch)
+   with machine-readable schemas for matrix and journey requests,
+   complete results and errors. Keep the [public pair](docs/releasing.md#verify-the-rollback-pair)
+   separate from development builds. Continue the [clean-session
+   checks](docs/agents.md#measure-discovery-separately) with independent readers.
 4. **Review the [performance history](#track-performance-over-time).**
    Check reachability before costs. Follow the [method](docs/performance.md)
    to confirm signals away from shared runners. Verify the next stable
@@ -1071,11 +1071,13 @@ still apply to p95, CPU and peak memory.
   consumer installation without a local dependency override.
 - [ ] Publish searchable documentation with tested end-to-end
   integration examples and a compatibility table across versions.
-- [ ] Define patch and minor release guarantees, deprecation periods
-  and migration steps for Python, CLI, HTTP and the stream. Track
-  saved graph compatibility separately in the [release notes](RELEASES.md).
-  Test a previous client and graph with the new engine and verify
-  rollback or an explicit rebuild instruction.
+- [x] Define [patch and minor release guarantees](docs/upgrading.md#choose-a-version),
+  the removal window and client migration steps. Track [saved formats](docs/upgrading.md#check-the-files)
+  separately. [Pair the 0.1.0 and development clients](scripts/check_compatibility.py)
+  with both commands and both graphs using streams and HTTP.
+  [Restore the published wheel](scripts/check_wheel.py) and check the
+  original command and graph digests. Expand the small transfer panel
+  when a new release changes protocol or storage.
 - [ ] Before adding more clients, publish machine-readable request,
   response and error schemas for [matrices and journeys](docs/protocol.md).
   Replay shared examples across versions. Check units, nulls, estimates,
