@@ -7,14 +7,16 @@ from a failed build or query. There are no timing thresholds.
 
 import argparse
 import json
-import os
 import statistics
 import subprocess
 import sys
 import tempfile
-import time
 from pathlib import Path
 from typing import Any
+
+if sys.flags.isolated:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+import measure_process
 
 Record = dict[str, Any]
 ENGINES = ("single", "batch")
@@ -23,25 +25,18 @@ ENGINES = ("single", "batch")
 def measure(
     binary: Path, action: str, engine: str, source: Path, graph: Path
 ) -> Record:
-    start = time.perf_counter()
-    with subprocess.Popen(
+    with measure_process.command(
         [binary, action, engine, source, graph],
         stdout=subprocess.PIPE,
-        stderr=subprocess.DEVNULL,
-    ) as process:
-        assert process.stdout is not None
-        payload = process.stdout.read()
-        _, status, usage = os.wait4(process.pid, 0)
-        process.returncode = os.waitstatus_to_exitcode(status)
-        if process.returncode:
-            raise RuntimeError(f"{engine} {action} failed (exit {process.returncode})")
-    wall = time.perf_counter() - start
+    ) as trial:
+        assert trial.child.stdout is not None
+        payload = trial.child.stdout.read()
     report: Record = json.loads(payload)
     report.update(
         engine=engine,
-        elapsed_s=wall,
-        cpu_s=usage.ru_utime + usage.ru_stime,
-        peak_bytes=usage.ru_maxrss * (1 if sys.platform == "darwin" else 1024),
+        elapsed_s=trial.cost.elapsed_s,
+        cpu_s=trial.cost.cpu_s,
+        peak_bytes=trial.cost.peak_bytes,
     )
     return report
 

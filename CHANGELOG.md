@@ -2,6 +2,22 @@
 
 ## 2026-12-31
 
+### Use the same process measurements in standalone tools
+
+Reproduce the inflated Linux high-water mark with the same small
+graph and the previous stream, HTTP, route and journey drivers. With
+64 MiB more in the Python caller they reported 85 to 92 MiB. With
+[one shared monitor](scripts/measure_process.py) the same Linux ARM64
+commands reported 8.15 to 9.04 MiB across both caller sizes. This
+corrects accounting. It changes no engine allocation.
+
+Use a separate process group per trial and collect costs through exit.
+Check the startup deadline on an incomplete listening line, an early
+exit, a stalled frame and an allocation during shutdown. Exercise the
+build, CLI, HTTP and native comparisons plus exports and the installed
+upload client on macOS ARM64. Keep the prior Linux figures for historical
+context only. CPU and elapsed times there include monitor overhead.
+
 ### Separate CLI latency and measure the native memory peak
 
 Link the [live dashboard](https://tonifdezg.github.io/viafold/) after

@@ -10,10 +10,8 @@ import hashlib
 import json
 import os
 import statistics
-import subprocess
 import sys
 import tempfile
-import time
 from pathlib import Path
 from typing import TypedDict
 
@@ -47,24 +45,14 @@ def build(
         if phase == "prime":
             args.append("--pedestrian-boundaries")
     before = graph.stat() if phase == "reused" else None
-    with tempfile.TemporaryFile() as output, measure_process.meter() as meter:
-        start = time.perf_counter()
-        with subprocess.Popen(
-            [*meter.prefix, *args],
-            stdin=subprocess.DEVNULL,
-            stdout=output,
-            stderr=subprocess.DEVNULL,
-        ) as process:
-            _, status, usage = os.wait4(process.pid, 0)
-            process.returncode = os.waitstatus_to_exitcode(status)
-            if process.returncode:
-                raise RuntimeError(f"{role} build failed (exit {process.returncode})")
+    with tempfile.TemporaryFile() as output:
+        cost = measure_process.run(args, stdout=output)
         measurement = Measurement(
             role=f"{role}.{phase}" if phase else role,
             run=run,
-            elapsed_s=time.perf_counter() - start,
-            cpu_s=usage.ru_utime + usage.ru_stime,
-            peak_bytes=meter.peak_bytes(usage),
+            elapsed_s=cost.elapsed_s,
+            cpu_s=cost.cpu_s,
+            peak_bytes=cost.peak_bytes,
         )
         if phase:
             expected = "rebuilt" if phase == "prime" else phase

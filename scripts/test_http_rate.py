@@ -169,7 +169,7 @@ class FixedArrivals(unittest.TestCase):
                     self.subTest(flags=flags),
                     patch("sys.argv", ["measure_http.py", "unused", str(data), *flags]),
                     patch("sys.stderr", new_callable=io.StringIO),
-                    patch("measure_http.subprocess.Popen") as launch,
+                    patch("measure_http.measure_process.server") as launch,
                     self.assertRaises(SystemExit) as failure,
                 ):
                     measure_http.main()

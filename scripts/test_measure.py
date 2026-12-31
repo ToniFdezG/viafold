@@ -14,7 +14,6 @@ import measure
 class MeasureTests(unittest.TestCase):
     def test_inventory_without_a_warm_pass(self) -> None:
         child = MagicMock()
-        child.wait.return_value = 0
         child.stdout = io.BytesIO(b'{"type":"info","feeds":["private-value"]}\n')
         output = io.StringIO()
         with tempfile.TemporaryDirectory() as work:
@@ -23,15 +22,20 @@ class MeasureTests(unittest.TestCase):
             args = ["measure", str(path), str(path), "--repeats", "0"]
             with (
                 patch("measure.sys.argv", args),
-                patch("measure.subprocess.Popen") as process,
+                patch("measure.measure_process.command") as process,
                 contextlib.redirect_stdout(output),
             ):
-                process.return_value.__enter__.return_value = child
+                trial = process.return_value.__enter__.return_value
+                trial.child = child
+                trial.started = 0.0
+                trial.cost.cpu_s = 0.01
+                trial.cost.peak_bytes = 12 * 2**20
                 measure.main()
         child.stdin.write.assert_called_once_with(b'{"op":"info"}\n')
         report = json.loads(output.getvalue())
         self.assertEqual(report["passes_including_first"], 1)
         self.assertIsNone(report["warm_pass_median_ms"])
+        self.assertEqual(report["child_peak_rss_mib"], 12.0)
         self.assertEqual(report["journeys_per_pass"], 0)
         self.assertEqual(report["matrix_rows_per_pass"], 0)
         self.assertNotIn("private-value", output.getvalue())

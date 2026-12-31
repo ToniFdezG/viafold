@@ -9,10 +9,6 @@ import argparse
 import hashlib
 import http.client
 import json
-import re
-import resource
-import selectors
-import subprocess
 import sys
 import time
 from collections.abc import Callable
@@ -30,6 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "python"))
 import http_limits
 import http_rate
 import http_recovery
+import measure_process
 import http_work
 from http_rate import percentiles
 from viafold._admission import BUSY_RESPONSE as BUSY_RESPONSE, admitted, refused, upload
@@ -158,20 +155,6 @@ def request_with_retry(
             fraction = ((client + 1) * 37 + busy * 13) % 101 / 100
             time.sleep(cap_ms * (0.5 + 0.5 * fraction) / 1000)
             busy += 1
-
-
-def listening(child: subprocess.Popen[bytes], timeout: float) -> int:
-    assert child.stderr is not None
-    with selectors.DefaultSelector() as selector:
-        selector.register(child.stderr, selectors.EVENT_READ)
-        if not selector.select(timeout):
-            raise TimeoutError("Server startup timed out")
-    address = re.fullmatch(
-        rb"Listening on http://127\.0\.0\.1:(\d+)\n", child.stderr.readline()
-    )
-    if not address:
-        raise RuntimeError("Server failed to start on loopback")
-    return int(address[1])
 
 
 def operation(data: bytes, op: str) -> str:
@@ -586,48 +569,24 @@ def main() -> None:
             parser.error(str(error))
         flags.extend(["--query-timeout-s", str(args.timeout_s)])
     workload, work = read_workload(parser, args, rate)
-    start = time.perf_counter()
-    with subprocess.Popen(
-        [
-            args.binary.resolve(),
-            "serve",
-            args.graph,
-            "--port",
-            "0",
-            *flags,
-        ],
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.PIPE,
-    ) as child:
-        try:
-            port = listening(child, args.timeout_s)
-            launch = time.perf_counter() - start
-            result = measure(
-                port,
-                workload,
-                args.clients,
-                args.passes,
-                args.timeout_s,
-                args.reference,
-                args.retry_busy,
-                args.synchronize_clients,
-                by_operation=args.by_operation,
-                measure_admission=args.measure_admission,
-                disconnect_after_ms=args.disconnect_after_ms,
-                rate=rate,
-                work=work,
-            )
-        finally:
-            child.terminate()
-            try:
-                child.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                child.kill()
-                child.wait()
-                raise
-    # The server is the sole subprocess in this standalone invocation.
-    usage = resource.getrusage(resource.RUSAGE_CHILDREN)
+    with measure_process.server(
+        args.binary.resolve(), args.graph, flags, args.timeout_s
+    ) as (trial, port, launch):
+        result = measure(
+            port,
+            workload,
+            args.clients,
+            args.passes,
+            args.timeout_s,
+            args.reference,
+            args.retry_busy,
+            args.synchronize_clients,
+            by_operation=args.by_operation,
+            measure_admission=args.measure_admission,
+            disconnect_after_ms=args.disconnect_after_ms,
+            rate=rate,
+            work=work,
+        )
     result.update(
         workers=args.workers,
         retry_busy=args.retry_busy,
@@ -638,12 +597,10 @@ def main() -> None:
         if args.routing_threads is not None
         else "server_default",
         launch_to_listening_ms=round(launch * 1000, 3),
-        child_cpu_total_s=round(usage.ru_utime + usage.ru_stime, 6),
-        child_peak_rss_mib=round(
-            usage.ru_maxrss / (2**20 if sys.platform == "darwin" else 1024), 2
-        ),
-        child_minor_faults=usage.ru_minflt,
-        child_major_faults=usage.ru_majflt,
+        child_cpu_total_s=round(trial.cost.cpu_s, 6),
+        child_peak_rss_mib=round(trial.cost.peak_bytes / 2**20, 2),
+        child_minor_faults=trial.cost.usage.ru_minflt,
+        child_major_faults=trial.cost.usage.ru_majflt,
         graph_file_bytes=args.graph.stat().st_size,
     )
     print(json.dumps(result, indent=2))

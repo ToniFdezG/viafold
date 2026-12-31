@@ -13,7 +13,9 @@ scheduled and frequency service. The dashboard checks every response,
 separates CLI and HTTP latency, CPU and peak memory, and reports
 graph size. The [measurement guide](docs/performance.md#measure-peak-memory)
 explains why earlier Linux memory figures are hidden. The benchmarks
-use synthetic inputs and leave routing behavior unchanged.
+use synthetic inputs and leave routing behavior unchanged. The
+[standalone measurement tools](docs/measurements.md) also use the
+corrected peak on Linux and require GNU time.
 
 [`viafold demo`](docs/installation.md#try-the-cli-without-any-files)
 runs the two-bus example in memory. Use `viafold COMMAND --help` or

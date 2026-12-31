@@ -299,7 +299,8 @@ as the [permanent archive](https://github.com/ToniFdezG/viafold/tree/performance
 The [second run](https://github.com/ToniFdezG/viafold/actions/runs/52972953710)
 retained the earlier file. The [measurement procedure](docs/performance.md)
 separates CLI and HTTP in protocol 2. Linux protocol 1 memory readings
-are unreliable. Hardware can vary across hosted runners.
+are unreliable. [Standalone comparisons](docs/measurements.md) now use
+the same monitor. Hardware can vary across hosted runners.
 Keep this work independent of release checks. [OpenTripPlanner's speed test](https://github.com/opentripplanner/OpenTripPlanner/tree/127720170ecc3486057053b4146a1c3be82bbdc0/test/performance)
 illustrates how to link historical results to individual changes.
 

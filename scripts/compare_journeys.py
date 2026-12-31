@@ -7,15 +7,17 @@ trip identifiers, paths and response digests. The process must support wait4.
 import argparse
 import hashlib
 import json
-import os
 import statistics
 import subprocess
 import sys
-import time
 from collections import Counter
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
+
+if sys.flags.isolated:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+import measure_process
 
 Record = dict[str, Any]
 MISSING = {"type": "error", "message": "only estimated or conditional journeys found"}
@@ -132,66 +134,53 @@ def measure(
     expected = bool(reference)
     counts: Counter[str] = Counter()
     n = 0
-    start = time.monotonic_ns()
-    with subprocess.Popen(
-        [args.binary.resolve(), "stream", args.graph], stdin=-1, stdout=-1
-    ) as proc:
-        client = Stream(proc)
-        try:
-            with args.workload.open("rb") as stream:
-                for line in stream:
-                    q = json.loads(line)
-                    if len(line) > 1 << 20 or q.get("op") != "journey_matrix":
-                        raise ValueError(
-                            "use one journey_matrix query per line, up to 1 MiB"
+    with measure_process.command(
+        [args.binary.resolve(), "stream", args.graph],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=None,
+    ) as trial:
+        client = Stream(trial.child)
+        with args.workload.open("rb") as stream:
+            for line in stream:
+                q = json.loads(line)
+                if len(line) > 1 << 20 or q.get("op") != "journey_matrix":
+                    raise ValueError(
+                        "use one journey_matrix query per line, up to 1 MiB"
+                    )
+                for row in rows(client, q, method):
+                    # A full row is compared with every field. The projection
+                    # also checks null positions and the order of both index lists.
+                    if method == "journey_durations":
+                        valid = n < len(reference) and digest(row) == reference[n][1]
+                        required = len(row.get("estimates_required", []))
+                        missing = row["duration_s"].count(None)
+                        counts.update(
+                            {
+                                "found": len(row["duration_s"]) - missing,
+                                "unreachable": missing - required,
+                                "estimates_required": required,
+                            }
                         )
-                    for row in rows(client, q, method):
-                        # A full row is compared with every field. The projection
-                        # also checks null positions and the order of both index lists.
-                        if method == "journey_durations":
-                            valid = (
-                                n < len(reference) and digest(row) == reference[n][1]
-                            )
-                            required = len(row.get("estimates_required", []))
-                            missing = row["duration_s"].count(None)
-                            counts.update(
-                                {
-                                    "found": len(row["duration_s"]) - missing,
-                                    "unreachable": missing - required,
-                                    "estimates_required": required,
-                                }
-                            )
-                        else:
-                            cells = row["cells"]
-                            pair = (digest(cells), digest(project(cells)))
-                            valid = not expected or (
-                                n < len(reference) and pair == reference[n]
-                            )
-                            if not expected:
-                                reference.append(pair)
-                            counts.update(c["status"] for c in cells)
-                        if not valid:
-                            raise RuntimeError(
-                                f"journey results differ at output row {n}"
-                            )
-                        n += 1
-            if not counts or len(reference) != n:
-                raise RuntimeError("empty workload or unexpected row count")
-            assert proc.stdin is not None
-            proc.stdin.close()
-            _, code, usage = os.wait4(proc.pid, 0)
-            proc.returncode = os.waitstatus_to_exitcode(code)
-            if proc.returncode:
-                raise RuntimeError("Viafold exited unsuccessfully")
-        finally:
-            if proc.returncode is None:
-                proc.kill()
-                proc.wait()
+                    else:
+                        cells = row["cells"]
+                        pair = (digest(cells), digest(project(cells)))
+                        valid = not expected or (
+                            n < len(reference) and pair == reference[n]
+                        )
+                        if not expected:
+                            reference.append(pair)
+                        counts.update(c["status"] for c in cells)
+                    if not valid:
+                        raise RuntimeError(f"journey results differ at output row {n}")
+                    n += 1
+        if not counts or len(reference) != n:
+            raise RuntimeError("empty workload or unexpected row count")
     return {
-        "wall_s": (time.monotonic_ns() - start) / 1e9,
+        "wall_s": trial.cost.elapsed_s,
         "response_bytes": client.response_bytes,
-        "cpu_s": usage.ru_utime + usage.ru_stime,
-        "peak_mib": usage.ru_maxrss / (2**20 if sys.platform == "darwin" else 1024),
+        "cpu_s": trial.cost.cpu_s,
+        "peak_mib": trial.cost.peak_bytes / 2**20,
     }, counts
 
 

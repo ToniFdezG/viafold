@@ -7,14 +7,16 @@ only after all measurements. Each export uses a fresh process and path.
 
 import argparse
 import json
-import os
 import shutil
 import statistics
 import subprocess
 import sys
 import tempfile
-import time
 from pathlib import Path
+
+if sys.flags.isolated:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+import measure_process
 
 ROOT = Path(__file__).resolve().parents[1]
 FORMATS = ("parquet", "csv")
@@ -62,26 +64,21 @@ def inputs(axis: int) -> dict[str, dict]:
 def run(binary: Path, graph: Path, request: Path, table: Path) -> dict:
     """Collect per-child resource usage, never the reader or previous children."""
     with request.open("rb") as source, tempfile.TemporaryFile() as result:
-        begin = time.perf_counter()
-        with subprocess.Popen(
-            [binary, "export", graph, table], stdin=source, stdout=result
-        ) as process:
-            _, status, usage = os.wait4(process.pid, 0)
-            process.returncode = os.waitstatus_to_exitcode(status)
-            elapsed = time.perf_counter() - begin
-            if process.returncode:
-                raise RuntimeError(f"export failed with exit {process.returncode}")
+        cost = measure_process.run(
+            [binary, "export", graph, table],
+            stdin=source,
+            stdout=result,
+            stderr=None,
+        )
         result.seek(0)
         data = json.load(result)
     return {
         "rows": data["rows"],
         "nulls": data["nulls"],
         "bytes": table.stat().st_size,
-        "cpu_ms": round(1000 * (usage.ru_utime + usage.ru_stime), 3),
-        "wall_ms": round(1000 * elapsed, 3),
-        "peak_mib": round(
-            usage.ru_maxrss / (2**20 if sys.platform == "darwin" else 1024), 3
-        ),
+        "cpu_ms": round(1000 * cost.cpu_s, 3),
+        "wall_ms": round(1000 * cost.elapsed_s, 3),
+        "peak_mib": round(cost.peak_bytes / 2**20, 3),
     }
 
 

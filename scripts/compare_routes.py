@@ -10,7 +10,6 @@ import datetime
 import hashlib
 import json
 import math
-import os
 import statistics
 import subprocess
 import sys
@@ -18,6 +17,10 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+if sys.flags.isolated:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+import measure_process
 
 Record = dict[str, Any]
 
@@ -259,52 +262,41 @@ class Engine:
         ]
         reference: list[Answer] = []
         latencies: list[list[float]] = []
-        started = time.perf_counter()
-        with subprocess.Popen(
+        with measure_process.command(
             cmd,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-        ) as proc:
+        ) as trial:
+            proc = trial.child
             assert proc.stdin is not None and proc.stdout is not None
-            try:
-                for n in range(passes):
-                    times = []
-                    for i, (case, request) in enumerate(
-                        zip(cases, payloads, strict=True)
-                    ):
-                        before = started if n == 0 and i == 0 else time.perf_counter()
-                        proc.stdin.write(request)
-                        proc.stdin.flush()
-                        line = proc.stdout.readline()
-                        times.append((time.perf_counter() - before) * 1000)
-                        try:
-                            result = answer(line, case)
-                        except (ValueError, TypeError, AttributeError, KeyError) as exc:
-                            raise RuntimeError(
-                                f"invalid engine response at request {i + 1}"
-                            ) from exc
-                        if n == 0:
-                            reference.append(result)
-                        elif result != reference[i]:
-                            raise RuntimeError(
-                                f"response changed on replay at request {i + 1}"
-                            )
-                    latencies.append(times)
-                proc.stdin.close()
-                if proc.stdout.read(1):
-                    raise RuntimeError("unexpected extra response")
-                _, status, usage = os.wait4(proc.pid, 0)
-                proc.returncode = os.waitstatus_to_exitcode(status)
-                if proc.returncode:
-                    raise RuntimeError(f"engine exited with status {proc.returncode}")
-            finally:
-                if proc.returncode is None:
-                    proc.kill()
+            for n in range(passes):
+                times = []
+                for i, (case, request) in enumerate(zip(cases, payloads, strict=True)):
+                    before = trial.started if n == 0 and i == 0 else time.perf_counter()
+                    proc.stdin.write(request)
+                    proc.stdin.flush()
+                    line = proc.stdout.readline()
+                    times.append((time.perf_counter() - before) * 1000)
+                    try:
+                        result = answer(line, case)
+                    except (ValueError, TypeError, AttributeError, KeyError) as exc:
+                        raise RuntimeError(
+                            f"invalid engine response at request {i + 1}"
+                        ) from exc
+                    if n == 0:
+                        reference.append(result)
+                    elif result != reference[i]:
+                        raise RuntimeError(
+                            f"response changed on replay at request {i + 1}"
+                        )
+                latencies.append(times)
+            proc.stdin.close()
+            if proc.stdout.read(1):
+                raise RuntimeError("unexpected extra response")
         return reference, {
-            "cpu_s": usage.ru_utime + usage.ru_stime,
-            "elapsed_s": time.perf_counter() - started,
-            "peak_bytes": usage.ru_maxrss * (1 if sys.platform == "darwin" else 1024),
+            "cpu_s": trial.cost.cpu_s,
+            "elapsed_s": trial.cost.elapsed_s,
+            "peak_bytes": trial.cost.peak_bytes,
             "startup_and_first_reply_ms": latencies[0][0],
             "first_pass": latencies[0][1:],
             "replays": [x for row in latencies[1:] for x in row],

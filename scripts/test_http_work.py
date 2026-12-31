@@ -177,7 +177,7 @@ class WorkBudget(unittest.TestCase):
                 with (
                     patch("sys.argv", ["measure_http.py", "unused", str(data), *flags]),
                     patch("sys.stderr", new_callable=io.StringIO),
-                    patch("measure_http.subprocess.Popen") as launch,
+                    patch("measure_http.measure_process.server") as launch,
                     self.assertRaises(SystemExit) as failure,
                 ):
                     measure_http.main()
@@ -217,7 +217,7 @@ class WorkBudget(unittest.TestCase):
                     ],
                 ),
                 patch("sys.stderr", new_callable=io.StringIO) as errors,
-                patch("measure_http.subprocess.Popen") as launch,
+                patch("measure_http.measure_process.server") as launch,
                 self.assertRaises(SystemExit) as failure,
             ):
                 measure_http.main()

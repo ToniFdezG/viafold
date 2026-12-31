@@ -2,12 +2,21 @@
 
 Use a release build. Run one child per network and keep it open for
 several passes. The [measurement tool](../scripts/measure.py) requires a
-POSIX host running macOS or Linux and Python 3.13. It uses only the
-standard library. Run from a fresh checkout with uv. Use a separate
+POSIX host running macOS or Linux and Python 3.13. On Linux, install
+GNU time at `/usr/bin/time`. Run from a fresh checkout with uv. Use a separate
 Cargo target directory for each checkout, including temporary
 copies of the same version. A shared target can reuse test binaries
 from a different revision. Check the regression test names as well
 as the overall count before comparing binaries.
+
+The [process monitor](../scripts/measure_process.py) measures one native
+command through shutdown. On Linux the command runs under GNU time to
+[exclude the Python caller from its peak RSS](performance.md#measure-peak-memory).
+CPU, elapsed time and fault counts include the small monitor there.
+Treat Linux RSS measured with earlier scripts as unreliable and repeat
+both sides with one revision of the driver. On macOS we use the child's
+resource usage directly. The installed upload client reports its own
+peak separately.
 
 ```sh
 . ./scripts/env.sh
@@ -22,8 +31,7 @@ uv run --no-project --python 3.13 scripts/measure.py "$D/transfer.viafold" examp
 ## Compare graph builds
 
 Use [the build comparison](../scripts/compare_builds.py) for changes that
-preserve the graph format and contents. Linux needs [GNU time](performance.md#measure-peak-memory)
-at `/usr/bin/time`. Save a release executable from
+preserve the graph format and contents. Save a release executable from
 the previous revision outside the checkout. After building the candidate
 with the same compiler, build flags and features, run
 
@@ -250,7 +258,7 @@ To use another network, replace the example with one
 synthetic or public points on the same calendar. Each run starts a new
 process including graph loading. The three operations rotate through
 first, second and third place over three runs by default. Set `--repeats` for longer tests. Elapsed time includes
-the client and pipes. CPU and peak RSS refer to the engine child only.
+the client and pipes. CPU and peak RSS exclude the Python caller.
 The tool keeps two digests per row without printing inputs or paths.
 Each method handles different response volumes. Compare times on the
 same host and check coverage before drawing conclusions.
@@ -862,8 +870,8 @@ matrix latencies separately from both journey directions.
 ### Detect performance regressions
 
 See the [public performance history](https://tonifdezg.github.io/viafold/)
-for [paired checks](performance.md) on the versioned synthetic workloads. The procedure below lets you
-test your own workload privately.
+for [paired checks](performance.md) on the versioned synthetic workloads.
+The procedure below lets you test your own workload privately.
 
 Run [the paired HTTP check](../scripts/compare_http.py) on Linux or
 macOS with Python 3.13. Use two release binaries, the same saved graph
