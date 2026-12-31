@@ -1,0 +1,155 @@
+name: Performance history
+on:
+  push:
+    branches: [main]
+  release:
+    types: [published]
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/performance.yml"
+      - "docs/performance/**"
+      - ".github/workflows/performance-pages.yml"
+      - "scripts/performance/**"
+      - "scripts/performance_history.py"
+      - "scripts/test_performance*.py"
+      - "scripts/measure_http.py"
+      - "scripts/compare_http.py"
+      - "scripts/compare_builds.py"
+      - "scripts/make_schedules.py"
+      - "tests/fixtures/grid.osm.pbf"
+      - "tests/fixtures/loop_frequencies.zip"
+
+permissions: {}
+
+# A burst of merges should not discard earlier measurements.
+concurrency:
+  group: performance-${{ github.event_name == 'pull_request' && github.ref || 'history' }}
+  queue: max
+
+jobs:
+  measure:
+    if: >-
+      github.repository == 'ToniFdezG/viafold' &&
+      (github.event_name == 'pull_request' || github.ref == 'refs/heads/main' ||
+       (github.event_name == 'release' && !github.event.release.prerelease))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    outputs:
+      report: ${{ steps.collect.outputs.report }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.12.24"
+          enable-cache: false
+      - name: Resolve the published comparison tag
+        id: baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          if [[ "$GITHUB_EVENT_NAME" == release ]]; then
+            git merge-base --is-ancestor HEAD origin/main
+            tag="$GITHUB_REF_NAME"
+          else
+            tag="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)"
+          fi
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          git merge-base --is-ancestor "refs/tags/$tag^{commit}" HEAD
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - name: Compare release builds and verify the site input
+        id: collect
+        env:
+          TAG: ${{ steps.baseline.outputs.tag }}
+        run: |
+          set -euo pipefail
+          # Compilers finish before the first graph build. All pairs share this VM.
+          mkdir "$RUNNER_TEMP/runs"
+          output="$RUNNER_TEMP/runs/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.json"
+          uv run --no-project --python 3.13 python -IB scripts/performance_history.py measure \
+            --release "$TAG" --output "$output" --summary "$GITHUB_STEP_SUMMARY" \
+            --run "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT"
+          uv run --no-project --python 3.13 python -IB scripts/performance_history.py site \
+            "$RUNNER_TEMP/runs" "$RUNNER_TEMP/preview"
+          cmp "$output" "$RUNNER_TEMP/preview/runs/${output##*/}"
+          printf 'report=%s\n' "$(cat "$output")" >> "$GITHUB_OUTPUT"
+
+  answers:
+    needs: measure
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Distinguish invalid answers from advisory resource changes
+        env:
+          REPORT: ${{ needs.measure.outputs.report }}
+        run: |
+          set -euo pipefail
+          if jq -e 'any(.results[][][]; .signals | length > 0)' <<< "$REPORT" >/dev/null; then
+            echo "::warning::Repeated cost increase outside the self-comparison range. Inspect the paired measurements."
+          fi
+          if jq -e 'any(.results[][][]; .status == "lost")' <<< "$REPORT" >/dev/null; then
+            echo "::error::Reachable results lost. Performance deltas are withheld for the affected comparisons."
+            exit 1
+          fi
+          if ! jq -e 'all(.results[][][]; .status == "matched")' <<< "$REPORT" >/dev/null; then
+            echo "::error::Responses, graph bytes or completeness changed. Inspect the affected comparisons before interpreting timings."
+            exit 1
+          fi
+
+  archive:
+    # Preserve evidence even when a comparison needs investigation.
+    if: github.event_name != 'pull_request' && github.repository == 'ToniFdezG/viafold'
+    needs: measure
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      # No checkout, artifact extraction, long-lived credentials or repository code.
+      - name: Append one aggregate on the isolated data branch
+        env:
+          REPORT: ${{ needs.measure.outputs.report }}
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = ToniFdezG/viafold
+          test -n "$REPORT"
+          test "${#REPORT}" -lt 96000
+          jq -e --arg sha "$GITHUB_SHA" --argjson id "$GITHUB_RUN_ID" \
+            --argjson attempt "$GITHUB_RUN_ATTEMPT" '
+              .schema == 1 and .builds.current.commit == $sha and .run == $id
+              and (.attempt | type == "number") and (.attempt | floor == .)
+              and .attempt >= 1 and .attempt <= $attempt
+            ' <<< "$REPORT" >/dev/null
+          attempt="$(jq -r .attempt <<< "$REPORT")"
+          file="runs/$GITHUB_RUN_ID-$attempt.json"
+          ref=refs/heads/performance-data
+          git init -q "$RUNNER_TEMP/store"
+          cd "$RUNNER_TEMP/store"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config credential.helper '!gh auth git-credential'
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          blob="$(printf '%s\n' "$REPORT" | git hash-object -w --stdin)"
+          set --
+          previous="$(git ls-remote --heads origin "$ref")"
+          if [[ -n "$previous" ]]; then
+            git fetch --no-tags --depth=1 origin "$ref"
+            if git cat-file -e "FETCH_HEAD:$file" 2>/dev/null; then
+              test "$(git rev-parse "FETCH_HEAD:$file")" = "$blob"
+              exit 0
+            fi
+            git read-tree FETCH_HEAD
+            set -- -p FETCH_HEAD
+          fi
+          git update-index --add --cacheinfo "100644,$blob,$file"
+          commit="$(git commit-tree "$(git write-tree)" "$@" -m "data: record $GITHUB_SHA in run $GITHUB_RUN_ID.$attempt")"
+          git push origin "$commit:$ref"
