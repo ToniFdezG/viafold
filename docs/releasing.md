@@ -155,3 +155,71 @@ Check that both channels deliver the same native command. Run the
 [matrix](python.md#try-a-matrix-offline), deadline, closure and local
 build examples. Keep the job links and test [agent discovery](agents.md#measure-discovery-separately)
 in separate sessions. A local rehearsal cannot verify either public channel.
+
+## Publish the Linux image
+
+Release the image independently of the Python and CLI archives. Set
+[`docker/VERSION`](../docker/VERSION) to the Cargo version plus a
+container revision, for example `0.1.0-r1`. Increment the revision for
+a new image even if the command reports the same version. Never reuse
+a tag. Review the [build context](../.dockerignore), pinned base images,
+[notices](../THIRD_PARTY.md#binary-distribution-terms) and [example](docker.md).
+Get approval for the upload and for public visibility. The first
+[change to public visibility](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility)
+is permanent.
+
+Start on a clean, verified `main` matching GitHub. Keep that revision
+through the public download checks. [Routine runs](../.github/workflows/containers.yml)
+have read-only access and discard the images. To retain the reviewed
+native builds for one day, run
+
+```sh
+revision=$(git rev-parse HEAD)
+gh workflow run containers.yml --ref main -f retain_revision="$revision"
+```
+
+Check the event, revision and both native jobs. Each runner reloads
+its OCI image, compares the CLI output and tests the private service.
+The [index builder](../scripts/container_index.py) checks each layer
+and the image configuration before joining the two manifests. Set
+`build_run` to the successful run ID. In an empty directory, inspect
+the artifact and compare its index digest with the job summary.
+
+```sh
+gh run download "$build_run" --repo ToniFdezG/viafold --name viafold-image --dir candidate
+skopeo inspect --raw oci:candidate:viafold > index.json
+jq . index.json
+digest=sha256:$(sha256sum index.json | cut -d' ' -f1)
+echo "$digest"
+```
+
+Check the revision, source, tag, Linux AMD64 and Linux ARM64 descriptors.
+Keep this digest separate from the artifact ZIP checksum and individual
+platform digests. From the checkout, [rehearse the handoff](../.github/workflows/publish-image.yml).
+
+```sh
+gh workflow run publish-image.yml --ref main -f build_run="$build_run" \
+  -f index_digest="$digest" -f publish=false
+```
+
+Confirm the review passed and the write job was skipped. After approval,
+repeat that command with `-f publish=true`. No rebuild takes place. The
+publisher checks an existing version for identical bytes and verifies the
+versioned index before updating `latest`. If a registry lookup fails,
+stop and inspect the error. Never bypass a version conflict.
+
+For the first upload, check the package owner, repository link and files
+before making the package public in GitHub Packages. Verify anonymous
+access immediately, while main still points to the build.
+
+```sh
+gh workflow run containers.yml --ref main -f public_digest="$digest"
+```
+
+Both native hosts must resolve the versioned tag, `latest` and digest to
+the same index without credentials. Each pulls by digest and repeats the
+CLI and Compose tests. Record links to the build, publication, download
+checks and digest in the [roadmap](../ROADMAP.md#ship-an-official-docker-image).
+Keep the previous digest and graph available. [Test rollback](docker.md#verify-the-image)
+on a disposable volume before switching a deployment. If the graph
+format changed, restore the original graph alongside its matching image.

@@ -2,6 +2,16 @@
 
 ## 2026-12-31
 
+### Prepare a reviewed Linux image for GHCR
+
+Reload both native images from OCI before the CLI and Compose checks.
+[Assemble an index](scripts/container_index.py) for an approved main
+revision and [verify it before publication](docs/releasing.md#publish-the-linux-image).
+Check mismatched platforms, revisions, layers, links and runtime defaults.
+In an isolated registry, compare the version, latest and digest with
+the candidate and retrieve all layers unchanged. Keep package writes
+out of routine CI. Public access still needs a separate download check.
+
 ### Include the Compose example in the Linux image
 
 [Extract the example](docs/docker.md#copy-the-examples-from-the-image)

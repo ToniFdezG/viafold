@@ -115,7 +115,9 @@ versions and return to the original reader on the same volume. The check
 removes its test volume. Only use images you trust.
 
 [Container CI](../.github/workflows/containers.yml) uses separate Linux
-runners for the two architectures and discards the images. Local
+runners for the two architectures. Routine runs discard the images.
+Maintainers can [retain a reviewed build](releasing.md#publish-the-linux-image)
+for a separate GHCR publication. Local
 [emulation](https://docs.docker.com/build/building/multi-platform/#qemu)
 can check behavior. Use native hosts for performance comparisons.
 The [HTTP API](http.md) still binds to loopback. Keep the port private.

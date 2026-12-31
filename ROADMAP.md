@@ -270,9 +270,12 @@ Image publication and package releases are separate decisions.
 - [x] [Bundle the CLI and Compose examples](docs/docker.md#copy-the-examples-from-the-image)
   with the image. Keep the keys local and compare the extracted
   configuration and feeds with the reviewed files.
-- [ ] Automate versioned publication to GitHub Container Registry (GHCR).
-  Verify the multi-platform manifest, pull by digest on each platform
-  and test rollback. Assess a Docker Hub mirror separately.
+- [x] [Prepare a versioned image for GitHub Container Registry](docs/releasing.md#publish-the-linux-image).
+  Reload each native build before testing it. Require the reviewed OCI
+  index digest and prevent the publisher from replacing a version.
+- [ ] Publish to GHCR, verify the multi-platform manifest, pull by
+  digest on each platform and test rollback. Assess a Docker Hub
+  mirror separately.
 
 ### Track performance over time
 
