@@ -147,6 +147,14 @@ jobs:
         with:
           version: "0.12.24"
           enable-cache: false
+      - name: Prepare the workflow parser
+        if: runner.os == 'Linux'
+        run: uv run --python 3.13 --no-project --no-build --with pyyaml==6.0.3 python -IB -c 'import yaml'
+      - name: Check public advisories for the lockfile, build backend and actions
+        if: runner.os == 'Linux'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: uv run --offline --python 3.13 --no-project --no-build --with pyyaml==6.0.3 python -IB scripts/check_advisories.py
       - name: Check typed Python client
         run: ./scripts/check_python
       - name: Check release guards, offline recovery and withdrawal

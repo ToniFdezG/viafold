@@ -28,6 +28,48 @@ original downloads, job links and checksums outside Git.
   Check out that commit on a clean local `main`. Confirm that the
   remote still points to it.
 
+## Review a maintenance change
+
+Consult the [response policy](../SECURITY.md#supported-releases-and-response)
+before sharing any details. Work in a clean, private checkout for
+undisclosed fixes. Verify the affected dependency chain, patch and
+lockfile diff. Align both crate versions, the exact kernel dependency,
+the command, workflow gates and tests before preparing a new release.
+Update the environment rule and publisher only through an approved
+release handoff.
+
+A workspace version change alone can change the Cargo graph digest
+in [the distribution inventory](../licenses/rust/DEPENDENCIES.txt).
+After reviewing the dependency graph and licenses, regenerate that
+inventory and check each modified file.
+
+```sh
+. ./scripts/env.sh
+uv run --no-project --python 3.13 python -IB scripts/check_notices.py --write
+git diff -- Cargo.toml crates/kernel/Cargo.toml Cargo.lock licenses
+shasum -a 256 licenses/rust/DEPENDENCIES.txt
+```
+
+After manual review, update only the approved entries in
+[the checksum list](../licenses/SHA256SUMS). Run `./scripts/provenance`,
+`./scripts/check`, `./scripts/demo` and the
+[advisory check](../SECURITY.md#check-public-advisories). Verify the
+guarded preview, upgrade, rollback and public release checks separately.
+
+### Repeat the maintenance drill
+
+The [synthetic test](../scripts/test_advisories.py) injects a fictional
+advisory on a transitive package and verifies that the patched inventory
+clears it. In a disposable copy of
+[0.1.0](https://github.com/ToniFdezG/viafold/tree/v0.1.0), we also
+simulated private triage with a temporary lockfile, restored the
+reviewed dependency and compared the whole lock before building.
+We tried a local patch version. Both a stale inventory and a stale
+checksum failed their checks. After review, the workspace tests, demo,
+guarded wheel, CLI and rollback to 0.1.0 passed on macOS ARM64.
+No real advisory or release was created. Repeat on each supported
+platform before shipping a fix.
+
 ## Verify the rollback pair
 
 Compare with [the published version](upgrading.md#rehearse-a-switch).

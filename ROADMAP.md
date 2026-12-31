@@ -8,8 +8,8 @@ name, operator, host or benchmark.
 
 | When | Priorities |
 | --- | --- |
-| Now | Check [matrix accuracy and cost](#resume-routing-comparisons), review [memory signals](#track-performance-over-time) and [review dependency alerts](#make-installation-and-upgrades-reliable). |
-| Next | Repeat [first use](#make-the-first-trip-easy-to-reproduce) with independent readers and [test contributor guidance](#support-contributors-and-researchers). |
+| Now | Check [matrix accuracy and cost](#resume-routing-comparisons), review [memory signals](#track-performance-over-time) and [test contributor guidance](#support-contributors-and-researchers). |
+| Next | Repeat [first use](#make-the-first-trip-easy-to-reproduce) with independent readers and [trace the one-way approach](#extend-integrations-and-independent-comparisons). |
 | Before wider adoption | [Support contributors and researchers](#support-contributors-and-researchers) and check [integration requirements](#conditions-for-adoption) before expanding the [client interfaces](#extend-integrations-and-independent-comparisons). |
 
 [Evidence and next checks](#evidence-and-next-checks) · [Engineering history](CHANGELOG.md)
@@ -122,11 +122,11 @@ use format 8. Format 7 stays readable and retains its version on save.
 2. **Check matrix accuracy.** Repeat the [scheduled checks](docs/measurements/matrix-schedules.md).
    Test [published frequency periods](#resume-routing-comparisons) separately and
    together with scheduled passing. Retain the current fast path if it slows down.
-3. **Review dependency alerts.** Rehearse a maintenance change
-   against the [public pair](docs/releasing.md#verify-the-rollback-pair).
-   Repeat the [recovery rehearsal](docs/releasing.md#rehearse-a-partial-upload)
-   when the rollback version or supported targets change. Continue the
-   [clean-session checks](docs/agents.md#measure-discovery-separately)
+3. **Check release and support guidance.** Review any [advisory
+   findings](SECURITY.md#check-public-advisories) and repeat the
+   [maintenance drill](docs/releasing.md#repeat-the-maintenance-drill)
+   for a new release. Follow the [support checks](#support-contributors-and-researchers)
+   with a synthetic report. Continue the [clean-session checks](docs/agents.md#measure-discovery-separately)
    with independent readers.
 4. **Review the [performance history](#track-performance-over-time).**
    Check reachability before costs. Follow the [method](docs/performance.md)
@@ -1104,10 +1104,13 @@ still apply to p95, CPU and peak memory.
   subsets. Compare six offline resolutions before and after a simulated
   withdrawal. Check the fallback lock, command and first results.
   A live recovery still needs independent review and approval.
-- [ ] Automate advisory checks for direct and transitive dependencies
-  and CI actions. Assign responsibility for triage and fixes, state
-  which versions receive updates and rehearse a simulated alert through
-  [private reporting](SECURITY.md) and a tested maintenance release.
+- [x] [Check public advisories](SECURITY.md#check-public-advisories)
+  for locked Rust dependencies, the Python build backend and pinned
+  workflows on changes. Assign responsibility for [private triage and
+  fixes](SECURITY.md#supported-releases-and-response). Exercise a
+  [simulated transitive alert](scripts/test_advisories.py) and a
+  [local patch and rollback](docs/releasing.md#repeat-the-maintenance-drill).
+  Repeat on the supported platforms before shipping any real fix.
 - [x] [Check regressions in latency, CPU and peak memory](docs/measurements.md#detect-performance-regressions)
   on reproducible workloads. Require identical answers across binaries
   and clients. Apply a performance budget on a controlled host.

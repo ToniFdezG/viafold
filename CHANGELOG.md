@@ -2,6 +2,24 @@
 
 ## 2026-12-31
 
+### Review dependency advisories and rehearse a maintenance change
+
+The [read-only inventory](scripts/check_advisories.py) checked 93
+registry package versions in the lock, one Python build backend and
+seven action releases against GitHub's reviewed and malware records.
+There were no matches at this check. Two historical controls matched
+the affected releases and cleared on the corresponding fixes. See
+[limits and private triage](SECURITY.md#check-public-advisories).
+
+We [simulated a transitive finding](scripts/test_advisories.py),
+restored the reviewed dependency and [prepared a local patch](docs/releasing.md#repeat-the-maintenance-drill)
+in a disposable copy of 0.1.0. The workspace version alone changed the
+notice digest. After reviewing the inventory and checksum, all 772
+tests of that release, the demo, guarded wheel, ZIP, installation and
+rollback passed on macOS ARM64. The current workspace, demo, Python,
+workflow syntax and diagram checks also passed. No public incident,
+version or registry change was involved.
+
 ### Rehearse a partial Python release and a version withdrawal
 
 Use the [pinned 0.1.0 files](docs/releasing.md#rehearse-a-partial-upload)
