@@ -1,5 +1,16 @@
 # Use the standalone command
 
+## Run with Docker
+
+For Linux AMD64 or ARM64, run
+`docker run --rm --network none --read-only ghcr.io/tonifdezg/viafold:0.1.0-r1 demo`.
+The first pull requires network access. The calculation uses no
+mounts or network access. Check all five records against the values below.
+For private inputs, [mount only the input directory read-only](https://github.com/ToniFdezG/viafold/blob/main/docs/docker.md#use-your-own-network)
+and keep the graph volume separate.
+
+## Run from the ZIP
+
 Check the archive against the trusted digest for the correct operating
 system and CPU. Keep the executable, notices and example together.
 Use a writable directory and a fresh graph name.

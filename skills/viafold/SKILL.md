@@ -13,7 +13,7 @@ with the result.
 ## Start from a trusted installation
 
 1. Check for an installed package or command in the user's environment.
-   Use Python 3.11 or later. Run `uv run --offline --no-sync viafold --version`
+   For Python, use 3.11 or later. Run `uv run --offline --no-sync viafold --version`
    in an existing uv project or `viafold --version` on the command path.
 2. If no package was supplied and the task allows downloads, check
    [release availability and platform support](https://github.com/ToniFdezG/viafold/blob/main/docs/installation.md#install-from-a-wheel).
@@ -33,7 +33,9 @@ with the result.
 
 4. With only a standalone ZIP, verify its digest and extract into an
    empty directory. Follow the [CLI steps](references/command.md).
-   If neither package is available, check the [source build instructions](https://github.com/ToniFdezG/viafold/blob/main/docs/installation.md#build-from-source).
+5. With Docker and permission to pull a public image, use the
+   [container demo](references/command.md#run-with-docker) without a
+   checkout or Python. If no binary fits, check the [source build instructions](https://github.com/ToniFdezG/viafold/blob/main/docs/installation.md#build-from-source).
    Distinguish an unavailable installation from an unreachable journey.
 
 ## Compute a matrix

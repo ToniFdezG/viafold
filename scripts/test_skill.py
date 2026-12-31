@@ -29,7 +29,11 @@ class Skill(unittest.TestCase):
         ((_, output),) = skill_examples(matrix, 1)
         self.assertEqual(output, "28500 [15, 35]\n28800 [None, None]\n")
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        self.assertEqual(code_blocks(readme)[:2], code_blocks(matrix))
+        blocks = code_blocks(readme)
+        first = next(
+            i for i, (language, _) in enumerate(blocks) if language == "python"
+        )
+        self.assertEqual(blocks[first : first + 2], code_blocks(matrix))
         for changed in (
             "",
             matrix.replace("```text", "```python"),
@@ -37,6 +41,21 @@ class Skill(unittest.TestCase):
         ):
             with self.assertRaisesRegex(ValueError, "matching output"):
                 skill_examples(changed, 1)
+
+    def test_container_demo_uses_the_same_version_across_guides(self) -> None:
+        # docker/VERSION can already name the next, unpublished candidate.
+        notes = (ROOT / "RELEASES.md").read_text(encoding="utf-8")
+        tag = notes.partition("\n## Docker ")[2].partition("\n")[0]
+        self.assertRegex(tag, r"^[0-9]+\.[0-9]+\.[0-9]+-r[1-9][0-9]*$")
+        command = f"docker run --rm --network none --read-only ghcr.io/tonifdezg/viafold:{tag} demo"
+        for path in (
+            ROOT / "README.md",
+            ROOT / "docs/docker.md",
+            ROOT / "docs/installation.md",
+            SKILL / "references/command.md",
+        ):
+            with self.subTest(path=path):
+                self.assertIn(command, path.read_text(encoding="utf-8"))
 
     def test_command_lines_match_the_packaged_instructions(self) -> None:
         commands = (SKILL / "references/command.md").read_text(encoding="utf-8")

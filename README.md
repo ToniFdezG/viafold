@@ -10,7 +10,7 @@
   <a href="Cargo.toml"><img src="https://img.shields.io/badge/Rust-1.97%2B-007ec6" alt="Rust 1.97 or later"></a>
   <a href="docs/python.md"><img src="https://img.shields.io/badge/Python-3.11%2B-007ec6" alt="Python 3.11 or later"></a>
   <a href="docs/http.md"><img src="https://img.shields.io/badge/API-local%20HTTP-007ec6" alt="Local HTTP API"></a>
-  <a href="docs/docker.md#build-the-image"><img src="https://img.shields.io/badge/Docker-local%20build-007ec6?logo=docker&amp;logoColor=white" alt="Build the Linux Docker image locally"></a>
+  <a href="docs/docker.md"><img src="https://img.shields.io/badge/Docker-0.1.0--r1-007ec6?logo=docker&amp;logoColor=white" alt="Docker image 0.1.0-r1 for Linux AMD64 and ARM64"></a>
   <a href="docs/docker.md#serve-on-a-private-compose-network"><img src="https://img.shields.io/badge/Compose-mTLS-007ec6" alt="Serve Viafold on a private Compose network with mutual TLS"></a>
   <br>
   <a href="docs/installation.md#your-first-network"><img src="https://img.shields.io/badge/input-OSM%20%2B%20GTFS-087f73" alt="Build a network from OSM and optional GTFS feeds"></a>
@@ -44,9 +44,9 @@ transfers for a single trip.
 
 [Try it](#try-it) · [How it works](docs/computations.md) · [Documentation](docs/README.md) · [Install](docs/installation.md) · [Python](docs/python.md) · [CLI](docs/protocol.md) · [Docker](docs/docker.md) · [HTTP](docs/http.md) · [Rust](examples/transfer.rs) · [Export](docs/export.md) · [Compare with R5 and OTP](#how-viafold-compares)
 
-Install [Viafold 0.1.0 from PyPI](https://pypi.org/project/viafold/0.1.0/) or
-[download the standalone CLI](https://github.com/ToniFdezG/viafold/releases/tag/v0.1.0).
-Both include the same offline example. Check [platform support](docs/installation.md#platform-scope)
+[Run Viafold in Docker](#start-with-docker), install [Viafold 0.1.0 from PyPI](https://pypi.org/project/viafold/0.1.0/)
+or [download the standalone CLI](https://github.com/ToniFdezG/viafold/releases/tag/v0.1.0).
+All three include the same synthetic trip. Check [platform support](docs/installation.md#platform-scope)
 or [build from source](docs/installation.md#build-from-source).
 The API and graph format can change before 1.0. See the
 [release notes](RELEASES.md) before upgrading.
@@ -131,6 +131,22 @@ are within reach at Bravo. [Reproduce the maps and counts](docs/computations.md#
 
 ## Try it
 
+### Start with Docker
+
+With Docker running Linux containers on AMD64 or ARM64, try the
+two-bus trip in an empty directory. Docker downloads the public image
+on first use. The calculation runs offline.
+
+```sh
+docker run --rm --network none --read-only ghcr.io/tonifdezg/viafold:0.1.0-r1 demo
+```
+
+The first two records give `[15, 35]` and `[null, null]` minutes.
+The traveler misses the first bus at the later departure. An end record
+confirms both rows. Two journeys then give the exact times. See
+[how to use your own data](docs/docker.md#use-your-own-network) or
+[start a private service with Compose](docs/docker.md#serve-on-a-private-compose-network).
+
 ### Compute a multimodal travel-time matrix in Python
 
 With Python 3.11 or later, run `uv add "viafold==0.1.0" --no-build`
@@ -170,15 +186,10 @@ or [use the Viafold skill](docs/agents.md) with a coding assistant.
 
 ### Run the same trip from the command line
 
-With the [standalone ZIP](docs/installation.md#try-the-bundled-cli-example),
-use the two commands in the archive's `README.txt`. To run from source
-with Git, [Rust](https://rustup.rs/) and a system linker, use
-
-```sh
-git clone https://github.com/ToniFdezG/viafold.git
-cd viafold
-./scripts/demo
-```
+Use the [Docker command](#start-with-docker) above or the two commands
+in the [standalone ZIP](docs/installation.md#try-the-bundled-cli-example).
+For a local [source build](docs/installation.md#build-from-source),
+run `./scripts/demo` from the repository root.
 
 The [demo](examples/transfer.ndjson) builds a disposable graph and
 asks three questions in one process. At 07:55 the two destinations are

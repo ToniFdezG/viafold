@@ -1,53 +1,55 @@
 # Run Viafold in Docker
 
-Build a Linux image locally when you want the CLI and its runtime
-together. The [Dockerfile](../Dockerfile) supports `linux/amd64` and
-`linux/arm64`. It lives on the main branch after
-[0.1.0](../RELEASES.md#010). The [published ZIP](installation.md#install-the-standalone-command)
-remains the direct download for Linux x86-64. No container registry or
-source checkout is needed to use that ZIP.
-
-[Offline CLI](#build-once-and-query-offline) · [Private Compose service](#serve-on-a-private-compose-network) · [Two graphs](#select-one-of-two-graphs)
-
-## Build the image
-
-Run these commands from a trusted checkout with Docker and BuildKit.
-The first build downloads pinned base images, the Python build tools
-and locked Cargo dependencies. Check the [build context](../.dockerignore)
-before using a remote builder. Keep real inputs, credentials and saved
-graphs outside the checkout.
+Run the full CLI with Docker on Linux AMD64 or ARM64. Start in any
+directory. Docker downloads the [public image](https://github.com/ToniFdezG/viafold/pkgs/container/viafold) on first use.
+No sign-in, Git checkout or compiler is required.
 
 ```sh
-docker build --tag viafold:local .
-docker run --rm --network none --read-only viafold:local --version
-docker run --rm --network none --read-only viafold:local demo
+docker run --rm --network none --read-only ghcr.io/tonifdezg/viafold:0.1.0-r1 demo
 ```
 
-The [demo](installation.md#try-the-cli-without-any-files) runs all five
-records in memory. It needs no volume or local data. Try `build --help`
-in place of `demo` for the graph import options.
+The example runs offline and in memory. Look for two rows with
+`[15, 35]` and `[null, null]` minutes, followed by `{"type":"end","rows":2}`.
+The two journeys arrive at 08:30:01. The latest feasible departure
+is 07:58:58. See [why the second departure misses the bus](first-journey.md#compare-a-departure-with-a-deadline).
 
-The version comes from [Cargo.toml](../Cargo.toml). Record the commit
-and image ID too. The version alone cannot distinguish a development
-build from the published command.
+Replace `demo` with `--help` for the available commands or
+`build --help` for the graph import options.
 
-The build runs the [notice check](../scripts/check_notices.py), creates
-the standalone CLI from the same wheel and runs the offline example.
-The [Distroless CC](https://github.com/GoogleContainerTools/distroless)
-runtime includes that bundle, two synthetic feeds and the Compose files.
-The executable runs as UID and GID 65532, with `/graph` as
-its working directory. Find the example, notices and Rust dependency
-inventory under `/opt/viafold`. See [distribution terms](../THIRD_PARTY.md#binary-distribution-terms)
-before redistributing any image.
+[Offline CLI](#build-once-and-query-offline) · [Your network](#use-your-own-network) · [Private Compose service](#serve-on-a-private-compose-network) · [Two graphs](#select-one-of-two-graphs)
+
+## Pin the image
+
+Use `ghcr.io/tonifdezg/viafold:0.1.0-r1` for this revision.
+The unversioned image name selects `latest`, which can change.
+For a repeatable deployment, use this two-platform digest. Docker
+chooses the matching architecture.
+
+```sh
+export VIAFOLD_IMAGE=ghcr.io/tonifdezg/viafold@sha256:be4bf0eecb02fa6a746ad9a9c04fc29b542988deab83bcdc072ddd10212235c7
+docker pull "$VIAFOLD_IMAGE"
+docker run --rm --network none --read-only "$VIAFOLD_IMAGE" demo
+```
+
+The [build](https://github.com/ToniFdezG/viafold/actions/runs/52956765669) used [commit `825278d`](https://github.com/ToniFdezG/viafold/commit/825278dd4d6463476466ecdc983001991a3dd92b).
+[Anonymous downloads](https://github.com/ToniFdezG/viafold/actions/runs/52959588619) checked both architectures.
+`--version` reports the base CLI version `0.1.0`. Container revision
+`r1` also includes the in-memory demo, per-command help and the
+[optional TCP setting](http.md#send-small-responses-on-reused-connections)
+added after the [0.1.0 ZIP](installation.md#install-the-standalone-command).
+The image runs as UID and GID 65532 in `/graph` and exposes no port.
+The [notices and inventory](../THIRD_PARTY.md#binary-distribution-terms)
+are under `/opt/viafold`.
 
 ## Copy the examples from the image
 
 For the saved graph and Compose examples, start in an empty directory.
-Copy the inputs, requests and configuration from the same image you
-will run. `docker create` does not start the process.
+Set `VIAFOLD_IMAGE` to the [pinned digest](#pin-the-image) or use
+the versioned default below. Docker copies the files without starting
+the container.
 
 ```sh
-export VIAFOLD_IMAGE=viafold:local
+export VIAFOLD_IMAGE=${VIAFOLD_IMAGE:-ghcr.io/tonifdezg/viafold:0.1.0-r1}
 container=$(docker create --network none --read-only "$VIAFOLD_IMAGE")
 docker cp "$container:/opt/viafold/example" ./example
 docker rm "$container"
@@ -85,14 +87,52 @@ a partial response is an error. Repeat the second command to reuse
 the saved graph. When finished with this **disposable** example, remove
 only its volume with `docker volume rm "$volume"`.
 
-For [your own inputs](installation.md#your-first-network), mount a trusted
-directory with `--mount "type=bind,source=$input,target=/input,readonly"`
-on the builder and use `build /input network.viafold` in a new volume.
-Set `input` to an absolute path. UID 65532 must be able to read those
-files. Keep input and output mounts separate. Size the memory and CPU
-limits for your network. The example limits only cover a tiny fixture.
-Keep the previous image and its graph until the replacement passes
-your checks.
+## Use your own network
+
+Set `VIAFOLD_IMAGE` as [above](#pin-the-image). Put your
+[OSM and optional GTFS files](installation.md#your-first-network)
+in `input/` and your [requests](protocol.md) in `requests.ndjson`.
+Run the following from the parent directory. The host needs only the
+input files and Docker. Use a fresh volume for a new network.
+
+```sh
+graph=$(docker volume create)
+docker run --rm --network none --read-only --cap-drop ALL \
+  --security-opt no-new-privileges \
+  --mount "type=bind,source=$PWD/input,target=/input,readonly" \
+  --mount "type=volume,source=$graph,target=/graph" \
+  "$VIAFOLD_IMAGE" build /input network.viafold --reuse
+docker run --rm -i --network none --read-only --cap-drop ALL \
+  --security-opt no-new-privileges \
+  --mount "type=volume,source=$graph,target=/graph,readonly" \
+  "$VIAFOLD_IMAGE" stream network.viafold < requests.ndjson
+```
+
+UID 65532 needs read access to the inputs. Keep the volume name in
+`$graph` and repeat only the last command to run more queries. To check
+changed inputs, rerun the [builder with reuse](installation.md#reuse-a-saved-graph-after-checking-its-inputs)
+on the same volume. Size CPU and memory limits for your network.
+The limits in the previous example cover only a tiny fixture. Keep
+the previous image and its graph until the replacement passes your checks.
+
+## Build the image
+
+Only developers changing the image need this step. From a trusted
+checkout with Docker and BuildKit, run
+
+```sh
+docker build --tag viafold:local .
+docker run --rm --network none --read-only viafold:local demo
+```
+
+The [Dockerfile](../Dockerfile) downloads pinned base images, Python
+build tools and locked Cargo dependencies. Check the [build context](../.dockerignore)
+before using a remote builder. Keep private inputs and credentials out
+of the checkout. The build [checks notices](../scripts/check_notices.py),
+packages the standalone command from the wheel and runs its example.
+The [Distroless CC](https://github.com/GoogleContainerTools/distroless)
+runtime includes that bundle, two synthetic feeds and the Compose files.
+Set `VIAFOLD_IMAGE=viafold:local` before copying examples from a local build.
 
 ## Verify the image
 
