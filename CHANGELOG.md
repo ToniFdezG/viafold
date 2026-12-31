@@ -2,6 +2,17 @@
 
 ## 2026-12-31
 
+### Preserve the upload benchmark's encoder contract
+
+The first installed-client run failed when the concurrent upload
+test supplied its existing pre-encoded request. Reproduce this in the
+[standalone measurement](scripts/measure_uploads.py). Keep the encoder's
+operation and bytes unchanged. Each reader now takes its own snapshot
+of the matrix dimensions before sending data. All 76 installed-client
+tests passed on Python 3.11, 3.13 and 3.15 on macOS ARM64. Each admission
+mode returned all 64 identical inventory responses with 32 clients and
+1 MiB requests. Recheck the schema and independent table reader.
+
 ### Check routing schemas and reject incomplete matrices
 
 Validate [22 examples](scripts/check_contract.py) against a standalone

@@ -19,7 +19,7 @@ from unittest.mock import patch
 
 import viafold
 from viafold._admission import admitted
-from viafold._wire import Reply, encode
+from viafold._wire import Reply
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -99,7 +99,7 @@ class Framing(unittest.TestCase):
             "departures_s": clocks,
             "sampling": {"percentiles": ranks},
         }
-        reply, _ = encode(query, local=True)
+        reply = Reply("matrix", query)
         clocks[1] += 60
         ranks.clear()
         for sample in range(2):
@@ -128,7 +128,7 @@ class Framing(unittest.TestCase):
             {"sampling": {"percentiles": [Axis.MEDIAN]}},
         ):
             with self.subTest(field=field):
-                reply, _ = encode(SAMPLE[0] | field, local=True)
+                reply = Reply("matrix", SAMPLE[0] | field)
                 with self.assertRaises(viafold.ViafoldError):
                     reply.read(b'{"type":"end","rows":0}\n')
 
@@ -151,12 +151,12 @@ class Framing(unittest.TestCase):
             dict(percentile=10),
         ):
             with self.subTest(diff=diff):
-                reply, _ = encode(SAMPLE[0], local=True)
+                reply = Reply("matrix", SAMPLE[0])
                 with self.assertRaises(viafold.ViafoldError) as failed:
                     reply.read(json.dumps(first | diff).encode() + b"\n")
                 self.assertEqual(failed.exception.code, "engine_interrupted")
                 self.assertFalse(reply.complete)
-        stream, _ = encode(SAMPLE[0], local=True)
+        stream = Reply("matrix", SAMPLE[0])
         stream.read(json.dumps(first).encode() + b"\n")
         with self.assertRaises(viafold.QueryError):
             stream.read(b'{"type":"error","message":"interrupted"}\n')
@@ -195,11 +195,11 @@ class Framing(unittest.TestCase):
                 {key: []},
             ):
                 with self.subTest(op=op, diff=diff):
-                    reply, _ = encode(q, local=False)
+                    reply = Reply(op, q)
                     with self.assertRaises(viafold.ViafoldError):
                         reply.read(json.dumps(base | diff).encode() + b"\n")
                     self.assertFalse(reply.complete)
-            reply, _ = encode(q, local=False)
+            reply = Reply(op, q)
             for origin in range(2):
                 for sample in range(2):
                     row = dict(base, origin=origin, sample=sample, at_s=30600 + sample)

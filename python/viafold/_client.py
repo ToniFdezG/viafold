@@ -19,7 +19,7 @@ from ._types import (
     MatrixQuery,
     Record,
 )
-from ._wire import GRAPH_EXITS, ViafoldError, encode
+from ._wire import GRAPH_EXITS, Reply, ViafoldError, encode
 
 PathLike = str | os.PathLike[str]
 
@@ -272,7 +272,8 @@ class Network(Queries):
         self._check_owner()
         if self.closed:
             raise ViafoldError("The network is closed")
-        reply, data = encode(request, local=True)
+        op, data = encode(request, local=True)
+        reply = Reply(op, request)
         if not self._active.acquire(blocking=False):
             raise ViafoldError("Finish the current query before starting another")
         try:

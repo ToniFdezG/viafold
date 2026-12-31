@@ -178,7 +178,7 @@ def _matrix_shape(op: str, body: Mapping[str, object]) -> _MatrixShape | None:
     )
 
 
-def encode(request: Mapping[str, object], *, local: bool) -> tuple["Reply", bytes]:
+def encode(request: Mapping[str, object], *, local: bool) -> tuple[str, bytes]:
     """Validate the operation before sending any bytes to Viafold."""
     body = dict(request)
     op = body.get("op")
@@ -192,14 +192,14 @@ def encode(request: Mapping[str, object], *, local: bool) -> tuple["Reply", byte
         raise QueryError("Expected finite JSON values", code="invalid_query") from None
     if len(data) > 1 << 20:
         raise QueryError("Request exceeds 1 MiB", code="invalid_query")
-    return Reply(op, _matrix_shape(op, body)), data
+    return op, data
 
 
 class Reply:
     """Check one wire reply. A failed operation may follow partial output."""
 
-    def __init__(self, op: str, shape: _MatrixShape | None = None) -> None:
-        self._shape = shape
+    def __init__(self, op: str, request: Mapping[str, object] | None = None) -> None:
+        self._shape = _matrix_shape(op, request) if request is not None else None
         self._op = op
         self._row = STREAMED.get(op)
         self._count = 0

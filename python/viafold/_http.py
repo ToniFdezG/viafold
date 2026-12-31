@@ -306,7 +306,8 @@ class _Reader(Queries):
         self, request: Mapping[str, object]
     ) -> Iterator[tuple[Reply, http.client.HTTPResponse]]:
         with self._pool._slot():
-            reply, body = encode(request, local=False)
+            op, body = encode(request, local=False)
+            reply = Reply(op, request)
             with self._pool._connection() as connection:
                 if self._pool._wait:
                     if not admitted(connection, len(body), self._id):
