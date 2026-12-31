@@ -2,6 +2,18 @@
 
 ## 2026-12-31
 
+### Wait for the shutdown sample without losing its signal
+
+The [Linux peak-memory test](scripts/test_performance_memory.py)
+timed out in [the mixed CI suite](https://github.com/ToniFdezG/viafold/actions/runs/53021732077/job/164176345411).
+An inherited blocked interrupt reproduced the timeout locally, though
+the CI process mask is unknown. Block the interrupt in the test child
+before announcing readiness and consume it synchronously. The child
+still commits 24 MiB at shutdown while the launcher retains 64 MiB.
+All seven Linux tests passed, including 300 separate ordinary runs of
+the shutdown case and 100 with an inherited mask. No change to the
+engine, the monitor or its timeout.
+
 ### Trace a directed approach on the public r5r sample
 
 [Check the source, a round trip and controlled map copies](docs/reference-checks.md#trace-the-one-way-approach)
