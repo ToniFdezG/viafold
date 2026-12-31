@@ -182,12 +182,15 @@ fn failed_loads_and_abandoned_leaders_wake_all_followers() {
             let (Access::Join(follower), _second) = graphs.admit(A).unwrap() else {
                 panic!()
             };
-            if abandoned {
-                drop(owner)
+            let expected = if abandoned {
+                drop(owner);
+                Failure::Unavailable
             } else {
-                assert_eq!(owner.run(charge).err(), Some(Failure::Unavailable));
-            }
-            assert_eq!(follower.wait(|| false).err(), Some(Failure::Unavailable));
+                let reason = Failure::Open(crate::diagnostic::MISSING);
+                assert_eq!(owner.run(charge).err(), Some(reason));
+                reason
+            };
+            assert_eq!(follower.wait(|| false).err(), Some(expected));
         }
         assert_eq!(free(&graphs), bytes);
         assert!(!graphs.ready(A));

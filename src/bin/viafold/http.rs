@@ -17,6 +17,7 @@ use admission::{Admission, Permit};
 pub(super) use config::Config;
 use workers::Workers;
 
+use super::diagnostic::{Advice, INVALID};
 use super::live::{Graph, Sources};
 use super::wire;
 use axum::{
@@ -117,6 +118,21 @@ fn routes(state: Shared, port: u16) -> Router {
 
 fn json(status: StatusCode, body: &'static str) -> Response {
     (status, [(header::CONTENT_TYPE, "application/json")], body).into_response()
+}
+
+/// Keep the existing status and JSON body for older local clients.
+/// Only fixed, printable strings from the command may enter these headers.
+fn diagnosed(mut response: Response, advice: Advice) -> Response {
+    let headers = response.headers_mut();
+    headers.insert(
+        "viafold-error",
+        header::HeaderValue::from_static(advice.code),
+    );
+    headers.insert(
+        "viafold-recovery",
+        header::HeaderValue::from_static(advice.recovery),
+    );
+    response
 }
 
 fn local(headers: &HeaderMap, port: u16) -> bool {
@@ -240,9 +256,12 @@ async fn query(State(service): State<Shared>, mut request: Request) -> Response 
     {
         Some(Ok(bytes)) => bytes,
         Some(Err(_)) => {
-            return unread_body(json(
-                StatusCode::PAYLOAD_TOO_LARGE,
-                r#"{"error":"unreadable body or size exceeds 1 MiB"}"#,
+            return unread_body(diagnosed(
+                json(
+                    StatusCode::PAYLOAD_TOO_LARGE,
+                    r#"{"error":"unreadable body or size exceeds 1 MiB"}"#,
+                ),
+                INVALID,
             ));
         }
         None => {
@@ -301,9 +320,12 @@ fn produce(
     }
     let Ok((q, mime)) = input.decode() else {
         drop(slot);
-        let _ = reply.send(json(
-            StatusCode::BAD_REQUEST,
-            r#"{"error":"invalid request or unknown field"}"#,
+        let _ = reply.send(diagnosed(
+            json(
+                StatusCode::BAD_REQUEST,
+                r#"{"error":"invalid request or unknown field"}"#,
+            ),
+            INVALID,
         ));
         return;
     };
@@ -311,12 +333,17 @@ fn produce(
         Ok(view) => view,
         Err(failure) => {
             drop(slot);
-            let error = match failure {
+            let unavailable = |body| json(StatusCode::SERVICE_UNAVAILABLE, body);
+            let snapshot = || unavailable(r#"{"error":"snapshot unavailable"}"#);
+            let response = match failure {
                 graphs::Failure::Closed => return,
-                graphs::Failure::Capacity => r#"{"error":"graph capacity unavailable"}"#,
-                graphs::Failure::Unavailable => r#"{"error":"snapshot unavailable"}"#,
+                graphs::Failure::Capacity => {
+                    unavailable(r#"{"error":"graph capacity unavailable"}"#)
+                }
+                graphs::Failure::Unavailable => snapshot(),
+                graphs::Failure::Open(advice) => diagnosed(snapshot(), advice),
             };
-            let _ = reply.send(json(StatusCode::SERVICE_UNAVAILABLE, error));
+            let _ = reply.send(response);
             return;
         }
     };

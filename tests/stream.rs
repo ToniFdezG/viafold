@@ -68,8 +68,26 @@ fn one_process_handles_mixed_requests_and_recovers_from_bad_lines() {
         );
     }
     assert_eq!(records[9], serde_json::json!({"type":"end","rows":2}));
+    let diagnostic = include_str!("../docs/protocol.md")
+        .split_once("### Errors\n")
+        .unwrap()
+        .1
+        .split_once("```jsonl\n")
+        .unwrap()
+        .1
+        .lines()
+        .next()
+        .unwrap();
+    assert_eq!(
+        records[0],
+        serde_json::from_str::<Value>(diagnostic).unwrap()
+    );
     assert_eq!(records[0]["type"], "error");
     assert_eq!(records[1]["type"], "error");
+    for failure in &records[..2] {
+        assert_eq!(failure["code"], "invalid_query");
+        assert!(failure["recovery"].as_str().unwrap().contains("request"));
+    }
     assert_eq!(records[2]["minutes"], serde_json::json!([15, 35]));
     assert_eq!(records[3]["minutes"], serde_json::json!([null, null]));
     assert_eq!(records[4], serde_json::json!({"type":"end","rows":2}));

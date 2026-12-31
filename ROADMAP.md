@@ -8,8 +8,8 @@ name, operator, host or benchmark.
 
 | When | Priorities |
 | --- | --- |
-| Now | [Inspect paired results](#track-performance-over-time), test [matrix accuracy](#resume-routing-comparisons) and verify [first use](#make-the-first-trip-easy-to-reproduce). |
-| Next | Improve [error recovery](#make-the-first-trip-easy-to-reproduce) and [safe upgrades](#make-installation-and-upgrades-reliable). |
+| Now | Check [matrix accuracy and cost](#resume-routing-comparisons), investigate [memory readings](#track-performance-over-time) and verify [upgrades](#make-installation-and-upgrades-reliable). |
+| Next | Repeat [first use](#make-the-first-trip-easy-to-reproduce) with independent readers and test the [client contracts](#make-installation-and-upgrades-reliable). |
 | Before wider adoption | [Support contributors and researchers](#support-contributors-and-researchers) and check [integration requirements](#conditions-for-adoption) before expanding the [client interfaces](#extend-integrations-and-independent-comparisons). |
 
 [Evidence and next checks](#evidence-and-next-checks) · [Engineering history](CHANGELOG.md)
@@ -122,10 +122,11 @@ use format 8. Format 7 stays readable and retains its version on save.
 2. **Check matrix accuracy.** Repeat the [scheduled checks](docs/measurements/matrix-schedules.md).
    Test [published frequency periods](#resume-routing-comparisons) separately and
    together with scheduled passing. Retain the current fast path if it slows down.
-3. **Test first use and recovery.** [Repeat the clean-session
-   checks](docs/agents.md#measure-discovery-separately) with the other
-   clients. Have a new reader try the first trip and their own data.
-   Distinguish invalid inputs from a valid trip with no route.
+3. **Verify upgrades and recovery.** Use the [new diagnostics](docs/installation.md#recover-from-a-failed-request)
+   with an older client and graph. Check [rollback](#make-installation-and-upgrades-reliable)
+   and the documented migration path. Continue the [clean-session
+   checks](docs/agents.md#measure-discovery-separately) and have a new
+   reader try the first trip and their own data.
 4. **Review the [performance history](#track-performance-over-time).**
    Check reachability before costs. Follow the [method](docs/performance.md)
    to confirm signals away from shared runners. Verify the next stable
@@ -304,8 +305,10 @@ are unreliable. [Standalone comparisons](docs/measurements.md) now use
 the same monitor. The [first protocol 2 run](https://github.com/ToniFdezG/viafold/actions/runs/52976743602)
 also matched all 18 groups. Its scheduled CLI CPU signal against
 0.1.0 did not repeat on [a second host](CHANGELOG.md#repeat-the-first-cli-cpu-signal).
-Keep checking on comparable hardware.
-Keep this work independent of release checks. [OpenTripPlanner's speed test](https://github.com/opentripplanner/OpenTripPlanner/tree/127720170ecc3486057053b4146a1c3be82bbdc0/test/performance)
+The [next report](https://github.com/ToniFdezG/viafold/actions/runs/52990521648)
+matched all answers and flagged more memory for scheduled arrivals.
+[Repeat that comparison](CHANGELOG.md#investigate-the-scheduled-arrival-memory-signal)
+on comparable Linux hardware. Keep this work independent of release checks. [OpenTripPlanner's speed test](https://github.com/opentripplanner/OpenTripPlanner/tree/127720170ecc3486057053b4146a1c3be82bbdc0/test/performance)
 illustrates how to link historical results to individual changes.
 
 - [x] Run the [paired checks](docs/measurements.md#detect-performance-regressions)
@@ -337,11 +340,13 @@ illustrates how to link historical results to individual changes.
   directory. Link to the versioned manual and check that
   [`viafold demo`](docs/installation.md#try-the-cli-without-any-files)
   reproduces all five records from the saved graph.
-- [ ] Give [Python](python/viafold/_client.py), CLI and HTTP callers
-  distinct error codes and a recovery step for a missing graph, a
-  GTFS ZIP opened as a graph, an incompatible version, an invalid
-  query and an interrupted engine. Test each against a valid but
-  unreachable trip. Keep paths and passenger locations out of errors.
+- [x] Give [Python, CLI and HTTP callers](docs/installation.md#recover-from-a-failed-request)
+  distinct recovery steps in development builds. Test missing graphs,
+  ZIP input, incompatible versions, malformed requests and interruptions
+  against a valid unreachable trip. [Check the CLI](tests/recovery.rs)
+  and [the installed readers](scripts/check_readers.py) for redaction,
+  closed connections, replacement and recovery. The 0.1.0 downloads
+  predate these diagnostics.
 - [x] Check the [public ZIP and PyPI downloads](docs/releasing.md#repeat-first-use-checks)
   on [all three platforms](.github/workflows/first-use.yml) using native
   extraction, the documented shell and CPython 3.11 and 3.15.

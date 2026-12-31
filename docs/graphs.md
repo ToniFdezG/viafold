@@ -101,7 +101,12 @@ memory to admit a request or load. `snapshot unavailable` means the
 requested graph or a configured input was unavailable, invalid, too
 large or expired. A slot refusal is reported separately. Check the
 status and the final record. An unavailable graph cannot produce a
-valid unreachable answer.
+valid unreachable answer. For a failed cold load, the development
+server can include a [graph error code](installation.md#recover-from-a-failed-request).
+Readers waiting for the same load receive the same failure.
+Replace the file atomically and issue a new request. An unsuccessful
+refresh leaves the prior graph available under its original
+freshness rules.
 
 ## Size the shared budget
 

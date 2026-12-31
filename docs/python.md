@@ -815,6 +815,33 @@ output in a temporary location until the iterator finishes successfully.
 A `None` value for an unreachable destination has a different meaning
 from an exception during the calculation.
 
+In a development build catch `ViafoldError` and inspect the
+[code and suggested action](installation.md#recover-from-a-failed-request).
+All suggestions come from the client. A failed operation never
+triggers an automatic retry.
+
+```python
+import viafold
+
+with viafold.example_network() as net:
+    try:
+        list(net.records({"op": "info", "extra": True}))
+    except viafold.QueryError as error:
+        assert error.code == "invalid_query"
+        print(error.recovery)
+    assert net.info()["stops"] > 0
+```
+
+A missing or incompatible graph can fail before the first query.
+For a named network the first call may trigger the load. Inspect
+`SnapshotUnavailableError.code` to distinguish a graph file error
+from a failed update. `unknown_graph` means an ID was not configured.
+`engine_interrupted` can indicate a stopped command, closed socket
+or incomplete frame. A lost connection does not establish whether
+a request ran. Discard earlier rows and close the failed handle.
+Unclassified errors have `viafold_error` or `query_failed`. An older
+binary may lack the status needed to identify a startup problem.
+
 - `QueryError` means the input was rejected. The same network can
   accept a corrected query.
 - `ViafoldError` also covers process and framing failures. Close the

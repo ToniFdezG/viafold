@@ -100,6 +100,12 @@ enum Response<'a> {
     Error {
         message: &'a str,
     },
+    #[serde(rename = "error")]
+    Invalid {
+        message: &'a str,
+        #[serde(flatten)]
+        advice: crate::diagnostic::Advice,
+    },
 }
 
 fn write(out: &mut impl Write, response: Response<'_>) -> io::Result<()> {
@@ -280,11 +286,22 @@ fn handle(
     };
     match request {
         Ok(q) => dispatch(&engine, q, &viafold::CancelToken::new(), out),
-        Err(_) if let Some(dir) = output => match super::files::local(&engine, line, dir) {
-            Ok(done) => write(out, Response::Export(done)),
-            Err(message) => write(out, Response::Error { message: &message }),
-        },
-        Err(message) => write(out, Response::Error { message }),
+        Err(_)
+            if let Some(dir) = output
+                && let Some(job) = super::files::decode(line) =>
+        {
+            match super::files::local(&engine, job, dir) {
+                Ok(done) => write(out, Response::Export(done)),
+                Err(message) => write(out, Response::Error { message: &message }),
+            }
+        }
+        Err(message) => write(
+            out,
+            Response::Invalid {
+                message,
+                advice: crate::diagnostic::INVALID,
+            },
+        ),
     }
 }
 
@@ -310,8 +327,9 @@ pub(super) fn stream(
             }
             write(
                 &mut out,
-                Response::Error {
+                Response::Invalid {
                     message: "request exceeds 1 MiB",
+                    advice: crate::diagnostic::INVALID,
                 },
             )?;
         } else {

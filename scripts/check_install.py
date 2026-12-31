@@ -1144,9 +1144,11 @@ class Wheel(unittest.TestCase):
         with viafold.Network(self.graph) as net:
             net._child.terminate()
             net._child.wait(timeout=3)
-            with self.assertRaises(viafold.ViafoldError):
+            with self.assertRaises(viafold.ViafoldError) as interrupted:
                 net.info()
             self.assertTrue(net.closed)
+            self.assertEqual(interrupted.exception.code, "engine_interrupted")
+            self.assertIn("partial", interrupted.exception.recovery)
 
     def test_assignment_without_a_summary_closes_the_stream(self) -> None:
         for op in ("assign", "assign_frequency"):

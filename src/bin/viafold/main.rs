@@ -1,4 +1,5 @@
 //! Command-line adapter. Never log query payloads.
+mod diagnostic;
 mod files;
 mod help;
 #[cfg(feature = "http")]
@@ -6,6 +7,7 @@ mod http;
 mod live;
 mod wire;
 
+use diagnostic::CommandError;
 use help::usage;
 use std::io;
 use std::path::Path;
@@ -96,7 +98,7 @@ fn build(dir: &Path, file: &Path, config: Build) -> Result<(), String> {
     }
 }
 
-fn run() -> Result<ExitCode, String> {
+fn run() -> Result<ExitCode, CommandError> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     match args.as_slice() {
         [cmd, flag] if flag == "--help" || flag == "-h" => {
@@ -104,7 +106,7 @@ fn run() -> Result<ExitCode, String> {
             Ok(())
         }
         [cmd] if cmd == "demo" => demo(),
-        [cmd, file] if cmd == "validate" => return validate(Path::new(file)),
+        [cmd, file] if cmd == "validate" => return validate(Path::new(file)).map_err(Into::into),
         [cmd] if cmd == "--help" || cmd == "-h" => {
             println!("{}", usage());
             Ok(())
@@ -115,9 +117,10 @@ fn run() -> Result<ExitCode, String> {
         [cmd, graph, file, flags @ ..] if cmd == "export" => {
             let (sources, left) = live::Sources::split(flags)?;
             if !left.is_empty() {
-                return Err(usage());
+                return Err(usage().into());
             }
-            files::once(Path::new(graph), Path::new(file), sources)
+            files::once(Path::new(graph), Path::new(file), sources)?;
+            Ok(())
         }
         [cmd, file, flags @ ..] if cmd == "stream" => {
             let (sources, remaining) = live::Sources::split(flags)?;
@@ -126,7 +129,11 @@ fn run() -> Result<ExitCode, String> {
                 [key, dir] if key == "--output-dir" && Path::new(dir).is_dir() => {
                     Some(Path::new(dir))
                 }
-                _ => return Err("expected --output-dir with an existing directory".into()),
+                _ => {
+                    return Err(CommandError::Message(
+                        "expected --output-dir with an existing directory".into(),
+                    ));
+                }
             };
             let engine = live::Graph::load(Path::new(file), sources)?;
             wire::stream(
@@ -135,7 +142,8 @@ fn run() -> Result<ExitCode, String> {
                 io::stdin().lock(),
                 io::BufWriter::new(io::stdout().lock()),
             )
-            .map_err(|e| e.to_string())
+            .map_err(|_| diagnostic::INTERRUPTED)?;
+            Ok(())
         }
         [cmd] if cmd == "--version" || cmd == "-V" => {
             println!("viafold {}", env!("CARGO_PKG_VERSION"));
@@ -149,7 +157,7 @@ fn run() -> Result<ExitCode, String> {
         [cmd, file, flags @ ..] if cmd == "serve" && file != "--graphs" => {
             let (sources, remaining) = live::Sources::split(flags)?;
             let config = http::Config::parse(&remaining)?;
-            http::serve(Engine::load(Path::new(file))?, sources, config)
+            http::serve(diagnostic::load(Path::new(file))?, sources, config)
         }
         _ => Err(usage()),
     }?;
@@ -173,10 +181,7 @@ fn validate(path: &Path) -> Result<ExitCode, String> {
 fn main() -> ExitCode {
     match run() {
         Ok(code) => code,
-        Err(message) => {
-            eprintln!("{message}");
-            ExitCode::FAILURE
-        }
+        Err(error) => error.report(),
     }
 }
 #[cfg(test)]

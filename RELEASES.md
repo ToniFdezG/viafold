@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+[Recovery codes](docs/installation.md#recover-from-a-failed-request)
+identify a missing graph, ZIP input, unsupported graph version, other
+unreadable graph, interrupted engine and malformed request. Python
+exceptions expose `code` and `recovery`. A failing command can now
+exit with status 10–15. Treat any nonzero exit as a failure. The
+stream keeps running after rejecting a request. Malformed input
+adds two fields to its error record. HTTP retains existing statuses
+and bodies with optional diagnostic headers. No graph migration
+is required. A complete row with unreachable destinations is valid.
+
 Scheduled trips that overtake one another now compete at each stop
 in unpriced matrices. [The same two buses](docs/accuracy.md#a-later-vehicle-arrives-first)
 give 15 minutes to the intermediate stop and 25 to the terminus,

@@ -1055,7 +1055,17 @@ Each individual route window must fit within the configured query clock.
 
 ### Errors
 
-`{"type":"error","message":"invalid request or unknown field"}` ends
-one failed request. The process continues after a bad line. Do not parse
-message text as a stable error code. A malformed graph, build failure or
-broken output pipe terminates the process with a nonzero exit status.
+A `type: "error"` record ends one failed request. The process
+continues after a bad line. In a development build, a malformed
+request such as `{"op":"info","extra":true}` returns this line.
+
+```jsonl
+{"type":"error","message":"invalid request or unknown field","code":"invalid_query","recovery":"Check the operation, fields, types and size of the request."}
+```
+
+Read `code` when present. Domain errors, such as a search requiring
+permission to use estimates, can still have just `type` and `message`.
+Do not parse message text. Discard partial results on any failure,
+including a missing final record. An unreadable graph, build failure
+or broken output pipe stops the command. See the [exit codes and
+recovery steps](installation.md#recover-from-a-failed-request).

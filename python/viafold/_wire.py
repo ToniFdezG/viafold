@@ -37,12 +37,48 @@ SINGLE = {
 LOCAL = {"export", "refresh"}
 
 
+# Never display a remote recovery message, a path or a graph's producer.
+# Older commands have no separate exit status for graph failures.
+GRAPH_EXITS = {
+    10: "graph_missing",
+    11: "graph_archive",
+    12: "graph_version",
+    13: "graph_unreadable",
+}
+_RECOVERY = {
+    "graph_missing": "Check the graph path or build the saved graph first.",
+    "graph_archive": "For GTFS, use viafold.build with an OSM PBF and the ZIP, then open the saved graph.",
+    "graph_version": "Use a compatible version or rebuild from the original inputs.",
+    "graph_unreadable": "Check the file, permissions and size limit. Use a verified graph copy.",
+    "engine_interrupted": "Discard partial output and reconnect before starting another request.",
+    "invalid_query": "Check the operation, fields, types and size of the request.",
+    "query_failed": "Discard partial output and check the request and service policy.",
+    "unknown_graph": "Use a graph ID configured on this server.",
+}
+
+
 class ViafoldError(RuntimeError):
-    """The graph, process or protocol could not be used."""
+    """A failed operation with a stable code and a suggested recovery step."""
+
+    code = "viafold_error"
+
+    def __init__(self, *args: object, code: str | None = None) -> None:
+        super().__init__(*args)
+        if code is not None:
+            self.code = code
+
+    @property
+    def recovery(self) -> str:
+        """A local suggestion only. Viafold never retries a failed request."""
+        return _RECOVERY.get(
+            self.code, "Check the operation and the local Viafold configuration."
+        )
 
 
 class QueryError(ViafoldError):
     """A rejected query. The network can accept the next request."""
+
+    code = "query_failed"
 
 
 def encode(request: Mapping[str, object], *, local: bool) -> tuple[str, bytes]:
@@ -52,13 +88,13 @@ def encode(request: Mapping[str, object], *, local: bool) -> tuple[str, bytes]:
     if not isinstance(op, str) or not (
         op in SINGLE or op in STREAMED or (local and op in LOCAL)
     ):
-        raise QueryError("Unknown operation")
+        raise QueryError("Unknown operation", code="invalid_query")
     try:
         data = json.dumps(body, allow_nan=False, separators=(",", ":")).encode() + b"\n"
     except (TypeError, ValueError, RecursionError):
-        raise QueryError("Expected finite JSON values") from None
+        raise QueryError("Expected finite JSON values", code="invalid_query") from None
     if len(data) > 1 << 20:
-        raise QueryError("Request exceeds 1 MiB")
+        raise QueryError("Request exceeds 1 MiB", code="invalid_query")
     return op, data
 
 
@@ -76,7 +112,10 @@ class Reply:
         if self.complete:
             raise ViafoldError("Unexpected data after the final record")
         if not data.endswith(b"\n"):
-            raise ViafoldError("Viafold stopped before completing the response")
+            raise ViafoldError(
+                "Viafold stopped before completing the response",
+                code="engine_interrupted",
+            )
         try:
             record = json.loads(data)
         except (ValueError, RecursionError):
@@ -86,6 +125,8 @@ class Reply:
         kind = record["type"]
         if kind == "error":
             self.complete = True
+            if record.get("code") == "invalid_query":
+                raise QueryError("Invalid Viafold request", code="invalid_query")
             raise QueryError(record.get("message", "Query failed"))
         if self._row is None and kind == self._op:
             self.complete = True

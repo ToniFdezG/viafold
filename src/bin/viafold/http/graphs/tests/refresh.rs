@@ -10,7 +10,8 @@ fn refresh_is_atomic_and_charges_old_readers_until_their_last_release() {
     let pinned = read(&graphs, A);
     assert!(!graphs.refresh(A).unwrap());
     fs::write(dir.path("one"), b"damaged").unwrap();
-    assert_eq!(graphs.refresh(A), Err(Failure::Unavailable));
+    let unreadable = Err(Failure::Open(crate::diagnostic::UNREADABLE));
+    assert_eq!(graphs.refresh(A), unreadable);
     let before = read(&graphs, A);
     assert!(Arc::ptr_eq(&before.revision, &pinned.revision));
     let mut invalid = pinned.engine().network().to_bytes();
@@ -19,7 +20,7 @@ fn refresh_is_atomic_and_charges_old_readers_until_their_last_release() {
     fs::write(dir.path("one"), &invalid).unwrap();
     assert_eq!(graphs.refresh(A), Err(Failure::Capacity));
     drop(before);
-    assert_eq!(graphs.refresh(A), Err(Failure::Unavailable));
+    assert_eq!(graphs.refresh(A), unreadable);
     assert_eq!(free(&graphs), RESIDENT + LOAD);
     dir.save("one", "new");
     assert!(graphs.refresh(A).unwrap());
@@ -128,7 +129,12 @@ fn bad_scratch_or_stale_predictions_leave_unrelated_graphs_ready() {
         }
         let graphs = dir.directory(bad);
         drop(read(&graphs, B));
-        assert_eq!(graphs.read(A, || false).err(), Some(Failure::Unavailable));
+        let why = if failure == "size" {
+            Failure::Open(crate::diagnostic::UNREADABLE)
+        } else {
+            Failure::Unavailable
+        };
+        assert_eq!(graphs.read(A, || false).err(), Some(why));
         assert!(!graphs.ready(A));
         assert!(graphs.ready(B));
         assert_eq!(free(&graphs), bytes - RESIDENT);

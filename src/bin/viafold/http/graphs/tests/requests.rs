@@ -37,6 +37,60 @@ fn run(test: impl Future<Output = ()>) {
 }
 
 #[test]
+fn identify_cold_graph_errors_only_after_selection_and_recover_after_replacement() {
+    run(async {
+        let folder = Folder::new();
+        let graphs = Arc::new(folder.directory(folder.config(RESIDENT + EXTRA, &["one"])));
+        let app = routes(service(graphs.clone()), 8080);
+        let path = folder.path("one");
+        let probe = || selected(get("/v1/info"), "one");
+        let mut bad = [0; 64];
+        bad[..8].copy_from_slice(b"\x89VIAFOLD");
+        bad[8..12].copy_from_slice(&0u32.to_le_bytes());
+        bad[16..23].copy_from_slice(b"private");
+        for (contents, code) in [
+            (None, "graph_missing"),
+            (Some(b"PK\x03\x04private".as_slice()), "graph_archive"),
+            (Some(bad.as_slice()), "graph_version"),
+            (Some(b"private"), "graph_unreadable"),
+        ] {
+            if let Some(data) = contents {
+                fs::write(&path, data).unwrap();
+            }
+            let request = selected(post_body(r#"{"op":"info"}"#), "one");
+            for q in [probe(), request] {
+                let r = app.clone().oneshot(q).await.unwrap();
+                assert_eq!(r.status(), StatusCode::SERVICE_UNAVAILABLE);
+                assert_eq!(r.headers()["viafold-error"], code);
+                let advice = r.headers()["viafold-recovery"].to_str().unwrap();
+                assert!(!advice.is_empty() && !advice.contains("private"));
+                assert_eq!(
+                    to_bytes(r.into_body(), 1024).await.unwrap(),
+                    &br#"{"error":"snapshot unavailable"}"#[..]
+                );
+            }
+            assert!(!graphs.ready(A));
+            assert_eq!(free(&graphs), RESIDENT + EXTRA);
+        }
+        let query = selected(post_body(r#"{"op":"private"}"#), "one");
+        let rejected = app.clone().oneshot(query).await.unwrap();
+        assert_eq!(rejected.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(rejected.headers()["viafold-error"], "invalid_query");
+        assert!(!graphs.ready(A));
+        let unknown = app
+            .clone()
+            .oneshot(selected(get("/v1/info"), "missing"))
+            .await
+            .unwrap();
+        assert_eq!(unknown.status(), StatusCode::NOT_FOUND);
+        assert!(!unknown.headers().contains_key("viafold-error"));
+        folder.save("one", "good");
+        response(&app, probe(), StatusCode::OK).await;
+        assert!(graphs.ready(A));
+    });
+}
+
+#[test]
 fn validate_names_before_admission_without_disclosing_paths_or_loading() {
     run(async {
         let folder = Folder::new();

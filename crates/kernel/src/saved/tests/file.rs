@@ -12,6 +12,37 @@ fn with_path(label: &str, check: impl FnOnce(&Path)) {
 }
 
 #[test]
+fn graph_error_kinds_follow_the_input_bytes_across_readers() {
+    use crate::NetworkErrorKind::{GraphArchive, GraphVersion, NotFound, Other};
+    with_path("diagnostics", |path| {
+        let open = || GraphFile::open(path, u64::MAX).err().unwrap().kind();
+        assert_eq!(open(), NotFound);
+        assert_eq!(Network::load(path).unwrap_err().kind(), NotFound);
+        let mut next = bytes();
+        next[8..12].copy_from_slice(&u32::MAX.to_le_bytes());
+        for (input, expected) in [
+            (next.as_slice(), GraphVersion),
+            (&next[..63], Other),
+            (b"PK\x05\x06", GraphArchive),
+            (b"PK\x07\x08", GraphArchive),
+            (b"PK\x03\x04", GraphArchive),
+            (b"PK", Other),
+            (b"format 123", Other),
+            (b"", Other),
+        ] {
+            fs::write(path, input).unwrap();
+            assert_eq!(open(), expected);
+            assert_eq!(Network::load(path).unwrap_err().kind(), expected);
+            assert_eq!(Network::from_bytes(input).unwrap_err().kind(), expected);
+            if !input.is_empty() {
+                let limited = GraphFile::open(path, input.len() as u64 - 1).err().unwrap();
+                assert_eq!(limited.kind(), Other);
+            }
+        }
+    });
+}
+
+#[test]
 fn the_file_limit_applies_to_the_open_revision() {
     with_path("limit", |path| {
         let data = bytes();

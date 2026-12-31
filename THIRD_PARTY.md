@@ -69,7 +69,11 @@ code against [independent outputs](tests/reference/README.md) for the same small
 The [open graph reader](crates/kernel/src/saved/file.rs) is a local
 addition to the saved format implementation. The [file tests](crates/kernel/src/saved/tests/file.rs)
 check the same header and section validation during replacement and
-bounded loading.
+bounded loading. The [saved reader](crates/kernel/src/saved/mod.rs)
+and [network errors](crates/kernel/src/error.rs) retain a typed failure
+category for callers. File, byte and pinned readers agree on ZIP
+signatures and unsupported formats. The [command](src/bin/viafold/diagnostic.rs)
+uses these categories without disclosing paths or header strings.
 
 The [boarding calculation](crates/kernel/src/options/search/frequency.rs)
 retains the original half-headway and exact schedule arithmetic from

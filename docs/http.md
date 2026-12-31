@@ -134,6 +134,15 @@ the search found no journey under the supplied limits.
 
 ## Handle failures
 
+In the development build, look for the optional `Viafold-Error`
+and `Viafold-Recovery` headers on malformed queries (400), body
+read or size failures (413) and failures to open a configured graph
+(503). They carry a [stable code and a recovery step](installation.md#recover-from-a-failed-request).
+A graph error never identifies a path or repeats the graph producer's
+text. An invalid selector, unknown ID, capacity refusal or failed
+snapshot update can have the same status as another problem.
+Do not infer a graph error from status alone.
+
 - For a failed HTTP request, check the status code first. The client
   may inspect the `error` field when present. A malformed message or
   unknown field returns 400. A disallowed host, origin or query string
