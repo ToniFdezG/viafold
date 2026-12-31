@@ -149,6 +149,8 @@ jobs:
           enable-cache: false
       - name: Check typed Python client
         run: ./scripts/check_python
+      - name: Check release guards, offline recovery and withdrawal
+        run: uv run --no-project --python 3.13 python -B -m unittest discover -s scripts -p 'test_recovery.py' -v
       - name: Verify the independent GTFS-Realtime protobuf fixtures
         run: |
           uv run --no-project --python 3.13 --with gtfs-realtime-bindings==3.0.0 --with protobuf==7.37.1 python -IB scripts/make_updates.py "$RUNNER_TEMP"

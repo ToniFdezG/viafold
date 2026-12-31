@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+The [recovery guide](docs/releasing.md#withdraw-a-faulty-version)
+explains how to restore a known good version. Check existing locks and
+exact pins even after a release has been withdrawn on PyPI.
+
 On Linux the [performance check](docs/performance.md#separate-the-executable-from-other-resident-pages)
 can show which pages were resident after a separate CLI replay.
 Only the job log and summary include the breakdown. Dashboard results
