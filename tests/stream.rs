@@ -134,3 +134,64 @@ fn simultaneous_publication_has_one_winner_and_keeps_the_complete_file() {
     net.save(&graph).unwrap();
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn demo_returns_the_two_rows_and_both_journeys_in_an_empty_directory() {
+    let dir = std::env::temp_dir().join(format!("viafold-demo-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let exe = env!("CARGO_BIN_EXE_viafold");
+    let result = Command::new(exe)
+        .arg("demo")
+        .current_dir(&dir)
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    assert!(fs::read_dir(&dir).unwrap().next().is_none());
+    fs::remove_dir(&dir).unwrap();
+    assert!(result.status.success());
+    assert!(result.stderr.is_empty());
+    assert!(
+        !Command::new(exe)
+            .args(["demo", "extra"])
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+
+    let rows: Vec<Value> = result
+        .stdout
+        .split(|&byte| byte == b'\n')
+        .filter(|line| !line.is_empty())
+        .map(|line| serde_json::from_slice(line).unwrap())
+        .collect();
+    assert_eq!(rows.len(), 5);
+    assert_eq!(rows[0]["minutes"], serde_json::json!([15, 35]));
+    assert_eq!(rows[1]["minutes"], serde_json::json!([null, null]));
+    assert_eq!(rows[2], serde_json::json!({"type": "end", "rows": 2}));
+    for row in &rows[3..] {
+        assert_eq!(row["candidate"]["arrival_s"], 30601);
+    }
+    assert_eq!(rows[4]["candidate"]["departure_s"], 28738);
+}
+
+#[test]
+fn command_help_needs_neither_files_nor_a_listening_socket() {
+    let exe = env!("CARGO_BIN_EXE_viafold");
+    for name in [
+        "demo", "validate", "build", "stream", "export", "serve", "unknown",
+    ] {
+        let supported = name != "unknown" && (name != "serve" || cfg!(feature = "http"));
+        for flag in ["--help", "-h"] {
+            let result = Command::new(exe).args([name, flag]).output().unwrap();
+            assert_eq!(result.status.success(), supported, "{name} {flag}");
+            if supported {
+                let text = std::str::from_utf8(&result.stdout).unwrap();
+                assert!(text.contains(&format!("viafold {name}")));
+                assert!(text.contains("viafold demo"));
+                assert!(text.contains(concat!("/blob/v", env!("CARGO_PKG_VERSION"), "/docs/")));
+                assert!(result.stderr.is_empty());
+            }
+        }
+    }
+}

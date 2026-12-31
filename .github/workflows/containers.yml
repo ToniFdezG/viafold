@@ -3,14 +3,17 @@ on:
   pull_request:
     paths: &container_paths
       - ".github/workflows/containers.yml"
+      - ".github/workflows/publish-image.yml"
+      - "scripts/container_index.py"
+      - "scripts/test_container_index.py"
       - ".dockerignore"
       - "Dockerfile"
       - "docker/**"
       - "scripts/check_container.py"
       - "scripts/check_compose.py"
       - "scripts/check_compose_client.py"
-      - "src/bin/viafold/http.rs"
-      - "src/bin/viafold/http/**"
+      - "src/bin/viafold/**"
+      - "tests/fixtures/fixture.zip"
       - "examples/transfer.ndjson"
       - "tests/fixtures/grid.osm.pbf"
       - "tests/fixtures/weekday.zip"
@@ -28,13 +31,22 @@ on:
     branches: [main]
     paths: *container_paths
   workflow_dispatch:
+    inputs:
+      retain_revision:
+        description: "Full main commit to retain for review. Leave empty for routine checks."
+        type: string
+        required: false
+      public_digest:
+        description: "Verify anonymous GHCR downloads by digest instead of building."
+        type: string
+        required: false
 
 permissions:
   contents: read
 
 concurrency:
   group: viafold-containers-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 jobs:
   image:
@@ -51,13 +63,97 @@ jobs:
     timeout-minutes: 20
     env:
       ARCH: ${{ matrix.arch }}
+      APPROVED: ${{ inputs.retain_revision }}
+      DIGEST: ${{ inputs.public_digest }}
+      IMAGE: ghcr.io/tonifdezg/viafold
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Build a local image for the native architecture
-        run: docker build --platform "linux/$ARCH" -t viafold:local .
+      - name: Check the target and requested operation
+        run: |
+          version=$(cat docker/VERSION)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-r[1-9][0-9]*$ ]]
+          if [[ -n "$APPROVED" ]]; then
+            test "$GITHUB_REPOSITORY" = ToniFdezG/viafold
+            test "$GITHUB_REF" = refs/heads/main
+            test "$GITHUB_SHA" = "$APPROVED"
+            test "$GITHUB_RUN_ATTEMPT" = 1
+            test -z "$DIGEST"
+          fi
+          if [[ -n "$DIGEST" ]]; then
+            [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          fi
+          skopeo --version
+      - name: Build and reload the exact native OCI image
+        if: inputs.public_digest == ''
+        run: |
+          docker build --platform "linux/$ARCH" --provenance=false \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.version=$(cat docker/VERSION)" \
+            -t viafold:build .
+          cd "$RUNNER_TEMP"
+          docker image save -o build.tar viafold:build
+          skopeo copy --format oci docker-archive:build.tar "oci:$ARCH:checked"
+          skopeo copy "oci:$ARCH:checked" docker-archive:checked.tar:viafold:local
+          docker load -i checked.tar
+      - name: Check public tags and pull the approved index without credentials
+        if: inputs.public_digest != ''
+        run: |
+          version=$(cat docker/VERSION)
+          for ref in ":$version" ":latest" "@$DIGEST"; do
+            skopeo inspect --raw --no-creds "docker://$IMAGE$ref" > "$RUNNER_TEMP/index.json"
+            echo "${DIGEST#sha256:}  $RUNNER_TEMP/index.json" | sha256sum --check
+          done
+          jq -e '.annotations["org.opencontainers.image.revision"] == env.GITHUB_SHA' "$RUNNER_TEMP/index.json"
+          mkdir "$RUNNER_TEMP/anonymous"
+          docker --config "$RUNNER_TEMP/anonymous" pull --platform "linux/$ARCH" "$IMAGE@$DIGEST"
+          docker tag "$IMAGE@$DIGEST" viafold:local
       - name: Compare the container with its command on the host
         run: python3 -IB scripts/check_container.py viafold:local --arch "$ARCH"
       - name: Verify the private Compose service and graph lifecycle
         run: python3 -IB scripts/check_compose.py viafold:local
+      - name: Retain only the tested OCI layout for review
+        if: github.event_name == 'workflow_dispatch' && inputs.retain_revision != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.arch }}
+          path: ${{ runner.temp }}/${{ matrix.arch }}
+          retention-days: 1
+          if-no-files-found: error
+          compression-level: 0
+
+  index:
+    if: github.event_name == 'workflow_dispatch' && inputs.retain_revision != ''
+    needs: image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: incoming
+          digest-mismatch: error
+      - name: Check the native manifests and rehearse a lossless copy
+        shell: bash
+        run: |
+          digest=$(python3 -IB scripts/container_index.py incoming candidate --revision "$GITHUB_SHA")
+          skopeo copy --all --preserve-digests oci:candidate:viafold oci:replay:viafold
+          for layout in candidate replay; do
+            skopeo inspect --raw "oci:$layout:viafold" > index.json
+            echo "${digest#sha256:}  index.json" | sha256sum --check
+          done
+          jq . index.json
+          echo "Viafold $(cat docker/VERSION) at $GITHUB_SHA has index $digest" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: viafold-image
+          path: candidate
+          retention-days: 1
+          if-no-files-found: error
+          compression-level: 0

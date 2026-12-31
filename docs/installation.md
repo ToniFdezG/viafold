@@ -26,6 +26,20 @@ Choose one owner for each loaded graph. Starting several independent
 processes also creates several graph copies. Use `HttpNetwork` to
 connect to an existing server. A `Network` opens its own process.
 
+## Try the CLI without any files
+
+In a [source build](#build-from-source) after 0.1.0, use `viafold demo`.
+It builds the synthetic grid and timetable in memory and runs the
+[three requests](../examples/transfer.ndjson) without reading standard
+input or creating a file. Expect two rows, an end record and two
+journeys. Check [the times and the missed connection](first-journey.md#compare-a-departure-with-a-deadline).
+
+Use `viafold COMMAND --help` or `-h` for `demo`, `validate`, `build`,
+`stream`, `export` and, with HTTP enabled, `serve`. Help exits before
+opening any supplied data or listening for connections. Each command
+links to the manual for the CLI's base version. For the original 0.1.0
+downloads, use `viafold --help` and the [ZIP example](#try-the-bundled-cli-example).
+
 ## Install from a wheel
 
 Use a verified wheel for your operating system and CPU with Python

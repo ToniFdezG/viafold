@@ -20,7 +20,12 @@ graphs outside the checkout.
 ```sh
 docker build --tag viafold:local .
 docker run --rm --network none --read-only viafold:local --version
+docker run --rm --network none --read-only viafold:local demo
 ```
+
+The [demo](installation.md#try-the-cli-without-any-files) runs all five
+records in memory. It needs no volume or local data. Try `build --help`
+in place of `demo` for the graph import options.
 
 The version comes from [Cargo.toml](../Cargo.toml). Record the commit
 and image ID too. The version alone cannot distinguish a development
@@ -28,15 +33,35 @@ build from the published command.
 
 The build runs the [notice check](../scripts/check_notices.py), creates
 the standalone CLI from the same wheel and runs the offline example.
-Only the verified bundle enters the [Distroless CC](https://github.com/GoogleContainerTools/distroless)
-runtime. The executable runs as UID and GID 65532, with `/graph` as
+The [Distroless CC](https://github.com/GoogleContainerTools/distroless)
+runtime includes that bundle, two synthetic feeds and the Compose files.
+The executable runs as UID and GID 65532, with `/graph` as
 its working directory. Find the example, notices and Rust dependency
 inventory under `/opt/viafold`. See [distribution terms](../THIRD_PARTY.md#binary-distribution-terms)
 before redistributing any image.
 
+## Copy the examples from the image
+
+For the saved graph and Compose examples, start in an empty directory.
+Copy the inputs, requests and configuration from the same image you
+will run. `docker create` does not start the process.
+
+```sh
+export VIAFOLD_IMAGE=viafold:local
+container=$(docker create --network none --read-only "$VIAFOLD_IMAGE")
+docker cp "$container:/opt/viafold/example" ./example
+docker rm "$container"
+cd example
+```
+
+Check the [source of the fixtures](../THIRD_PARTY.md#binary-distribution-terms)
+before redistributing them. The generator creates the keys locally
+when you start the Compose example.
+
 ## Build once and query offline
 
-Start a fresh volume for this example. The first container can write
+[Copy the examples](#copy-the-examples-from-the-image) and stay in
+`example/`. Start a fresh volume. The first container can write
 the graph. A second one opens the same volume read-only. No network
 access or host port is required. In a POSIX shell, run
 
@@ -45,12 +70,12 @@ volume=$(docker volume create)
 docker run --rm --network none --read-only --cap-drop ALL \
   --security-opt no-new-privileges --cpus 1 --memory 256m \
   --mount "type=volume,source=$volume,target=/graph" \
-  viafold:local build /opt/viafold/example/input demo.viafold
+  "$VIAFOLD_IMAGE" build /opt/viafold/example/input demo.viafold
 
 docker run --rm -i --network none --read-only --cap-drop ALL \
   --security-opt no-new-privileges --cpus 1 --memory 256m \
   --mount "type=volume,source=$volume,target=/graph,readonly" \
-  viafold:local stream demo.viafold < examples/transfer.ndjson
+  "$VIAFOLD_IMAGE" stream demo.viafold < transfer.ndjson
 ```
 
 Expect two rows with `[15, 35]` and `[null, null]` minutes followed by
@@ -84,10 +109,15 @@ compares the bundle with the source and checks the dependency graph.
 It runs the extracted command on the host. On another operating system,
 pass `--native /absolute/path/to/viafold` for a matching host build.
 Two independent readers must reproduce every byte of the five native
-records. The check removes its test volume. Only use images you trust.
+records. The in-memory demo must also agree without a mount. Pass
+`--previous IMAGE` to build with a previous local image, read with both
+versions and return to the original reader on the same volume. The check
+removes its test volume. Only use images you trust.
 
 [Container CI](../.github/workflows/containers.yml) uses separate Linux
-runners for the two architectures and discards the images. Local
+runners for the two architectures. Routine runs discard the images.
+Maintainers can [retain a reviewed build](releasing.md#publish-the-linux-image)
+for a separate GHCR publication. Local
 [emulation](https://docs.docker.com/build/building/multi-platform/#qemu)
 can check behavior. Use native hosts for performance comparisons.
 The [HTTP API](http.md) still binds to loopback. Keep the port private.
@@ -107,16 +137,15 @@ mutual TLS. No port is published on the host.
 
 ### Start with the transfer example
 
-First [build the local image](#build-the-image). Use a non-root
-account, a POSIX shell, OpenSSL and Docker Compose with `up --wait`.
-Run the following from the repository root in one shell. Use a
-fresh project name so its volume is separate from other runs.
+First [copy the examples](#copy-the-examples-from-the-image). Use a
+non-root account, a POSIX shell, OpenSSL and Docker Compose with
+`up --wait`. Run these commands from `example/` in the same shell.
+A fresh project name keeps its volume separate from other runs.
 
 ```sh
 export COMPOSE_FILE="$PWD/docker/compose.yaml"
 export COMPOSE_PROJECT_NAME="viafold-demo-$(openssl rand -hex 6)"
-export VIAFOLD_IMAGE=viafold:local
-export VIAFOLD_INPUT="$PWD/python/viafold/_example_data"
+export VIAFOLD_INPUT="$PWD/input"
 export VIAFOLD_TLS_USER="$(id -u):$(id -g)"
 VIAFOLD_TLS_DIR=$(sh docker/demo-certs)
 export VIAFOLD_TLS_DIR
@@ -141,7 +170,7 @@ It reads `/input` and is the only service with write access to
 the graph volume. The running server sees `/graph` read-only.
 
 ```sh
-head -n 1 examples/transfer.ndjson | docker compose run --rm -T client \
+head -n 1 transfer.ndjson | docker compose run --rm -T client \
   -H 'Content-Type: application/json' --data-binary @- \
   https://viafold:8443/v1/query
 ```
@@ -165,10 +194,10 @@ copies inside a private temporary directory.
 docker compose down
 inputs=$(mktemp -d)
 mkdir "$inputs/first" "$inputs/second"
-cp tests/fixtures/grid.osm.pbf "$inputs/first/"
-cp tests/fixtures/grid.osm.pbf "$inputs/second/"
-cp tests/fixtures/weekday.zip "$inputs/first/shared.zip"
-cp tests/fixtures/mixed_clock.zip "$inputs/second/shared.zip"
+cp input/grid.osm.pbf "$inputs/first/"
+cp input/grid.osm.pbf "$inputs/second/"
+cp clocks/weekday.zip "$inputs/first/shared.zip"
+cp clocks/mixed_clock.zip "$inputs/second/shared.zip"
 chmod 755 "$inputs/first" "$inputs/second"
 chmod 644 "$inputs"/first/* "$inputs"/second/*
 for name in first second

@@ -56,3 +56,9 @@ logs. Keep sensitive details out of issues and pull requests.
   Only the separate publishing job can request an identity token.
   Keep the publishing job free of repository code and long-lived keys.
   See the [license terms](LICENSE) and [source record](THIRD_PARTY.md).
+- Treat [retained Linux images](docs/releasing.md#publish-the-linux-image)
+  as public too. Only the manual GHCR job may write packages. It accepts
+  one reviewed two-platform digest from a successful main build. Keep
+  checkouts, private keys, data mounts and long-lived registry credentials
+  out of that job. Approve public visibility separately. Pin deployments
+  by index digest and keep the previous image and graph for rollback.

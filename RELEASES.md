@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+[`viafold demo`](docs/installation.md#try-the-cli-without-any-files)
+runs the two-bus example in memory. Use `viafold COMMAND --help` or
+`-h` to see the syntax for an individual command. The original 0.1.0
+CLI and Python downloads still use the two-step example.
+
 The [README](README.md) links the CLI version directly to its GitHub
 Release. Use the badges to find supported platforms, the offline demo,
 Docker setup, the agent skill and comparisons with R5 and OpenTripPlanner.
@@ -15,8 +20,9 @@ Build a [local Linux image](docs/docker.md) for AMD64 or ARM64.
 Run the CLI without root, build a saved graph in a fresh volume and
 open it read-only from other containers. The [Compose example](docs/docker.md#serve-on-a-private-compose-network)
 uses mutual TLS on a private network. Select [multiple independent graphs](docs/docker.md#select-one-of-two-graphs)
-by ID. No image has been published. The Python wheels and standalone
-ZIPs for 0.1.0 are unchanged.
+by ID. [Copy the examples from the image](docs/docker.md#copy-the-examples-from-the-image)
+to use the CLI and Compose without a source tree. No image has been
+published. The Python wheels and standalone ZIPs for 0.1.0 are unchanged.
 
 The [Python guide](docs/first-journey.md#choose-a-python-method) and
 [agent skill](skills/viafold/SKILL.md#choose-the-time-argument) show

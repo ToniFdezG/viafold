@@ -1,5 +1,37 @@
 # Engineering log
 
+## 2026-12-31
+
+### Prepare a reviewed Linux image for GHCR
+
+Reload both native images from OCI before the CLI and Compose checks.
+[Assemble an index](scripts/container_index.py) for an approved main
+revision and [verify it before publication](docs/releasing.md#publish-the-linux-image).
+Check mismatched platforms, revisions, layers, links and runtime defaults.
+In an isolated registry, compare the version, latest and digest with
+the candidate and retrieve all layers unchanged. Keep package writes
+out of routine CI. Public access still needs a separate download check.
+
+### Include the Compose example in the Linux image
+
+[Extract the example](docs/docker.md#copy-the-examples-from-the-image)
+from the image. Compare the included files with their sources and
+regenerate the two synthetic feeds. Run [the Compose checks](scripts/check_compose.py)
+using the extracted configuration. Check the in-memory demo and add
+[an optional rollback test](scripts/check_container.py) for read-only
+graphs. ARM64 and emulated AMD64 return all five records through an
+upgrade and rollback. Check the private gateway on ARM64. Generate
+TLS certificates outside the image.
+
+### Run the first trip without a checkout
+
+Add [`viafold demo`](docs/installation.md#try-the-cli-without-any-files)
+using the existing in-memory builder and stream dispatcher. Give every
+enabled command its own help and a versioned manual link. Check both
+help flags, the default and minimal builds, the [extracted command](scripts/check_cli.py)
+and all five records against a saved graph. No input, file or server
+is needed. The 0.1.0 downloads predate these additions.
+
 ## 2026-12-30
 
 ### Link the CLI badge to its published version

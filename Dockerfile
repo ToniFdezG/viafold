@@ -29,8 +29,11 @@ RUN --network=none uv run --offline --no-project python -IB scripts/package_cli.
 
 FROM gcr.io/distroless/cc-debian12:nonroot@sha256:9dac0a79194e45a7da0158a9c6da57b217585af0786db3845d1f0ec1a0dd182f
 LABEL org.opencontainers.image.title="Viafold" \
+      org.opencontainers.image.description="Multimodal journey planning, travel time matrices and accessibility with one street and transit graph." \
       org.opencontainers.image.source="https://github.com/ToniFdezG/viafold"
 COPY --from=build /bundle/ /opt/viafold/
+COPY docker/compose.yaml docker/compose.graphs.yaml docker/graphs.json docker/demo-certs docker/nginx.conf /opt/viafold/example/docker/
+COPY tests/fixtures/weekday.zip tests/fixtures/mixed_clock.zip /opt/viafold/example/clocks/
 COPY --from=build --chown=65532:65532 /graph /graph
 WORKDIR /graph
 USER 65532:65532
