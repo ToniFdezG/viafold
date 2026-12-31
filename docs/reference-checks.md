@@ -5,12 +5,39 @@ for a check you can run locally. The [journey comparison](#replay-the-preview-ag
 uses archived OpenTripPlanner responses. The [timing study](#routing-setup)
 below used older builds and separate, private inputs.
 
+## Cite a reproducible result
+
+For the published version use [CITATION.cff](../CITATION.cff).
+
+> Viafold contributors (2026). *Viafold* (version 0.1.0) [Software].
+> [GitHub release](https://github.com/ToniFdezG/viafold/releases/tag/v0.1.0).
+
+Record the command or wheel hash, platform and graph format. For a
+development build cite the actual commit and build options. For a
+container record its [image digest](docker.md) as well as the engine
+version. Cite each map, timetable and comparison engine separately.
+Record the source version or extraction date, license and input hash
+where available. Include the service clock, limits, seeds, percentiles,
+treatment of unreachable trips and [measurement procedure](measurements.md).
+Publish reproducible synthetic inputs when the originals are restricted.
+
 ## Reproduce the r5r examples
 
 How many destinations can you reach in 45 minutes? We checked the
 macOS arm64 command from the Viafold 0.1.0 preview `9e12058` against
 R5 7.6 via r5r 2.5.0 on 30 December 2026. Each engine built a new
 graph from the same streets and schedules. This checks answers only.
+
+On 31 December 2026 the [published 0.1.0](../CITATION.cff) command
+from the macOS ARM64 ZIP reproduced the aggregates below, including
+both walking controls. These identifiers distinguish the release
+and the inputs used for that repeat.
+
+| Item | SHA-256 |
+| --- | --- |
+| Extracted macOS ARM64 command | `25b85b6c69e1d0b1b6e42802ff6602b6ac3e97ba34c02ef3f1d8b6f0e368a645` |
+| [r5r 2.5.0 source archive with example networks](https://cran.r-project.org/package=r5r) | `73fd727c7f1b10fda301a39d3f008ccf2a9794869b917ab02498c8ae4825c0b8` |
+| [R5 7.6 JAR](https://github.com/conveyal/r5/releases/tag/v7.6) | `8bf56cd06964c42ff4b776977d3c39118692bdf3349dc01959d899ec20fb289e` |
 
 With the [r5r prerequisites](https://ipea.github.io/r5r/), Java 21,
 r5r 2.5.0, data.table and jsonlite available in R, run the

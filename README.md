@@ -356,6 +356,9 @@ and [native CPU, memory and accuracy results](docs/measurements.md#native-result
 
 ## Development
 
+[Get help](SUPPORT.md) · [Code of conduct](CODE_OF_CONDUCT.md) ·
+[Cite a release](docs/reference-checks.md#cite-a-reproducible-result)
+
 [Architecture](ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md) ·
 [Working agreements](AGENTS.md) · [Security](SECURITY.md) ·
 [Roadmap and verification](ROADMAP.md) · [Engineering log](CHANGELOG.md)

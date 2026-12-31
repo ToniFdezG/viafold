@@ -334,6 +334,22 @@ separately with Jupyter tools. Review the [original manifest digest](../RELEASES
 and update the version, checks and expected outputs together when
 changing this baseline.
 
+### Update the software citation
+
+After a verified release, set [CITATION.cff](../CITATION.cff) to the
+published version, full commit, release URL and UTC release date. Keep
+the previous citation while a new version is being prepared. Check
+the rendered citation and compare it with the tag and release record.
+
+```sh
+uv run --python 3.13 --no-project --with cffconvert==2.0.0 \
+  --with "ruamel.yaml<0.18" cffconvert --infile CITATION.cff --validate
+```
+
+Update the [reproduction guide](reference-checks.md#cite-a-reproducible-result)
+when an example has been repeated. Preserve the versions used for
+older results.
+
 ## Publish the Linux image
 
 Release the image independently of the Python and CLI archives. Set

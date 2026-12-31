@@ -1,0 +1,21 @@
+cff-version: 1.2.0
+message: "Cite the version used in your analysis. Cite the network inputs separately."
+type: software
+title: Viafold
+authors:
+  - name: Viafold contributors
+version: "0.1.0"
+date-released: 2026-12-30
+commit: c2ab2f8f34dcde46a8bb3ff0281569eafc223333
+repository-code: "https://github.com/ToniFdezG/viafold"
+url: "https://github.com/ToniFdezG/viafold/releases/tag/v0.1.0"
+license: MIT
+abstract: >-
+  Viafold computes public transport journeys, travel time matrices and
+  accessibility from OpenStreetMap and GTFS on a single local graph.
+keywords:
+  - public transport
+  - routing
+  - accessibility
+  - GTFS
+  - OpenStreetMap

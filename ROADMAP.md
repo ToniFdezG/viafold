@@ -8,9 +8,9 @@ name, operator, host or benchmark.
 
 | When | Priorities |
 | --- | --- |
-| Now | Check [matrix accuracy and cost](#resume-routing-comparisons), review [memory signals](#track-performance-over-time) and [test contributor guidance](#support-contributors-and-researchers). |
-| Next | Repeat [first use](#make-the-first-trip-easy-to-reproduce) with independent readers and [trace the one-way approach](#extend-integrations-and-independent-comparisons). |
-| Before wider adoption | [Support contributors and researchers](#support-contributors-and-researchers) and check [integration requirements](#conditions-for-adoption) before expanding the [client interfaces](#extend-integrations-and-independent-comparisons). |
+| Now | Check [matrix accuracy and cost](#resume-routing-comparisons), review [memory signals](#track-performance-over-time) and [trace the one-way approach](#extend-integrations-and-independent-comparisons). |
+| Next | Repeat [first use](#make-the-first-trip-easy-to-reproduce) with independent readers and [compare public workloads](#extend-integrations-and-independent-comparisons). |
+| Before wider adoption | Review [integration requirements](#conditions-for-adoption) and the [support policy](SECURITY.md#supported-releases-and-response) before expanding the [client interfaces](#extend-network-analysis-and-language-support). |
 
 [Evidence and next checks](#evidence-and-next-checks) · [Engineering history](CHANGELOG.md)
 
@@ -125,8 +125,8 @@ use format 8. Format 7 stays readable and retains its version on save.
 3. **Check release and support guidance.** Review any [advisory
    findings](SECURITY.md#check-public-advisories) and repeat the
    [maintenance drill](docs/releasing.md#repeat-the-maintenance-drill)
-   for a new release. Follow the [support checks](#support-contributors-and-researchers)
-   with a synthetic report. Continue the [clean-session checks](docs/agents.md#measure-discovery-separately)
+   for a new release. Update the [citation](docs/releasing.md#update-the-software-citation)
+   after verifying the published files. Continue the [clean-session checks](docs/agents.md#measure-discovery-separately)
    with independent readers.
 4. **Review the [performance history](#track-performance-over-time).**
    Check reachability before costs. Follow the [method](docs/performance.md)
@@ -1117,14 +1117,18 @@ still apply to p95, CPU and peak memory.
 
 ### Support contributors and researchers
 
-- [ ] Add a code of conduct, support and triage guidance, and issue
-  and pull request templates linked from [Contributing](CONTRIBUTING.md).
-  Try a report with a synthetic timetable, version, expected result and
-  reproduction steps. Route vulnerabilities to [private reporting](SECURITY.md)
-  and exclude private feeds, traces and passenger coordinates.
-- [ ] Add a validated `CITATION.cff` with release-specific metadata.
-  Check that a reader can identify the exact software version, cite
-  inputs separately and reproduce a [published comparison](docs/reference-checks.md).
+- [x] Link [community conduct](CODE_OF_CONDUCT.md), [support and
+  triage](SUPPORT.md) and [issue and pull request templates](CONTRIBUTING.md#report-a-problem-or-propose-a-change).
+  Check [the forms and the offline example](scripts/check_community.py)
+  with the installed wheel. Reproduce the one-second transfer boundary.
+  Direct software vulnerabilities to [private reporting](SECURITY.md).
+  The exercise uses synthetic data and creates no public report.
+- [x] Validate [CITATION.cff](CITATION.cff) for the published 0.1.0.
+  Check the release, commit, version, date and citation export.
+  [Cite inputs separately](docs/reference-checks.md#cite-a-reproducible-result).
+  Repeat the [two public r5r examples](docs/reference-checks.md#reproduce-the-r5r-examples)
+  with the command from the release ZIP. Repeat after any relevant
+  change to the software or the input versions.
 
 ### Extend integrations and independent comparisons
 
