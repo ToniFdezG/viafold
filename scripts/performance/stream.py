@@ -1,5 +1,6 @@
 """Warm, single-client queries over the CLI's pipes, independent of HTTP."""
 
+from collections.abc import Callable
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -26,6 +27,7 @@ def measure(
     passes: int,
     *,
     timeout: float = 60,
+    after_replay: Callable[[int], None] | None = None,
 ) -> dict[str, float]:
     """Check all replies against a separate run. Exclude hashing from latency."""
     requests = [
@@ -54,6 +56,8 @@ def measure(
                     raise RuntimeError("stream replay differs from the reference")
                 if index:
                     samples.append(elapsed)
+        if after_replay is not None:
+            after_replay(child.pid)
         child.stdin.close()
         if child.stdout.read(1):
             raise RuntimeError("extra stream output")

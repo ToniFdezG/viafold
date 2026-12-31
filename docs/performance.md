@@ -127,6 +127,59 @@ bytes directly. Both paths report MiB. The [regression test](../scripts/test_per
 keeps the launcher larger than the command and includes allocations
 during shutdown. A missing Linux report fails the trial.
 
+### Separate the executable from other resident pages
+
+On Linux, `--summary` requests a second CLI replay **after** the paired
+measurements finish. The [job summary and log](../.github/workflows/performance.yml)
+include the median of four new launches for each build and workload.
+The executable, inputs and number of passes are the same. Each launch
+checks the answers against a separate run before it can contribute.
+These figures do not change the dashboard, alerts or archived JSON.
+
+The [probe](../scripts/performance/residency.py) reads the measured
+child's [Linux memory maps](https://docs.kernel.org/filesystems/proc.html)
+after the final reply and before closing its input. It reports sizes
+in KiB and discards file names, process IDs and addresses.
+
+| Column | Meaning |
+| --- | --- |
+| Peak | GNU time high-water mark over the separate process lifetime, including shutdown. |
+| Resident | Sum of `Rss` across the child's mappings just after the last reply. |
+| Executable | Resident pages mapped from the Viafold binary, identified by device and inode. Includes data sections. |
+| Anonymous | Sum of `Anonymous` across all mappings. Includes more than the allocator's live objects. |
+| Private dirty | Sum of `Private_Dirty` across all mappings. |
+
+The last three categories can overlap. A snapshot can miss a temporary
+allocation. These figures cannot reconstruct the peak or establish a
+memory leak. A host without suitable procfs access shows `unavailable`.
+Repeat on the target architecture and check the number of simultaneous
+processes before sizing a deployment.
+
+#### A second look at scheduled arrivals
+
+The [x86-64 comparison](https://github.com/ToniFdezG/viafold/actions/runs/52998534887)
+flagged a 2.90% increase in CLI peak RSS between 0.1.0 and `705adbe`.
+We repeated the same scheduled arrivals on a separate Linux ARM64 host
+(Apple M5, four CPUs, 2 GiB limit, 4 KiB pages, Rust 1.97.1).
+We interleaved four release builds in 32 blocks. Each launch ran one
+conditioning pass and four warm passes of 24 requests on the
+171,920-byte graph. All replies matched. Twelve additional launches
+per build sampled resident pages after the final response.
+
+| Revision | Median peak (KiB) | Median resident (KiB) | Executable (KiB) | Private dirty (KiB) |
+| --- | ---: | ---: | ---: | ---: |
+| `c2ab2f8` (0.1.0) | 8,480 | 8,340 | 6,376 | 1,524 |
+| `dda76ed` | 8,880 | 8,602 | 6,636 | 1,532 |
+| `a26b677` | 9,008 | 8,790 | 6,824 | 1,526 |
+| `705adbe` | 8,736 | 8,664 | 6,696 | 1,530 |
+
+The last build used 256 KiB more at peak than 0.1.0 in the median
+and had a higher peak in all 32 blocks. At the final response,
+320 KiB of the 324 KiB difference in median resident sizes came
+from mappings of the binary. This observation is specific to these
+ARM64 builds. Inspect the measurements on the original architecture
+before attributing a signal to the same cause.
+
 ## Follow a series
 
 The host description, current compiler, protocol, input and request
