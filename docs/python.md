@@ -312,6 +312,13 @@ between independent graphs.
   with both upload modes.
   Open a new handle after a fork. Both clients reject attempts to
   resume an inherited iterator in a child process.
+- In the development client, `matrix`, `journey_matrix` and
+  `journey_durations` check the [requested axes](protocol.md#check-a-complete-matrix-reply)
+  in both transports. A wrong clock, index, width or final count
+  raises `ViafoldError`. The local process or the affected HTTP
+  connection closes. Discard every row of that request. In 0.1.0,
+  compare the requested and returned dimensions yourself. An end
+  count can match a shortened reply.
 - `BusyError.source` is `"client"` for a full pool or `"server"` for
   an explicit refusal. The client never retries. Apply a bounded retry
   policy only for a known refusal. A transmission failure cannot tell

@@ -115,10 +115,18 @@ class Rollback(unittest.TestCase):
             with self.assertRaises(ValueError):
                 command_digest(wheel)
 
-    def test_workflow_uses_the_same_release_for_both_checks(self) -> None:
+    def test_workflow_uses_the_same_release_for_all_checks(self) -> None:
         workflow = (ROOT / ".github/workflows/platforms.yml").read_text(
             encoding="utf-8"
         )
         self.assertIn(f"gh release download v{self.version} ", workflow)
         self.assertIn("scripts/check_previous.py ../published ../previous ", workflow)
-        self.assertEqual(workflow.count("--previous ../previous"), 2)
+        for variant in ("preview", "distribution"):
+            self.assertIn(
+                f"scripts/prepare_candidate.py --out-dir dist/{variant} --previous ../previous",
+                workflow,
+            )
+        self.assertIn(
+            "scripts/check_contract.py dist/distribution/*.zip --previous ../previous/*.zip",
+            workflow,
+        )

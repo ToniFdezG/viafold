@@ -2,6 +2,27 @@
 
 ## 2026-12-31
 
+### Check routing schemas and reject incomplete matrices
+
+Validate [22 examples](scripts/check_contract.py) against a standalone
+[schema](schemas/routing.schema.json) and compare successful results
+across the verified 0.1.0 and development commands. Exercise strict
+and estimated arrivals, a one-second deadline, invalid input and
+recovery. Check all three direct modes in both directions. Test the
+[reader](scripts/check_readers.py) and [installed client](scripts/check_install.py)
+with missing, extra and reordered rows.
+
+The previous client accepted one row and `end.rows = 1` for a
+two-row matrix. An empty HTTP reply with `end.rows = 0` also passed
+for all three matrix operations. Both transports now check the
+requested dimensions and order. The client keeps just the clocks,
+ranks, direction and axis sizes for validation. A consumer must
+still discard partial results. The schema covers individual routing
+records. Calendar validity and graph-dependent rules remain engine
+checks. The workspace passed 784 Rust tests, the demo, static checks,
+195 script tests and 26 diagrams on macOS. Four Linux checks run in CI.
+The platform jobs compare the two commands using verified archives.
+
 ### Rehearse an upgrade with the published client and command
 
 Use the [reviewed 0.1.0 files](scripts/check_previous.py) for rollback

@@ -304,9 +304,9 @@ class _Reader(Queries):
     @contextmanager
     def _response(
         self, request: Mapping[str, object]
-    ) -> Iterator[tuple[str, http.client.HTTPResponse]]:
+    ) -> Iterator[tuple[Reply, http.client.HTTPResponse]]:
         with self._pool._slot():
-            op, body = encode(request, local=False)
+            reply, body = encode(request, local=False)
             with self._pool._connection() as connection:
                 if self._pool._wait:
                     if not admitted(connection, len(body), self._id):
@@ -317,12 +317,11 @@ class _Reader(Queries):
                 del body
                 with connection.getresponse() as response:
                     _check(response, confirmed=self._pool._wait)
-                    yield op, response
+                    yield reply, response
 
     def records(self, request: Mapping[str, object]) -> Generator[Record, None, None]:
         """Stream a single operation. Only a verified response can reuse its socket."""
-        with self._response(request) as (op, response):
-            reply = Reply(op)
+        with self._response(request) as (reply, response):
             while not reply.complete:
                 line = response.readline(self._pool._limit + 1)
                 if len(line) > self._pool._limit:

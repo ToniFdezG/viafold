@@ -63,7 +63,9 @@ with a persistent graph volume.
    Each independent graph owner loads a separate copy. [Python threads](python.md#share-one-graph-across-threads)
    and separate programs can query the same running service. To share
    resources across networks, [configure a directory of graphs](graphs.md).
-3. [Recover from an error](installation.md#recover-from-a-failed-request).
+3. [Validate requests and complete responses](protocol.md#validate-a-routing-request-or-response)
+   against the [routing schema](../schemas/routing.schema.json).
+   [Recover from an error](installation.md#recover-from-a-failed-request).
    [Investigate a discrepancy](accuracy.md), [measure resource use](measurements.md)
    and [check the graph migration notes](../RELEASES.md) before upgrading.
 

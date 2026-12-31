@@ -1150,6 +1150,23 @@ class Wheel(unittest.TestCase):
             self.assertEqual(interrupted.exception.code, "engine_interrupted")
             self.assertIn("partial", interrupted.exception.recovery)
 
+    def test_short_matrix_with_a_consistent_end_count_closes_the_stream(self) -> None:
+        with patch("subprocess.Popen") as create:
+            child = create.return_value
+            child.stdout.readline.side_effect = [
+                b'{"type":"info"}\n',
+                b'{"type":"row","sample":0,"origin":0,"departure_s":28500,'
+                b'"minutes":[15,35],"percentile":50,"network_has_frequencies":false}\n',
+                b'{"type":"end","rows":1}\n',
+            ]
+            with viafold.Network(self.graph) as net:
+                rows = net.matrix(**MATRIX)
+                self.assertEqual(next(rows)["minutes"], [15, 35])
+                with self.assertRaises(viafold.ViafoldError):
+                    next(rows)
+                self.assertTrue(net.closed)
+                child.communicate.assert_called_once()
+
     def test_assignment_without_a_summary_closes_the_stream(self) -> None:
         for op in ("assign", "assign_frequency"):
             with self.subTest(op=op), patch("subprocess.Popen") as create:

@@ -76,6 +76,12 @@ read.
    resuming traffic. If a rebuilt graph cannot be read, use the saved
    copy instead of editing its header.
 
+The [routing schema](protocol.md#validate-a-routing-request-or-response)
+covers seven operations. Test shared examples against both commands.
+A reader that only validates individual rows can still accept an
+incomplete response. Check the [order and terminal count](protocol.md#check-a-complete-matrix-reply)
+before saving results or switching traffic.
+
 ## Rehearse a switch
 
 Run the [offline replacement check](installation.md#verify-an-offline-installation)

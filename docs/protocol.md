@@ -18,6 +18,53 @@ in `info` and use `{"op":"alerts"}` for the alert list. An operator can
 send `{"op":"refresh"}` over standard input to reload the entire set.
 Neither control accepts a path in the request. HTTP rejects `refresh`.
 
+## Validate a routing request or response
+
+The [routing schema](../schemas/routing.schema.json) is a self-contained
+JSON Schema 2020-12 document. Store a copy from the revision you support.
+All references point inside the file. The document validates **one
+record**. Use `#/$defs/Request` for input or `#/$defs/Response` for
+one output record. Check `#/$defs/Error` for a failed operation. Use
+the whole document as the reference base when selecting a definition.
+
+| Operation | Request definition | Successful output | Order |
+| --- | --- | --- | --- |
+| [`matrix`](#matrix) | `MatrixRequest` | `MatrixRow`, then `End` | Clock, origin, ascending percentile |
+| [`journey_matrix`](#journey-matrix) | `JourneyMatrixRequest` | `JourneyRow`, then `End` | Origin, clock |
+| [`journey_durations`](#duration-only) | `JourneyMatrixRequest` | `DurationRow`, then `End` | Origin, clock |
+| [`route`](#detailed-route) | `RouteRequest` | `Route` | One candidate or null |
+| [`plan`](#compare-alternatives) | `PlanRequest` | `Plan` | One record with the alternatives |
+| [`journey_window`](#sample-a-journey-window) | `JourneyWindowRequest` | `JourneyWindow` | Ordered samples and ranked choices |
+| [`via`](#visit-a-sequence) | `ViaRequest` | `Via` | One sequence or null |
+
+Other operations, graph startup failures and HTTP status responses
+are outside this schema. Check the [transport](http.md#handle-failures)
+before reading NDJSON. Reject unknown request fields. Readers can
+ignore additional response fields. Encode integers without a decimal
+point or exponent. A schema validator can treat `1.0` as an integer
+while Viafold expects `1`. The engine also checks calendar dates,
+timetable availability, mode restrictions and limits involving
+several fields, including the total number of cells.
+
+### Check a complete matrix reply
+
+1. Count the requested origins and clocks **including duplicates**.
+   Multiply those counts. For `matrix` only, also multiply by the
+   number of percentiles, one by default.
+2. Check the indices, clock, order and number of columns against the
+   request. A [duration row](#duration-only) uses seconds. A [sampled
+   row](#matrix) uses minutes. A missing duration and zero have
+   different meanings.
+3. Accept the result only when `end.rows` equals both the expected
+   count and the number of complete rows read. For two requested
+   departures and one origin at P50, one row followed by `{"type":"end","rows":1}`
+   is incomplete. An [error](#errors) also invalidates preceding rows.
+
+The [contract check](../scripts/check_contract.py) runs the shared
+examples with a synthetic timetable, including a delayed trip. See
+[the test command](../CONTRIBUTING.md#check-routing-contracts) for
+single-version and cross-version checks.
+
 ## Inputs
 
 Coordinates are WGS84 `[longitude, latitude]` in degrees. Dates are numbers
