@@ -8,12 +8,15 @@ without logging coordinates. Never benchmark production traffic.
 import argparse
 import hashlib
 import json
-import resource
 import statistics
 import subprocess
 import sys
 import time
 from pathlib import Path
+
+if sys.flags.isolated:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+import measure_process
 
 
 def replay(
@@ -67,28 +70,22 @@ def main() -> None:
     inputs = args.workload.read_bytes().splitlines()
     if not inputs or any(not r.strip() or len(r) >= 1 << 20 for r in inputs):
         parser.error("use nonempty request lines shorter than 1 MiB")
-    started = time.perf_counter()
-    with subprocess.Popen(
+    with measure_process.command(
         [args.binary.resolve(), "stream", args.graph],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
-    ) as child:
-        try:
-            expected = replay(child, inputs)
-            first = time.perf_counter() - started
-            warm = []
-            for _ in range(args.repeats):
-                start = time.perf_counter()
-                actual = replay(child, inputs)
-                warm.append(time.perf_counter() - start)
-                if actual != expected:
-                    raise RuntimeError("response changed on replay")
-        finally:
-            assert child.stdin is not None
-            child.stdin.close()
-            if child.wait() != 0:
-                raise RuntimeError("Viafold exited unsuccessfully")
-    usage = resource.getrusage(resource.RUSAGE_CHILDREN)
+        stderr=None,
+    ) as trial:
+        child = trial.child
+        expected = replay(child, inputs)
+        first = time.perf_counter() - trial.started
+        warm = []
+        for _ in range(args.repeats):
+            start = time.perf_counter()
+            actual = replay(child, inputs)
+            warm.append(time.perf_counter() - start)
+            if actual != expected:
+                raise RuntimeError("response changed on replay")
     print(
         json.dumps(
             {
@@ -101,10 +98,8 @@ def main() -> None:
                     round(statistics.median(warm) * 1000, 3) if warm else None
                 ),
                 "passes_including_first": 1 + len(warm),
-                "child_cpu_total_s": round(usage.ru_utime + usage.ru_stime, 6),
-                "child_peak_rss_mib": round(
-                    usage.ru_maxrss / (2**20 if sys.platform == "darwin" else 1024), 2
-                ),
+                "child_cpu_total_s": round(trial.cost.cpu_s, 6),
+                "child_peak_rss_mib": round(trial.cost.peak_bytes / 2**20, 2),
                 "graph_file_bytes": args.graph.stat().st_size,
             },
             indent=2,

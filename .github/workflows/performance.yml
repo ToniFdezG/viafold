@@ -14,6 +14,8 @@ on:
       - "scripts/performance_history.py"
       - "scripts/test_performance*.py"
       - "scripts/measure_http.py"
+      - "scripts/measure_process.py"
+      - "scripts/http_rate.py"
       - "scripts/compare_http.py"
       - "scripts/compare_builds.py"
       - "scripts/make_schedules.py"
@@ -70,6 +72,7 @@ jobs:
           TAG: ${{ steps.baseline.outputs.tag }}
         run: |
           set -euo pipefail
+          /usr/bin/time --version | grep -i "GNU Time"
           # Compilers finish before the first graph build. All pairs share this VM.
           mkdir "$RUNNER_TEMP/runs"
           output="$RUNNER_TEMP/runs/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.json"

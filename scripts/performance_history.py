@@ -16,24 +16,26 @@ def summary(report: Record) -> str:
     lines = [
         "## Viafold performance",
         "",
-        "The rows compare complete responses. Times are medians across fresh server processes.",
+        "The rows compare complete responses. Warm latencies are medians across fresh processes.",
         "",
-        "| Service | Query | Baseline | Status | Reached | Lost | Warm p95 (ms) | Review |",
-        "| --- | --- | --- | --- | ---: | ---: | ---: | --- |",
+        "| Service | Query | Baseline | Status | Reached | Lost | CLI p95 (ms) | HTTP p95 (ms) | Review |",
+        "| --- | --- | --- | --- | ---: | ---: | ---: | ---: | --- |",
     ]
     for service, ops in report["results"].items():
         for op, roles in ops.items():
             for role, row in roles.items():
                 note = row["status"]
-                found = lost = p95 = "—"
+                found = lost = cli = http = "—"
                 if "coverage" in row:
                     c = row["coverage"]
                     found = f"{c['candidate']} / {c['total']}"
                     lost = str(c["lost"])
-                    p95 = f"{row['metrics']['warm_p95_ms']['candidate'][1]:.3f}"
+                    if "stream_p95_ms" in row["metrics"]:
+                        cli = f"{row['metrics']['stream_p95_ms']['candidate'][1]:.3f}"
+                    http = f"{row['metrics']['warm_p95_ms']['candidate'][1]:.3f}"
                 review = ", ".join(row.get("signals", [])) or "—"
                 lines.append(
-                    f"| {service} | {op} | {role} | {note} | {found} | {lost} | {p95} | {review} |"
+                    f"| {service} | {op} | {role} | {note} | {found} | {lost} | {cli} | {http} | {review} |"
                 )
     return "\n".join(lines) + "\n"
 

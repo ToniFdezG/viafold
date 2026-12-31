@@ -8,13 +8,19 @@ name, operator, host or benchmark.
 
 | When | Priorities |
 | --- | --- |
-| Now | [Docker 0.1.0-r1](#ship-an-official-docker-image) is public on Linux AMD64 and ARM64. Verify the [performance history](#track-performance-over-time) and continue [first-use checks](#2-help-people-and-agents-find-and-use-viafold). |
-| Next | Focus maintenance on [matrix accuracy](#resume-routing-comparisons), [first use](#make-the-first-trip-easy-to-reproduce) and [safe upgrades](#make-installation-and-upgrades-reliable). |
+| Now | [Inspect paired results](#track-performance-over-time), test [matrix accuracy](#resume-routing-comparisons) and verify [first use](#make-the-first-trip-easy-to-reproduce). |
+| Next | Improve [error recovery](#make-the-first-trip-easy-to-reproduce) and [safe upgrades](#make-installation-and-upgrades-reliable). |
 | Before wider adoption | [Support contributors and researchers](#support-contributors-and-researchers) and check [integration requirements](#conditions-for-adoption) before expanding the [client interfaces](#extend-integrations-and-independent-comparisons). |
 
 [Evidence and next checks](#evidence-and-next-checks) · [Engineering history](CHANGELOG.md)
 
 ## Project checkpoint
+
+**31 December 2026 · [Performance history](https://tonifdezg.github.io/viafold/) online.**
+The [first comparison](https://github.com/ToniFdezG/viafold/actions/runs/52968230985)
+matched all responses in 18 groups. [Read the limitations](docs/performance.md#measure-peak-memory)
+before interpreting memory or latency. The [first-use checks](#make-the-first-trip-easy-to-reproduce)
+exercise the published files separately.
 
 **31 December 2026 · Docker 0.1.0-r1 published.** [Run the offline demo](docs/docker.md)
 or [copy the Compose example](docs/docker.md#copy-the-examples-from-the-image)
@@ -113,15 +119,16 @@ use format 8. Format 7 stays readable and retains its version on save.
    and policies on both sides of any [new comparison](docs/measurements.md#before-replacing-a-reference-engine).
    Synthetic fixtures are in Git. Operational feeds and point sets are
    external.
-2. **Check the [performance history](#track-performance-over-time).**
-   Verify the first [main run](.github/workflows/performance.yml), its
-   aggregate in Git and the [Pages deployment](.github/workflows/performance-pages.yml).
-   Compare the downloads and the visible results before linking the site.
-3. **Test discovery and first use.** [Repeat the clean-session
+2. **Check matrix accuracy.** Measure each [proposed rule](#resume-routing-comparisons)
+   separately on three networks. Retain the current fast path if it slows down.
+3. **Test first use and recovery.** [Repeat the clean-session
    checks](docs/agents.md#measure-discovery-separately) with the other
    clients. Have a new reader try the first trip and their own data.
-4. **Check matrix accuracy.** Measure each [proposed rule](#resume-routing-comparisons)
-   separately. Retain the current fast path if it slows down.
+   Distinguish invalid inputs from a valid trip with no route.
+4. **Review the [performance history](#track-performance-over-time).**
+   Check reachability before costs. Follow the [method](docs/performance.md)
+   to confirm signals away from shared runners. Verify the next stable
+   release marker on the live timeline.
 
 ## Current priorities
 
@@ -285,16 +292,22 @@ The published index contains both native architectures from [`825278d`](https://
 
 ### Track performance over time
 
-**Local verification complete.** The [measurement procedure](docs/performance.md)
-pairs each build with its parent, a stable release and itself. See
-[the local checks](CHANGELOG.md#compare-revisions-and-preserve-aggregate-results).
+**[Public dashboard](https://tonifdezg.github.io/viafold/) verified.**
+The [first deployment](https://github.com/ToniFdezG/viafold/actions/runs/52969913929)
+served the same [aggregate](https://tonifdezg.github.io/viafold/runs/52968230985-1.json)
+as the [permanent archive](https://github.com/ToniFdezG/viafold/tree/performance-data/runs).
+The [second run](https://github.com/ToniFdezG/viafold/actions/runs/52972953710)
+retained the earlier file. The [measurement procedure](docs/performance.md)
+separates CLI and HTTP in protocol 2. Linux protocol 1 memory readings
+are unreliable. [Standalone comparisons](docs/measurements.md) now use
+the same monitor. Hardware can vary across hosted runners.
 Keep this work independent of release checks. [OpenTripPlanner's speed test](https://github.com/opentripplanner/OpenTripPlanner/tree/127720170ecc3486057053b4146a1c3be82bbdc0/test/performance)
 illustrates how to link historical results to individual changes.
 
-- [ ] Run the [paired checks](docs/measurements.md#detect-performance-regressions)
+- [x] Run the [paired checks](docs/measurements.md#detect-performance-regressions)
   automatically after merges to `main` and mark releases on the timeline.
-  Compare the previous revision and the latest release on a controlled
-  host. Alternate run order, repeat fresh launches and measure normal
+  Compare the previous revision and the latest release on the same
+  fresh runner. Alternate run order, repeat fresh launches and measure normal
   variation by comparing a build with itself before setting alerts.
 - [x] Use [versioned synthetic inputs](scripts/performance/workloads.py) for separate matrix,
   departure and arrival workloads. Include scheduled and frequency
@@ -302,13 +315,15 @@ illustrates how to link historical results to individual changes.
   p50 and p95 latency, throughput, CPU time, peak RSS and graph size.
   Show coverage, failures and changed answers alongside timings.
   Investigate a loss of reachable trips before reporting a speedup.
-- [ ] Link a public dashboard from the README. Let readers select a
+- [x] Link a public dashboard from the README. Let readers select a
   workload, compare commits or releases and download aggregate CSV or
   JSON with the run link, versions, hardware, input hashes, seeds and
   spread across runs. Start a new series when inputs or hardware change.
   Keep [private requests and raw reports](SECURITY.md) out of public
   artifacts. Test that a slowdown and a missing journey raise distinct
   alerts and that earlier results survive CI artifact expiry.
+- [ ] Check the first automatic release marker when the next stable
+  version ships. Earlier runs tested merges on hosted runners.
 
 ### Make the first trip easy to reproduce
 
@@ -323,11 +338,12 @@ illustrates how to link historical results to individual changes.
   GTFS ZIP opened as a graph, an incompatible version, an invalid
   query and an interrupted engine. Test each against a valid but
   unreachable trip. Keep paths and passenger locations out of errors.
-- [ ] Check the [public ZIP and PyPI downloads](docs/releasing.md#repeat-first-use-checks)
+- [x] Check the [public ZIP and PyPI downloads](docs/releasing.md#repeat-first-use-checks)
   on [all three platforms](.github/workflows/first-use.yml) using native
-  extraction, the documented shell and CPython 3.11 and 3.15. The
-  [macOS check](CHANGELOG.md#try-the-public-files-from-a-shell-and-jupyter)
-  passed. Verify Linux and Windows Command Prompt in CI.
+  extraction, the documented shell and CPython 3.11 and 3.15.
+  [The integrated check](https://github.com/ToniFdezG/viafold/actions/runs/52972953753)
+  covered Linux, macOS and Windows Command Prompt. It also ran the
+  [notebook](examples/first-trip.ipynb) on Linux.
 - [x] Document [pip in a virtual environment](docs/installation.md#in-an-existing-virtual-environment)
   alongside uv and [verify the active kernel](scripts/check_notebook.py).
   [Map two departures in Jupyter](examples/first-trip.ipynb) from a clean

@@ -79,6 +79,7 @@ input { accent-color: var(--now); }
 #quality p { color: var(--ink); font-size: .92rem; margin-top: .18rem; }
 #quality.problem { background: var(--bad); border-color: var(--danger); }
 #quality.problem h2, .error { color: var(--danger); }
+#memoryNote { color: var(--warn); }
 #quality #review, .signal { color: var(--warn); font-weight: 600; }
 #checks { font-size: .87rem; }
 summary { cursor: pointer; font-weight: 600; padding: .8rem 0; }

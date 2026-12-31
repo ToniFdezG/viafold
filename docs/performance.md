@@ -1,6 +1,6 @@
 # Read a Viafold performance comparison
 
-[Workflow runs](https://github.com/ToniFdezG/viafold/actions/workflows/performance.yml) · [Local measurements](measurements.md#detect-performance-regressions) · [Accuracy](accuracy.md)
+[Interactive dashboard](https://tonifdezg.github.io/viafold/) · [All JSON reports](https://github.com/ToniFdezG/viafold/tree/performance-data/runs) · [Workflow runs](https://github.com/ToniFdezG/viafold/actions/workflows/performance.yml) · [Local measurements](measurements.md#detect-performance-regressions) · [Accuracy](accuracy.md)
 
 Select a service, a workload and a run. Compare that commit with its
 first parent, the stable release recorded for the run, or a second
@@ -17,8 +17,9 @@ losses and changes at the same positions. For a route, a changed leg
 counts even if the arrival time stays the same.
 
 Each graph has its own [CLI reference](../scripts/performance/workloads.py).
-The first HTTP request, every serial response and all warm responses
-must match it byte for byte. The check includes the matrix end record.
+The [interactive CLI](../scripts/performance/stream.py), first HTTP
+request, every serial response and all warm responses must match it
+byte for byte. The check includes the matrix end record.
 A missing frame, failed server or inconsistent replay invalidates the
 measurement. A failure never becomes an unreachable trip.
 
@@ -31,7 +32,7 @@ or another engine. See the [independent checks](reference-checks.md).
 
 ## Reproduce the workloads
 
-Protocol 1 uses the [synthetic street grid](../scripts/make_grid.py)
+Both protocols use the [synthetic street grid](../scripts/make_grid.py)
 and two timetables on 15 July 2026.
 
 | Service | Timetable | What it exercises |
@@ -49,8 +50,9 @@ walking per leg, two rides and a one-hour trip.
 
 Run from a clean checkout with Git history and the release tag. Follow
 [development setup](../CONTRIBUTING.md#verification) on Linux or macOS.
-Use an idle machine. The command compiles each distinct revision with
-its locked dependencies and pinned Rust toolchain in a new directory.
+On Linux, install GNU time at `/usr/bin/time`. Use an idle machine.
+The command compiles each distinct revision with its locked dependencies
+and pinned Rust toolchain in a new directory.
 It reads the committed trees and accepts no private dataset or request file.
 
 ```sh
@@ -73,19 +75,26 @@ recorded tag. Run number zero denotes a local measurement.
 
 For each service, the [runner](../scripts/performance/runner.py) starts
 four pairs per reference, alternating AB and BA. Each build creates a
-fresh graph for its three workloads. Each workload launches a separate
-[loopback server](../scripts/performance/sample.py). The warm phase uses
-two clients, two workers, two routing threads and four passes. Each
-launch verifies 96 warm requests with no retries.
+fresh graph for its three workloads. Protocol 2 measures a single
+`viafold stream` client and a [loopback server](../scripts/performance/sample.py)
+in separate processes. HTTP uses two clients, two workers and two routing
+threads. Both interfaces verify 24 serial requests followed by 96 warm
+requests across four passes, without retries. Protocol 1 timed HTTP only.
 
 | Metric | Measurement boundary |
 | --- | --- |
 | Graph build and size | New CLI process through import, serialization and exit. Disk space is the saved graph length. Graph metrics are shared by the three workloads. |
 | Start and load | Server launch through the listening message. The CLI has already read the file, so the file cache can be warm. |
 | First request | One new loopback connection and the complete first response, before the serial reference pass. |
-| Warm p50 and p95 | Nearest ranks within one server launch, including transport and client verification. |
-| Throughput | Verified warm requests divided by warm elapsed seconds. |
-| CPU and peak RSS | User plus system CPU time and maximum resident memory for each child. Server totals include startup, first, serial, warm and shutdown work. The Python client is excluded. |
+| CLI warm p50 and p95 | Nearest ranks from writing each request through reading its last frame, including both pipes. Hash comparison follows each measurement. |
+| HTTP warm p50 and p95 | Nearest ranks within one server launch, including the loopback connection and client verification. |
+| HTTP throughput | Verified warm requests divided by warm elapsed seconds. |
+| CPU and peak RSS | Total user and system CPU time and peak resident memory per process, including startup, conditioning queries, warm work and shutdown. The server also handles one first request. The Python client is excluded. |
+
+Both latencies include transport. Connection behavior can dominate a
+short HTTP query. Neither value measures routing alone. Use the
+[native comparison](measurements.md#compare-native-routers) to isolate
+the search.
 
 Compilation, package installation and image downloads are outside these
 measurements. The panel shows each metric's minimum, median and maximum
@@ -96,11 +105,27 @@ can give a different answer.
 A [cost signal](../scripts/performance/result.py) requires all four
 pairs to exceed the largest variation seen when running the current
 binary against itself, including the reciprocal of each control ratio.
-It covers warm p50, warm p95, server CPU and server peak RSS. No cost
-signal is issued without a complete, stable control. A signal is
+It covers warm p50, warm p95, CPU and peak RSS separately for the CLI
+and server. A signal requires a complete, stable control and is
 advisory. These are small synthetic workloads on shared machines.
 Confirm a suspected regression on a controlled host with a representative
 [paired workload](measurements.md#detect-performance-regressions).
+
+## Measure peak memory
+
+Linux can [retain a peak across exec](https://github.com/torvalds/linux/blob/v6.12/fs/exec.c#L951-L956).
+In protocol 1 the launcher could set a higher peak than the command,
+particularly with small graphs. The dashboard hides the two Linux RSS
+rows and their signals for those runs. Original downloads still contain
+the values. Do not use them to compare memory.
+
+In protocol 2 a [small monitor](../scripts/measure_process.py) launches
+each command on Linux. [GNU time](https://man7.org/linux/man-pages/man1/time.1.html)
+reports the command's peak through exit in KiB. Launch times and CPU
+totals include monitor overhead. On macOS we use the child's peak in
+bytes directly. Both paths report MiB. The [regression test](../scripts/test_performance_memory.py)
+keeps the launcher larger than the command and includes allocations
+during shutdown. A missing Linux report fails the trial.
 
 ## Follow a series
 

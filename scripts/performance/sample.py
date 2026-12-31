@@ -3,17 +3,13 @@
 from dataclasses import dataclass
 import http.client
 import json
-import os
 from pathlib import Path
-import resource
-import signal
-import subprocess
-import sys
 import time
 
 import compare_builds
 import compare_http
 import measure_http
+import measure_process
 
 from . import workloads
 
@@ -53,72 +49,35 @@ def build(binary: Path, source: Path, graph: Path) -> Graph:
     )
 
 
-def _finish(server: subprocess.Popen[bytes]) -> resource.struct_rusage:
-    """Reap just this process. RUSAGE_CHILDREN would include all earlier launches."""
-    server.terminate()
-    deadline = time.monotonic() + 5
-    while True:
-        pid, status, usage = os.wait4(server.pid, os.WNOHANG)
-        if pid:
-            server.returncode = os.waitstatus_to_exitcode(status)
-            if server.returncode not in (0, -signal.SIGTERM):
-                raise RuntimeError("unexpected server exit")
-            return usage
-        if time.monotonic() >= deadline:
-            server.kill()
-            server.wait()
-            raise TimeoutError("shutdown timed out")
-        time.sleep(0.002)
-
-
 def serve(
     binary: Path, graph: Graph, queries: list[bytes], expected: workloads.Answers
 ) -> Observation:
     workload = [(q, str(json.loads(q)["op"])) for q in queries]
-    start = time.perf_counter()
-    with subprocess.Popen(
-        [
-            binary,
-            "serve",
-            graph.path,
-            "--port",
-            "0",
-            "--workers",
-            str(CLIENTS),
-            "--routing-threads",
-            str(CLIENTS),
-        ],
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.PIPE,
-    ) as server:
+    flags = ["--workers", str(CLIENTS), "--routing-threads", str(CLIENTS)]
+    with measure_process.server(binary, graph.path, flags, TIMEOUT) as (
+        trial,
+        port,
+        launch,
+    ):
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=TIMEOUT)
         try:
-            port = measure_http.listening(server, TIMEOUT)
-            launch = time.perf_counter() - start
-            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=TIMEOUT)
-            try:
-                begin = time.perf_counter()
-                first = measure_http.answer(conn, *workload[0])
-                first_ms = (time.perf_counter() - begin) * 1000
-            finally:
-                conn.close()
-            if first != expected.digests[0]:
-                raise RuntimeError("first request differs from the CLI")
-            report = measure_http.measure(
-                port, workload, CLIENTS, PASSES, TIMEOUT, None
-            )
-            if report["reference_sha256"] != expected.reference:
-                raise RuntimeError("serial responses differ from the CLI")
+            begin = time.perf_counter()
+            first = measure_http.answer(conn, *workload[0])
+            first_ms = (time.perf_counter() - begin) * 1000
         finally:
-            usage = _finish(server)
+            conn.close()
+        if first != expected.digests[0]:
+            raise RuntimeError("first request differs from the CLI")
+        report = measure_http.measure(port, workload, CLIENTS, PASSES, TIMEOUT, None)
+        if report["reference_sha256"] != expected.reference:
+            raise RuntimeError("serial responses differ from the CLI")
 
     report.update(graph.metrics)
     report.update(
         launch_to_listening_ms=launch * 1000,
         first_request_ms=first_ms,
-        child_cpu_total_s=usage.ru_utime + usage.ru_stime,
-        child_peak_rss_mib=usage.ru_maxrss
-        / (2**20 if sys.platform == "darwin" else 1024),
+        child_cpu_total_s=trial.cost.cpu_s,
+        child_peak_rss_mib=trial.cost.peak_bytes / 2**20,
         workers=CLIENTS,
         routing_threads=CLIENTS,
         retry_busy=0,

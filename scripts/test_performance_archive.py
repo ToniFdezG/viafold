@@ -11,10 +11,13 @@ from performance.result import Record
 from test_performance import example
 
 
-def record(run: int = 1, attempt: int = 1) -> Record:
+def record(run: int = 1, attempt: int = 1, *, protocol: int = 2) -> Record:
     sample = example(3)
     pairs: result.Pairs = [(sample, sample)] * 4
     matched = result.summarize(pairs, pairs)
+    if protocol == 1:
+        for key in result.STREAM:
+            del matched["metrics"][key]
     build = dict(commit="a" * 40, version="0.1.0", rustc="1.97.1", sha256="c" * 64)
     row: Record = dict(
         schema=1,
@@ -34,7 +37,7 @@ def record(run: int = 1, attempt: int = 1) -> Record:
         ),
         builds={name: dict(build) for name in ("current", "previous", "release")},
         suite=dict(
-            protocol=1,
+            protocol=protocol,
             seed=1729,
             clients=2,
             pairs=4,
@@ -62,6 +65,21 @@ def record(run: int = 1, attempt: int = 1) -> Record:
 
 
 class PublicArchive(unittest.TestCase):
+    def test_distinct_series_for_each_protocol_without_rewriting_history(self) -> None:
+        old, new = record(protocol=1), record()
+        self.assertNotEqual(old["series"], new["series"])
+        for row in (old, new):
+            archive.validate(row)
+        with self.assertRaises(ValueError):
+            archive.validate(record(protocol=3))
+        for row, wrong in ((old, new), (new, old)):
+            with self.assertRaises(ValueError):
+                archive.validate({**row, "results": wrong["results"]})
+        previous = old["results"]["scheduled"]["matrix"]["previous"]
+        previous["signals"].append("stream_p95_ms")
+        with self.assertRaises(ValueError):
+            archive.validate(old)
+
     def test_expired_artifacts_and_retries_keep_earlier_results(self) -> None:
         with tempfile.TemporaryDirectory() as work:
             folder = Path(work) / "git"

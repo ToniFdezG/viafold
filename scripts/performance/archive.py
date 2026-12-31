@@ -11,7 +11,7 @@ from typing import Any
 import compare_http
 
 from . import experiment, workloads
-from .result import BASELINES, METRICS, STATUS, Record
+from .result import BASELINES, HTTP_AND_BUILD, METRICS, SIGNALS, STATUS, Record
 
 SITE = experiment.ROOT / "docs" / "performance"
 RUNS = "https://github.com/ToniFdezG/viafold/actions/runs/"
@@ -60,9 +60,9 @@ def check_comparison(row: Record, role: str, suite: Record) -> None:
     fields(row, "status", "failures", "signals", "calibrated", "metrics", "coverage")
     require(type(row["calibrated"]) is bool and isinstance(row["signals"], list))
     signals = row["signals"]
-    require(
-        set(signals) <= set(compare_http.LIMITED) and len(signals) == len(set(signals))
-    )
+    legacy = suite["protocol"] == 1
+    allowed = compare_http.LIMITED if legacy else SIGNALS
+    require(set(signals) <= set(allowed) and len(signals) == len(set(signals)))
     if role == "control" or status != "matched" or not row["calibrated"]:
         require(not signals)
     c = row["coverage"]
@@ -100,7 +100,7 @@ def check_comparison(row: Record, role: str, suite: Record) -> None:
             and not c["gained"]
             and c["baseline_estimated"] == c["candidate_estimated"]
         )
-    fields(row["metrics"], *METRICS)
+    fields(row["metrics"], *(HTTP_AND_BUILD if legacy else METRICS))
     for metric in row["metrics"].values():
         fields(metric, "baseline", "candidate", "change_pct")
         for side in ("baseline", "candidate"):
@@ -165,6 +165,7 @@ def validate(report: Record) -> None:
     )
     for name in ("protocol", "seed", "clients", "pairs", "requests", "passes"):
         require(count(suite[name]) and suite[name] > 0)
+    require(suite["protocol"] in (1, 2))
     require(suite["pairs"] % 2 == 0 and suite["passes"] % suite["clients"] == 0)
     require(report["series"] == experiment.series(report))
     fields(suite["requests_sha256"], *workloads.OPERATIONS)

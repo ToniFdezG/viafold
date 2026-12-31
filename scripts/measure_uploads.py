@@ -18,6 +18,10 @@ from unittest.mock import patch
 
 import viafold
 
+if sys.flags.isolated:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+import measure_process
+
 INFO = b'{"op":"info"}'
 
 
@@ -33,15 +37,26 @@ def measure(
     def encoded(*args: object, **kwargs: object) -> tuple[str, bytes]:
         return "info", body
 
-    started = time.perf_counter()
-    with viafold.serve(
-        graph,
-        workers=8,
-        routing_threads=8,
-        queue_timeout_ms=10_000,
-        max_queued=24,
-        wait_for_admission=wait,
-    ) as client:
+    flags = [
+        "--workers",
+        "8",
+        "--routing-threads",
+        "8",
+        "--queue-timeout-ms",
+        "10000",
+        "--max-queued",
+        "24",
+    ]
+    with (
+        measure_process.server(viafold.executable(), graph, flags, 30) as (
+            trial,
+            port,
+            launch,
+        ),
+        viafold.HttpNetwork(
+            port, max_connections=32, wait_for_admission=wait
+        ) as client,
+    ):
         listening = time.perf_counter()
         expected = client.info()
         first = time.perf_counter()
@@ -75,8 +90,6 @@ def measure(
     if len(times) != calls:
         raise RuntimeError("Incomplete workload")
     times.sort()
-    # Viafold is the only child in this standalone invocation.
-    server = resource.getrusage(resource.RUSAGE_CHILDREN)
     python = resource.getrusage(resource.RUSAGE_SELF)
     return {
         "wait_for_admission": wait,
@@ -84,11 +97,11 @@ def measure(
         "upload_bytes": size,
         "graph_file_bytes": graph.stat().st_size,
         "warm_requests_verified": len(times),
-        "launch_to_listening_ms": round(1000 * (listening - started), 3),
+        "launch_to_listening_ms": round(1000 * launch, 3),
         "serial_reference_ms": round(1000 * (first - listening), 3),
         "warm_elapsed_s": round(elapsed, 6),
-        "server_cpu_s": round(server.ru_utime + server.ru_stime, 6),
-        "server_peak_mib": peak_mib(server),
+        "server_cpu_s": round(trial.cost.cpu_s, 6),
+        "server_peak_mib": round(trial.cost.peak_bytes / 2**20, 3),
         "client_cpu_s": round(python.ru_utime + python.ru_stime, 6),
         "client_peak_mib": peak_mib(python),
         **{
