@@ -170,6 +170,12 @@ class Publication(unittest.TestCase):
         self.assertEqual(row["status"], "graph")
         self.assertIsNone(row["metrics"]["child_peak_rss_mib"]["change_pct"])
 
+    def test_cli_changes_are_independent_of_http(self) -> None:
+        slow = replace(self.base, metrics={**self.base.metrics, "stream_p95_ms": 3.0})
+        row = result.summarize([(self.base, slow)] * 4, self.control)
+        self.assertEqual(row["signals"], ["stream_p95_ms"])
+        self.assertEqual(row["metrics"]["warm_p95_ms"]["change_pct"], 0)
+
     def test_failure_is_never_an_unreachable_result(self) -> None:
         error = result.Failure("http")
         control = self.control[:-1] + [(self.base, error)]

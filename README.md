@@ -263,9 +263,11 @@ use longitude first. The clock uses GTFS service seconds measured from local noo
 
 ## How Viafold compares
 
-[Compare Viafold revisions](docs/performance.md) on the same synthetic
-workloads. Check reachable trips alongside latency, CPU and peak memory.
-The comparisons with other engines below use separate datasets.
+[Explore the performance history](https://tonifdezg.github.io/viafold/).
+Compare a commit with its parent or a release on the same machine.
+Check reachable trips alongside CLI and HTTP latency, CPU and peak
+memory. The [synthetic workloads](docs/performance.md) are separate
+from the comparisons with other engines below.
 
 ### Travel-time matrices with R5
 

@@ -8,12 +8,12 @@ from pathlib import Path
 import resource
 import signal
 import subprocess
-import sys
 import time
 
 import compare_builds
 import compare_http
 import measure_http
+import measure_process
 
 from . import workloads
 
@@ -55,17 +55,17 @@ def build(binary: Path, source: Path, graph: Path) -> Graph:
 
 def _finish(server: subprocess.Popen[bytes]) -> resource.struct_rusage:
     """Reap just this process. RUSAGE_CHILDREN would include all earlier launches."""
-    server.terminate()
+    measure_process.stop_group(server)
     deadline = time.monotonic() + 5
     while True:
         pid, status, usage = os.wait4(server.pid, os.WNOHANG)
         if pid:
             server.returncode = os.waitstatus_to_exitcode(status)
-            if server.returncode not in (0, -signal.SIGTERM):
+            if server.returncode not in (0, -signal.SIGINT):
                 raise RuntimeError("unexpected server exit")
             return usage
         if time.monotonic() >= deadline:
-            server.kill()
+            measure_process.stop_group(server, force=True)
             server.wait()
             raise TimeoutError("shutdown timed out")
         time.sleep(0.002)
@@ -75,9 +75,21 @@ def serve(
     binary: Path, graph: Graph, queries: list[bytes], expected: workloads.Answers
 ) -> Observation:
     workload = [(q, str(json.loads(q)["op"])) for q in queries]
+    with measure_process.meter() as meter:
+        return _observe(binary, graph, workload, expected, meter)
+
+
+def _observe(
+    binary: Path,
+    graph: Graph,
+    workload: list[tuple[bytes, str]],
+    expected: workloads.Answers,
+    meter: measure_process.Meter,
+) -> Observation:
     start = time.perf_counter()
     with subprocess.Popen(
         [
+            *meter.prefix,
             binary,
             "serve",
             graph.path,
@@ -88,6 +100,7 @@ def serve(
             "--routing-threads",
             str(CLIENTS),
         ],
+        start_new_session=True,
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE,
@@ -117,8 +130,7 @@ def serve(
         launch_to_listening_ms=launch * 1000,
         first_request_ms=first_ms,
         child_cpu_total_s=usage.ru_utime + usage.ru_stime,
-        child_peak_rss_mib=usage.ru_maxrss
-        / (2**20 if sys.platform == "darwin" else 1024),
+        child_peak_rss_mib=meter.peak_bytes(usage) / 2**20,
         workers=CLIENTS,
         routing_threads=CLIENTS,
         retry_busy=0,

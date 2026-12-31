@@ -8,10 +8,12 @@ the transfer at its exact limit and see which destinations are still
 reachable. The [installation guide](docs/installation.md#from-pypi)
 also covers existing virtual environments and Windows Command Prompt.
 
-[Compare Viafold revisions](docs/performance.md) on scheduled and
-frequency service. The new report checks every response and records
-latency, throughput, CPU, peak memory and graph size. It uses synthetic
-inputs and leaves routing behavior unchanged.
+[Compare Viafold revisions](https://tonifdezg.github.io/viafold/) on
+scheduled and frequency service. The dashboard checks every response,
+separates CLI and HTTP latency, CPU and peak memory, and reports
+graph size. The [measurement guide](docs/performance.md#measure-peak-memory)
+explains why earlier Linux memory figures are hidden. The benchmarks
+use synthetic inputs and leave routing behavior unchanged.
 
 [`viafold demo`](docs/installation.md#try-the-cli-without-any-files)
 runs the two-bus example in memory. Use `viafold COMMAND --help` or

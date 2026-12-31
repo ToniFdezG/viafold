@@ -12,7 +12,7 @@ from .sample import Observation
 
 
 # All costs refer to a single process launch, except the request percentiles.
-METRICS = (
+HTTP_AND_BUILD = (
     "warm_p50_ms",
     "warm_p95_ms",
     "warm_requests_per_s",
@@ -25,6 +25,9 @@ METRICS = (
     "build_rss_mib",
     "graph_file_bytes",
 )
+STREAM = ("stream_p50_ms", "stream_p95_ms", "stream_cpu_total_s", "stream_peak_rss_mib")
+METRICS = HTTP_AND_BUILD + STREAM
+SIGNALS = compare_http.LIMITED + STREAM
 BASELINES = ("control", "previous", "release")
 STATUS = ("matched", "lost", "changed", "graph", "failed", "unstable")
 
@@ -111,7 +114,7 @@ def summarize(pairs: Pairs, control: Pairs, *, self_check: bool = False) -> Reco
         if status == "matched":
             ratios = [n / d for d, n in zip(x, y, strict=True)]
             metric["change_pct"] = round(100 * (median(ratios) - 1), 4)
-            if calibrated and not self_check and key in compare_http.LIMITED:
+            if calibrated and not self_check and key in SIGNALS:
                 noise = [
                     q.metrics[key] / p.metrics[key]
                     for p, q in zip(check[::2], check[1::2], strict=True)

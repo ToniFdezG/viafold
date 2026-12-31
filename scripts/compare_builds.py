@@ -17,6 +17,10 @@ import time
 from pathlib import Path
 from typing import TypedDict
 
+if sys.flags.isolated:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+import measure_process
+
 
 class Measurement(TypedDict):
     role: str
@@ -43,10 +47,10 @@ def build(
         if phase == "prime":
             args.append("--pedestrian-boundaries")
     before = graph.stat() if phase == "reused" else None
-    with tempfile.TemporaryFile() as output:
+    with tempfile.TemporaryFile() as output, measure_process.meter() as meter:
         start = time.perf_counter()
         with subprocess.Popen(
-            args,
+            [*meter.prefix, *args],
             stdin=subprocess.DEVNULL,
             stdout=output,
             stderr=subprocess.DEVNULL,
@@ -60,7 +64,7 @@ def build(
             run=run,
             elapsed_s=time.perf_counter() - start,
             cpu_s=usage.ru_utime + usage.ru_stime,
-            peak_bytes=usage.ru_maxrss * (1 if sys.platform == "darwin" else 1024),
+            peak_bytes=meter.peak_bytes(usage),
         )
         if phase:
             expected = "rebuilt" if phase == "prime" else phase

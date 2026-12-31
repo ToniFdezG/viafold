@@ -88,6 +88,13 @@
                         <a id="actions">View run ↗</a>
                     </div>
                     <p id="design"></p>
+                    <p id="memoryNote" hidden>
+                        Linux protocol 1 could include the launcher in peak memory.
+                        RSS values in this download are unreliable and omitted here.
+                        <a href="https://github.com/ToniFdezG/viafold/blob/main/docs/performance.md#measure-peak-memory"
+                            >How memory is measured</a
+                        >
+                    </p>
                     <div id="measurements">
                         <div class="legend">
                             <span class="before">Baseline <a id="old"></a></span>
@@ -110,7 +117,8 @@
                             <span class="plotNote"
                                 >Markers show medians and whiskers show the full range. </span
                             >Change uses the median of paired ratios and can differ from the ratio
-                            of the two medians. Higher throughput is better.
+                            of the two medians. Higher throughput is better. Each latency includes
+                            transport through a pipe or a local HTTP connection.
                         </p>
                     </div>
                 </section>

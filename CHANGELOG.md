@@ -2,6 +2,37 @@
 
 ## 2026-12-31
 
+### Separate CLI latency and measure the native memory peak
+
+Link the [live dashboard](https://tonifdezg.github.io/viafold/) after
+checking its [first deployment](https://github.com/ToniFdezG/viafold/actions/runs/52969913929).
+Compare the downloaded JSON byte for byte with the Git archive and
+inspect all 18 comparisons. The first run of `e868c73` matched the
+responses for both timetables, three queries and three baselines.
+
+Reproduce an inflated Linux RSS measurement by changing only the
+launcher's allocation. With the same Linux ARM64 binary and graph,
+adding 64 MiB took the old reading from 16 to 80 MiB. Keep archived
+downloads intact and hide protocol 1 Linux memory readings in the UI.
+[Test allocation during shutdown](scripts/test_performance_memory.py)
+as well as during import. On the two synthetic timetables, adding
+64 MiB to the launcher left all 12 server peaks below 10 MiB.
+
+Start a [new series](docs/performance.md) with separate CLI and HTTP
+p50, p95, CPU and peak RSS. Check full replies on both interfaces and
+reject changed cells, missing frames, stalls and unsuccessful exits.
+Exercise both protocols in Chromium and WebKit at four viewport widths.
+The workloads are synthetic. Repeat signals on a controlled host.
+
+### Check the first public notebook and platform installs
+
+[All three hosts](https://github.com/ToniFdezG/viafold/actions/runs/52971410054)
+passed with the released ZIP, shell and CPython 3.11 and 3.15. Compare
+the [public notebook](examples/first-trip.ipynb) with `057a925`, then run
+all five code cells in a fresh JupyterLab session. Verify the map,
+missed transfer and exact arrival. The automated test leaves the
+first-time reader check open.
+
 ### Pass the first-use arguments through system Bash
 
 Reproduce the [macOS runner failure](https://github.com/ToniFdezG/viafold/actions/runs/52969563787/job/164001916208)

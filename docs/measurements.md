@@ -22,7 +22,8 @@ uv run --no-project --python 3.13 scripts/measure.py "$D/transfer.viafold" examp
 ## Compare graph builds
 
 Use [the build comparison](../scripts/compare_builds.py) for changes that
-preserve the graph format and contents. Save a release executable from
+preserve the graph format and contents. Linux needs [GNU time](performance.md#measure-peak-memory)
+at `/usr/bin/time`. Save a release executable from
 the previous revision outside the checkout. After building the candidate
 with the same compiler, build flags and features, run
 
@@ -40,8 +41,9 @@ different SHA-256 digest aborts the comparison.
 
 CPU includes user and system time. Wall time includes startup, input,
 compilation, graph serialization and shutdown. Hashing and cleanup run
-outside the measurement. Peak RSS belongs to each child process. The
-report includes each sample and medians without printing file paths
+outside the measurement. Linux CPU and elapsed times include the small
+monitor. Peak RSS is for the command it measures. The report includes
+each sample and medians without printing file paths
 or hashes. Host activity and filesystem caches can affect the results.
 The tiny fixture checks correctness. Use a representative network for
 resource planning.
@@ -859,8 +861,8 @@ matrix latencies separately from both journey directions.
 
 ### Detect performance regressions
 
-See the [public performance history](performance.md) for paired checks
-on the versioned synthetic workloads. The procedure below lets you
+See the [public performance history](https://tonifdezg.github.io/viafold/)
+for [paired checks](performance.md) on the versioned synthetic workloads. The procedure below lets you
 test your own workload privately.
 
 Run [the paired HTTP check](../scripts/compare_http.py) on Linux or

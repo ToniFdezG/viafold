@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 
 from compare_http import fingerprint
 
-from . import sample, workloads
+from . import sample, stream, workloads
 from .result import BASELINES, Failure, Pairs, Record, Trial, cases
 
 FAILURES = (
@@ -32,11 +32,14 @@ def launch(binary: Path, folder: Path, queries: dict[str, list[bytes]]) -> Batch
         for key, items in queries.items():
             try:
                 expected = workloads.reference(binary, graph.path, items)
+                cli = stream.measure(binary, graph.path, items, expected, sample.PASSES)
             except FAILURES:
                 batch[key] = Failure("stream")
                 continue
             try:
-                batch[key] = sample.serve(binary, graph, items, expected)
+                server = sample.serve(binary, graph, items, expected)
+                server.metrics.update(cli)
+                batch[key] = server
             except FAILURES:
                 batch[key] = Failure("http")
         return batch
@@ -61,7 +64,7 @@ def measure(binaries: dict[str, Path]) -> Record:
     binary_hashes = {key: fingerprint(path) for key, path in binaries.items()}
     queries = {op: workloads.requests(op) for op in workloads.OPERATIONS}
     suite: Record = {
-        "protocol": 1,
+        "protocol": 2,
         "seed": workloads.SEED,
         "clients": sample.CLIENTS,
         "pairs": sample.REPEATS,

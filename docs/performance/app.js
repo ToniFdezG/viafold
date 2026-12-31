@@ -8,9 +8,13 @@ const roles = { previous: "Previous commit", release: "Stable release", control:
 const ops = { matrix: "Matrix", depart: "Depart at", arrive: "Arrive by" };
 const services = { scheduled: "Scheduled", frequency: "With frequencies" };
 const metrics = {
-    warm_p50_ms: ["Warm p50", "ms"],
-    warm_p95_ms: ["Warm p95", "ms"],
-    warm_requests_per_s: ["Throughput", "req/s"],
+    stream_p50_ms: ["CLI warm p50", "ms"],
+    stream_p95_ms: ["CLI warm p95", "ms"],
+    stream_cpu_total_s: ["CLI CPU", "ms", 1000],
+    stream_peak_rss_mib: ["Peak CLI RSS", "MiB"],
+    warm_p50_ms: ["HTTP warm p50", "ms"],
+    warm_p95_ms: ["HTTP warm p95", "ms"],
+    warm_requests_per_s: ["HTTP throughput", "req/s"],
     child_cpu_total_s: ["Server CPU", "ms", 1000],
     child_peak_rss_mib: ["Peak server RSS", "MiB"],
     launch_to_listening_ms: ["Start and load", "ms"],
@@ -115,6 +119,31 @@ function rangeChart(metric, key) {
     return graph;
 }
 
+function change(pct) {
+    if (pct === null) return "—";
+    const rounded = Number(pct.toFixed(2));
+    return (rounded > 0 ? "+" : "") + rounded.toFixed(2) + "%";
+}
+
+function legacyPeak(report) {
+    return report.host.system === "Linux" && report.suite.protocol === 1;
+}
+
+// The original JSON stays downloadable. The display copy must never feed
+// an inherited peak into the table, historical plot or advisory signals.
+function withholdPeaks(report) {
+    for (const service of Object.values(report.results)) {
+        for (const workload of Object.values(service)) {
+            for (const row of Object.values(workload)) {
+                if (!row.metrics) continue;
+                delete row.metrics.child_peak_rss_mib;
+                delete row.metrics.build_rss_mib;
+                row.signals = row.signals.filter(key => key in row.metrics);
+            }
+        }
+    }
+}
+
 function comparison(row) {
     const body = document.querySelector("#metrics tbody");
     body.replaceChildren();
@@ -122,6 +151,7 @@ function comparison(row) {
     if (!row.metrics) return;
     for (const [key, [label, unit, scale = 1]] of Object.entries(metrics)) {
         const metric = row.metrics[key];
+        if (!metric) continue;
         const tr = element("tr");
         const th = element("th", label);
         th.scope = "row";
@@ -133,9 +163,7 @@ function comparison(row) {
                 td.append(element("small", `${number(lo * scale)} – ${number(hi * scale)}`));
             tr.append(td);
         }
-        const pct = metric.change_pct;
-        const sign = pct > 0 ? "+" : "";
-        const delta = element("td", pct === null ? "—" : sign + pct.toFixed(2) + "%");
+        const delta = element("td", change(metric.change_pct));
         if (row.signals.includes(key)) delta.append(element("small", "Review", "signal"));
         const chart = element("td", undefined, "plot");
         chart.append(rangeChart(metric, key));
@@ -216,8 +244,10 @@ function showReport(report) {
     byId("download").hidden = false;
     const s = report.suite;
     const calls = s.requests * s.passes;
-    const count = `${s.pairs} pairs · ${s.clients} clients · ${calls} warm requests per launch`;
+    const cli = s.protocol >= 2 ? "1 CLI client · " : "";
+    const count = `${s.pairs} pairs · ${cli}${s.clients} HTTP clients · ${calls} warm requests per launch`;
     byId("design").textContent = count + " · " + stamp(report.started) + " UTC";
+    byId("memoryNote").hidden = !legacyPeak(report);
     quality(row, report, op);
     comparison(row);
     const h = report.host;
@@ -379,6 +409,7 @@ function load(item) {
                 data.builds.current.commit !== item.commit
             )
                 throw new Error("Mismatched report");
+            if (legacyPeak(data)) withholdPeaks(data);
             return data;
         })
         .catch(err => {
@@ -400,8 +431,6 @@ async function update() {
     const ticket = ++revision;
     const pos = runs.findIndex(r => keyOf(r) === value("run"));
     const selected = runs[pos];
-    const params = new URLSearchParams(controls.map(id => [id, value(id)]));
-    history.replaceState(null, "", "?" + params.toString());
     byId("loading").hidden = false;
     byId("report").hidden = byId("download").hidden = true;
     byId("loading").textContent = "Reading measurements…";
@@ -409,6 +438,16 @@ async function update() {
         const data = await load(selected);
         if (ticket !== revision) return;
         byId("loading").hidden = true;
+        for (const option of byId("metric").options) {
+            const key = option.value;
+            option.disabled =
+                (data.suite.protocol === 1 && key.startsWith("stream_")) ||
+                (legacyPeak(data) && key.endsWith("_rss_mib"));
+            option.hidden = option.disabled;
+        }
+        if (byId("metric").selectedOptions[0]?.disabled) byId("metric").value = "warm_p95_ms";
+        const params = new URLSearchParams(controls.map(id => [id, value(id)]));
+        history.replaceState(null, "", "?" + params.toString());
         showReport(data);
     } catch {
         if (ticket === revision) fail();
@@ -444,7 +483,7 @@ async function start() {
     }
     for (const [key, [name, unit]] of Object.entries(metrics))
         byId("metric").add(new Option(`${name} (${unit})`, key));
-    byId("metric").value = "warm_p95_ms";
+    byId("metric").value = "stream_p95_ms";
     for (const id of controls) {
         const control = byId(id);
         if ([...control.options].some(o => o.value === params.get(id)))
