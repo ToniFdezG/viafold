@@ -2,6 +2,14 @@
 
 ## 2026-12-31
 
+### Pass the first-use arguments through system Bash
+
+Reproduce the [macOS runner failure](https://github.com/ToniFdezG/viafold/actions/runs/52969563787/job/164001916208)
+under Bash 3.2. With unset-variable checks enabled, expanding an empty
+array stopped the script before either installation. Use positional
+arguments and [exercise all three host selections](scripts/test_first_use.py)
+with spaces in both interpreter paths. Keep the notebook on Linux.
+
 ### Try the public files from a shell and Jupyter
 
 Test the public 0.1.0 ZIP and wheels on macOS 26.6 ARM64. Verify the

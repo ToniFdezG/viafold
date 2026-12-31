@@ -55,10 +55,9 @@ jobs:
           uv python install --no-bin 3.11 3.13 3.15
           minimum=$(uv python find --managed-python 3.11)
           current=$(uv python find --managed-python 3.15)
-          options=()
+          set -- --host "$HOST_IMAGE" --minimum "$minimum" --current "$current"
           if [[ "$RUNNER_OS" == Linux ]]; then
-            options+=(--notebook)
+            set -- "$@" --notebook
           fi
           uv run --no-project --python 3.13 --managed-python --no-build \
-            python -IB checks/scripts/check_first_use.py cli --host "$HOST_IMAGE" \
-            --minimum "$minimum" --current "$current" "${options[@]}"
+            python -IB checks/scripts/check_first_use.py cli "$@"

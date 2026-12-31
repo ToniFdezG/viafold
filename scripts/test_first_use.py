@@ -1,6 +1,8 @@
 """Keep the instructions, pinned public files and notebook reproducible offline."""
 
 import json
+from pathlib import Path
+import subprocess
 import textwrap
 import unittest
 
@@ -24,6 +26,47 @@ class FirstUse(unittest.TestCase):
         blocks = code_blocks(guide)
         self.assertEqual(blocks[0], ("python", EXAMPLE.read_text(encoding="utf-8")))
         self.assertEqual(blocks[1], ("text", OUTPUT))
+
+    @unittest.skipUnless(Path("/bin/bash").is_file(), "Needs the workflow shell")
+    def test_platform_arguments_in_system_bash(self) -> None:
+        # macOS still ships Bash 3.2. With nounset it rejects empty arrays.
+        workflow = (ROOT / ".github/workflows/first-use.yml").read_text(
+            encoding="utf-8"
+        )
+        script = textwrap.dedent(workflow.rsplit("        run: |\n", 1)[1])
+        probe = r"""
+        uv() {
+            case "$1 $2" in
+                "python install") ;;
+                "python find") printf 'python home/%s\n' "$4" ;;
+                "run "*) printf '%s\n' "$@" ;;
+                *) exit 2 ;;
+            esac
+        }
+        """
+        for os_name, host in [
+            ("macOS", "macos-15"),
+            ("Windows", "windows-2025"),
+            ("Linux", "ubuntu-24.04"),
+        ]:
+            with self.subTest(runner=os_name):
+                args = subprocess.check_output(
+                    ["/bin/bash", "--noprofile", "--norc", "-c", probe + script],
+                    text=True,
+                    env={"RUNNER_OS": os_name, "HOST_IMAGE": host, "PATH": ""},
+                    timeout=5,
+                ).splitlines()
+                expected = [
+                    "--host",
+                    host,
+                    "--minimum",
+                    "python home/3.11",
+                    "--current",
+                    "python home/3.15",
+                ]
+                if os_name == "Linux":
+                    expected.append("--notebook")
+                self.assertEqual(args[args.index("cli") + 1 :], expected)
 
     def test_both_shells_match_the_archive(self) -> None:
         guide = (ROOT / "docs/installation.md").read_text(encoding="utf-8")
