@@ -8,7 +8,7 @@ name, operator, host or benchmark.
 
 | When | Priorities |
 | --- | --- |
-| Now | Check [matrix accuracy and cost](#resume-routing-comparisons), review [memory signals](#track-performance-over-time) and [trace the one-way approach](#extend-integrations-and-independent-comparisons). |
+| Now | Check [matrix accuracy and cost](#resume-routing-comparisons), review [memory signals](#track-performance-over-time) and [check graph loading](#extend-network-analysis-and-language-support). |
 | Next | Repeat [first use](#make-the-first-trip-easy-to-reproduce) with independent readers and [compare public workloads](#extend-integrations-and-independent-comparisons). |
 | Before wider adoption | Review [integration requirements](#conditions-for-adoption) and the [support policy](SECURITY.md#supported-releases-and-response) before expanding the [client interfaces](#extend-network-analysis-and-language-support). |
 
@@ -127,7 +127,8 @@ use format 8. Format 7 stays readable and retains its version on save.
    [maintenance drill](docs/releasing.md#repeat-the-maintenance-drill)
    for a new release. Update the [citation](docs/releasing.md#update-the-software-citation)
    after verifying the published files. Continue the [clean-session checks](docs/agents.md#measure-discovery-separately)
-   with independent readers.
+   with independent readers. Recheck the [directed approach](docs/reference-checks.md#trace-the-one-way-approach)
+   before changing how stops connect to streets.
 4. **Review the [performance history](#track-performance-over-time).**
    Check reachability before costs. Follow the [method](docs/performance.md)
    to confirm signals away from shared runners. Inspect the separate
@@ -1138,10 +1139,14 @@ still apply to p95, CPU and peak memory.
   against the `9e12058` preview, including 45-minute destination counts.
   [Replay the three OTP panels](docs/reference-checks.md#replay-the-preview-against-otp)
   with default and adjusted policies.
-- [ ] Trace the [one-way difference on the Porto Alegre sample](docs/reference-checks.md#differences-that-affect-a-trip)
-  from grid row 11 to 23. Verify the walk to the platform against source
-  direction and access rules, replay in reverse, then decide whether a
-  change is warranted. Keep the two-feed case and the walking controls.
+- [x] [Trace the directed walk](docs/reference-checks.md#trace-the-one-way-approach)
+  from grid row 11 to the platform and back on the public sample. One
+  escalator accounts for all 3,879 transit differences. The 1,505,529
+  walk-only results stayed unchanged. Retain the source direction.
+  Another entrance would require independent evidence. The [synthetic
+  test](tests/streets/landings.rs) covers both orientations and the
+  [one-second cutoff difference](docs/stations.md#keep-a-connected-entrance-or-exit).
+
 - [ ] After the first release, [repeat the comparison](docs/migration.md#compare-routing-workloads)
   with redistributable OSM and GTFS inputs. Publish versions, checksums,
   request generators, scoring code and per-run results. Report spread

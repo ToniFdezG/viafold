@@ -281,6 +281,25 @@ It can lead into the station or out to the street. That direction
 matters for routing. An entrance can serve a boarding even when
 passengers must use another exit on their way home.
 
+The [one-way spur test](../tests/streets/landings.rs) places a stop
+about six metres past the last landing. The walk to that stop takes
+180 seconds at 3.6 km/h in the allowed direction. Increasing the limit
+to an hour does not create a way back. Reversing the map direction
+swaps access and egress, including after saving and loading the graph.
+See the [public comparison](reference-checks.md#trace-the-one-way-approach)
+for a similar case with a railway stop.
+
+An independent clock check uses the spur as the **last walk**.
+Start at 07:55 and get off at 08:10. The
+[analytical calculation](../crates/kernel/src/transit/matrix.rs)
+converts the accumulated walking cost to 179 whole seconds.
+It gives 1,079 seconds in total, displays 17 minutes and counts the
+destination strictly before 18 minutes. The
+[detailed walk](../crates/kernel/src/street/p2p.rs) takes 180 seconds.
+Arrival is 08:13:00, exactly 1,080 seconds after departure. Use
+[journey durations](protocol.md#duration-only) when a one-second
+difference matters. Both searches respect the same direction.
+
 When building the graph, Viafold counts the distinct vertices in
 each group of streets connected on foot in at least one direction.
 It keeps groups of 40 vertices or more. A [profile](#choose-a-profile)

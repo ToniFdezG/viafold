@@ -2,6 +2,34 @@
 
 ## 2026-12-31
 
+### Wait for the shutdown sample without losing its signal
+
+The [Linux peak-memory test](scripts/test_performance_memory.py)
+timed out in [the mixed CI suite](https://github.com/ToniFdezG/viafold/actions/runs/53021732077/job/164176345411).
+An inherited blocked interrupt reproduced the timeout locally, though
+the CI process mask is unknown. Block the interrupt in the test child
+before announcing readiness and consume it synchronously. The child
+still commits 24 MiB at shutdown while the launcher retains 64 MiB.
+All seven Linux tests passed, including 300 separate ordinary runs of
+the shutdown case and 100 with an inherited mask. No change to the
+engine, the monitor or its timeout.
+
+### Trace a directed approach on the public r5r sample
+
+[Check the source, a round trip and controlled map copies](docs/reference-checks.md#trace-the-one-way-approach)
+with the published 0.1.0 and R5 7.6. Removing one direction annotation
+on a temporary copy changed 504 transit results in the single departure
+and 3,375 across the window. All other transit cells and all walk-only
+cells stayed unchanged. R5 returned the same times on all four copies.
+The physical entrance is unverified. Keep the map direction.
+
+[Reverse a synthetic spur](tests/streets/landings.rs) and check stop
+access, both journey clocks, matrix rows and strict accessibility
+before and after loading. The final walk takes 179 whole seconds
+in the analytical search and 180 in the itinerary. Preserve this
+difference in the [station example](docs/stations.md#keep-a-connected-entrance-or-exit).
+No graph or search change.
+
 ### Check contributor guidance and identify the published software
 
 [The support example](SUPPORT.md#example-report) reproduced the

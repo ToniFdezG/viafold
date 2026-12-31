@@ -44,14 +44,16 @@ class PeakMemory(unittest.TestCase):
 
     def test_peak_includes_server_shutdown_and_excludes_the_launcher(self) -> None:
         parent = bytearray(b"p") * (64 << 20)
+        # The parent can send SIGINT as soon as the pipe becomes readable.
+        # Keep it pending until the child waits, even with an inherited mask.
         code = (
             "import signal\n"
-            "def finish(*args):\n"
-            "    data = bytearray(b'x') * (24 << 20)\n"
-            "    raise SystemExit(0)\n"
-            "signal.signal(signal.SIGINT, finish)\n"
+            "shutdown = {signal.SIGINT}\n"
+            "signal.pthread_sigmask(signal.SIG_BLOCK, shutdown)\n"
+            "signal.signal(signal.SIGINT, signal.SIG_DFL)\n"
             "print('ready', flush=True)\n"
-            "signal.pause()\n"
+            "signal.sigwait(shutdown)\n"
+            "data = bytearray(b'x') * (24 << 20)\n"
         )
         with measure_process.command(
             [sys.executable, "-c", code],

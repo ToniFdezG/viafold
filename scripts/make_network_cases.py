@@ -442,6 +442,10 @@ return-A,08:30:00,08:30:00,A,2
         "stops": shifted.replace("38.905,-77.040", "38.911,-77.048")
         .replace("38.906,-77.038", "38.911,-77.046")
     })
+    # Move H:1 about six metres past the end of the one-way spur.
+    write(folder, "landing_spur", walking | {
+        "stops": shifted.replace("38.905,-77.040", "38.911,-77.050070")
+    })
     # On barriers.osm.pbf the platforms are opposite ends of one fixed
     # stair flight. The early connection leaves only five minutes.
     write(folder, "stair_transfer", base | {

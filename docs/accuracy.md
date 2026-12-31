@@ -869,6 +869,16 @@ vehicle. A passenger starting at 08:37:46 therefore missed the bus
 on the second graph. With estimates allowed the alternative arrived
 135 seconds later. Requiring published times made the gap 217 seconds.
 
+## Check a one-way station link
+
+A short distance from a stop to the street does not guarantee a walk
+in both directions. In a [public rail example](reference-checks.md#trace-the-one-way-approach),
+changing one direction tag in a test copy accounts for every transit
+difference while leaving all walking controls unchanged. Inspect the
+source and the permitted entrance before moving a stop or changing
+the walking limit. The [synthetic landing](stations.md#keep-a-connected-entrance-or-exit)
+also shows how one second on the final walk can affect a cutoff.
+
 ## Check scheduled Rust itineraries
 
 The [pair API](advanced.md#choose-the-rust-itinerary-search) used to
