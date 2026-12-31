@@ -25,7 +25,7 @@ score <- function(sample, setting, percentile, vf, ref, n) {
   )
 }
 
-compare <- function(sample) {
+compare <- function(sample, streets = NULL, observe = NULL) {
   source <- system.file("extdata", sample, package = "r5r", mustWork = TRUE)
   scratch <- tempfile()
   input <- file.path(scratch, "input")
@@ -33,8 +33,9 @@ compare <- function(sample) {
   on.exit(unlink(scratch, recursive = TRUE))
   prefix <- file.path(source, sample)
   feeds <- list.files(source, pattern = "[.]zip$", full.names = TRUE)
+  if (is.null(streets)) streets <- paste0(prefix, "_osm.pbf")
   stopifnot(length(feeds) > 0L, all(file.copy(feeds, input)),
-            file.copy(paste0(prefix, "_osm.pbf"), file.path(input, "map.osm.pbf")))
+            file.copy(streets, file.path(input, "map.osm.pbf")))
   pts <- fread(paste0(prefix, "_hexgrid.csv"), select = c("id", "lon", "lat"))
   pts$id <- as.character(pts$id)
   stopifnot(!anyDuplicated(pts$id), !anyNA(pts))
@@ -93,6 +94,7 @@ compare <- function(sample) {
       selected <- seq.int(match(p, sort(qs)), count, by = length(qs))
       vf <- unlist(lapply(rows[selected], "[[", "minutes"), use.names = FALSE)
       stopifnot(length(vf) == length(ref))
+      if (!is.null(observe)) observe(setting, p, vf, ref, n)
       score(sample, setting, p, vf, ref, n)
     }))
   }
@@ -101,4 +103,6 @@ compare <- function(sample) {
         run("walk", 29400L, 1L, 1L, 50L))
 }
 
-write.csv(rbind(compare("poa"), compare("spo")), row.names = FALSE)
+if (sys.nframe() == 0L) {
+  write.csv(rbind(compare("poa"), compare("spo")), row.names = FALSE)
+}

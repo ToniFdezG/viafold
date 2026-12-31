@@ -2,6 +2,22 @@
 
 ## 2026-12-31
 
+### Trace a directed approach on the public r5r sample
+
+[Check the source, a round trip and controlled map copies](docs/reference-checks.md#trace-the-one-way-approach)
+with the published 0.1.0 and R5 7.6. Removing one direction annotation
+on a temporary copy changed 504 transit results in the single departure
+and 3,375 across the window. All other transit cells and all walk-only
+cells stayed unchanged. R5 returned the same times on all four copies.
+The physical entrance is unverified. Keep the map direction.
+
+[Reverse a synthetic spur](tests/streets/landings.rs) and check stop
+access, both journey clocks, matrix rows and strict accessibility
+before and after loading. The final walk takes 179 whole seconds
+in the analytical search and 180 in the itinerary. Preserve this
+difference in the [station example](docs/stations.md#keep-a-connected-entrance-or-exit).
+No graph or search change.
+
 ### Check contributor guidance and identify the published software
 
 [The support example](SUPPORT.md#example-report) reproduced the

@@ -295,7 +295,9 @@ with the two networks included in r5r. At 08:10 the counts for the
 Viafold preview (`9e12058`) and R5 agreed
 at every origin in the São Paulo sample. In Porto Alegre, Viafold
 reached fewer destinations from 17 of 1,227 origins. The largest
-difference was 36 destinations at one origin.
+difference was 36 destinations at one origin. A [directional walk
+test](docs/reference-checks.md#trace-the-one-way-approach) with the
+published 0.1.0 traced the difference to one escalator on that map.
 
 ### Journey planning with OpenTripPlanner
 

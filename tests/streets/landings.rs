@@ -277,3 +277,148 @@ fn one_way_branch_keeps_its_connected_end_without_a_return_route() {
         }
     }
 }
+
+// A stop several metres beyond the end of a one-way spur has no other
+// approach. A nearby link does not imply access in the opposite direction.
+#[test]
+fn a_stop_beyond_the_last_landing_has_only_one_walk_direction() {
+    let feed = include_bytes!("../fixtures/landing_spur.zip");
+    let report = viafold::validate_gtfs(feed).unwrap();
+    assert_eq!((report.high, report.medium), (0, 0));
+    let trip = directions::request();
+    let near = point(0);
+    for (entry, pbf) in MAPS.into_iter().enumerate() {
+        let graph =
+            k::build_from_bytes(pbf, &[("service.zip", feed)], &Default::default()).unwrap();
+        let saved = graph.to_bytes();
+        for graph in [graph, Network::from_bytes(&saved).unwrap()] {
+            let engine = Engine::new(graph).unwrap();
+            for (index, direction) in [StopDirection::ToStops, StopDirection::FromStops]
+                .into_iter()
+                .enumerate()
+            {
+                let allowed = index == entry;
+                check_spur_walk(&engine, near, direction, allowed);
+                let mut request = trip.clone();
+                request.destination = near;
+                if index == 0 {
+                    std::mem::swap(&mut request.origin, &mut request.destination);
+                }
+                // Last possible start and earliest possible arrival for each direction.
+                let times = [(29520, 30601), (28799, 29580)];
+                check_spur_journey(&engine, request, times[index], allowed);
+            }
+            check_spur_matrix(&engine, &trip, near, entry);
+        }
+    }
+}
+
+fn check_spur_walk(engine: &Engine, point: Coordinate, direction: StopDirection, allowed: bool) {
+    let mut walk = StopAccessRequest::new(point);
+    walk.direction = direction;
+    walk.walk_kmh = 3.6;
+    for budget in [2, 3, 5, 60] {
+        walk.walk_minutes = budget;
+        let reply = engine.stop_access(&walk).unwrap();
+        let at = reply.stops.iter().find(|s| s.id == "H:1");
+        assert_eq!(
+            at.map(|stop| stop.seconds),
+            (allowed && budget >= 3).then_some(180)
+        );
+    }
+}
+
+fn check_spur_journey(
+    engine: &Engine,
+    mut trip: viafold::RouteRequest,
+    (latest, earliest): (u32, u32),
+    allowed: bool,
+) {
+    for delta in [-1, 0, 1] {
+        for reverse in [false, true] {
+            trip.arrive_by = reverse;
+            let boundary = if reverse { earliest } else { latest };
+            trip.at_s = boundary.checked_add_signed(delta).unwrap();
+            let ride = engine.route(&trip).unwrap();
+            let feasible = allowed && if reverse { delta >= 0 } else { delta <= 0 };
+            let start = if reverse { latest } else { trip.at_s };
+            assert_eq!(
+                ride.map(|r| (r.departure_s, r.arrival_s)),
+                feasible.then_some((start, earliest))
+            );
+        }
+    }
+}
+
+fn check_spur_matrix(
+    engine: &Engine,
+    trip: &viafold::RouteRequest,
+    near: Coordinate,
+    entry: usize,
+) {
+    use viafold::{MatrixMode, MatrixRequest};
+    let ends = [near, trip.origin];
+    let mut query = MatrixRequest {
+        origins: ends.to_vec(),
+        destinations: ends.to_vec(),
+        mode: MatrixMode::Transit,
+        date: trip.date,
+        departures_s: vec![28500],
+        limits: trip.limits.clone(),
+        cell_budget: 2,
+        sampling: Default::default(),
+    };
+    for threads in [1, 4] {
+        query.limits.threads = threads;
+        let mut rows = vec![];
+        engine
+            .matrix(&query, |row| {
+                rows.push(row.minutes.to_vec());
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0][1], (entry == 0).then_some(35));
+        // The analytical egress takes 179 s instead of the detailed
+        // walk's 180. The one-second gap crosses a minute boundary.
+        assert_eq!(rows[1][0], (entry == 1).then_some(17));
+    }
+
+    check_spur_cutoff(engine, query, entry == 1);
+}
+
+fn check_spur_cutoff(engine: &Engine, mut query: viafold::MatrixRequest, reachable: bool) {
+    // Isolate the last walk. On one orientation a vehicle arrives at
+    // 08:10. Its analytical egress fits strictly inside 18 minutes
+    // from 07:55. A detailed arrival at 08:13:00 does not.
+    query.origins = vec![query.origins[1]];
+    query.destinations.truncate(1);
+    let mut access = viafold::AccessibilityRequest {
+        query,
+        opportunities: vec![vec![1.]],
+        cutoffs: vec![17, 18],
+        decay: viafold::Decay::Step,
+    };
+    let mut scores = vec![];
+    engine
+        .accessibility(&access, |row| {
+            scores.push(row.values.unwrap().to_vec());
+            Ok(())
+        })
+        .unwrap();
+
+    assert_eq!(scores, [vec![0., if reachable { 1. } else { 0. }]]);
+    let rate = 0.0001;
+    access.cutoffs = vec![0];
+    access.decay = viafold::Decay::FixedExponential { rate };
+    let expected = if reachable { (-rate * 1079.).exp() } else { 0. };
+    let mut values = vec![];
+    engine
+        .accessibility(&access, |row| {
+            values.push(row.values.unwrap()[0]);
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(values.len(), 1);
+    assert!((values[0] - expected).abs() < 1e-12);
+}

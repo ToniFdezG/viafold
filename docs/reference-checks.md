@@ -91,7 +91,7 @@ agreed, including unreachable pairs. The São Paulo grid has 323 points.
 At 08:10, 6,749 pairs there had a walking time and 80,930 had a time
 when transit was available.
 
-**A small case to investigate.** Select data rows 11 and 23 of the
+**Check both directions.** Select data rows 11 and 23 of the
 Porto Alegre grid, counting from one after the header. At 08:10, R5
 returned 43 minutes from 11 to 23 and Viafold returned no trip. Both
 returned 43 minutes in reverse. The difference persisted with only
@@ -99,8 +99,67 @@ the Trensurb feed. With only EPTC, neither engine found a trip in that
 direction. Across all origins, 502 of the 504 differences at 08:10
 persisted with Trensurb alone. A [directional walk check](protocol.md#walk-to-or-from-stops)
 from the station to point 11 took 973 seconds in Viafold. The reverse
-walk found no station within the 20-minute limit. Verifying the
-permitted approach on the map is still open.
+walk found no station within the 20-minute limit. The [map control](#trace-the-one-way-approach) below isolates the cause.
+
+### Trace the one-way approach
+
+The published 0.1.0 command reproduces the difference. On this map
+the rail stop `MR` has a 6.049 m straight link to the end of
+[OSM way 368222624](https://www.openstreetmap.org/way/368222624).
+The sample contains a 7.324 m flight of steps marked `conveying=forward`
+and `incline=down`. The ordered way runs **away** from the stop.
+Only the stop and that landing can reach the stop on foot in the
+rail-only graph. The feed provides no `pathways.txt`. Check the whole
+approach from the street even when the stop has a short link.
+
+Check the [direction label](../crates/kernel/src/street/labels.rs)
+and [linked landings](stations.md#enter-and-leave-a-one-way-footway).
+Viafold keeps the directed walk. In the R5 7.6 graph, both edges of
+that way allow walking. Its [permission rules](https://github.com/conveyal/r5/blob/14baaefc66c9851b45a5c53112062395720231ff/src/main/java/com/conveyal/r5/labeling/TraversalPermissionLabeler.java#L454-L462)
+check `oneway:foot`. Its [link selection](https://github.com/conveyal/r5/blob/14baaefc66c9851b45a5c53112062395720231ff/src/main/java/com/conveyal/r5/streets/Split.java#L104-L119)
+checks both directions. Adding `oneway:foot=yes` to the example
+removed walking permission on both R5 edges but left the reported
+times unchanged. The two engines need not link a stop to the same edge.
+
+Use the [same R setup](#reproduce-the-r5r-examples) and uv. From the
+checkout, set `VIAFOLD` to the absolute path of the verified **0.1.0**
+command. The [test](../scripts/check_r5r_access.R) uses the sample
+bundled in r5r 2.5.0 and disposable copies. A live map can differ.
+
+```sh
+Rscript --vanilla scripts/check_r5r_access.R "$VIAFOLD"
+```
+
+The [map control](../scripts/check_r5r_access.py) verifies the four
+input hashes. For every copy, compare object identities, coordinates,
+ordered way nodes, relation members and tags. Drop one `conveying` tag
+at a time on the five forward escalators. Only one changes the walk
+between grid row 11 and `MR`. Check access and egress with the rail
+feed alone and with both feeds, at 3.6 km/h. The same results hold
+with a 20 or 60 minute walking limit.
+
+| Temporary map | Row 11 to MR | MR to row 11 |
+| --- | ---: | ---: |
+| Source or unchanged round trip | No walk | 973 s |
+| Add `oneway:foot=yes` on that way | No walk | 973 s |
+| Remove `conveying` on that way | 972 s | 973 s |
+| Reverse `conveying` on that way | 972 s | No walk |
+
+With both feeds, compare **all** cells including missing results on
+the source, round trip, explicit foot restriction and removal. The
+first three agree within each engine. Removal changed 504 Viafold
+cells at 08:10 and 1,103, 1,132 and 1,140 at the three 14:00 ranks.
+Those 3,879 changes account for every disagreement across 6,022,116
+transit cells. All 1,505,529 walk-only cells stayed unchanged. R5
+returned the same results on all four copies. The reverse-direction
+control in the table tests the station walks only.
+
+This isolates one map decision on that snapshot. Keep the published
+direction unless independent evidence supports another entrance or
+connection. Check the [synthetic example](stations.md#keep-a-connected-entrance-or-exit)
+before changing a general linking rule. Map data ©
+[OpenStreetMap contributors](https://www.openstreetmap.org/copyright)
+under the ODbL. The control copies stay outside this repository.
 
 ### Differences that affect accessibility
 

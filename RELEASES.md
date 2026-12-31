@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+The [station guide](docs/stations.md#keep-a-connected-entrance-or-exit)
+shows why a linked stop may only permit entry or exit and how the
+last walking second can change an accessibility count. The routing
+rules and saved graph remain unchanged by this check.
+
 Use the [support guide](SUPPORT.md) for a reproducible report and the
 [citation guide](docs/reference-checks.md#cite-a-reproducible-result)
 to identify the software and inputs for a study.
