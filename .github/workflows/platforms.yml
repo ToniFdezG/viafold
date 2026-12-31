@@ -21,6 +21,10 @@ on:
       - "scripts/package_cli.py"
       - "scripts/check_cli.py"
       - "scripts/check_wheel.py"
+      - "scripts/check_previous.py"
+      - "scripts/check_compatibility.py"
+      - "scripts/check_published.py"
+      - "scripts/check_first_use.py"
       - "scripts/check_project_page.py"
       - "pyproject.toml"
       - "python/PYPI.md"
@@ -66,30 +70,28 @@ jobs:
         with:
           path: candidate
           persist-credentials: false
-      - name: Check out a compatible preview with its own CLI packager
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: b5646b3b27497bf75697940de648ef1f85cba8ae
-          path: previous
-          persist-credentials: false
+      - name: Download the published ZIPs, checksums and manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download v0.1.0 --repo ToniFdezG/viafold --dir published
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: "0.12.24"
           enable-cache: false
-      - name: Build a compatible rollback pair with its own packaging scripts
-        working-directory: previous
+      - name: Verify the published rollback pair against the reviewed manifest
+        working-directory: candidate
+        env:
+          HOST_IMAGE: ${{ matrix.os }}
         run: |
-          . ./scripts/env.sh
-          uv run --no-project --python 3.13 python -IB scripts/package.py
-          uv run --no-project --python 3.13 python -IB scripts/package_cli.py dist/*.whl
+          uv run --no-project --python 3.13 python -IB scripts/check_previous.py ../published ../previous --host "$HOST_IMAGE"
       - name: Verify the guarded preview and distribution separately
         working-directory: candidate
         env:
           HOST_IMAGE: ${{ matrix.os }}
         run: |
           . ./scripts/env.sh
-          ./scripts/with_release_tools scripts/prepare_candidate.py --out-dir dist/preview --previous ../previous/dist
-          ./scripts/with_release_tools scripts/prepare_candidate.py --out-dir dist/distribution --previous ../previous/dist --distribution-revision "$GITHUB_SHA"
+          ./scripts/with_release_tools scripts/prepare_candidate.py --out-dir dist/preview --previous ../previous
+          ./scripts/with_release_tools scripts/prepare_candidate.py --out-dir dist/distribution --previous ../previous --distribution-revision "$GITHUB_SHA"
           ./scripts/with_release_tools -m twine check --strict dist/distribution/*.whl
           ./scripts/with_release_tools scripts/collect_release.py dist/distribution --check-host "$HOST_IMAGE" --run-id "$GITHUB_RUN_ID"
           cat dist/distribution/CANDIDATE.json

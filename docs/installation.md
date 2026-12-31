@@ -6,7 +6,8 @@ Each includes the same offline example. For wheels and ZIPs, match the
 [platform tag](#platform-scope) on [PyPI](https://pypi.org/project/viafold/0.1.0/)
 or [GitHub Releases](https://github.com/ToniFdezG/viafold/releases/tag/v0.1.0).
 If your target is unavailable, [build from source](#build-from-source).
-Use Cargo for the Rust library.
+Use Cargo for the Rust library. For an existing installation, [check
+compatibility and plan the switch](upgrading.md).
 The [MIT License](../LICENSE) covers original Viafold code. Keep the
 [third-party notices](../THIRD_PARTY.md) with redistributed builds.
 The `publish = false` settings and `Private :: Do Not Upload` classifier
@@ -208,7 +209,10 @@ different executables and support the same saved graph. Each script
 run checks the installed binary against its wheel. The graph must
 remain byte-identical. Two previews can have the same version and
 filename. Keep them at distinct paths so the package manager can
-identify the correct hash. This tests local replacement. Registry
+identify the correct hash. With `--previous`, check the installed
+[client against both commands and graphs](upgrading.md#rehearse-a-switch)
+over the stream and HTTP. Use two trusted, compatible wheels and
+allow local loopback connections for this test. Registry
 version selection requires a separate check after publication.
 
 ## Check the Python project page
@@ -939,11 +943,13 @@ on Linux with Python 3.13. [Reproduce the checks](releasing.md#repeat-first-use-
 
 ### Local installation and rollback
 
-On each host the [platform check](../.github/workflows/platforms.yml)
-builds the previous pair at `b5646b3` and the candidate. It installs
-each candidate offline, checks the example, switches builds and
-restores the earlier one. Both have version 0.1.0. The graph must
-remain byte-identical across the switch.
+The [platform check](../.github/workflows/platforms.yml)
+retrieves the previous release from GitHub and PyPI before testing
+the candidate. [Verify the rollback pair](releasing.md#verify-the-rollback-pair)
+against the reviewed manifest. Each installed client must work with
+the old and new commands on both saved graphs. Restore the earlier
+wheel and require the original executable hash and unchanged graph
+bytes. See [the tested versions](upgrading.md#rehearse-a-switch).
 [Earlier checks](https://github.com/ToniFdezG/viafold/actions/runs/52597287347)
 at `b5646b3` used `5201703` for rollback.
 

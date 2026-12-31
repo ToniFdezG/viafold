@@ -11,7 +11,6 @@ import sys
 import tempfile
 import tomllib
 from typing import NamedTuple
-import zipfile
 
 if sys.flags.isolated:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -113,11 +112,7 @@ def verify_downloads(
         raise ValueError("Check the runner operating system and CPU")
     wheels = release_files(folder, approved, release)
     archive = folder / f"viafold-{release.version}-{tag}.zip"
-    digest = hashlib.sha256()
-    with zipfile.ZipFile(archive) as source, source.open(check_wheel.CLI) as stream:
-        while chunk := stream.read(65536):
-            digest.update(chunk)
-    return archive, digest.hexdigest(), wheels
+    return archive, check_wheel.command_digest(archive), wheels
 
 
 def install_wheel(

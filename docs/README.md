@@ -3,7 +3,7 @@
 Use one street and timetable graph for journey planning, service
 evaluation and network analysis. Pick a question to get started.
 
-**[Work through a trip](first-journey.md)** · [Illustrated calculations](computations.md) · [Install Viafold](installation.md) · [Migrate an existing workload](migration.md) · [Protocol](protocol.md)
+**[Work through a trip](first-journey.md)** · [Illustrated calculations](computations.md) · [Install Viafold](installation.md) · [Upgrade safely](upgrading.md) · [Migrate an existing workload](migration.md) · [Protocol](protocol.md)
 
 ## Compute a multimodal travel-time matrix in Python
 
