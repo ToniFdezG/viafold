@@ -1,63 +1,40 @@
 //! Command-line adapter. Never log query payloads.
 mod files;
+mod help;
 #[cfg(feature = "http")]
 mod http;
 mod live;
 mod wire;
 
+use help::usage;
 use std::io;
 use std::path::Path;
 use std::process::ExitCode;
 use viafold::Engine;
 
-fn usage() -> String {
-    let parquet = if cfg!(feature = "parquet") {
-        "\n       viafold export NETWORK.viafold TABLE.parquet < request.json"
-    } else {
-        ""
-    };
-    let server = if cfg!(feature = "http") {
-        "
-       viafold serve NETWORK.viafold [OPTIONS]
-       viafold serve --graphs MANIFEST.json [OPTIONS]
+fn demo() -> Result<(), String> {
+    use viafold::kernel::{BuildOptions, build_from_bytes};
 
-Server options:
-           [--port PORT] [--workers N]
-           [--routing-threads N] [--queue-timeout-ms MS [--max-queued N]]
-           [--query-timeout-s SECONDS]
-           [--max-connections N] [--connection-timeout-s SECONDS]
-           [--tcp-nodelay on|off]
-           [--shutdown-timeout-s SECONDS] [--refresh-s SECONDS]
-
-Serve listens on 127.0.0.1 only. The port defaults to 8787. Use 0 for an available port.
-Use Viafold-Graph to select an ID with --graphs. Configure updates in the manifest.
-Set 1 to 8 simultaneous queries across all graphs (default 1).
-Routing threads include the workers and default to available CPUs within worker limits.
-A queue timeout of 1 to 10000 ms enables waiting (default off).
-Allow 1 to 65535 waiting requests in total (default one per worker).
-A query timeout of 1 to 86400 seconds limits routing work (default off).
-Set 1 to 65535 accepted connections (default 128). Each complete request header
-and stalled socket write has 1 to 86400 seconds (default 120).
-Request immediate TCP writes for small responses with --tcp-nodelay on (default off).
-On shutdown allow 1 to 86400 seconds for active requests (default 30).
-Use --refresh-s with --updates or --graphs to reload every 1 to 86400 seconds."
-    } else {
-        ""
-    };
-    format!(
-        "Viafold {}
-
-Usage: viafold validate FEED.zip
-       viafold build INPUT_DIRECTORY NETWORK.viafold
-           [--profile standard|step_free|wheelchair] [--pedestrian-boundaries] [--reuse]
-       viafold stream NETWORK.viafold [--output-dir DIRECTORY] < requests.ndjson{parquet}
-       viafold export NETWORK.viafold TABLE.csv < request.json{server}
-
-When opening a graph, add --updates FEED YYYYMMDD FILE.pb (repeatable).
-Use --max-age-s SECONDS for freshness checks.
-See docs/protocol.md for request and response examples.",
-        env!("CARGO_PKG_VERSION")
+    let mut options = BuildOptions::default();
+    options.n_threads = 1;
+    let network = build_from_bytes(
+        include_bytes!("../../../tests/fixtures/grid.osm.pbf"),
+        &[(
+            "fixture.zip",
+            include_bytes!("../../../tests/fixtures/fixture.zip"),
+        )],
+        &options,
     )
+    .map_err(|error| error.to_string())?;
+    let graph = live::Graph::from(Engine::new(network)?);
+    let requests = include_bytes!("../../../examples/transfer.ndjson");
+    wire::stream(
+        &graph,
+        None,
+        &requests[..],
+        io::BufWriter::new(io::stdout().lock()),
+    )
+    .map_err(|_| "stream failed".to_owned())
 }
 
 struct Build {
@@ -122,6 +99,11 @@ fn build(dir: &Path, file: &Path, config: Build) -> Result<(), String> {
 fn run() -> Result<ExitCode, String> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     match args.as_slice() {
+        [cmd, flag] if flag == "--help" || flag == "-h" => {
+            println!("{}", help::command(cmd)?);
+            Ok(())
+        }
+        [cmd] if cmd == "demo" => demo(),
         [cmd, file] if cmd == "validate" => return validate(Path::new(file)),
         [cmd] if cmd == "--help" || cmd == "-h" => {
             println!("{}", usage());

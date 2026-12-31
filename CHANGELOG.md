@@ -1,5 +1,16 @@
 # Engineering log
 
+## 2026-12-31
+
+### Run the first trip without a checkout
+
+Add [`viafold demo`](docs/installation.md#try-the-cli-without-any-files)
+using the existing in-memory builder and stream dispatcher. Give every
+enabled command its own help and a versioned manual link. Check both
+help flags, the default and minimal builds, the [extracted command](scripts/check_cli.py)
+and all five records against a saved graph. No input, file or server
+is needed. The 0.1.0 downloads predate these additions.
+
 ## 2026-12-30
 
 ### Link the CLI badge to its published version

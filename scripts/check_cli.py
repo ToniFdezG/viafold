@@ -85,6 +85,33 @@ def verify_results(output: bytes) -> None:
             raise RuntimeError("Unexpected transfer result")
 
 
+def first_use(
+    candidate: Path, folder: Path, env: dict[str, str], version: str
+) -> bytes:
+    """Ask for help and run the offline example without files or external programs."""
+    manual = f"/blob/v{version}/docs/".encode()
+    empty = folder / "first use"
+    empty.mkdir()
+    for name in ("demo", "validate", "build", "stream", "export", "serve"):
+        for flag in ("--help", "-h"):
+            help_text = subprocess.check_output(
+                [candidate, name, flag], cwd=empty, env=env, input=b"", timeout=10
+            )
+            if (
+                f"viafold {name}".encode() not in help_text
+                or b"viafold demo" not in help_text
+                or manual not in help_text
+            ):
+                raise RuntimeError("Missing usage, example or versioned guide")
+    demo = subprocess.check_output(
+        [candidate, "demo"], cwd=empty, env=env, input=b"", timeout=30
+    )
+    verify_results(demo)
+    if any(empty.iterdir()):
+        raise RuntimeError("First use left files in the working directory")
+    return demo
+
+
 def check(archive: Path, previous: Path | None) -> None:
     with tempfile.TemporaryDirectory(prefix="viafold cli ") as tmp:
         folder = Path(tmp).resolve()
@@ -106,6 +133,7 @@ def check(archive: Path, previous: Path | None) -> None:
                 [exe, *args], input=data, env=env, cwd=folder, timeout=60
             )
 
+        demo = first_use(candidate, folder, env, archive.name.split("-")[1])
         original = None
         for path, command in steps:
             version = path.name.split("-")[1]
@@ -114,7 +142,10 @@ def check(archive: Path, previous: Path | None) -> None:
             if original is None:
                 run(command, "build", str(source), graph.name)
                 original = checksum(graph)
-            verify_results(run(command, "stream", graph.name, data=query))
+            result = run(command, "stream", graph.name, data=query)
+            verify_results(result)
+            if command == candidate and demo != result:
+                raise RuntimeError("Demo differs from the bundled example")
             if checksum(graph) != original:
                 raise RuntimeError("A query modified the saved graph")
     print("Verified the installed CLI and its bundled example with an empty PATH.")

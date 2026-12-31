@@ -300,10 +300,12 @@ as a reference for linking historical results to individual changes.
 
 ### Make the first trip easy to reproduce
 
-- [ ] Make `viafold COMMAND --help` and `-h` work for every
-  [subcommand](src/bin/viafold/main.rs). Exit successfully before
-  opening files or sockets. Test from an empty directory with the
-  extracted ZIP. Link to the bundled example and versioned manual.
+- [x] Support `viafold COMMAND --help` and `-h` for every
+  [subcommand](src/bin/viafold/help.rs) in builds after 0.1.0.
+  [Exercise the extracted ZIP](scripts/check_cli.py) in an empty
+  directory. Link to the versioned manual and check that
+  [`viafold demo`](docs/installation.md#try-the-cli-without-any-files)
+  reproduces all five records from the saved graph.
 - [ ] Give [Python](python/viafold/_client.py), CLI and HTTP callers
   distinct error codes and a recovery step for a missing graph, a
   GTFS ZIP opened as a graph, an incompatible version, an invalid

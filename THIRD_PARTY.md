@@ -30,6 +30,9 @@ includes an [example notice](python/viafold/_example_data/NOTICE.txt)
 and the original license and attribution under `licenses/journeys/`.
 [Source checks](scripts/provenance) and [package checks](scripts/package.py)
 compare the two inputs byte for byte with the regenerated test files.
+The [CLI demo](src/bin/viafold/main.rs) embeds those two inputs and
+[the three requests](examples/transfer.ndjson) in the executable.
+Keep the same grants and notices in command distributions.
 
 The [scheduled workload](scripts/make_schedules.py) reuses the
 agency, calendar, table headers and first route from that generator.

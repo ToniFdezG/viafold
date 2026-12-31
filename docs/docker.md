@@ -20,7 +20,12 @@ graphs outside the checkout.
 ```sh
 docker build --tag viafold:local .
 docker run --rm --network none --read-only viafold:local --version
+docker run --rm --network none --read-only viafold:local demo
 ```
+
+The [demo](installation.md#try-the-cli-without-any-files) runs all five
+records in memory. It needs no volume or local data. Try `build --help`
+in place of `demo` for the graph import options.
 
 The version comes from [Cargo.toml](../Cargo.toml). Record the commit
 and image ID too. The version alone cannot distinguish a development

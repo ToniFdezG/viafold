@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+[`viafold demo`](docs/installation.md#try-the-cli-without-any-files)
+runs the two-bus example in memory. Use `viafold COMMAND --help` or
+`-h` to see the syntax for an individual command. The original 0.1.0
+CLI and Python downloads still use the two-step example.
+
 The [README](README.md) links the CLI version directly to its GitHub
 Release. Use the badges to find supported platforms, the offline demo,
 Docker setup, the agent skill and comparisons with R5 and OpenTripPlanner.
