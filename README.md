@@ -153,7 +153,10 @@ With Python 3.11 or later, run `uv add "viafold==0.1.0" --no-build`
 in your [uv project](docs/installation.md#from-pypi). In an empty
 directory, run `uv init --bare` first. Start Python with
 `uv run --offline --no-sync python`. You can also
-[install a local wheel](docs/installation.md#from-a-local-file).
+[use pip in a virtual environment](docs/installation.md#in-an-existing-virtual-environment)
+or [install a local wheel](docs/installation.md#from-a-local-file).
+[Open the Jupyter notebook](docs/installation.md#open-the-notebook)
+to map both departures and see why a transfer fails by one second.
 
 This example runs offline with a synthetic OpenStreetMap grid and GTFS
 timetable. Each row gives the departure in service seconds and the

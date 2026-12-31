@@ -156,6 +156,39 @@ Check that both channels deliver the same native command. Run the
 build examples. Keep the job links and test [agent discovery](agents.md#measure-discovery-separately)
 in separate sessions. A local rehearsal cannot verify either public channel.
 
+### Repeat first-use checks
+
+The [read-only workflow](../.github/workflows/first-use.yml) runs from
+the development branch when the example, instructions or verifier
+change. It compares current examples with the public 0.1.0 binaries.
+The tag check above still tests the original release and all of its
+project page examples. The newer `demo` command is absent from 0.1.0.
+
+To repeat on Ubuntu 24.04 from a clean checkout, use uv 0.14.0 and
+a fresh download directory. Use `--host macos-15` or
+`--host windows-2025` for the corresponding runners. The commands
+below use Bash. The [verifier](../scripts/check_first_use.py) invokes
+the platform's own tools for extraction and redirection. Omit
+`--notebook` on Windows.
+
+```sh
+downloads=$(mktemp -d)
+gh release download v0.1.0 --repo ToniFdezG/viafold --dir "$downloads"
+uv python install --no-bin 3.11 3.13 3.15
+uv run --no-project --python 3.13 --managed-python --no-build \
+  python -IB scripts/check_first_use.py "$downloads" --host ubuntu-24.04 \
+  --minimum "$(uv python find --managed-python 3.11)" \
+  --current "$(uv python find --managed-python 3.15)" --notebook
+```
+
+The manifest digest and source revision are pinned in the verifier.
+It checks all ZIPs, sidecars and wheel hashes before running the
+corresponding files. Each shell or Python example runs outside the
+checkout with an empty executable search path. The notebook runs
+separately with Jupyter tools. Review the [original manifest digest](../RELEASES.md#010)
+and update the version, checks and expected outputs together when
+changing this baseline.
+
 ## Publish the Linux image
 
 Release the image independently of the Python and CLI archives. Set

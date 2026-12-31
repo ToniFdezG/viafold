@@ -8,6 +8,8 @@ evaluation and network analysis. Pick a question to get started.
 ## Compute a multimodal travel-time matrix in Python
 
 [Install from PyPI](installation.md#from-pypi) and [try the offline example](python.md#try-a-matrix-offline).
+[Map both departures in Jupyter](installation.md#open-the-notebook)
+and check what happens when you miss a transfer by one second.
 For the command line, run the same trip in [Docker](docker.md) or
 [from the ZIP](installation.md#try-the-bundled-cli-example).
 Check the [two departures and the missed appointment](first-journey.md#compare-a-departure-with-a-deadline).

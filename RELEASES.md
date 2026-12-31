@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+[Map the first trip in Jupyter](docs/installation.md#open-the-notebook)
+with the existing Python 0.1.0 wheel. Compare two departures, check
+the transfer at its exact limit and see which destinations are still
+reachable. The [installation guide](docs/installation.md#from-pypi)
+also covers existing virtual environments and Windows Command Prompt.
+
 [Compare Viafold revisions](docs/performance.md) on scheduled and
 frequency service. The new report checks every response and records
 latency, throughput, CPU, peak memory and graph size. It uses synthetic

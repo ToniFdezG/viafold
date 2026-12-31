@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import tomllib
+from typing import NamedTuple
 import zipfile
 
 if sys.flags.isolated:
@@ -24,7 +25,16 @@ from release_metadata import REPO, Release
 INDEX = "https://pypi.org/simple"
 
 
-def release_files(folder: Path, approved: str, release: Release) -> dict[str, str]:
+class Published(NamedTuple):
+    """An existing distribution, independent of the current checkout version."""
+
+    revision: str
+    version: str
+
+
+def release_files(
+    folder: Path, approved: str, release: Release | Published
+) -> dict[str, str]:
     """Use a separately reviewed digest before trusting a downloaded manifest."""
     base = f"viafold-{release.version}"
     manifest = folder / "PROVENANCE.json"
@@ -66,7 +76,9 @@ def release_files(folder: Path, approved: str, release: Release) -> dict[str, st
     return wheels
 
 
-def check_lock(lock: Path, wheels: dict[str, str], release: Release) -> None:
+def check_lock(
+    lock: Path, wheels: dict[str, str], release: Release | Published
+) -> None:
     """Check uv's universal lock before allowing a frozen, binary-only install."""
     with lock.open("rb") as stream:
         packages = tomllib.load(stream)["package"]
@@ -92,60 +104,79 @@ def check_lock(lock: Path, wheels: dict[str, str], release: Release) -> None:
             raise ValueError("The PyPI wheels differ from the approved release")
 
 
-def check(folder: Path, approved: str, host: str) -> None:
-    release = Release(revision())
+def verify_downloads(
+    folder: Path, approved: str, host: str, release: Release | Published
+) -> tuple[Path, str, dict[str, str]]:
+    """Identify the native archive, executable digest and approved PyPI wheels."""
     tag, system, cpu = TARGETS[host]
     if (system, cpu) != (platform.system(), platform.machine()):
         raise ValueError("Check the runner operating system and CPU")
     wheels = release_files(folder, approved, release)
     archive = folder / f"viafold-{release.version}-{tag}.zip"
-    check_cli.check(archive, None)
     digest = hashlib.sha256()
     with zipfile.ZipFile(archive) as source, source.open(check_wheel.CLI) as stream:
         while chunk := stream.read(65536):
             digest.update(chunk)
-    expected = digest.hexdigest()
+    return archive, digest.hexdigest(), wheels
+
+
+def install_wheel(
+    folder: Path,
+    release: Release | Published,
+    interpreter: Path,
+    expected: str,
+    wheels: dict[str, str],
+) -> tuple[Path, dict[str, str]]:
+    """Install from the checked lock with no other executables on PATH."""
     uv = shutil.which("uv")
     if not uv:
         raise RuntimeError("uv is required to exercise the registry installation")
-    with tempfile.TemporaryDirectory() as tmp:
-        project = Path(tmp).resolve() / "trips"
-        project.mkdir()
-        env = check_wheel.consumer_env(project)
+    project = folder / "trips"
+    project.mkdir()
+    env = check_wheel.consumer_env(project)
 
-        def run(*args: str) -> None:
-            subprocess.run(
-                [
-                    uv,
-                    *args,
-                    "--no-cache",
-                    "--no-config",
-                    "--no-python-downloads",
-                    "--python",
-                    sys.executable,
-                ],
-                env=env,
-                cwd=project,
-                check=True,
-                timeout=90,
-            )
-
-        run("init", "--bare", "--no-workspace")
-        run(
-            "add",
-            f"viafold=={release.version}",
-            "--default-index",
-            INDEX,
-            "--no-sync",
-            "--no-build",
+    def run(*args: str) -> None:
+        subprocess.run(
+            [
+                uv,
+                *args,
+                "--no-cache",
+                "--no-config",
+                "--no-python-downloads",
+                "--python",
+                str(interpreter),
+            ],
+            env=env,
+            cwd=project,
+            check=True,
+            timeout=90,
         )
-        check_lock(project / "uv.lock", wheels, release)
-        run("sync", "--frozen", "--no-build", "--no-install-project")
-        python = project / ".venv" / check_wheel.PYTHON
-        if checksum(python.with_name(check_wheel.CLI)) != expected:
-            raise ValueError(
-                "The installed command differs from the standalone archive"
-            )
+
+    run("init", "--bare", "--no-workspace")
+    run(
+        "add",
+        f"viafold=={release.version}",
+        "--default-index",
+        INDEX,
+        "--no-sync",
+        "--no-build",
+    )
+    check_lock(project / "uv.lock", wheels, release)
+    run("sync", "--frozen", "--no-build", "--no-install-project")
+    python = project / ".venv" / check_wheel.PYTHON
+    if checksum(python.with_name(check_wheel.CLI)) != expected:
+        raise ValueError("The installed command differs from the standalone archive")
+    return python, env
+
+
+def check(folder: Path, approved: str, host: str) -> None:
+    release = Release(revision())
+    archive, expected, wheels = verify_downloads(folder, approved, host, release)
+    check_cli.check(archive, None)
+    with tempfile.TemporaryDirectory() as tmp:
+        python, env = install_wheel(
+            Path(tmp).resolve(), release, Path(sys.executable), expected, wheels
+        )
         page = release.page(
             (check_wheel.ROOT / "python/PYPI.md").read_text(encoding="utf-8")
         )

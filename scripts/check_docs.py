@@ -1,6 +1,7 @@
 """Verify repository-local documentation links, headings and diagram metadata."""
 
 import csv
+import json
 import re
 from zipfile import ZipFile
 from pathlib import Path
@@ -30,14 +31,22 @@ def headings(doc: str) -> set[str]:
 
 
 def check_page(path: Path) -> int:
-    text = FENCES.sub("", path.read_text(encoding="utf-8"))
+    text = path.read_text(encoding="utf-8")
+    if path.suffix == ".ipynb":
+        text = "\n".join(
+            "".join(cell["source"])
+            for cell in json.loads(text)["cells"]
+            if cell["cell_type"] == "markdown"
+        )
+    text = FENCES.sub("", text)
     count = 0
     for hit in LINK.finditer(text):
         value = hit[1] or hit[2]
-        # Portable skill files link to the public manual when copied out of the repo.
+        # Portable skills and notebooks link to the manual outside a checkout.
         base = path.parent
         manual = "https://github.com/ToniFdezG/viafold/blob/main/"
-        if path.is_relative_to(ROOT / "skills") and value.startswith(manual):
+        portable = path.suffix == ".ipynb" or path.is_relative_to(ROOT / "skills")
+        if portable and value.startswith(manual):
             base = ROOT
             value = value.removeprefix(manual)
         uri = urlsplit(value)
@@ -126,6 +135,7 @@ def main() -> None:
     pages = sorted([*ROOT.glob("*.md"), *(ROOT / "docs").rglob("*.md")])
     pages.extend((ROOT / "tests").rglob("*.md"))
     pages.extend((ROOT / "skills").rglob("*.md"))
+    pages.extend((ROOT / "examples").glob("*.ipynb"))
     count = sum(check_page(page) for page in pages)
     diagrams = sorted((ROOT / "docs").rglob("*.svg"))
     for path in diagrams:

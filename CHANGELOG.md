@@ -2,6 +2,25 @@
 
 ## 2026-12-31
 
+### Try the public files from a shell and Jupyter
+
+Test the public 0.1.0 ZIP and wheels on macOS 26.6 ARM64. Verify the
+[reviewed manifest](RELEASES.md#010), all eight release assets and
+the wheel hashes in the uv lock before installation. Use `unzip`
+and `/bin/sh` to run the five-record example with an empty executable
+search path. Match the executable with PyPI on CPython 3.11.18 and
+3.15.3 and check both rows and the exact arrival. A binary-only pip
+dry run on 3.13 selected the same wheel. All installs used uv.
+
+Run the [new notebook](examples/first-trip.ipynb) in a fresh Python
+3.13 kernel. Check both file digests, the plotted coordinates and
+values, the 300- and 301-second transfer margins and the last walk.
+Also run in a new project with JupyterLab 4.7.0. Check failure on
+stale output, a different interpreter and a missing map. Test both
+shell snippets against the [packaged instructions](python/viafold/_example_data/README.txt).
+Track the [three native hosts](.github/workflows/first-use.yml) and
+the first independent readers separately.
+
 ### Compare revisions and preserve aggregate results
 
 Run [paired performance checks](docs/performance.md) with the same

@@ -13,6 +13,8 @@ An installed wheel includes a synthetic OpenStreetMap grid and GTFS
 timetable. Use them to compute multimodal travel times in Python
 without downloading inputs. Run the [first matrix](../examples/first_matrix.py)
 with the installed package or copy this code into a Python session.
+To map both departures and vary the time allowed for a transfer,
+[open the notebook](installation.md#open-the-notebook).
 
 ```python
 import viafold as vf

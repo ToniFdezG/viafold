@@ -323,18 +323,20 @@ illustrates how to link historical results to individual changes.
   GTFS ZIP opened as a graph, an incompatible version, an invalid
   query and an interrupted engine. Test each against a valid but
   unreachable trip. Keep paths and passenger locations out of errors.
-- [ ] Test the [published downloads](docs/releasing.md#test-the-public-downloads)
-  with native extraction and the documented shell on each target,
-  including Windows Command Prompt. Run the example on the minimum
-  supported Python and a current version without a compiler or checkout.
-  Document wheel installation with pip in an existing virtual environment
-  alongside the uv instructions. Verify the active Jupyter kernel.
-- [ ] Publish a runnable notebook with a small redistributable OSM
-  extract and GTFS feed. Record licenses, hashes and a service date.
-  Run it from a clean kernel, map the result and explain a missed
-  transfer, a zero duration and an unreachable destination. Have a
-  new user and a [fresh agent](docs/agents.md#measure-discovery-separately)
-  repeat it. Assess discovery, installation, execution and interpretation separately.
+- [ ] Check the [public ZIP and PyPI downloads](docs/releasing.md#repeat-first-use-checks)
+  on [all three platforms](.github/workflows/first-use.yml) using native
+  extraction, the documented shell and CPython 3.11 and 3.15. The
+  [macOS check](CHANGELOG.md#try-the-public-files-from-a-shell-and-jupyter)
+  passed. Verify Linux and Windows Command Prompt in CI.
+- [x] Document [pip in a virtual environment](docs/installation.md#in-an-existing-virtual-environment)
+  alongside uv and [verify the active kernel](scripts/check_notebook.py).
+  [Map two departures in Jupyter](examples/first-trip.ipynb) from a clean
+  installation. Include the service date, synthetic OSM and GTFS licenses,
+  hashes, a missed transfer, a zero and an unreachable destination.
+- [ ] Ask a new reader and a [fresh agent](docs/agents.md#measure-discovery-separately)
+  to repeat [the notebook](docs/installation.md#open-the-notebook).
+  Assess discovery, installation, execution and interpretation separately.
+  Automated kernel checks cover execution only.
 - [x] Put a [decision table](docs/first-journey.md#choose-a-python-method)
   and [runnable example](skills/viafold/references/analysis.md) in the guides.
   [Check a fresh session](docs/agents.md#after-publication-of-010) with only

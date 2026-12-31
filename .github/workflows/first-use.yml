@@ -1,0 +1,64 @@
+name: Check first use
+on:
+  pull_request:
+    paths: &first_use
+      - ".github/workflows/first-use.yml"
+      - "docs/installation.md"
+      - "examples/first-trip.ipynb"
+      - "examples/first_matrix.py"
+      - "scripts/check_first_use.py"
+      - "scripts/check_notebook.py"
+      - "scripts/check_published.py"
+      - "scripts/check_cli.py"
+      - "scripts/check_wheel.py"
+  push:
+    branches: [main]
+    paths: *first_use
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Fetch only the verifier and examples
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            scripts
+            examples
+          path: checks
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.14.0"
+          enable-cache: false
+      - name: Download the published ZIPs, checksums and manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download v0.1.0 --repo ToniFdezG/viafold --dir cli
+      - name: Try the native shell and the minimum and current Python versions
+        env:
+          HOST_IMAGE: ${{ matrix.os }}
+        run: |
+          set -euo pipefail
+          uv python install --no-bin 3.11 3.13 3.15
+          minimum=$(uv python find --managed-python 3.11)
+          current=$(uv python find --managed-python 3.15)
+          options=()
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            options+=(--notebook)
+          fi
+          uv run --no-project --python 3.13 --managed-python --no-build \
+            python -IB checks/scripts/check_first_use.py cli --host "$HOST_IMAGE" \
+            --minimum "$minimum" --current "$current" "${options[@]}"
