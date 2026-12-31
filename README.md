@@ -260,6 +260,10 @@ use longitude first. The clock uses GTFS service seconds measured from local noo
 
 ## How Viafold compares
 
+[Compare Viafold revisions](docs/performance.md) on the same synthetic
+workloads. Check reachable trips alongside latency, CPU and peak memory.
+The comparisons with other engines below use separate datasets.
+
 ### Travel-time matrices with R5
 
 **How long does a matrix take?** We timed complete matrices from

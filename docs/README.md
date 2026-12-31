@@ -81,6 +81,8 @@ The [contribution guide](../CONTRIBUTING.md) covers local checks, packaging
 and test coverage. Run `cargo doc --locked --workspace --no-deps --open`
 from the checkout for the generated Rust API reference.
 To distribute Python and the command, follow the [release procedure](releasing.md).
+Read the [performance history](performance.md) to compare a commit
+with its parent or a release on the same host.
 Compare [native journey searches](measurements.md#compare-native-journeys)
 or [matrix kernels](measurements.md#compare-native-routers) on the same inputs.
 

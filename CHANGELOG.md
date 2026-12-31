@@ -2,6 +2,22 @@
 
 ## 2026-12-31
 
+### Compare revisions and preserve aggregate results
+
+Run [paired performance checks](docs/performance.md) with the same
+synthetic inputs on scheduled and frequency service. Compare `029ec06`,
+its first parent and `v0.1.0` locally on macOS ARM64. All 18 comparisons
+matched. Each service included 2,112 matrix cells and 48 route requests
+split equally between departures and deadlines. A small memory signal
+on an earlier trial did not recur. Keep cost signals advisory.
+
+Exercise [missing trips and incomplete replies](scripts/test_performance.py),
+[archive validation](scripts/test_performance_archive.py), append-only
+writes on a [temporary Git remote](scripts/test_performance_workflow.py),
+and dashboard navigation in Chromium and WebKit. Keep raw replies and
+graphs outside the archive. Check the first hosted run and Pages after
+integration.
+
 ### Publish the first Linux image
 
 Release [`ghcr.io/tonifdezg/viafold:0.1.0-r1`](https://github.com/ToniFdezG/viafold/pkgs/container/viafold) from [`825278d`](https://github.com/ToniFdezG/viafold/commit/825278dd4d6463476466ecdc983001991a3dd92b).

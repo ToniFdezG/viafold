@@ -1,0 +1,66 @@
+name: Publish performance dashboard
+on:
+  workflow_run:
+    workflows: ["Performance history"]
+    types: [completed]
+  workflow_dispatch:
+
+permissions: {}
+
+# Build the newest complete snapshot. Pages accepts deployments from main only.
+concurrency:
+  group: viafold-performance-pages
+  cancel-in-progress: false
+
+jobs:
+  site:
+    # Never download artifacts, restore caches or execute code from the triggering run.
+    if: >-
+      github.repository == 'ToniFdezG/viafold' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.head_repository.full_name == github.repository &&
+        github.event.workflow_run.path == '.github/workflows/performance.yml' &&
+        (github.event.workflow_run.event == 'release' ||
+         (github.event.workflow_run.head_branch == 'main' &&
+          contains(fromJSON('["push","workflow_dispatch"]'), github.event.workflow_run.event)))))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: performance-data
+          path: archive
+          persist-credentials: false
+      - name: Check that the triggering measurement reached the archive
+        if: github.event_name == 'workflow_run'
+        env:
+          SOURCE_RUN: ${{ github.event.workflow_run.id }}
+        run: |
+          [[ "$SOURCE_RUN" =~ ^[0-9]+$ ]]
+          compgen -G "archive/runs/$SOURCE_RUN-*.json" >/dev/null
+      - name: Validate the entire Git archive and copy only public files
+        run: python3 -IB scripts/performance_history.py site archive/runs "$RUNNER_TEMP/site"
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: ${{ runner.temp }}/site
+          retention-days: 1
+
+  deploy:
+    needs: site
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - id: publish
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

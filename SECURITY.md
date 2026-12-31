@@ -50,12 +50,21 @@ logs. Keep sensitive details out of issues and pull requests.
   Use synthetic tests. Review all staged paths before pushing.
 - Before publishing a release, review the source history, dependency
   and data licenses, third-party notices, automation permissions and
-  release scope. Routine CI uses read-only repository permissions and
+  release scope. Routine package CI uses read-only repository permissions and
   discards packages. Treat [retained artifacts](docs/releasing.md#retain-one-approved-build)
   as public. Restrict the PyPI environment to the reviewed tag.
-  Only the separate publishing job can request an identity token.
-  Keep the publishing job free of repository code and long-lived keys.
+  Only the separate PyPI publishing job can request an identity token
+  for the package. Keep that job free of repository code and long-lived keys.
   See the [license terms](LICENSE) and [source record](THIRD_PARTY.md).
+- The [performance workflow](.github/workflows/performance.yml) uses
+  fixed synthetic inputs. Never send private reports, raw requests,
+  replies, paths or machine names to the archive. Pull requests and
+  measurements have read access only. The isolated writer on trusted
+  runs appends one aggregate to `performance-data` without a checkout.
+  The [Pages workflow](.github/workflows/performance-pages.yml) reads
+  that archive as data and builds from `main`. Only its deployment job
+  gets Pages write and identity token permissions. Keep the environment
+  restricted to `main` and do not execute code from a triggering run.
 - Treat [retained Linux images](docs/releasing.md#publish-the-linux-image)
   as public too. Only the manual GHCR job may write packages. It accepts
   one reviewed two-platform digest from a successful main build. Keep

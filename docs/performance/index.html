@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta
+            name="description"
+            content="Compare Viafold releases and commits on synthetic transit workloads. Inspect coverage, latency, throughput, CPU and peak memory together."
+        />
+        <meta
+            http-equiv="Content-Security-Policy"
+            content="default-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'"
+        />
+        <title>Performance history · Viafold</title>
+        <link rel="icon" href="viafold.png" />
+        <link rel="stylesheet" href="style.css" />
+        <script defer src="app.js"></script>
+    </head>
+    <body>
+        <header>
+            <nav aria-label="Project">
+                <a class="brand" href="https://github.com/ToniFdezG/viafold"
+                    ><img src="viafold.png" width="36" height="36" alt="" />Viafold</a
+                >
+                <a href="https://github.com/ToniFdezG/viafold/blob/main/docs/performance.md"
+                    >Method</a
+                >
+                <a href="https://github.com/ToniFdezG/viafold/actions/workflows/performance.yml"
+                    >Actions</a
+                >
+                <a href="https://github.com/ToniFdezG/viafold/tree/performance-data/runs"
+                    >All data</a
+                >
+            </nav>
+        </header>
+        <main>
+            <div class="heading">
+                <div>
+                    <h1>Performance history</h1>
+                    <p>Compare two builds on the same machine with the same synthetic journeys.</p>
+                </div>
+                <a id="download" class="button" download hidden>Download JSON ↓</a>
+            </div>
+            <noscript
+                >Enable JavaScript to compare runs or use the All data link to read the JSON
+                reports.</noscript
+            >
+            <p role="status" id="loading">Reading measurements…</p>
+            <section id="filters" aria-label="Choose a comparison" hidden>
+                <label
+                    >Service
+                    <select id="service">
+                        <option value="scheduled">Scheduled</option>
+                        <option value="frequency">With frequencies</option>
+                    </select>
+                </label>
+                <label
+                    >Workload
+                    <select id="operation">
+                        <option value="matrix">Travel-time matrix</option>
+                        <option value="depart">Depart at</option>
+                        <option value="arrive">Arrive by</option>
+                    </select>
+                </label>
+                <label>Run · UTC<select id="run"></select></label>
+                <label
+                    >Compare with
+                    <select id="baseline">
+                        <option value="previous">Previous commit</option>
+                        <option value="release">Stable release</option>
+                        <option value="control">Same build</option>
+                    </select>
+                </label>
+            </section>
+            <div id="report" hidden>
+                <section id="quality" aria-label="Response checks" aria-live="polite">
+                    <h2 id="verdict"></h2>
+                    <p id="coverage"></p>
+                    <p id="review"></p>
+                </section>
+                <details id="checks">
+                    <summary id="allChecks">Checks across this run</summary>
+                    <div id="exceptions"></div>
+                </details>
+                <section aria-labelledby="pair">
+                    <div class="caption">
+                        <h2 id="pair">Paired results</h2>
+                        <a id="actions">View run ↗</a>
+                    </div>
+                    <p id="design"></p>
+                    <div id="measurements">
+                        <div class="legend">
+                            <span class="before">Baseline <a id="old"></a></span>
+                            <span class="after">Measured <a id="current"></a></span>
+                            <label><input id="ranges" type="checkbox" /> Show ranges</label>
+                        </div>
+                        <table id="metrics" aria-label="Median measurements and relative change">
+                            <thead>
+                                <tr>
+                                    <th>Metric</th>
+                                    <th>Baseline</th>
+                                    <th>Measured</th>
+                                    <th>Change</th>
+                                    <th class="plot">Range · zero to the maximum in each row</th>
+                                </tr>
+                            </thead>
+                            <tbody></tbody>
+                        </table>
+                        <p class="note">
+                            <span class="plotNote"
+                                >Markers show medians and whiskers show the full range. </span
+                            >Change uses the median of paired ratios and can differ from the ratio
+                            of the two medians. Higher throughput is better.
+                        </p>
+                    </div>
+                </section>
+                <section aria-labelledby="series">
+                    <div class="caption">
+                        <h2 id="series">History on this host type</h2>
+                        <select id="metric" aria-label="Metric for history"></select>
+                    </div>
+                    <p id="hardware"></p>
+                    <div class="legend timelineLegend">
+                        <span class="before">Baseline</span><span class="after">Measured</span>
+                    </div>
+                    <p id="historyState" role="status"></p>
+                    <figure id="history"></figure>
+                    <div class="scroll">
+                        <table id="timeline" aria-label="Measurements by run">
+                            <thead>
+                                <tr>
+                                    <th>UTC</th>
+                                    <th>Commit</th>
+                                    <th>Release</th>
+                                    <th>Baseline</th>
+                                    <th>Measured</th>
+                                    <th>Answers</th>
+                                </tr>
+                            </thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                    <p class="note" id="scope"></p>
+                </section>
+                <details id="reproduce">
+                    <summary>Versions, inputs and sampling</summary>
+                    <dl id="metadata"></dl>
+                </details>
+            </div>
+        </main>
+        <footer>
+            <p>
+                Shared runners vary. Repeat a signal on a controlled host before changing a routing
+                policy.
+                <a href="https://github.com/ToniFdezG/viafold/blob/main/docs/performance.md"
+                    >Read the method</a
+                >.
+            </p>
+        </footer>
+    </body>
+</html>

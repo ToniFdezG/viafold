@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+[Compare Viafold revisions](docs/performance.md) on scheduled and
+frequency service. The new report checks every response and records
+latency, throughput, CPU, peak memory and graph size. It uses synthetic
+inputs and leaves routing behavior unchanged.
+
 [`viafold demo`](docs/installation.md#try-the-cli-without-any-files)
 runs the two-bus example in memory. Use `viafold COMMAND --help` or
 `-h` to see the syntax for an individual command. The original 0.1.0

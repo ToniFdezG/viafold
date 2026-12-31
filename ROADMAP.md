@@ -8,7 +8,7 @@ name, operator, host or benchmark.
 
 | When | Priorities |
 | --- | --- |
-| Now | [Docker 0.1.0-r1](#ship-an-official-docker-image) is public on Linux AMD64 and ARM64. Start the [performance history](#track-performance-over-time) and continue [first-use checks](#2-help-people-and-agents-find-and-use-viafold). |
+| Now | [Docker 0.1.0-r1](#ship-an-official-docker-image) is public on Linux AMD64 and ARM64. Verify the [performance history](#track-performance-over-time) and continue [first-use checks](#2-help-people-and-agents-find-and-use-viafold). |
 | Next | Focus maintenance on [matrix accuracy](#resume-routing-comparisons), [first use](#make-the-first-trip-easy-to-reproduce) and [safe upgrades](#make-installation-and-upgrades-reliable). |
 | Before wider adoption | [Support contributors and researchers](#support-contributors-and-researchers) and check [integration requirements](#conditions-for-adoption) before expanding the [client interfaces](#extend-integrations-and-independent-comparisons). |
 
@@ -113,10 +113,10 @@ use format 8. Format 7 stays readable and retains its version on save.
    and policies on both sides of any [new comparison](docs/measurements.md#before-replacing-a-reference-engine).
    Synthetic fixtures are in Git. Operational feeds and point sets are
    external.
-2. **Start the [performance history](#track-performance-over-time).**
-   Use the [verified Docker release](#ship-an-official-docker-image)
-   to check the example from an empty directory. Keep image pulls
-   separate from loading a graph or measuring a query.
+2. **Check the [performance history](#track-performance-over-time).**
+   Verify the first [main run](.github/workflows/performance.yml), its
+   aggregate in Git and the [Pages deployment](.github/workflows/performance-pages.yml).
+   Compare the downloads and the visible results before linking the site.
 3. **Test discovery and first use.** [Repeat the clean-session
    checks](docs/agents.md#measure-discovery-separately) with the other
    clients. Have a new reader try the first trip and their own data.
@@ -285,16 +285,18 @@ The published index contains both native architectures from [`825278d`](https://
 
 ### Track performance over time
 
-**After the first Docker image.** Keep this work independent of release
-checks. Use [OpenTripPlanner's speed test](https://github.com/opentripplanner/OpenTripPlanner/tree/dev-2.x/test/performance)
-as a reference for linking historical results to individual changes.
+**Local verification complete.** The [measurement procedure](docs/performance.md)
+pairs each build with its parent, a stable release and itself. See
+[the local checks](CHANGELOG.md#compare-revisions-and-preserve-aggregate-results).
+Keep this work independent of release checks. [OpenTripPlanner's speed test](https://github.com/opentripplanner/OpenTripPlanner/tree/127720170ecc3486057053b4146a1c3be82bbdc0/test/performance)
+illustrates how to link historical results to individual changes.
 
 - [ ] Run the [paired checks](docs/measurements.md#detect-performance-regressions)
   automatically after merges to `main` and mark releases on the timeline.
   Compare the previous revision and the latest release on a controlled
   host. Alternate run order, repeat fresh launches and measure normal
   variation by comparing a build with itself before setting alerts.
-- [ ] Use versioned public or synthetic inputs for separate matrix,
+- [x] Use [versioned synthetic inputs](scripts/performance/workloads.py) for separate matrix,
   departure and arrival workloads. Include scheduled and frequency
   service. Record build, load and first request separately from warm
   p50 and p95 latency, throughput, CPU time, peak RSS and graph size.

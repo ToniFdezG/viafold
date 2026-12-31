@@ -859,6 +859,10 @@ matrix latencies separately from both journey directions.
 
 ### Detect performance regressions
 
+See the [public performance history](performance.md) for paired checks
+on the versioned synthetic workloads. The procedure below lets you
+test your own workload privately.
+
 Run [the paired HTTP check](../scripts/compare_http.py) on Linux or
 macOS with Python 3.13. Use two release binaries, the same saved graph
 and the same private NDJSON requests. The following self-check exercises
