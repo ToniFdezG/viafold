@@ -12,6 +12,7 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from email.message import Message
+from enum import IntEnum
 from pathlib import Path
 from threading import Barrier
 from unittest.mock import patch
@@ -88,6 +89,124 @@ class Framing(unittest.TestCase):
         self.assertTrue(failed.complete)
         with self.assertRaises(viafold.ViafoldError):
             failed.read(row)
+
+    def test_matrix_order_width_and_axis_snapshot(self) -> None:
+        clocks = [28500, 28500]
+        ranks = [90, 10]
+        query = {
+            **SAMPLE[0],
+            "origins": tuple(MATRIX["origins"] * 2),
+            "departures_s": clocks,
+            "sampling": {"percentiles": ranks},
+        }
+        reply = Reply("matrix", query)
+        clocks[1] += 60
+        ranks.clear()
+        for sample in range(2):
+            for origin in range(2):
+                for percentile in (10, 90):
+                    row = dict(
+                        type="row",
+                        sample=sample,
+                        origin=origin,
+                        departure_s=28500,
+                        percentile=percentile,
+                        network_has_frequencies=True,
+                        minutes=[0, None],
+                    )
+                    self.assertEqual(reply.read(json.dumps(row).encode() + b"\n"), row)
+        self.assertIsNone(reply.read(b'{"type":"end","rows":8}\n'))
+        self.assertTrue(reply.complete)
+
+    def test_json_integer_enums_preserve_the_expected_rows(self) -> None:
+        class Axis(IntEnum):
+            CLOCK = 28500
+            MEDIAN = 50
+
+        for field in (
+            {"departures_s": [Axis.CLOCK]},
+            {"sampling": {"percentiles": [Axis.MEDIAN]}},
+        ):
+            with self.subTest(field=field):
+                reply = Reply("matrix", SAMPLE[0] | field)
+                with self.assertRaises(viafold.ViafoldError):
+                    reply.read(b'{"type":"end","rows":0}\n')
+
+    def test_rows_cannot_shift_between_requests(self) -> None:
+        axes = dict(sample=0, origin=0)
+        first = dict(
+            type="row",
+            departure_s=28500,
+            percentile=50,
+            network_has_frequencies=False,
+            minutes=[15, 35],
+            **axes,
+        )
+        for diff in (
+            dict(origin=True),
+            dict(sample=1),
+            dict(sample=False),
+            dict(minutes=[15]),
+            dict(departure_s=28800),
+            dict(percentile=10),
+        ):
+            with self.subTest(diff=diff):
+                reply = Reply("matrix", SAMPLE[0])
+                with self.assertRaises(viafold.ViafoldError) as failed:
+                    reply.read(json.dumps(first | diff).encode() + b"\n")
+                self.assertEqual(failed.exception.code, "engine_interrupted")
+                self.assertFalse(reply.complete)
+        stream = Reply("matrix", SAMPLE[0])
+        stream.read(json.dumps(first).encode() + b"\n")
+        with self.assertRaises(viafold.QueryError):
+            stream.read(b'{"type":"error","message":"interrupted"}\n')
+        self.assertTrue(stream.complete)
+
+    def test_journey_rows_must_match_their_deadlines_and_shape(self) -> None:
+        for op, kind, key in (
+            ("journey_matrix", "journey_row", "cells"),
+            ("journey_durations", "duration_row", "duration_s"),
+        ):
+            q = dict(
+                op=op,
+                date=20260715,
+                arrive_by=True,
+                at_s=[30600, 30601],
+                origins=MATRIX["origins"] * 2,
+                destinations=MATRIX["destinations"],
+            )
+            results = (
+                [{"status": "unreachable"}] * 2 if key == "cells" else [None, None]
+            )
+            base = {
+                "type": kind,
+                "origin": 0,
+                "sample": 0,
+                "at_s": 30600,
+                "arrive_by": True,
+                key: results,
+            }
+            if key == "duration_s":
+                base.update(estimated=[], estimates_required=[])
+            for diff in (
+                dict(arrive_by=1),
+                dict(arrive_by=False),
+                dict(at_s=30601),
+                {key: []},
+            ):
+                with self.subTest(op=op, diff=diff):
+                    reply = Reply(op, q)
+                    with self.assertRaises(viafold.ViafoldError):
+                        reply.read(json.dumps(base | diff).encode() + b"\n")
+                    self.assertFalse(reply.complete)
+            reply = Reply(op, q)
+            for origin in range(2):
+                for sample in range(2):
+                    row = dict(base, origin=origin, sample=sample, at_s=30600 + sample)
+                    self.assertEqual(reply.read(json.dumps(row).encode() + b"\n"), row)
+            with self.assertRaises(viafold.ViafoldError):
+                reply.read(json.dumps(base).encode() + b"\n")
+            self.assertFalse(reply.complete)
 
     def test_one_reply_does_not_consume_the_following_query(self) -> None:
         state = Reply("route")
@@ -219,6 +338,38 @@ class ClientLimits(unittest.TestCase):
             self.assertEqual(failure.exception.code, "engine_interrupted")
             conn.request.assert_called_once()
             conn.close.assert_called_once()
+
+    def test_short_matrix_discards_the_connection_despite_a_matching_end(self) -> None:
+        queries = [
+            SAMPLE[0],
+            *[
+                {
+                    "op": op,
+                    "date": 20260715,
+                    "at_s": [28500, 28800],
+                    "origins": MATRIX["origins"],
+                    "destinations": MATRIX["destinations"],
+                }
+                for op in ("journey_matrix", "journey_durations")
+            ],
+        ]
+        for query in queries:
+            with (
+                self.subTest(op=query["op"]),
+                patch("http.client.HTTPConnection") as create,
+                viafold.HttpNetwork() as client,
+            ):
+                conn = create.return_value
+                response = conn.getresponse.return_value.__enter__.return_value
+                response.status = 200
+                response.getheader.return_value = "application/x-ndjson"
+                response.readline.return_value = b'{"type":"end","rows":0}\n'
+                response.read.return_value = b""
+                response.length = 0
+                with self.assertRaises(viafold.ViafoldError):
+                    list(client.records(query))
+                conn.close.assert_called_once()
+                self.assertEqual(client._pool._idle, [])
 
     def test_bad_framing_discards_the_connection(self) -> None:
         for line, tail, length in (

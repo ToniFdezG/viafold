@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+Use the [routing schema](docs/protocol.md#validate-a-routing-request-or-response)
+to validate individual matrix and journey requests, results and errors.
+The Python client now checks each matrix row against the request on
+the stream and over HTTP. Invalid order, clock, column count or final
+row count raises `ViafoldError`. Discard all rows from that query.
+The published 0.1.0 client can accept a shortened response when the
+end count matches the rows received. The wire format is unchanged.
+
 The [upgrade guide](docs/upgrading.md) defines patch and minor changes,
 a deprecation period and a way to restore an earlier client, command
 and graph. The [platform check](.github/workflows/platforms.yml) compares

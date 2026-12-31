@@ -160,6 +160,11 @@ jobs:
           shasum -a 256 ./*.whl > SHA256SUMS
       - name: Check the project page in the wheel
         run: uv run --no-project --python 3.13 --with 'readme-renderer[md]==46.0' python -IB scripts/check_project_page.py dist/*.whl
+      - name: Check routing requests and responses from the installed wheel
+        run: |
+          uv run --no-project --python 3.13 --with dist/*.whl --with jsonschema==4.26.0 sh -es <<'SH'
+            python -IB scripts/check_contract.py "$(command -v viafold)"
+          SH
       - name: Exercise installed copies outside the checkout
         run: |
           for version in 3.11 3.12 3.13 3.14 3.14t; do
@@ -170,15 +175,19 @@ jobs:
             uv run --no-project --python "$version" --with dist/*.whl python -IB -W error::ResourceWarning scripts/check_install.py
             uv run --no-project --python "$version" --with dist/*.whl python -IB -W error::ResourceWarning scripts/check_readers.py
           done
-          uv run --no-project --python 3.13 --with dist/*.whl sh -ec 'python -IB scripts/check_http.py "$(command -v viafold)"'
+          uv run --no-project --python 3.13 --with dist/*.whl sh -es <<'SH'
+            python -IB scripts/check_http.py "$(command -v viafold)"
+          SH
       - name: Check confirmed uploads from an installed wheel
         run: |
-          uv run --no-project --python 3.13 --with dist/*.whl sh -ec '
+          uv run --no-project --python 3.13 --with dist/*.whl sh -es <<'SH'
             d=$(mktemp -d)
             cp tests/fixtures/grid.osm.pbf tests/fixtures/fixture.zip "$d/"
             viafold build "$d" "$d/demo.viafold"
             python -IB scripts/measure_uploads.py "$d/demo.viafold" --clients 32 --calls 64 --bytes 1048576 --wait-for-admission
-          '
+          SH
       - name: Verify typed Parquet and CSV records with an independent reader
         run: |
-          uv run --no-project --python 3.13 --with duckdb==1.5.6 --with dist/*.whl sh -ec 'python -IB scripts/compare_tables.py --axis 257 --repeats 1 --binary "$(command -v viafold)"'
+          uv run --no-project --python 3.13 --with duckdb==1.5.6 --with dist/*.whl sh -es <<'SH'
+            python -IB scripts/compare_tables.py --axis 257 --repeats 1 --binary "$(command -v viafold)"
+          SH

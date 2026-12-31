@@ -2,6 +2,38 @@
 
 ## 2026-12-31
 
+### Preserve the upload benchmark's encoder contract
+
+The first installed-client run failed when the concurrent upload
+test supplied its existing pre-encoded request. Reproduce this in the
+[standalone measurement](scripts/measure_uploads.py). Keep the encoder's
+operation and bytes unchanged. Each reader now takes its own snapshot
+of the matrix dimensions before sending data. All 76 installed-client
+tests passed on Python 3.11, 3.13 and 3.15 on macOS ARM64. Each admission
+mode returned all 64 identical inventory responses with 32 clients and
+1 MiB requests. Recheck the schema and independent table reader.
+
+### Check routing schemas and reject incomplete matrices
+
+Validate [22 examples](scripts/check_contract.py) against a standalone
+[schema](schemas/routing.schema.json) and compare successful results
+across the verified 0.1.0 and development commands. Exercise strict
+and estimated arrivals, a one-second deadline, invalid input and
+recovery. Check all three direct modes in both directions. Test the
+[reader](scripts/check_readers.py) and [installed client](scripts/check_install.py)
+with missing, extra and reordered rows.
+
+The previous client accepted one row and `end.rows = 1` for a
+two-row matrix. An empty HTTP reply with `end.rows = 0` also passed
+for all three matrix operations. Both transports now check the
+requested dimensions and order. The client keeps just the clocks,
+ranks, direction and axis sizes for validation. A consumer must
+still discard partial results. The schema covers individual routing
+records. Calendar validity and graph-dependent rules remain engine
+checks. The workspace passed 784 Rust tests, the demo, static checks,
+195 script tests and 26 diagrams on macOS. Four Linux checks run in CI.
+The platform jobs compare the two commands using verified archives.
+
 ### Rehearse an upgrade with the published client and command
 
 Use the [reviewed 0.1.0 files](scripts/check_previous.py) for rollback

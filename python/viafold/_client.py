@@ -273,9 +273,9 @@ class Network(Queries):
         if self.closed:
             raise ViafoldError("The network is closed")
         op, data = encode(request, local=True)
+        reply = Reply(op, request)
         if not self._active.acquire(blocking=False):
             raise ViafoldError("Finish the current query before starting another")
-        reply = Reply(op)
         try:
             assert self._child.stdin is not None
             assert self._child.stdout is not None

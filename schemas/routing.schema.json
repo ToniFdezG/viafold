@@ -1,0 +1,811 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Viafold routing requests and response records",
+  "description": "Use #/$defs/Request for input and #/$defs/Response for one output line. See docs/protocol.md for sequencing, service clocks and constraints across fields.",
+  "oneOf": [{"$ref": "#/$defs/Request"}, {"$ref": "#/$defs/Response"}],
+  "$defs": {
+    "Coordinate": {
+      "description": "WGS84 [longitude, latitude] in degrees.",
+      "type": "array",
+      "prefixItems": [
+        {"type": "number", "minimum": -180, "maximum": 180},
+        {"type": "number", "minimum": -90, "maximum": 90}
+      ],
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "Points": {
+      "description": "Input order and duplicate coordinates are significant.",
+      "type": "array",
+      "items": {"$ref": "#/$defs/Coordinate"},
+      "minItems": 1,
+      "maxItems": 4096
+    },
+    "ServiceDate": {
+      "description": "Valid GTFS service date expressed as YYYYMMDD.",
+      "type": "integer",
+      "minimum": 10101,
+      "maximum": 99991231
+    },
+    "Clock": {
+      "description": "Service seconds from local noon minus 12 hours. The default upper limit is 86399. Extended and adjacent days allow 172799.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 172799
+    },
+    "Mode": {"enum": ["transit", "walk", "bike", "drive"], "default": "transit"},
+    "RouteKeys": {
+      "description": "Scoped GTFS line identifiers.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "feed": {"type": "string", "minLength": 1},
+          "route": {"type": "string", "minLength": 1}
+        },
+        "required": ["feed", "route"],
+        "additionalProperties": false
+      },
+      "minItems": 1,
+      "maxItems": 256,
+      "uniqueItems": true
+    },
+    "RouteFilter": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {"include": {"$ref": "#/$defs/RouteKeys"}},
+          "required": ["include"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {"exclude": {"$ref": "#/$defs/RouteKeys"}},
+          "required": ["exclude"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "Limits": {
+      "description": "Walk limits apply per leg and may not exceed trip_minutes. Filters and adjacent_days require transit.",
+      "type": "object",
+      "properties": {
+        "walk_minutes": {"type": "integer", "minimum": 1, "maximum": 240, "default": 20},
+        "trip_minutes": {"type": "integer", "minimum": 1, "maximum": 240, "default": 120},
+        "rides": {"type": "integer", "minimum": 1, "maximum": 8, "default": 3},
+        "walk_kmh": {"type": "number", "minimum": 0.1, "maximum": 12, "default": 3.6},
+        "bike_kmh": {"type": "number", "minimum": 0.1, "maximum": 80, "default": 12},
+        "bike_max_lts": {"type": "integer", "minimum": 1, "maximum": 4, "default": 2},
+        "max_snap_m": {"anyOf": [{"type": "number", "minimum": 0, "maximum": 1600}, {"type": "null"}]},
+        "transit_modes": {
+          "anyOf": [
+            {
+              "type": "array",
+              "items": {
+                "enum": ["TRAM", "SUBWAY", "RAIL", "BUS", "FERRY", "CABLE_CAR", "GONDOLA", "FUNICULAR"]
+              },
+              "minItems": 1,
+              "maxItems": 8,
+              "uniqueItems": true
+            },
+            {"type": "null"}
+          ]
+        },
+        "route_filter": {"anyOf": [{"$ref": "#/$defs/RouteFilter"}, {"type": "null"}]},
+        "seed": {"type": "integer", "minimum": 0, "maximum": 2147483647, "default": 1729},
+        "threads": {"type": "integer", "minimum": 1, "maximum": 8, "default": 1},
+        "extended_hours": {"type": "boolean", "default": false},
+        "adjacent_days": {"type": "boolean", "default": false}
+      },
+      "additionalProperties": false
+    },
+    "Interpolation": {"enum": ["distance", "equal_stops"], "default": "distance"},
+    "FrequencyWait": {"enum": ["half_headway", "full_headway"], "default": "half_headway"},
+    "RoutePolicy": {
+      "description": "Journey rules. For transit times, check the graph, service date and requested mode as well.",
+      "type": "object",
+      "properties": {
+        "interpolation": {"$ref": "#/$defs/Interpolation"},
+        "frequency_wait": {"$ref": "#/$defs/FrequencyWait"},
+        "board_slack_s": {"type": "integer", "minimum": 0, "maximum": 65535, "default": 61},
+        "transfer_slack_s": {"type": "integer", "minimum": 0, "maximum": 65535, "default": 61},
+        "transfer_slack_mode": {"enum": ["after_walk", "after_minimum"], "default": "after_walk"},
+        "subway_access_s": {"type": "integer", "minimum": 0, "maximum": 65535, "default": 0},
+        "walk_intersections": {"type": "boolean", "default": false},
+        "stairs_time_factor": {"type": "number", "minimum": 1, "maximum": 10, "default": 1},
+        "pathway_timing": {"enum": ["per_step", "walk_speed", "otp"], "default": "per_step"},
+        "exact_entrances": {"type": "boolean", "default": false},
+        "prefer_less_walking": {"type": "boolean", "default": false},
+        "osm_boarding_links": {"type": "boolean", "default": false},
+        "direct_walk_s": {"anyOf": [{"type": "integer", "minimum": 0, "maximum": 14400}, {"type": "null"}]}
+      },
+      "additionalProperties": false
+    },
+    "Percentile": {"type": "integer", "minimum": 1, "maximum": 99},
+    "Sampling": {
+      "description": "One sample per minute. Rows report percentiles in ascending order.",
+      "type": "object",
+      "properties": {
+        "window_minutes": {"type": "integer", "minimum": 1, "maximum": 180, "default": 1},
+        "draws_per_minute": {"type": "integer", "minimum": 1, "maximum": 60, "default": 1},
+        "percentiles": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/Percentile"},
+          "minItems": 1,
+          "maxItems": 5,
+          "uniqueItems": true,
+          "default": [50]
+        }
+      },
+      "additionalProperties": false
+    },
+    "MatrixRequest": {
+      "description": "At most 16 million cells. Each budget must fit all columns and percentiles of a row. A street matrix needs one clock and default sampling.",
+      "type": "object",
+      "properties": {
+        "op": {"const": "matrix"},
+        "mode": {"$ref": "#/$defs/Mode"},
+        "date": {"$ref": "#/$defs/ServiceDate"},
+        "departures_s": {"type": "array", "items": {"$ref": "#/$defs/Clock"}, "minItems": 1, "maxItems": 1440},
+        "origins": {"$ref": "#/$defs/Points"},
+        "destinations": {"$ref": "#/$defs/Points"},
+        "cell_budget": {"type": "integer", "minimum": 1, "maximum": 262144, "default": 65536},
+        "sampling": {"$ref": "#/$defs/Sampling"},
+        "limits": {"$ref": "#/$defs/Limits"}
+      },
+      "required": ["op", "date", "departures_s", "origins", "destinations"],
+      "additionalProperties": false,
+      "if": {"not": {"$ref": "#/$defs/ExtendedClock"}},
+      "then": {"properties": {"departures_s": {"items": {"maximum": 86399}}}},
+      "allOf": [
+        {
+          "if": {"required": ["mode"], "properties": {"mode": {"enum": ["walk", "bike", "drive"]}}},
+          "then": {
+            "properties": {
+              "departures_s": {"maxItems": 1},
+              "sampling": {
+                "properties": {
+                  "window_minutes": {"const": 1},
+                  "draws_per_minute": {"const": 1},
+                  "percentiles": {"const": [50]}
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "JourneyMatrixRequest": {
+      "description": "Full cells or compact durations, in seconds. At most 65536 cells. A budget must fit all clocks and destinations for one origin.",
+      "type": "object",
+      "properties": {
+        "op": {"enum": ["journey_matrix", "journey_durations"]},
+        "mode": {"$ref": "#/$defs/Mode"},
+        "date": {"$ref": "#/$defs/ServiceDate"},
+        "at_s": {"type": "array", "items": {"$ref": "#/$defs/Clock"}, "minItems": 1, "maxItems": 64},
+        "arrive_by": {"type": "boolean", "default": false},
+        "origins": {"$ref": "#/$defs/Points"},
+        "destinations": {"$ref": "#/$defs/Points"},
+        "cell_budget": {"type": "integer", "minimum": 1, "maximum": 65536, "default": 4096},
+        "policy": {"$ref": "#/$defs/RoutePolicy"},
+        "allow_estimates": {"type": "boolean", "default": false},
+        "limits": {"$ref": "#/$defs/Limits"}
+      },
+      "required": ["op", "date", "at_s", "origins", "destinations"],
+      "additionalProperties": false,
+      "if": {"not": {"$ref": "#/$defs/ExtendedClock"}},
+      "then": {"properties": {"at_s": {"items": {"maximum": 86399}}}}
+    },
+    "RouteFields": {
+      "description": "Journey query shared by route and the nested query field.",
+      "type": "object",
+      "properties": {
+        "mode": {"$ref": "#/$defs/Mode"},
+        "date": {"$ref": "#/$defs/ServiceDate"},
+        "at_s": {"$ref": "#/$defs/Clock"},
+        "arrive_by": {"type": "boolean", "default": false},
+        "origin": {"$ref": "#/$defs/Coordinate"},
+        "destination": {"$ref": "#/$defs/Coordinate"},
+        "policy": {"$ref": "#/$defs/RoutePolicy"},
+        "allow_estimates": {"type": "boolean", "default": false},
+        "limits": {"$ref": "#/$defs/Limits"}
+      },
+      "required": ["date", "at_s", "origin", "destination"],
+      "if": {"not": {"$ref": "#/$defs/ExtendedClock"}},
+      "then": {"properties": {"at_s": {"maximum": 86399}}}
+    },
+    "RouteQuery": {"$ref": "#/$defs/RouteFields", "unevaluatedProperties": false},
+    "RouteRequest": {
+      "$ref": "#/$defs/RouteFields",
+      "properties": {"op": {"const": "route"}},
+      "required": ["op"],
+      "unevaluatedProperties": false
+    },
+    "PlanRequest": {
+      "type": "object",
+      "properties": {
+        "op": {"const": "plan"},
+        "query": {"$ref": "#/$defs/RouteQuery"},
+        "max_options": {"type": "integer", "minimum": 1, "maximum": 16}
+      },
+      "required": ["op", "query", "max_options"],
+      "additionalProperties": false
+    },
+    "JourneyWindowRequest": {
+      "description": "Sample up to 256 clocks starting at query.at_s. The last sample may fall on through_s.",
+      "type": "object",
+      "properties": {
+        "op": {"const": "journey_window"},
+        "query": {"$ref": "#/$defs/RouteQuery"},
+        "through_s": {"$ref": "#/$defs/Clock"},
+        "step_s": {"type": "integer", "minimum": 1, "maximum": 4294967295},
+        "max_results": {"type": "integer", "minimum": 1, "maximum": 16}
+      },
+      "required": ["op", "query", "through_s", "step_s", "max_results"],
+      "additionalProperties": false
+    },
+    "Visit": {
+      "type": "object",
+      "properties": {
+        "point": {"$ref": "#/$defs/Coordinate"},
+        "stay_s": {"$ref": "#/$defs/Clock", "default": 0},
+        "start_from_s": {"$ref": "#/$defs/Clock", "default": 0},
+        "start_by_s": {"anyOf": [{"$ref": "#/$defs/Clock"}, {"type": "null"}]}
+      },
+      "required": ["point"],
+      "additionalProperties": false
+    },
+    "ViaRequest": {
+      "type": "object",
+      "properties": {
+        "op": {"const": "via"},
+        "query": {"$ref": "#/$defs/RouteQuery"},
+        "visits": {"type": "array", "items": {"$ref": "#/$defs/Visit"}, "minItems": 1, "maxItems": 32},
+        "endpoint_walk_s": {"anyOf": [{"type": "integer", "minimum": 0, "maximum": 14400}, {"type": "null"}]}
+      },
+      "required": ["op", "query", "visits"],
+      "additionalProperties": false
+    },
+    "Request": {
+      "description": "One request per UTF-8 NDJSON line. The line including its newline must fit one MiB.",
+      "oneOf": [
+        {"$ref": "#/$defs/MatrixRequest"},
+        {"$ref": "#/$defs/JourneyMatrixRequest"},
+        {"$ref": "#/$defs/RouteRequest"},
+        {"$ref": "#/$defs/PlanRequest"},
+        {"$ref": "#/$defs/JourneyWindowRequest"},
+        {"$ref": "#/$defs/ViaRequest"}
+      ]
+    },
+    "Projection": {
+      "description": "Street position, gap in metres, optional connector milliseconds and entrance decision.",
+      "type": "object",
+      "properties": {
+        "street": {"$ref": "#/$defs/Coordinate"},
+        "gap_m": {"type": "number", "minimum": 0},
+        "connector_ms": {"type": "integer", "minimum": 0, "maximum": 4294967295},
+        "at_entrance": {"type": "boolean"}
+      },
+      "required": ["street", "gap_m"]
+    },
+    "Seconds": {
+      "description": "A nonnegative integer number of seconds.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "Identifier": {
+      "type": "object",
+      "properties": {"feed": {"anyOf": [{"type": "string"}, {"type": "null"}]}, "id": {"type": "string"}},
+      "required": ["feed", "id"]
+    },
+    "Endpoint": {
+      "type": "object",
+      "properties": {
+        "stop": {"$ref": "#/$defs/Identifier"},
+        "name": {"type": "string"},
+        "coordinate": {"$ref": "#/$defs/Coordinate"}
+      }
+    },
+    "LineString": {
+      "type": "object",
+      "properties": {
+        "type": {"const": "LineString"},
+        "coordinates": {"type": "array", "items": {"$ref": "#/$defs/Coordinate"}}
+      },
+      "required": ["type", "coordinates"]
+    },
+    "EndpointConnector": {
+      "type": "object",
+      "properties": {
+        "source": {"type": "string"},
+        "streetPathVerified": {"type": "boolean"},
+        "distanceKm": {"type": "number", "minimum": 0},
+        "coordinates": {"type": "array", "items": {"$ref": "#/$defs/Coordinate"}, "minItems": 2, "maxItems": 2}
+      },
+      "required": ["source", "streetPathVerified", "distanceKm"]
+    },
+    "StationStep": {
+      "type": "object",
+      "properties": {
+        "pathway": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "mode": {"type": "integer", "minimum": 0, "maximum": 255},
+        "from": {"type": "string"},
+        "to": {"type": "string"},
+        "sign": {"type": "string"},
+        "seconds": {"$ref": "#/$defs/Seconds"},
+        "duration_ms": {"type": "integer", "minimum": 0},
+        "distance_mm": {"anyOf": [{"type": "integer", "minimum": 0, "maximum": 4294967295}, {"type": "null"}]},
+        "positioned": {"type": "boolean"},
+        "time_source": {"type": "string"},
+        "timed": {"type": "boolean"},
+        "measured": {"type": "boolean"},
+        "slope": {"anyOf": [{"type": "number"}, {"type": "null"}]},
+        "width_m": {"anyOf": [{"type": "number"}, {"type": "null"}]},
+        "stairs": {"anyOf": [{"type": "integer"}, {"type": "null"}]}
+      },
+      "required": [
+        "pathway",
+        "mode",
+        "from",
+        "to",
+        "sign",
+        "seconds",
+        "distance_mm",
+        "positioned",
+        "time_source",
+        "timed",
+        "measured",
+        "slope",
+        "width_m",
+        "stairs"
+      ]
+    },
+    "StreetQuality": {
+      "type": "object",
+      "properties": {
+        "streetGeometry": {"enum": ["verified", "unverified"]},
+        "geometrySource": {"type": "string"}
+      },
+      "required": ["streetGeometry", "geometrySource"]
+    },
+    "EventEvidence": {
+      "type": "object",
+      "properties": {
+        "missing": {"type": "boolean"},
+        "interpolation": {"$ref": "#/$defs/Interpolation"},
+        "approximate": {"type": "boolean"},
+        "conditional": {"type": "boolean"},
+        "scenario": {"type": "boolean"},
+        "realtime": {"type": "boolean"}
+      },
+      "required": ["missing", "approximate", "conditional", "scenario"]
+    },
+    "TransitQuality": {
+      "type": "object",
+      "properties": {
+        "wheelchair_accessible": {"type": "boolean"},
+        "wheelchair_boarding": {"type": "boolean"},
+        "wheelchair_alighting": {"type": "boolean"},
+        "board": {"$ref": "#/$defs/EventEvidence"},
+        "alight": {"$ref": "#/$defs/EventEvidence"},
+        "expected_wait": {"type": "boolean"},
+        "frequency_wait": {"$ref": "#/$defs/FrequencyWait"},
+        "geometry": {"type": "string"},
+        "schedule": {"enum": ["timetable", "source_time_limitations"]}
+      },
+      "required": ["expected_wait", "geometry", "schedule"]
+    },
+    "TransitRoute": {
+      "type": "object",
+      "properties": {
+        "id": {"anyOf": [{"$ref": "#/$defs/Identifier"}, {"type": "null"}]},
+        "name": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "shortName": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "longName": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "color": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "type": {"anyOf": [{"type": "integer"}, {"type": "null"}]}
+      },
+      "required": ["id", "name", "shortName", "longName", "color", "type"]
+    },
+    "StreetLeg": {
+      "type": "object",
+      "properties": {
+        "type": {"enum": ["walk", "bike", "drive"]},
+        "from": {"$ref": "#/$defs/Endpoint"},
+        "to": {"$ref": "#/$defs/Endpoint"},
+        "departureTime": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "arrivalTime": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "durationSeconds": {"anyOf": [{"$ref": "#/$defs/Seconds"}, {"type": "null"}]},
+        "distanceMeters": {"type": "integer", "minimum": 0},
+        "endpointConnector": {"$ref": "#/$defs/EndpointConnector"},
+        "geometry": {"$ref": "#/$defs/LineString"},
+        "quality": {"$ref": "#/$defs/StreetQuality"},
+        "stationSteps": {"type": "array", "items": {"$ref": "#/$defs/StationStep"}, "minItems": 1}
+      },
+      "required": ["type", "from", "to", "departureTime", "arrivalTime", "durationSeconds", "quality"]
+    },
+    "TransitLeg": {
+      "type": "object",
+      "properties": {
+        "type": {"const": "transit"},
+        "from": {"$ref": "#/$defs/Endpoint"},
+        "to": {"$ref": "#/$defs/Endpoint"},
+        "departureTime": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "arrivalTime": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "durationSeconds": {"anyOf": [{"$ref": "#/$defs/Seconds"}, {"type": "null"}]},
+        "distanceMeters": {"type": "integer", "minimum": 0},
+        "endpointConnector": {"$ref": "#/$defs/EndpointConnector"},
+        "geometry": {"$ref": "#/$defs/LineString"},
+        "staySeated": {"type": "boolean"},
+        "onboardDwellSeconds": {"$ref": "#/$defs/Seconds"},
+        "route": {"$ref": "#/$defs/TransitRoute"},
+        "trip": {"anyOf": [{"$ref": "#/$defs/Identifier"}, {"type": "null"}]},
+        "service": {"anyOf": [{"$ref": "#/$defs/Identifier"}, {"type": "null"}]},
+        "serviceDate": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "serviceOffsetS": {"type": "integer"},
+        "directionId": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "headsign": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "tripShortName": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "quality": {"$ref": "#/$defs/TransitQuality"}
+      },
+      "required": [
+        "type",
+        "from",
+        "to",
+        "departureTime",
+        "arrivalTime",
+        "durationSeconds",
+        "quality",
+        "staySeated",
+        "route",
+        "trip",
+        "service",
+        "serviceDate",
+        "directionId",
+        "headsign",
+        "tripShortName"
+      ]
+    },
+    "Journey": {
+      "description": "Detailed legs and local clock strings. The candidate carries integer service seconds.",
+      "type": "object",
+      "properties": {
+        "clockDate": {"type": "string"},
+        "departureTime": {"type": "string"},
+        "arrivalTime": {"type": "string"},
+        "durationSeconds": {"$ref": "#/$defs/Seconds"},
+        "walkingSeconds": {"anyOf": [{"$ref": "#/$defs/Seconds"}, {"type": "null"}]},
+        "waitingSeconds": {"anyOf": [{"$ref": "#/$defs/Seconds"}, {"type": "null"}]},
+        "ridingSeconds": {"anyOf": [{"$ref": "#/$defs/Seconds"}, {"type": "null"}]},
+        "drivingSeconds": {"$ref": "#/$defs/Seconds"},
+        "cyclingSeconds": {"$ref": "#/$defs/Seconds"},
+        "boardings": {"type": "integer", "minimum": 0, "maximum": 4294967295},
+        "transfers": {"anyOf": [{"type": "integer", "minimum": 0, "maximum": 4294967295}, {"type": "null"}]},
+        "legs": {
+          "type": "array",
+          "items": {"oneOf": [{"$ref": "#/$defs/StreetLeg"}, {"$ref": "#/$defs/TransitLeg"}]}
+        }
+      },
+      "required": [
+        "clockDate",
+        "departureTime",
+        "arrivalTime",
+        "durationSeconds",
+        "walkingSeconds",
+        "waitingSeconds",
+        "ridingSeconds",
+        "boardings",
+        "transfers",
+        "legs"
+      ]
+    },
+    "Candidate": {
+      "description": "Door-to-door service clocks. Check estimated and inspect timing evidence on each leg.",
+      "type": "object",
+      "properties": {
+        "departure_s": {"$ref": "#/$defs/Seconds"},
+        "arrival_s": {"$ref": "#/$defs/Seconds"},
+        "estimated": {"type": "boolean"},
+        "omitted_walk_shapes": {
+          "type": "array",
+          "items": {"type": "integer", "minimum": 0},
+          "minItems": 0,
+          "uniqueItems": true
+        },
+        "snaps": {"type": "array", "items": {"$ref": "#/$defs/Projection"}, "minItems": 2, "maxItems": 2},
+        "modes": {"type": "array", "items": {"type": "string"}},
+        "journey": {"$ref": "#/$defs/Journey"}
+      },
+      "required": [
+        "departure_s",
+        "arrival_s",
+        "estimated",
+        "omitted_walk_shapes",
+        "snaps",
+        "modes",
+        "journey"
+      ]
+    },
+    "Route": {
+      "type": "object",
+      "properties": {
+        "type": {"const": "route"},
+        "candidate": {"anyOf": [{"$ref": "#/$defs/Candidate"}, {"type": "null"}]}
+      },
+      "required": ["type", "candidate"]
+    },
+    "Plan": {
+      "type": "object",
+      "properties": {
+        "type": {"const": "plan"},
+        "candidates": {"type": "array", "items": {"$ref": "#/$defs/Candidate"}, "minItems": 0, "maxItems": 16}
+      },
+      "required": ["type", "candidates"]
+    },
+    "WindowSample": {
+      "description": "One-based rank before truncation. An omitted journey can still win a sample.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "status": {"const": "found"},
+            "rank": {"type": "integer", "minimum": 1, "maximum": 256}
+          },
+          "required": ["status", "rank"]
+        },
+        {
+          "type": "object",
+          "properties": {"status": {"enum": ["unreachable", "estimates_required"]}, "rank": false},
+          "required": ["status"]
+        }
+      ]
+    },
+    "JourneyWindow": {
+      "type": "object",
+      "properties": {
+        "type": {"const": "journey_window"},
+        "from_s": {"$ref": "#/$defs/Clock"},
+        "through_s": {"$ref": "#/$defs/Clock"},
+        "step_s": {"type": "integer", "minimum": 1, "maximum": 4294967295},
+        "arrive_by": {"type": "boolean"},
+        "max_results": {"type": "integer", "minimum": 1, "maximum": 16},
+        "samples": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/WindowSample"},
+          "minItems": 1,
+          "maxItems": 256
+        },
+        "distinct": {"type": "integer", "minimum": 0, "maximum": 256},
+        "truncated": {"type": "boolean"},
+        "choices": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {"at_s": {"$ref": "#/$defs/Clock"}, "candidate": {"$ref": "#/$defs/Candidate"}},
+            "required": ["at_s", "candidate"]
+          },
+          "minItems": 0,
+          "maxItems": 16
+        }
+      },
+      "required": [
+        "type",
+        "from_s",
+        "through_s",
+        "step_s",
+        "arrive_by",
+        "max_results",
+        "samples",
+        "distinct",
+        "truncated",
+        "choices"
+      ]
+    },
+    "VisitTimes": {
+      "type": "object",
+      "properties": {
+        "arrival_s": {"$ref": "#/$defs/Seconds"},
+        "start_s": {"$ref": "#/$defs/Seconds"},
+        "end_s": {"$ref": "#/$defs/Seconds"},
+        "departure_s": {"$ref": "#/$defs/Seconds"}
+      },
+      "required": ["arrival_s", "start_s", "end_s", "departure_s"]
+    },
+    "Chain": {
+      "type": "object",
+      "properties": {
+        "departure_s": {"$ref": "#/$defs/Seconds"},
+        "arrival_s": {"$ref": "#/$defs/Seconds"},
+        "estimated": {"type": "boolean"},
+        "segments": {"type": "array", "items": {"$ref": "#/$defs/Candidate"}, "minItems": 2, "maxItems": 33},
+        "visits": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/VisitTimes"},
+          "minItems": 1,
+          "maxItems": 32
+        }
+      },
+      "required": ["departure_s", "arrival_s", "estimated", "segments", "visits"]
+    },
+    "Via": {
+      "type": "object",
+      "properties": {
+        "type": {"const": "via"},
+        "trip": {"anyOf": [{"$ref": "#/$defs/Chain"}, {"type": "null"}]}
+      },
+      "required": ["type", "trip"]
+    },
+    "MatrixRow": {
+      "description": "Whole minutes by destination. Zero is a duration. Null is unreachable at this percentile.",
+      "type": "object",
+      "properties": {
+        "type": {"const": "row"},
+        "sample": {"type": "integer", "minimum": 0, "maximum": 1439},
+        "origin": {"type": "integer", "minimum": 0, "maximum": 4095},
+        "departure_s": {"$ref": "#/$defs/Clock"},
+        "percentile": {"$ref": "#/$defs/Percentile"},
+        "network_has_frequencies": {"type": "boolean"},
+        "minutes": {
+          "type": "array",
+          "items": {
+            "anyOf": [{"type": "integer", "minimum": 0, "maximum": 4294967295}, {"type": "null"}]
+          },
+          "minItems": 1,
+          "maxItems": 4096
+        }
+      },
+      "required": [
+        "type",
+        "sample",
+        "origin",
+        "departure_s",
+        "percentile",
+        "network_has_frequencies",
+        "minutes"
+      ]
+    },
+    "JourneyCell": {
+      "description": "Only found cells carry travel times. A strict search can require permission to use estimates.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "status": {"const": "found"},
+            "departure_s": {"$ref": "#/$defs/Seconds"},
+            "arrival_s": {"$ref": "#/$defs/Seconds"},
+            "estimated": {"type": "boolean"},
+            "duration_s": {"$ref": "#/$defs/Seconds"},
+            "walking_s": {"$ref": "#/$defs/Seconds"},
+            "boardings": {"type": "integer", "minimum": 0, "maximum": 4294967295}
+          },
+          "required": [
+            "status",
+            "departure_s",
+            "arrival_s",
+            "estimated",
+            "duration_s",
+            "walking_s",
+            "boardings"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "status": {"enum": ["unreachable", "estimates_required"]},
+            "departure_s": false,
+            "arrival_s": false,
+            "duration_s": false,
+            "walking_s": false,
+            "boardings": false,
+            "estimated": false
+          },
+          "required": ["status"]
+        }
+      ]
+    },
+    "JourneyRow": {
+      "description": "One cell per destination in input order.",
+      "type": "object",
+      "properties": {
+        "type": {"const": "journey_row"},
+        "origin": {"type": "integer", "minimum": 0, "maximum": 4095},
+        "sample": {"type": "integer", "minimum": 0, "maximum": 63},
+        "at_s": {"$ref": "#/$defs/Clock"},
+        "arrive_by": {"type": "boolean"},
+        "cells": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/JourneyCell"},
+          "minItems": 1,
+          "maxItems": 4096
+        }
+      },
+      "required": ["type", "origin", "sample", "at_s", "arrive_by", "cells"]
+    },
+    "DurationRow": {
+      "description": "Seconds by destination. estimated indexes a time. estimates_required indexes a null. Both lists use increasing zero-based destination indices.",
+      "type": "object",
+      "properties": {
+        "type": {"const": "duration_row"},
+        "origin": {"type": "integer", "minimum": 0, "maximum": 4095},
+        "sample": {"type": "integer", "minimum": 0, "maximum": 63},
+        "at_s": {"$ref": "#/$defs/Clock"},
+        "arrive_by": {"type": "boolean"},
+        "duration_s": {
+          "type": "array",
+          "items": {"anyOf": [{"$ref": "#/$defs/Seconds"}, {"type": "null"}]},
+          "minItems": 1,
+          "maxItems": 4096
+        },
+        "estimated": {
+          "type": "array",
+          "items": {"type": "integer", "minimum": 0, "maximum": 4095},
+          "minItems": 0,
+          "maxItems": 4096,
+          "uniqueItems": true
+        },
+        "estimates_required": {
+          "type": "array",
+          "items": {"type": "integer", "minimum": 0, "maximum": 4095},
+          "minItems": 0,
+          "maxItems": 4096,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "type",
+        "origin",
+        "sample",
+        "at_s",
+        "arrive_by",
+        "duration_s",
+        "estimated",
+        "estimates_required"
+      ]
+    },
+    "End": {
+      "description": "Successful final record for a matrix. Check the count against the request and all preceding rows.",
+      "type": "object",
+      "properties": {"type": {"const": "end"}, "rows": {"type": "integer", "minimum": 0, "maximum": 16000000}},
+      "required": ["type", "rows"]
+    },
+    "Error": {
+      "description": "One failed request. Discard earlier rows. Published 0.1.0 and domain failures can omit both code and recovery.",
+      "type": "object",
+      "properties": {
+        "type": {"const": "error"},
+        "message": {"type": "string"},
+        "code": {"const": "invalid_query"},
+        "recovery": {"type": "string", "minLength": 1}
+      },
+      "required": ["type", "message"],
+      "dependentRequired": {"code": ["recovery"], "recovery": ["code"]}
+    },
+    "Response": {
+      "description": "One response record. A single record cannot prove completion of a matrix stream.",
+      "oneOf": [
+        {"$ref": "#/$defs/MatrixRow"},
+        {"$ref": "#/$defs/JourneyRow"},
+        {"$ref": "#/$defs/DurationRow"},
+        {"$ref": "#/$defs/End"},
+        {"$ref": "#/$defs/Route"},
+        {"$ref": "#/$defs/Plan"},
+        {"$ref": "#/$defs/JourneyWindow"},
+        {"$ref": "#/$defs/Via"},
+        {"$ref": "#/$defs/Error"}
+      ]
+    },
+    "ExtendedClock": {
+      "required": ["limits"],
+      "properties": {
+        "limits": {
+          "anyOf": [
+            {"required": ["extended_hours"], "properties": {"extended_hours": {"const": true}}},
+            {"required": ["adjacent_days"], "properties": {"adjacent_days": {"const": true}}}
+          ]
+        }
+      },
+      "description": "Either option enables service seconds beyond 86399."
+    }
+  }
+}

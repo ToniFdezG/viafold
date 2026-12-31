@@ -28,6 +28,24 @@ directory, including one added and removed in a branch's history.
 CI fetches the complete history for this check. Shallow checkouts and
 source archives can only check the current files.
 
+## Check routing contracts
+
+Keep the [routing schema](schemas/routing.schema.json), the
+[wire types](src/bin/viafold/wire.rs) and [protocol examples](docs/protocol.md#validate-a-routing-request-or-response)
+in step. After `cargo build --locked`, run
+
+```sh
+uv run --no-project --python 3.13 --with jsonschema==4.26.0 \
+    python -IB scripts/check_contract.py target/debug/viafold
+```
+
+Pass `--previous` with a second trusted command to compare all
+successful records on these examples. The [platform check](.github/workflows/platforms.yml)
+uses verified archives for the two commands. The schema check is a
+development tool. Applications can use the installed client without
+installing a validator. Include a malformed input, a valid null and
+a stream ending early in tests for new row types.
+
 ## Packaging
 
 Run `./scripts/check_python` for static checks and follow the
