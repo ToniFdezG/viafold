@@ -8,7 +8,7 @@ name, operator, host or benchmark.
 
 | When | Priorities |
 | --- | --- |
-| Now | [Docker and Compose](#ship-an-official-docker-image) are available for local builds. Publishing an image needs approval. Continue [first-use checks](#2-help-people-and-agents-find-and-use-viafold) on the [published packages](RELEASES.md#010). |
+| Now | Publish and verify the approved [Docker image](#ship-an-official-docker-image) for Linux AMD64 and ARM64. Continue [first-use checks](#2-help-people-and-agents-find-and-use-viafold) on the [published packages](RELEASES.md#010). |
 | Next | Set up [performance history](#track-performance-over-time). Focus maintenance on [matrix accuracy](#resume-routing-comparisons), [first use](#make-the-first-trip-easy-to-reproduce) and [safe upgrades](#make-installation-and-upgrades-reliable). |
 | Before wider adoption | [Support contributors and researchers](#support-contributors-and-researchers) and check [integration requirements](#conditions-for-adoption) before expanding the [client interfaces](#extend-integrations-and-independent-comparisons). |
 
@@ -109,10 +109,9 @@ use format 8. Format 7 stays readable and retains its version on save.
    Synthetic fixtures are in Git. Operational feeds and point sets are
    external.
 2. **Check the [container build](#ship-an-official-docker-image).**
-   The [offline CLI and private Compose service](docs/docker.md) run
-   from source. Keep builds local until registry publication has
-   separate approval. Use [the deployment checks](docs/docker.md#check-the-deployment)
-   on each target.
+   Verify the [offline CLI and private Compose service](docs/docker.md)
+   with the same image on each platform. Check anonymous access and
+   [the deployment](docs/docker.md#check-the-deployment) from an empty directory.
 3. **Test discovery and first use.** [Repeat the clean-session
    checks](docs/agents.md#measure-discovery-separately) with the other
    clients. Have a new reader try the first trip and their own data.
@@ -268,10 +267,12 @@ Image publication and package releases are separate decisions.
   on three networks. Verify latency, CPU, peak process RSS and every
   reply. Keep [immediate TCP writes](docs/http.md#send-small-responses-on-reused-connections)
   optional. Measure the gateway separately for an actual deployment.
-- [ ] Automate versioned publication to GitHub Container Registry (GHCR)
-  after separate approval. Verify the multi-platform manifest, pull by
-  digest on each platform and test rollback. Assess a Docker Hub mirror
-  separately.
+- [x] [Bundle the CLI and Compose examples](docs/docker.md#copy-the-examples-from-the-image)
+  with the image. Keep the keys local and compare the extracted
+  configuration and feeds with the reviewed files.
+- [ ] Automate versioned publication to GitHub Container Registry (GHCR).
+  Verify the multi-platform manifest, pull by digest on each platform
+  and test rollback. Assess a Docker Hub mirror separately.
 
 ### Track performance over time
 

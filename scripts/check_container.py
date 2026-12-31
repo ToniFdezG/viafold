@@ -18,6 +18,19 @@ from release_metadata import version
 
 ROOT = Path(__file__).resolve().parents[1]
 BUNDLE = "/opt/viafold"
+KIT = {
+    f"example/docker/{name}": ROOT / "docker" / name
+    for name in (
+        "compose.yaml",
+        "compose.graphs.yaml",
+        "graphs.json",
+        "demo-certs",
+        "nginx.conf",
+    )
+} | {
+    f"example/clocks/{name}": ROOT / "tests/fixtures" / name
+    for name in ("weekday.zip", "mixed_clock.zip")
+}
 
 
 def docker(*args: str, data: bytes = b"") -> bytes:
@@ -29,6 +42,7 @@ def check_bundle(folder: Path) -> None:
     files = {path: ROOT / path for path in package_cli.notice_paths()}
     example = ROOT / "python/viafold/_example_data"
     files.update({path: example / name for path, name in package.EXAMPLE.items()})
+    files.update(KIT)
     expected = {*files, "viafold", package_cli.INVENTORY}
     entries = set()
     for path in folder.rglob("*"):
@@ -46,7 +60,9 @@ def check_bundle(folder: Path) -> None:
     )
 
 
-def check(image: str, arch: str, native: Path | None) -> None:
+def check(
+    image: str, arch: str, native: Path | None, previous: str | None = None
+) -> None:
     (record,) = json.loads(docker("image", "inspect", "--", image))
     config = record["Config"]
     if (
@@ -59,6 +75,12 @@ def check(image: str, arch: str, native: Path | None) -> None:
     ):
         raise ValueError("Check the platform, user, command and network defaults")
     image_id = record["Id"]
+    readers = [image_id, image_id]
+    if previous:
+        (old,) = json.loads(docker("image", "inspect", "--", previous))
+        if old["Os"] != "linux" or old["Architecture"] != arch or old["Id"] == image_id:
+            raise ValueError("Rollback needs a different image on the same platform")
+        readers = [old["Id"], *readers, old["Id"]]
     settings = [
         "--pull=never",
         "--platform",
@@ -102,6 +124,8 @@ def check(image: str, arch: str, native: Path | None) -> None:
             [command, "stream", local], input=requests, timeout=60
         )
         check_cli.verify_results(reference)
+        if docker("run", "--rm", *settings, image_id, "demo") != reference:
+            raise ValueError("The in-memory example differs from the native command")
 
         # Only the builder can write the new volume. Two independent consumers
         # must be able to reopen it without permission changes or a rebuild.
@@ -114,12 +138,12 @@ def check(image: str, arch: str, native: Path | None) -> None:
                 *settings,
                 "--mount",
                 mount,
-                image_id,
+                readers[0],
                 "build",
                 f"{BUNDLE}/example/input",
                 "demo.viafold",
             )
-            for _ in range(2):
+            for reader in readers:
                 reply = docker(
                     "run",
                     "--rm",
@@ -127,7 +151,7 @@ def check(image: str, arch: str, native: Path | None) -> None:
                     *settings,
                     "--mount",
                     mount + ",readonly",
-                    image_id,
+                    reader,
                     "stream",
                     "demo.viafold",
                     data=requests,
@@ -137,6 +161,8 @@ def check(image: str, arch: str, native: Path | None) -> None:
         finally:
             docker("volume", "rm", volume)
     print(f"Verified the linux/{arch} bundle and five offline records twice.")
+    if previous:
+        print("Verified upgrade and rollback on the original read-only graph.")
     print("NDJSON SHA-256", hashlib.sha256(reference).hexdigest())
 
 
@@ -145,5 +171,6 @@ if __name__ == "__main__":
     parser.add_argument("image", help="Trusted local image to inspect and run")
     parser.add_argument("--arch", choices=("amd64", "arm64"), required=True)
     parser.add_argument("--native", type=Path, help="Host CLI on a different platform")
+    parser.add_argument("--previous", help="Trusted local image for a rollback test")
     args = parser.parse_args()
-    check(args.image, args.arch, args.native)
+    check(args.image, args.arch, args.native, args.previous)

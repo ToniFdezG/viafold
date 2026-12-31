@@ -16,6 +16,7 @@ import time
 if sys.flags.isolated:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_cli
+from check_container import BUNDLE, docker
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = ROOT / "docker"
@@ -29,14 +30,27 @@ class Project:
     def __init__(self, work: Path, image: str):
         self.work = work
         self.name = "viafold-check-" + secrets.token_hex(8)
-        self.files = [str(CONFIG / "compose.yaml")]
+        self.example = work / "example"
+        self.config = self.example / "docker"
+        container = (
+            docker(
+                "create", "--pull=never", "--network=none", "--read-only", "--", image
+            )
+            .decode()
+            .strip()
+        )
+        try:
+            docker("cp", f"{container}:{BUNDLE}/example", str(self.example))
+        finally:
+            docker("rm", container)
+        self.files = [str(self.config / "compose.yaml")]
         self.env = {
             k: v
             for k, v in os.environ.items()
             if not k.startswith(("VIAFOLD_", "COMPOSE_"))
         }
         directory = subprocess.check_output(
-            ["sh", CONFIG / "demo-certs"],
+            ["sh", self.config / "demo-certs"],
             env={**self.env, "TMPDIR": str(work)},
             stderr=subprocess.PIPE,
             text=True,
@@ -47,6 +61,8 @@ class Project:
         )
         self.env.update(
             VIAFOLD_IMAGE=image,
+            VIAFOLD_INPUT=str(self.example / "input"),
+            VIAFOLD_PROBE=str(ROOT / "scripts/check_compose_client.py"),
             VIAFOLD_TLS_DIR=directory,
             VIAFOLD_TLS_USER=f"{os.getuid()}:{os.getgid()}",
         )
@@ -188,7 +204,7 @@ def check_one(project: Project) -> None:
     for status in ("created", "reused"):
         report = project.compose("run", "--rm", "-T", "builder")
         assert json.loads(report) == {"status": status}
-    batch = (ROOT / "examples/transfer.ndjson").read_bytes()
+    batch = (project.example / "transfer.ndjson").read_bytes()
     reference = project.compose(
         "run",
         "--rm",
@@ -226,15 +242,15 @@ def check_graphs(project: Project) -> None:
         source = project.work / name
         source.mkdir(mode=0o755)
         for filename, target in (
-            ("grid.osm.pbf", "grid.osm.pbf"),
-            (archive, "shared.zip"),
+            ("input/grid.osm.pbf", "grid.osm.pbf"),
+            (f"clocks/{archive}", "shared.zip"),
         ):
-            shutil.copyfile(ROOT / "tests/fixtures" / filename, source / target)
+            shutil.copyfile(project.example / filename, source / target)
             (source / target).chmod(0o644)
         source.chmod(0o755)
         project.build(name, name + ".viafold", "created")
 
-    project.files.append(str(CONFIG / "compose.graphs.yaml"))
+    project.files.append(str(project.config / "compose.graphs.yaml"))
     with project.serving():
         assert project.status("/v1/info") == 400
         assert project.status("/readyz", "-H", "Viafold-Graph: missing") == 404
@@ -251,7 +267,7 @@ def check_graphs(project: Project) -> None:
 
     # The smaller allowance fits a cold query but cannot retain both graphs
     # during the next load. Readiness observes eviction without warming the ID.
-    spec = json.loads((CONFIG / "graphs.json").read_bytes())
+    spec = json.loads((project.config / "graphs.json").read_bytes())
     spec["memory_bytes"] = 32 * 2**20
     manifest = project.work / "limited.json"
     manifest.write_text(json.dumps(spec), encoding="utf-8")

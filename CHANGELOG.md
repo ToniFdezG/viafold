@@ -2,6 +2,17 @@
 
 ## 2026-12-31
 
+### Include the Compose example in the Linux image
+
+[Extract the example](docs/docker.md#copy-the-examples-from-the-image)
+from the image. Compare the included files with their sources and
+regenerate the two synthetic feeds. Run [the Compose checks](scripts/check_compose.py)
+using the extracted configuration. Check the in-memory demo and add
+[an optional rollback test](scripts/check_container.py) for read-only
+graphs. ARM64 and emulated AMD64 return all five records through an
+upgrade and rollback. Check the private gateway on ARM64. Generate
+TLS certificates outside the image.
+
 ### Run the first trip without a checkout
 
 Add [`viafold demo`](docs/installation.md#try-the-cli-without-any-files)

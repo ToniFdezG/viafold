@@ -1,4 +1,4 @@
-# Only build inputs and the two public fixtures may enter the context.
+# Allow only reviewed build inputs and the public examples.
 **
 !Cargo.lock
 !Cargo.toml
@@ -27,6 +27,13 @@
 !python/viafold/_example_data/fixture.zip
 !tests/fixtures/grid.osm.pbf
 !tests/fixtures/fixture.zip
+!tests/fixtures/weekday.zip
+!tests/fixtures/mixed_clock.zip
+!docker/compose.yaml
+!docker/compose.graphs.yaml
+!docker/graphs.json
+!docker/demo-certs
+!docker/nginx.conf
 !examples/transfer.ndjson
 !scripts/check_cli.py
 !scripts/check_notices.py

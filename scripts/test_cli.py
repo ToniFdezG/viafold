@@ -141,8 +141,20 @@ class PlatformArchive(unittest.TestCase):
         bundle = self.folder / "linux"
         with patch.object(check_cli, "COMMAND", "viafold"):
             check_cli.install(package_cli.build(self.wheel), bundle)
+        with self.assertRaisesRegex(ValueError, "Unexpected files"):
+            check_container.check_bundle(bundle)
+        for name, source in check_container.KIT.items():
+            path = bundle / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(source.read_bytes())
         check_container.check_bundle(bundle)
-        for name in ("LICENSE", "example/input/fixture.zip", package_cli.INVENTORY):
+        for name in (
+            "LICENSE",
+            "example/input/fixture.zip",
+            "example/docker/nginx.conf",
+            "example/clocks/weekday.zip",
+            package_cli.INVENTORY,
+        ):
             with self.subTest(name=name):
                 path = bundle / name
                 original = path.read_bytes()

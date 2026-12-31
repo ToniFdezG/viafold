@@ -772,6 +772,14 @@ runtime's license files when redistributing an image. The build stage
 also uses the official Rust and uv images. Their compilers and
 packaging tools stay in the builder.
 
+The image also includes the [Compose configuration](docker/compose.yaml),
+its [certificate generator](docker/demo-certs) and two synthetic GTFS
+feeds under `example/clocks/`. Reproduce `weekday.zip` and `mixed_clock.zip`
+with [the network fixture generator](scripts/make_network_cases.py).
+These files are part of Viafold under the [MIT license](LICENSE).
+Compose pulls its gateway and client images separately. The Viafold
+image contains neither their binaries nor any TLS keys.
+
 [Reproduce the inventory](scripts/check_notices.py) with
 `uv run --no-project --python 3.13 python -IB scripts/check_notices.py`.
 Use `--write` only to prepare a reviewed update. Inspect new packages,
