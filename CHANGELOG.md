@@ -2,6 +2,21 @@
 
 ## 2026-12-31
 
+### Check contributor guidance and identify the published software
+
+[The support example](SUPPORT.md#example-report) reproduced the
+300 and 301 second transfer boundary offline with the public wheel.
+[Check the issue forms](scripts/check_community.py) for required fields,
+unique labels and links to private reporting. Review the conduct guide
+and pull request template without posting a report.
+
+[CITATION.cff](CITATION.cff) passed schema validation and BibTeX
+conversion. The version, date and commit match the 0.1.0 release.
+Two runs of the [r5r comparison](docs/reference-checks.md#reproduce-the-r5r-examples)
+on macOS ARM64 reproduced all ten rows with the released command,
+including the differences on the first network. These are answer
+checks. Independent human first use remains open.
+
 ### Review dependency advisories and rehearse a maintenance change
 
 The [read-only inventory](scripts/check_advisories.py) checked 93

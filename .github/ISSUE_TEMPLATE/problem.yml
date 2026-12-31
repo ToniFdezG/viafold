@@ -1,0 +1,40 @@
+name: Unexpected result or installation problem
+description: Help us reproduce an incorrect answer, crash or regression.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This form is public. Omit private feeds, graphs, passenger locations, credentials, traces and full logs.
+        [Report security concerns privately](https://github.com/ToniFdezG/viafold/security/advisories/new).
+  - type: input
+    id: version
+    attributes:
+      label: Version and environment
+      description: Include the interface, Viafold version or commit, operating system and CPU architecture.
+      placeholder: Python 3.13, viafold 0.1.0 from PyPI, macOS ARM64
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: |
+        Include a small synthetic example or steps using the bundled network.
+        For journeys include the service date, time, direction, mode and limits.
+        [See a worked report](https://github.com/ToniFdezG/viafold/blob/main/SUPPORT.md#example-report).
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result and why
+      description: State the units and how you checked the result.
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: Observed result
+      description: Include a short redacted error or the smallest differing output. For performance, compare answers first.
+    validations:
+      required: true

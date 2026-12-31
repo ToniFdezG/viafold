@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+Use the [support guide](SUPPORT.md) for a reproducible report and the
+[citation guide](docs/reference-checks.md#cite-a-reproducible-result)
+to identify the software and inputs for a study.
+
 The [recovery guide](docs/releasing.md#withdraw-a-faulty-version)
 explains how to restore a known good version. Check existing locks and
 exact pins even after a release has been withdrawn on PyPI.

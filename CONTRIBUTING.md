@@ -7,6 +7,16 @@ is unavailable in the shell. On macOS the script honors an explicit
 `SDKROOT`, otherwise it selects the Command Line Tools' default SDK
 when available. The project requires no machine-wide configuration edits.
 
+## Report a problem or propose a change
+
+Follow the [code of conduct](CODE_OF_CONDUCT.md) and check the
+[support guide](SUPPORT.md) before posting. Include a small synthetic
+[problem report](.github/ISSUE_TEMPLATE/problem.yml) or a
+[question or proposal](.github/ISSUE_TEMPLATE/question.yml). The
+[pull request template](.github/PULL_REQUEST_TEMPLATE.md) asks what
+changes and how you checked it. Keep software vulnerabilities in
+[private reports](SECURITY.md).
+
 ## Contributions and licensing
 
 Submit original contributions under the [MIT License](LICENSE). When

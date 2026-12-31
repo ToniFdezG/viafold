@@ -1,0 +1,25 @@
+name: Usage question or proposal
+description: Ask how to use Viafold or propose a general improvement.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This form is public. Omit private feeds, graphs, passenger locations, credentials, traces and full logs.
+        [Report security concerns privately](https://github.com/ToniFdezG/viafold/security/advisories/new).
+  - type: textarea
+    id: goal
+    attributes:
+      label: What are you trying to compute?
+      description: Include the interface and version if relevant. Explain the decision this result would support.
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: Example or current approach
+      description: A small synthetic timetable or request helps us understand the problem.
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What would a useful answer look like?
+      description: Mention relevant units, limits or a comparison you would use to check the answer.

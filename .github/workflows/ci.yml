@@ -168,6 +168,8 @@ jobs:
           ./scripts/package
           cd dist
           shasum -a 256 ./*.whl > SHA256SUMS
+      - name: Check the release citation, forms and offline support example
+        run: uv run --no-project --python 3.13 --no-build --with pyyaml==6.0.3 --with dist/*.whl python -IB scripts/check_community.py
       - name: Check the project page in the wheel
         run: uv run --no-project --python 3.13 --with 'readme-renderer[md]==46.0' python -IB scripts/check_project_page.py dist/*.whl
       - name: Check routing requests and responses from the installed wheel
